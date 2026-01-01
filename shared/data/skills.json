@@ -1,0 +1,10 @@
+{
+  "skills": [
+    {"id": 1, "key": "heavy_strike", "name": "강타", "job": 0, "slot": 0, "level": 1, "mp": 4, "cooldown_ms": 4000, "target": "enemy", "range": 1, "radius": 0, "power": 2.2, "desc": "한 마리를 세게 내려친다"},
+    {"id": 2, "key": "whirl", "name": "회전베기", "job": 0, "slot": 1, "level": 5, "mp": 8, "cooldown_ms": 7000, "target": "self", "range": 0, "radius": 1, "power": 1.4, "desc": "주변 한 칸의 몬스터를 모두 벤다"},
+    {"id": 3, "key": "iron_guard", "name": "철벽", "job": 0, "slot": 2, "level": 12, "mp": 12, "cooldown_ms": 25000, "target": "self", "range": 0, "radius": 0, "power": 0, "duration_ms": 10000, "def_bonus": 0.5, "desc": "10초 동안 방어력이 50% 오른다"},
+    {"id": 4, "key": "fireball", "name": "화염구", "job": 1, "slot": 0, "level": 1, "mp": 6, "cooldown_ms": 4000, "target": "enemy", "range": 5, "radius": 1, "power": 1.5, "desc": "대상과 주변 한 칸을 태운다"},
+    {"id": 5, "key": "frost_field", "name": "빙결진", "job": 1, "slot": 1, "level": 5, "mp": 14, "cooldown_ms": 10000, "target": "enemy", "range": 5, "radius": 2, "power": 0.9, "duration_ms": 2000, "desc": "대상 주변 두 칸을 얼려 2초 동안 묶는다"},
+    {"id": 6, "key": "healing_breeze", "name": "치유의 바람", "job": 1, "slot": 2, "level": 12, "mp": 20, "cooldown_ms": 15000, "target": "self", "range": 0, "radius": 3, "power": 0, "heal": 0.25, "desc": "나와 주변 세 칸 유저의 체력을 25% 회복한다"}
+  ]
+}

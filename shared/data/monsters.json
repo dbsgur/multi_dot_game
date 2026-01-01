@@ -1,0 +1,15 @@
+{
+  "boss": {"id": 10, "key": "ashen_imugi", "name": "잿빛 이무기", "level": 30, "hp_base": 10000, "hp_per_player": 6000, "atk": 120, "def": 35, "x": 228, "y": 236, "interval_ticks": 18000, "lifetime_ticks": 6000, "crowd_radius": 20, "leash_radius": 12, "move_ticks": 6, "attack_range": 2, "attack_ticks": 15, "slam_every_ticks": 80, "slam_warning_ticks": 15, "slam_radius": 3, "slam_atk": 170, "reward_min_share": 0.01, "reward_exp_ratio": 0.1, "reward_gold": 500, "reward_grade_chance": [0.55, 0.35, 0.1]},
+  "grade_drop_chance": [0.05, 0.01, 0.001],
+  "monsters": [
+    {"id": 1, "key": "ink_drop", "name": "먹물방울", "level": 2, "zone": 1, "hp": 56, "atk": 13, "def": 2, "aggro_range": 0, "attack_range": 1, "move_ticks": 6, "attack_ticks": 20, "count": 70, "group": 1, "respawn_ticks": 120},
+    {"id": 2, "key": "acorn_sprite", "name": "도토리 정령", "level": 5, "zone": 1, "hp": 95, "atk": 20, "def": 5, "aggro_range": 0, "attack_range": 1, "move_ticks": 5, "attack_ticks": 18, "count": 60, "group": 1, "respawn_ticks": 120},
+    {"id": 3, "key": "pinecone_toad", "name": "솔방울 두꺼비", "level": 8, "zone": 1, "hp": 134, "atk": 26, "def": 8, "aggro_range": 0, "attack_range": 1, "move_ticks": 5, "attack_ticks": 18, "count": 60, "group": 1, "respawn_ticks": 120},
+    {"id": 4, "key": "lantern_goblin", "name": "등불 도깨비", "level": 12, "zone": 2, "hp": 186, "atk": 36, "def": 12, "aggro_range": 4, "attack_range": 1, "move_ticks": 5, "attack_ticks": 16, "count": 70, "group": 1, "respawn_ticks": 200},
+    {"id": 5, "key": "reed_wolf", "name": "갈대 늑대", "level": 15, "zone": 2, "hp": 225, "atk": 42, "def": 15, "aggro_range": 6, "attack_range": 1, "move_ticks": 4, "attack_ticks": 15, "count": 70, "group": 2, "respawn_ticks": 200},
+    {"id": 6, "key": "stone_cairn", "name": "돌탑지기", "level": 18, "zone": 2, "hp": 264, "atk": 49, "def": 18, "aggro_range": 4, "attack_range": 1, "move_ticks": 6, "attack_ticks": 18, "count": 70, "group": 1, "respawn_ticks": 200},
+    {"id": 7, "key": "frost_fox", "name": "서리 여우", "level": 22, "zone": 3, "hp": 316, "atk": 79, "def": 22, "aggro_range": 6, "attack_range": 1, "move_ticks": 3, "attack_ticks": 15, "count": 80, "group": 2, "respawn_ticks": 250},
+    {"id": 8, "key": "storm_warrior", "name": "먹구름 무사", "level": 25, "zone": 3, "hp": 355, "atk": 86, "def": 25, "aggro_range": 6, "attack_range": 1, "move_ticks": 4, "attack_ticks": 16, "count": 80, "group": 2, "respawn_ticks": 250},
+    {"id": 9, "key": "ebony_tiger", "name": "칠흑 범", "level": 28, "zone": 3, "hp": 394, "atk": 93, "def": 28, "aggro_range": 7, "attack_range": 1, "move_ticks": 3, "attack_ticks": 15, "count": 80, "group": 2, "respawn_ticks": 250}
+  ]
+}

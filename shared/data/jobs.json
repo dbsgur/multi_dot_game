@@ -1,0 +1,6 @@
+{
+  "jobs": [
+    {"id": 0, "key": "swordsman", "name": "검사", "desc": "가까이 붙어 버티며 싸운다", "hp": [60, 12], "mp": [20, 2], "atk": [8, 2.0], "def": [2, 1.0], "range": 1, "attack_ticks": 10},
+    {"id": 1, "key": "mage", "name": "술사", "desc": "멀리서 여럿을 한꺼번에 공격한다", "hp": [40, 7], "mp": [40, 5], "atk": [9, 2.2], "def": [1, 0.5], "range": 5, "attack_ticks": 12}
+  ]
+}

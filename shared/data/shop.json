@@ -1,0 +1,14 @@
+{
+  "potion": {"max": 99, "heal_ratio": 0.4, "cooldown_ms": 8000},
+  "enhance": {"max": 10, "bonus_per_plus": 0.08, "cost_base": [30, 150, 500], "chance": [1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]},
+  "entries": [
+    {"id": 1, "type": "hp_potion", "price": 8},
+    {"id": 2, "type": "mp_potion", "price": 8},
+    {"id": 3, "type": "item", "item": 1, "price": 60},
+    {"id": 4, "type": "item", "item": 2, "price": 60},
+    {"id": 5, "type": "item", "item": 3, "price": 60},
+    {"id": 6, "type": "item", "item": 9, "price": 600},
+    {"id": 7, "type": "item", "item": 10, "price": 600},
+    {"id": 8, "type": "item", "item": 11, "price": 600}
+  ]
+}

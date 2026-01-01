@@ -1,0 +1,30 @@
+{
+  "grades": ["일반", "고급", "희귀"],
+  "inventory_size": 24,
+  "items": [
+    {"id": 1, "key": "wood_sword", "name": "나무 검", "tier": 1, "grade": 0, "slot": "weapon", "job": 0, "level": 1, "atk": 4, "def": 0, "hp": 0, "mp": 0, "sell_price": 20},
+    {"id": 2, "key": "willow_staff", "name": "버들 지팡이", "tier": 1, "grade": 0, "slot": "weapon", "job": 1, "level": 1, "atk": 4, "def": 0, "hp": 0, "mp": 0, "sell_price": 20},
+    {"id": 3, "key": "cotton_robe", "name": "무명옷", "tier": 1, "grade": 0, "slot": "armor", "job": null, "level": 1, "atk": 0, "def": 3, "hp": 10, "mp": 0, "sell_price": 20},
+    {"id": 4, "key": "iron_sword", "name": "무쇠 검", "tier": 1, "grade": 1, "slot": "weapon", "job": 0, "level": 1, "atk": 7, "def": 0, "hp": 0, "mp": 0, "sell_price": 60},
+    {"id": 5, "key": "bamboo_staff", "name": "대나무 지팡이", "tier": 1, "grade": 1, "slot": "weapon", "job": 1, "level": 1, "atk": 7, "def": 0, "hp": 0, "mp": 0, "sell_price": 60},
+    {"id": 6, "key": "quilted_robe", "name": "누빔옷", "tier": 1, "grade": 1, "slot": "armor", "job": null, "level": 1, "atk": 0, "def": 5, "hp": 20, "mp": 0, "sell_price": 60},
+    {"id": 7, "key": "acorn_necklace", "name": "도토리 목걸이", "tier": 1, "grade": 2, "slot": "accessory", "job": null, "level": 1, "atk": 3, "def": 0, "hp": 20, "mp": 0, "sell_price": 240},
+    {"id": 8, "key": "firefly_ring", "name": "반딧불 반지", "tier": 1, "grade": 2, "slot": "accessory", "job": null, "level": 1, "atk": 4, "def": 0, "hp": 0, "mp": 20, "sell_price": 240},
+    {"id": 9, "key": "bronze_sword", "name": "청동 검", "tier": 2, "grade": 0, "slot": "weapon", "job": 0, "level": 11, "atk": 14, "def": 0, "hp": 0, "mp": 0, "sell_price": 150},
+    {"id": 10, "key": "birch_staff", "name": "박달 지팡이", "tier": 2, "grade": 0, "slot": "weapon", "job": 1, "level": 11, "atk": 14, "def": 0, "hp": 0, "mp": 0, "sell_price": 150},
+    {"id": 11, "key": "leather_armor", "name": "가죽 갑옷", "tier": 2, "grade": 0, "slot": "armor", "job": null, "level": 11, "atk": 0, "def": 10, "hp": 40, "mp": 0, "sell_price": 150},
+    {"id": 12, "key": "steel_sword", "name": "강철 검", "tier": 2, "grade": 1, "slot": "weapon", "job": 0, "level": 11, "atk": 19, "def": 0, "hp": 0, "mp": 0, "sell_price": 450},
+    {"id": 13, "key": "persimmon_staff", "name": "먹감 지팡이", "tier": 2, "grade": 1, "slot": "weapon", "job": 1, "level": 11, "atk": 19, "def": 0, "hp": 0, "mp": 0, "sell_price": 450},
+    {"id": 14, "key": "scale_armor", "name": "비늘 갑옷", "tier": 2, "grade": 1, "slot": "armor", "job": null, "level": 11, "atk": 0, "def": 14, "hp": 60, "mp": 0, "sell_price": 450},
+    {"id": 15, "key": "lantern_charm", "name": "등불 노리개", "tier": 2, "grade": 2, "slot": "accessory", "job": null, "level": 11, "atk": 8, "def": 0, "hp": 60, "mp": 0, "sell_price": 1800},
+    {"id": 16, "key": "cairn_talisman", "name": "돌탑 부적", "tier": 2, "grade": 2, "slot": "accessory", "job": null, "level": 11, "atk": 0, "def": 8, "hp": 0, "mp": 40, "sell_price": 1800},
+    {"id": 17, "key": "frost_sword", "name": "서리 검", "tier": 3, "grade": 0, "slot": "weapon", "job": 0, "level": 21, "atk": 26, "def": 0, "hp": 0, "mp": 0, "sell_price": 600},
+    {"id": 18, "key": "frost_staff", "name": "서리 지팡이", "tier": 3, "grade": 0, "slot": "weapon", "job": 1, "level": 21, "atk": 26, "def": 0, "hp": 0, "mp": 0, "sell_price": 600},
+    {"id": 19, "key": "fur_armor", "name": "솜털 갑옷", "tier": 3, "grade": 0, "slot": "armor", "job": null, "level": 21, "atk": 0, "def": 18, "hp": 90, "mp": 0, "sell_price": 600},
+    {"id": 20, "key": "storm_sword", "name": "먹구름 검", "tier": 3, "grade": 1, "slot": "weapon", "job": 0, "level": 21, "atk": 33, "def": 0, "hp": 0, "mp": 0, "sell_price": 1800},
+    {"id": 21, "key": "storm_staff", "name": "먹구름 지팡이", "tier": 3, "grade": 1, "slot": "weapon", "job": 1, "level": 21, "atk": 33, "def": 0, "hp": 0, "mp": 0, "sell_price": 1800},
+    {"id": 22, "key": "ebony_armor", "name": "칠흑 갑옷", "tier": 3, "grade": 1, "slot": "armor", "job": null, "level": 21, "atk": 0, "def": 24, "hp": 130, "mp": 0, "sell_price": 1800},
+    {"id": 23, "key": "imugi_scale", "name": "이무기 비늘", "tier": 3, "grade": 2, "slot": "accessory", "job": null, "level": 21, "atk": 15, "def": 0, "hp": 100, "mp": 0, "sell_price": 7200},
+    {"id": 24, "key": "wish_orb", "name": "여의 구슬", "tier": 3, "grade": 2, "slot": "accessory", "job": null, "level": 21, "atk": 12, "def": 8, "hp": 0, "mp": 60, "sell_price": 7200}
+  ]
+}
