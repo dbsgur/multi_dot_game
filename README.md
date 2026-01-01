@@ -4,3 +4,4 @@
 광고와 결제가 없는 비영리 게임이다.
 
 - [구조](docs/architecture.md)
+- [게임 규칙](docs/game-rules.md)
