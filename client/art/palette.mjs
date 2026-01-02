@@ -49,8 +49,7 @@ export const PALETTE = {
   plum2: '#7d6498',
   plum3: '#ae93bd',
 
-  rose1: '#b66779',
-  rose2: '#dd9da0',
+  rose: '#dd9da0',
 
   skin1: '#b87a5b',
   skin2: '#dea67e',
@@ -63,7 +62,6 @@ export const PALETTE = {
 
 // 위 색에 투명도만 얹은 것. 그림자와 이펙트에만 쓴다.
 export const VEILS = {
-  shadowSoft: ['ink', 0.22],
   shadow: ['ink', 0.4],
   mist: ['paper3', 0.45],
   emberVeil: ['red2', 0.32],

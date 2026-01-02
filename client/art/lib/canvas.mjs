@@ -105,3 +105,7 @@ export class Canvas {
 }
 
 export const sprite = (rows, legend) => new Canvas(rows[0].length, rows.length).map(rows, legend);
+
+/** 외곽선이 잘리지 않게 사방 한 칸을 넓혀 두른 그림. */
+export const outlinedSprite = (rows, legend, color) =>
+  new Canvas(rows[0].length + 2, rows.length + 2).map(rows, legend, 1, 1).outline(color);
