@@ -3,5 +3,7 @@
 mod grid;
 mod ids;
 mod map;
+mod rng;
+mod view;
 
 pub use map::{MAP_SIZE, Map, MapError, Pos, Zone, fnv1a, zone_at};
