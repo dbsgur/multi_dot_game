@@ -5,5 +5,7 @@ mod ids;
 mod map;
 mod rng;
 mod view;
+mod words;
 
 pub use map::{MAP_SIZE, Map, MapError, Pos, Zone, fnv1a, zone_at};
+pub use words::WordFilter;
