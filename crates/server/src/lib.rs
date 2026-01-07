@@ -2,6 +2,8 @@
 
 mod config;
 mod limits;
+mod metrics;
+mod store;
 mod tls;
 
 pub use config::{Config, TlsFiles};
