@@ -1,0 +1,21 @@
+[package]
+name = "loadbot"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+protocol = { path = "../protocol" }
+anyhow = "1"
+base64 = "0.23"
+bytes.workspace = true
+clap = { version = "4.6", features = ["derive", "env"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+wtransport = { version = "0.7", default-features = false, features = ["aws-lc-rs"] }

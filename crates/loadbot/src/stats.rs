@@ -1,0 +1,261 @@
+//! 봇 1,000개가 잠금 없이 함께 쓰는 집계.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::time::Duration;
+
+use serde::Serialize;
+
+use crate::check::{Finding, Violation};
+
+const BUCKET_MICROS: u64 = 100;
+/// 0.1ms 간격으로 10초까지. 그보다 긴 값은 마지막 칸에 모으고 최댓값만 정확히 남긴다.
+const BUCKETS: usize = 100_000;
+
+pub struct Histogram {
+    buckets: Box<[AtomicU64]>,
+    max_micros: AtomicU64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Percentiles {
+    pub count: u64,
+    pub p50_ms: f64,
+    pub p95_ms: f64,
+    pub p99_ms: f64,
+    pub max_ms: f64,
+}
+
+impl Histogram {
+    pub fn new() -> Self {
+        Self {
+            buckets: (0..=BUCKETS).map(|_| AtomicU64::new(0)).collect(),
+            max_micros: AtomicU64::new(0),
+        }
+    }
+
+    pub fn record(&self, value: Duration) {
+        let micros = u64::try_from(value.as_micros()).unwrap_or(u64::MAX);
+        let index = usize::try_from(micros / BUCKET_MICROS).map_or(BUCKETS, |i| i.min(BUCKETS));
+        self.buckets[index].fetch_add(1, Relaxed);
+        self.max_micros.fetch_max(micros, Relaxed);
+    }
+
+    /// 기록이 없으면 `None`. 값은 칸의 위쪽 경계라 실제보다 최대 0.1ms 크다.
+    pub fn percentiles(&self) -> Option<Percentiles> {
+        let counts: Vec<u64> = self.buckets.iter().map(|b| b.load(Relaxed)).collect();
+        let count: u64 = counts.iter().sum();
+        if count == 0 {
+            return None;
+        }
+        let max_micros = self.max_micros.load(Relaxed);
+        let at = |percent: u64| {
+            let rank = (count * percent).div_ceil(100).max(1);
+            let mut seen = 0;
+            let index = counts
+                .iter()
+                .position(|n| {
+                    seen += n;
+                    seen >= rank
+                })
+                .expect("rank is within count");
+            let upper = if index == BUCKETS {
+                max_micros
+            } else {
+                (index as u64 + 1) * BUCKET_MICROS
+            };
+            upper.min(max_micros) as f64 / 1000.0
+        };
+        Some(Percentiles {
+            count,
+            p50_ms: at(50),
+            p95_ms: at(95),
+            p99_ms: at(99),
+            max_ms: max_micros as f64 / 1000.0,
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Traffic {
+    pub reliable: AtomicU64,
+    pub datagram: AtomicU64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Bytes {
+    pub reliable: u64,
+    pub datagram: u64,
+}
+
+impl Traffic {
+    pub fn load(&self) -> Bytes {
+        Bytes {
+            reliable: self.reliable.load(Relaxed),
+            datagram: self.datagram.load(Relaxed),
+        }
+    }
+}
+
+const MAX_SAMPLES: usize = 30;
+
+pub struct Stats {
+    /// 참일 때만 지연과 거절을 센다. 규칙 위반과 끊김은 접속하는 동안에도 센다.
+    pub measuring: AtomicBool,
+    pub joined: AtomicU64,
+    pub failed: AtomicU64,
+    pub connected: AtomicU64,
+    pub steps: AtomicU64,
+    pub step_rejected: AtomicU64,
+    pub ack: Histogram,
+    pub ping: Histogram,
+    /// 봇마다 하나.
+    pub traffic: Vec<Traffic>,
+    violations: [AtomicU64; Violation::ALL.len()],
+    samples: Mutex<Vec<String>>,
+    disconnects: Mutex<BTreeMap<String, u64>>,
+    join_failures: Mutex<BTreeMap<String, u64>>,
+    rejects: Mutex<BTreeMap<u8, u64>>,
+}
+
+impl Stats {
+    pub fn new(count: usize) -> Self {
+        Self {
+            measuring: AtomicBool::new(false),
+            joined: AtomicU64::new(0),
+            failed: AtomicU64::new(0),
+            connected: AtomicU64::new(0),
+            steps: AtomicU64::new(0),
+            step_rejected: AtomicU64::new(0),
+            ack: Histogram::new(),
+            ping: Histogram::new(),
+            traffic: (0..count).map(|_| Traffic::default()).collect(),
+            violations: Default::default(),
+            samples: Mutex::default(),
+            disconnects: Mutex::default(),
+            join_failures: Mutex::default(),
+            rejects: Mutex::default(),
+        }
+    }
+
+    pub fn is_measuring(&self) -> bool {
+        self.measuring.load(Relaxed)
+    }
+
+    pub fn violation(&self, bot: usize, finding: Finding) {
+        self.violations[finding.kind as usize].fetch_add(1, Relaxed);
+        let mut samples = self.samples.lock().unwrap();
+        if samples.len() < MAX_SAMPLES {
+            samples.push(format!(
+                "봇 {bot}: {} ({})",
+                finding.kind.label(),
+                finding.detail
+            ));
+        }
+    }
+
+    pub fn violations(&self) -> Vec<(Violation, u64)> {
+        Violation::ALL
+            .iter()
+            .map(|&kind| (kind, self.violations[kind as usize].load(Relaxed)))
+            .filter(|&(_, count)| count > 0)
+            .collect()
+    }
+
+    pub fn violation_samples(&self) -> Vec<String> {
+        self.samples.lock().unwrap().clone()
+    }
+
+    pub fn disconnected(&self, reason: String) {
+        *self.disconnects.lock().unwrap().entry(reason).or_default() += 1;
+    }
+
+    pub fn disconnects(&self) -> BTreeMap<String, u64> {
+        self.disconnects.lock().unwrap().clone()
+    }
+
+    pub fn join_failed(&self, reason: String) {
+        *self
+            .join_failures
+            .lock()
+            .unwrap()
+            .entry(reason)
+            .or_default() += 1;
+        self.failed.fetch_add(1, Relaxed);
+    }
+
+    pub fn join_failures(&self) -> BTreeMap<String, u64> {
+        self.join_failures.lock().unwrap().clone()
+    }
+
+    pub fn rejected(&self, code: u8) {
+        *self.rejects.lock().unwrap().entry(code).or_default() += 1;
+    }
+
+    pub fn rejects(&self) -> BTreeMap<u8, u64> {
+        self.rejects.lock().unwrap().clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_histogram_has_no_percentiles() {
+        assert_eq!(Histogram::new().percentiles(), None);
+    }
+
+    #[test]
+    fn percentiles_use_nearest_rank() {
+        let h = Histogram::new();
+        for ms in 1..=100 {
+            h.record(Duration::from_millis(ms) - Duration::from_micros(50));
+        }
+        let p = h.percentiles().unwrap();
+        assert_eq!(p.count, 100);
+        assert_eq!((p.p50_ms, p.p95_ms, p.p99_ms), (50.0, 95.0, 99.0));
+        assert_eq!(p.max_ms, 99.95);
+    }
+
+    #[test]
+    fn single_value_is_every_percentile() {
+        let h = Histogram::new();
+        h.record(Duration::from_micros(1234));
+        let p = h.percentiles().unwrap();
+        assert_eq!((p.p50_ms, p.p99_ms, p.max_ms), (1.234, 1.234, 1.234));
+    }
+
+    #[test]
+    fn values_past_the_last_bucket_keep_the_exact_max() {
+        let h = Histogram::new();
+        h.record(Duration::from_millis(1));
+        h.record(Duration::from_secs(42));
+        let p = h.percentiles().unwrap();
+        assert_eq!(p.p99_ms, 42_000.0);
+        assert_eq!(p.max_ms, 42_000.0);
+    }
+
+    #[test]
+    fn violations_are_counted_by_kind() {
+        let stats = Stats::new(1);
+        for kind in [
+            Violation::UnknownMove,
+            Violation::UnknownMove,
+            Violation::PlayerCap,
+        ] {
+            stats.violation(
+                0,
+                Finding {
+                    kind,
+                    detail: String::new(),
+                },
+            );
+        }
+        assert_eq!(
+            stats.violations(),
+            [(Violation::UnknownMove, 2), (Violation::PlayerCap, 1)]
+        );
+    }
+}
