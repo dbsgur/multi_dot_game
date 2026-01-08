@@ -1,5 +1,203 @@
-mod check;
-mod metrics;
-mod stats;
+//! 봇을 많이 접속시켜 게임 서버가 버티는지 재는 부하 테스트.
 
-fn main() {}
+mod api;
+mod behavior;
+mod bot;
+mod check;
+mod map;
+mod metrics;
+mod report;
+mod stats;
+mod transport;
+mod watcher;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail, ensure};
+use clap::{Parser, ValueEnum};
+use protocol::PROTOCOL_VERSION;
+use rand::RngExt;
+use serde::Serialize;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio::time::{interval, sleep, timeout};
+
+use crate::api::{Api, describe};
+use crate::behavior::Behavior;
+use crate::bot::Shared;
+use crate::map::Map;
+use crate::report::Report;
+use crate::stats::Stats;
+use crate::transport::WtEndpoints;
+use crate::watcher::{SAMPLE_EVERY, Watcher};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Transport {
+    /// WebSocket
+    Ws,
+    /// WebTransport
+    Wt,
+    /// 반씩 섞음
+    Mixed,
+}
+
+/// 봇을 접속시켜 서버를 측정하고, 기준을 넘으면 종료 코드 1을 돌려준다.
+#[derive(Debug, Parser, Serialize)]
+pub struct Args {
+    /// 봇 수
+    #[arg(long, default_value_t = 1000, value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=20_000))]
+    count: usize,
+    /// 모두 접속한 뒤 측정할 시간(초)
+    #[arg(long, default_value_t = 3600, value_parser = clap::value_parser!(u64).range(1..))]
+    duration: u64,
+    /// 서버의 HTTP 주소
+    #[arg(long, default_value = "http://127.0.0.1:8090")]
+    api: String,
+    #[arg(long, value_enum, default_value = "mixed")]
+    transport: Transport,
+    /// 초당 접속시킬 봇 수
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    ramp: u32,
+    #[arg(long, value_enum, default_value = "walk")]
+    behavior: Behavior,
+    /// 봇 하나가 1분에 보낼 채팅 수
+    #[arg(long, default_value_t = 0.0)]
+    chat_rate: f64,
+    /// /metrics를 읽을 운영자 토큰
+    #[arg(long, env = "ADMIN_TOKEN", hide_env_values = true)]
+    #[serde(skip)]
+    admin_token: Option<String>,
+    /// 결과를 JSON으로 저장할 경로
+    #[arg(long)]
+    #[serde(skip)]
+    report: Option<PathBuf>,
+    /// 틱의 99%가 끝나야 하는 시간(ms)
+    #[arg(long, default_value_t = 30.0)]
+    max_tick_ms: f64,
+}
+
+#[tokio::main(worker_threads = 4)]
+async fn main() -> ExitCode {
+    match run(Args::parse()).await {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("오류: {}", describe(&e));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(args: Args) -> Result<bool> {
+    // 워크스페이스를 함께 빌드하면 암호 구현이 둘이 되어 rustls가 스스로 고르지 못한다.
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .expect("first install");
+
+    let shared = Arc::new(prepare(&args).await?);
+    let (stop, stopped) = watch::channel(false);
+    let mut bots = JoinSet::new();
+    let mut watcher = Watcher::new(&shared);
+
+    println!("봇 {}개를 초당 {}개씩 접속시킨다", args.count, args.ramp);
+    tokio::select! {
+        ramped = ramp_up(&args, &shared, &stopped, &mut bots, &mut watcher) => ramped?,
+        _ = tokio::signal::ctrl_c() => bail!("접속하는 중에 중단함"),
+    }
+    println!("{}초 동안 측정한다", args.duration);
+    let window = watcher.measure(Duration::from_secs(args.duration)).await?;
+
+    stop.send_replace(true);
+    while bots.join_next().await.is_some() {}
+    if let Some(wt) = &shared.wt {
+        // 서버가 사라졌으면 답이 오지 않으므로 잠깐만 기다린다.
+        let _ = timeout(Duration::from_secs(3), wt.wait_idle()).await;
+    }
+
+    let report = Report::new(&args, &shared.stats, window);
+    report.print();
+    if let Some(path) = &args.report {
+        std::fs::write(path, serde_json::to_vec_pretty(&report)?)
+            .with_context(|| format!("{}에 쓸 수 없다", path.display()))?;
+        println!("보고서: {}", path.display());
+    }
+    Ok(report.pass)
+}
+
+/// 한 시간을 재고 나서야 설정이 틀린 것을 알지 않도록 필요한 것을 먼저 모두 확인한다.
+async fn prepare(args: &Args) -> Result<Shared> {
+    let api = Api::new(&args.api, args.admin_token.clone())?;
+    let map = Map::load()?;
+    let info = api.info().await.context("/api/info를 읽을 수 없다")?;
+    ensure!(
+        info.protocol == PROTOCOL_VERSION,
+        "프로토콜 버전이 다르다: 서버 {}, 봇 {PROTOCOL_VERSION}",
+        info.protocol
+    );
+    ensure!(
+        info.map_hash == map.hash,
+        "맵이 다르다: 서버 {:#010x}, 봇 {:#010x}. 봇을 다시 빌드할 것",
+        info.map_hash,
+        map.hash
+    );
+    api.ticks().await.context("/metrics를 읽을 수 없다")?;
+
+    let wt = match (args.transport, &info.wt) {
+        (Transport::Ws, _) => None,
+        (_, None) => bail!("서버가 WebTransport를 켜지 않았다. --transport ws로 실행할 것"),
+        (Transport::Wt, Some(info)) => Some(WtEndpoints::new(info, args.count)?),
+        (Transport::Mixed, Some(info)) => Some(WtEndpoints::new(info, args.count.div_ceil(2))?),
+    };
+    Ok(Shared {
+        api,
+        map,
+        stats: Stats::new(args.count),
+        behavior: args.behavior,
+        chat_rate: args.chat_rate,
+        name_tag: rand::rng().random(),
+        wt,
+    })
+}
+
+async fn ramp_up(
+    args: &Args,
+    shared: &Arc<Shared>,
+    stopped: &watch::Receiver<bool>,
+    bots: &mut JoinSet<()>,
+    watcher: &mut Watcher<'_>,
+) -> Result<()> {
+    let stats = &shared.stats;
+    let mut joins = interval(Duration::from_secs(1) / args.ramp);
+    let mut samples = interval(SAMPLE_EVERY);
+    let mut next = 0;
+    while stats.joined.load(Relaxed) + stats.failed.load(Relaxed) < args.count as u64 {
+        tokio::select! {
+            _ = joins.tick(), if next < args.count => {
+                let shared = Arc::clone(shared);
+                let stopped = stopped.clone();
+                let use_wt = match args.transport {
+                    Transport::Ws => false,
+                    Transport::Wt => true,
+                    Transport::Mixed => next % 2 == 1,
+                };
+                bots.spawn(async move { bot::run(&shared, next, use_wt, stopped).await });
+                next += 1;
+            }
+            _ = samples.tick() => watcher.sample().await,
+            () = sleep(Duration::from_millis(100)), if next == args.count => {}
+        }
+    }
+    for (reason, count) in stats.join_failures() {
+        println!("접속 실패: {reason} ({count}번)");
+    }
+    ensure!(
+        stats.joined.load(Relaxed) > 0,
+        "봇이 하나도 접속하지 못했다"
+    );
+    Ok(())
+}
