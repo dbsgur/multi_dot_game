@@ -7,7 +7,7 @@
 | 에셋 | 라이선스 | 비고 |
 |---|---|---|
 | `client/art`의 자체 생성 도트 그림 | 프로젝트 자체 제작물 | 코드로 직접 그려 외부 표기 의무 없음. `client/art/build.mjs`가 생성 |
-| [Galmuri 글꼴](https://github.com/quiple/galmuri) (npm `galmuri`) | SIL OFL 1.1 | 상업 이용·수정·웹 게임 동봉 가능. 글꼴만 따로 판매 금지, 저작권·라이선스 전문을 함께 배포, 수정본도 OFL 유지. 저작권 줄에 예약 글꼴 이름(RFN) 지정 없음. AI·NFT 조항은 OFL에 없음 |
+| [Galmuri 글꼴](https://github.com/quiple/galmuri) (npm `galmuri`) | SIL OFL 1.1 | 상업 이용·수정·웹 게임 동봉 가능. 글꼴만 따로 판매 금지, 저작권·라이선스 전문을 함께 배포, 수정본도 OFL 유지. 저장소의 라이선스에는 예약 글꼴 이름(RFN)이 없지만 npm 패키지의 `galmuri.css`에는 있다고 적혀 있어, 서브셋을 만들지 않고 원본 woff2를 그대로 쓴다. AI·NFT 조항은 OFL에 없음 |
 
 Galmuri 표기문(배포본에 [OFL 전문](https://github.com/quiple/galmuri/blob/main/ofl.md)도 함께 넣는다):
 
