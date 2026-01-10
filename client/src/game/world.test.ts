@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import tileData from '@shared/data/tiles.json' with { type: 'json' };
+import { Dir, PlayerFlag, type ServerMsg } from '../net/protocol';
+import { MAP_SIZE, WorldMap, fnv1a } from './map';
+import { World } from './world';
+import { zoneIndexAt } from './zones';
+
+const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
+const welcome: ServerMsg = {
+  type: 'Welcome', version: 1, self_id: 7, map_hash: 1, x: 128, y: 127, dir: Dir.Down, job: 1,
+  guest: true, admin: false, name: '나그네',
+};
+const enter = (id: number, x = 130, y = 127): ServerMsg => ({
+  type: 'EnterPlayer', id, x, y, dir: Dir.Left, job: 0, level: 3, hp_pct: 100, weapon: 1,
+  flags: PlayerFlag.Admin, name: `손님${id}`,
+});
+
+describe('World', () => {
+  let world: World;
+  beforeEach(() => {
+    const cells = new Uint8Array(MAP_SIZE * MAP_SIZE);
+    cells[127 * MAP_SIZE + 129] = WATER;
+    world = new World(new WorldMap(cells));
+    world.apply({ tick: 100, msgs: [welcome, enter(7), enter(8)] }, 1000);
+  });
+
+  it('나와 주변 사람을 따로 담는다', () => {
+    expect(world.self).toEqual({ id: 7, name: '나그네', job: 1, admin: false });
+    expect(world.me.pose(1000)).toMatchObject({ x: 128, y: 127 });
+    expect([...world.entities.keys()]).toEqual([8]);
+    expect(world.entities.get(8)).toMatchObject({ kind: 'player', name: '손님8', admin: true });
+  });
+
+  it('맵의 벽과 물로는 걷지 않는다', () => {
+    expect(world.me.step(Dir.Right, 1000)).toEqual({ seq: 1, dir: Dir.Right });
+    expect(world.me.pose(1300).x).toBe(128);
+  });
+
+  it('모르는 id의 이동과 나간 사람의 이동은 무시한다', () => {
+    const moves = [
+      { id: 8, x: 131, y: 127, dir: Dir.Right },
+      { id: 999, x: 1, y: 1, dir: Dir.Up },
+    ];
+    world.apply({ tick: 101, msgs: [{ type: 'Moves', moves }] }, 1100);
+    expect(world.entities.get(8)!.motion.sample(5000).x).toBe(131);
+    world.apply({ tick: 102, msgs: [{ type: 'Leave', ids: [8] }, { type: 'Moves', moves }] }, 1200);
+    expect(world.entities.size).toBe(0);
+  });
+
+  it('id를 다시 쓴 사람에게 옛 데이터그램이 섞이지 않는다', () => {
+    world.apply({ tick: 110, msgs: [{ type: 'Leave', ids: [8] }, enter(8, 140, 120)] }, 2000);
+    const moves = [{ id: 8, x: 131, y: 127, dir: Dir.Right }];
+    world.apply({ tick: 109, msgs: [{ type: 'Moves', moves }] }, 2010);
+    expect(world.entities.get(8)!.motion.sample(5000)).toMatchObject({ x: 140, y: 120 });
+  });
+
+  it('순간이동은 나와 다른 사람을 구분한다', () => {
+    const teleport = (id: number): ServerMsg => ({ type: 'Teleport', id, x: 10, y: 20 });
+    world.apply({ tick: 103, msgs: [teleport(7), teleport(8), teleport(999)] }, 1300);
+    expect(world.me.pose(1300)).toMatchObject({ x: 10, y: 20 });
+    expect(world.entities.get(8)!.motion.sample(1300)).toMatchObject({ x: 10, y: 20 });
+  });
+
+  it('지난 틱을 달고 오는 Pong 때문에 움직임이 늦어지지 않는다', () => {
+    const step = (tick: number, x: number): void => {
+      const moves = [{ id: 8, x, y: 127, dir: Dir.Right }];
+      world.apply({ tick, msgs: [{ type: 'Moves', moves }] }, tick * 100);
+    };
+    step(103, 131);
+    for (let i = 0; i < 50; i++) {
+      world.apply({ tick: 103, msgs: [{ type: 'Pong', t: 0 }] }, 10_700);
+    }
+    step(108, 132);
+    expect(world.entities.get(8)!.motion.sample(10_880 + 150).x).toBeCloseTo(131.5);
+  });
+
+  it('서버가 다시 떠서 틱이 0부터 시작해도 움직임을 따라간다', () => {
+    world.apply({ tick: 1, msgs: [welcome, enter(8)] }, 60_000);
+    const moves = [{ id: 8, x: 131, y: 127, dir: Dir.Right }];
+    world.apply({ tick: 4, msgs: [{ type: 'Moves', moves }] }, 60_300);
+    expect(world.entities.get(8)!.motion.sample(60_301).x).toBe(130);
+    expect(world.entities.get(8)!.motion.sample(60_800).x).toBe(131);
+  });
+});
+
+describe('맵과 구역', () => {
+  it('FNV-1a 32비트', () => {
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    expect(fnv1a(bytes(''))).toBe(0x811c9dc5);
+    expect(fnv1a(bytes('a'))).toBe(0xe40c292c);
+    expect(fnv1a(bytes('foobar'))).toBe(0xbf9cf968);
+  });
+
+  it.each([
+    [104, 151, 0], [103, 128, 1], [152, 128, 1], [73, 182, 1], [72, 128, 2], [36, 219, 2],
+    [35, 128, 3], [228, 236, 3], [0, 0, 3],
+  ])('(%i, %i)은 %i번 구역', (x, y, zone) => {
+    expect(zoneIndexAt(x, y)).toBe(zone);
+  });
+});
