@@ -1,0 +1,23 @@
+/** 지도와 대용 그림에 쓰는 타일 색. */
+export const TILE_COLORS: Readonly<Record<string, string>> = {
+  grass: '#70875d',
+  flowers: '#7f9363',
+  path: '#c6a67b',
+  plaza: '#d2c5ad',
+  water: '#526d8d',
+  tree: '#3f5548',
+  rock: '#8b8487',
+  wall: '#686270',
+  house: '#c6b26e',
+  dry_grass: '#a89456',
+  dirt: '#a68260',
+  dead_tree: '#5b3e38',
+  ash: '#4b4557',
+  cracked: '#686270',
+  dark_tree: '#312c3d',
+  altar: '#7d6498',
+  bridge: '#82604b',
+  shop_npc: '#e8b650',
+  smith_npc: '#e08d64',
+  fence: '#82604b',
+};
