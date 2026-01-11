@@ -47,6 +47,12 @@ describe('World', () => {
     expect(world.entities.size).toBe(0);
   });
 
+  it('나타난 틱에 걸은 걸음도 따라간다', () => {
+    const moves = [{ id: 9, x: 131, y: 127, dir: Dir.Right }];
+    world.apply({ tick: 101, msgs: [enter(9), { type: 'Moves', moves }] }, 1100);
+    expect(world.entities.get(9)!.motion.sample(5000)).toMatchObject({ x: 131, dir: Dir.Right });
+  });
+
   it('id를 다시 쓴 사람에게 옛 데이터그램이 섞이지 않는다', () => {
     world.apply({ tick: 110, msgs: [{ type: 'Leave', ids: [8] }, enter(8, 140, 120)] }, 2000);
     const moves = [{ id: 8, x: 131, y: 127, dir: Dir.Right }];

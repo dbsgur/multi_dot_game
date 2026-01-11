@@ -26,18 +26,21 @@ interface Waypoint {
 export class RemoteMotion {
   private readonly tween: Tween;
   private readonly queue: Waypoint[] = [];
+  private lastTick: number;
   /** 늦게 온 갱신 때문에 생긴 화면 위치 차이. 짧은 시간에 걸쳐 0으로 줄인다. */
   private errorX = 0;
   private errorY = 0;
   private sampledAt = 0;
 
   constructor(
-    private lastTick: number,
+    tick: number,
     x: number,
     y: number,
     private dir: number,
     private readonly gait: Gait,
   ) {
+    // 서버는 나타난 칸을 먼저 쓰고 같은 틱에 걸은 걸음을 이어서 쓴다.
+    this.lastTick = tick - 1;
     this.tween = new Tween(x, y);
   }
 
