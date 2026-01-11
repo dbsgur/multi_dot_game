@@ -1,5 +1,5 @@
 import { Container, type Renderer, autoDetectRenderer } from 'pixi.js';
-import type { WorldMap } from '../game/map';
+import { MAP_SIZE, type WorldMap } from '../game/map';
 import type { Pose } from '../game/motion';
 import type { World } from '../game/world';
 import { Actor, type Layers, type Look } from './actor';
@@ -34,7 +34,9 @@ export class Scene {
       // 입력과 접근성은 DOM으로 처리하므로 Pixi의 이벤트·접근성·필터 묶음을 받지 않는다.
       skipExtensionImports: true,
     });
-    return new Scene(renderer, canvas, map, sheet);
+    const scene = new Scene(renderer, canvas, map, sheet);
+    scene.warmUp();
+    return scene;
   }
 
   private constructor(
@@ -56,6 +58,19 @@ export class Scene {
     this.stage.addChild(this.field, this.overlay);
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  /**
+   * 셰이더는 처음 쓸 때 만들어지고, 처음 온 컴퓨터에서는 그동안 화면이 0.1초 넘게 멈춘다.
+   * 게임에 들어간 순간에 멈추지 않도록 바닥, 캐릭터, 이름, 말풍선을 미리 한 번 그린다.
+   */
+  private warmUp(): void {
+    const actor = this.createActor({ kind: 'player', job: 0 }, '가', 'player');
+    actor.say('가', 0);
+    // 화면 밖에 둔다.
+    actor.update({ x: -MAP_SIZE, y: -MAP_SIZE, dir: 0, frame: 0 }, this.camera, 0);
+    this.draw({ x: MAP_SIZE / 2, y: MAP_SIZE / 2 }, null, 0);
+    actor.destroy();
   }
 
   /** `world`가 없으면 `focus`가 비추는 마을만 그린다. */
