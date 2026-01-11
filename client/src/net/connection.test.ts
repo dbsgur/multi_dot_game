@@ -98,7 +98,7 @@ describe('Connection', () => {
     await flush();
     peers[0]!.push(welcome);
     peers[0]!.hangUp();
-    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1 });
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: null });
     await vi.advanceTimersByTimeAsync(1000);
     expect(peers).toHaveLength(2);
 
@@ -114,7 +114,7 @@ describe('Connection', () => {
     peers[2]!.push(welcome);
     await vi.advanceTimersByTimeAsync(6000);
     peers[2]!.hangUp();
-    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1 });
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: null });
   });
 
   it.each([
@@ -136,14 +136,20 @@ describe('Connection', () => {
     expect(peers[0]!.closed).toBe(true);
   });
 
-  it('서버 점검으로 끊긴 것은 다시 접속한다', async () => {
-    const { connection, peers } = setup();
+  it('서버가 가득 찼거나 점검 중이면 이유를 알리고 다시 접속한다', async () => {
+    const { connection, peers, states } = setup();
     connection.start();
     await flush();
-    peers[0]!.push(welcome, { type: 'Kick', reason: KickReason.Shutdown, text: '점검' });
+    peers[0]!.push({ type: 'Kick', reason: KickReason.ServerFull, text: '가득 참' });
     peers[0]!.hangUp();
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: '가득 참' });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(peers).toHaveLength(2);
+    peers[1]!.push(welcome, { type: 'Kick', reason: KickReason.Shutdown, text: '점검' });
+    peers[1]!.hangUp();
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 2, text: '점검' });
+    await vi.advanceTimersByTimeAsync(2000);
+    peers[2]!.hangUp();
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 3, text: null });
   });
 
   it.each([{ protocol: 2, map_hash: MAP_HASH }, { protocol: 1, map_hash: 1 }])(
@@ -175,7 +181,7 @@ describe('Connection', () => {
     connection.start();
     await flush();
     peers[0]!.raw(Uint8Array.of(1, 0, 0, 0, 0xff));
-    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1 });
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: null });
     expect(error).toHaveBeenCalled();
   });
 

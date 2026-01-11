@@ -28,7 +28,8 @@ export class ConnectionOverlay {
     if (state.phase === 'ended') {
       this.render(state.text, this.buttonFor(state.reason));
     } else if (state.phase === 'waiting') {
-      this.render(`연결이 끊겨 다시 접속하고 있습니다. (${state.attempt}번째 시도)`);
+      const reason = state.text === null ? '연결이 끊겨' : `${state.text} 저절로`;
+      this.render(`${reason} 다시 접속하고 있습니다. (${state.attempt}번째 시도)`);
     } else if (this.message.textContent === '') {
       this.render('접속하고 있습니다.');
     }

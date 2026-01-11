@@ -22,7 +22,8 @@ export type EndReason = 'outdated' | 'bad_token' | 'replaced' | 'banned' | 'kick
 export type ConnectionState =
   | { phase: 'connecting' }
   | { phase: 'online' }
-  | { phase: 'waiting'; attempt: number }
+  /** `text`는 서버가 끊으면서 알려 준 이유. */
+  | { phase: 'waiting'; attempt: number; text: string | null }
   | { phase: 'ended'; reason: EndReason; text: string };
 
 /** 다시 접속해도 소용없거나, 저절로 다시 접속하면 안 되는 사유. */
@@ -128,10 +129,9 @@ export class Connection {
       else if (msg.type === 'Pong') this.rtt = ((performance.now() >>> 0) - msg.t) >>> 0;
       else if (msg.type === 'Kick') {
         const reason = FINAL_KICKS[msg.reason];
-        if (reason) {
-          this.end(reason, reason === 'outdated' ? OUTDATED_TEXT : msg.text);
-          return;
-        }
+        if (reason) this.end(reason, reason === 'outdated' ? OUTDATED_TEXT : msg.text);
+        else this.retry(msg.text);
+        return;
       }
     }
     if (this.online) this.options.onFrame(frame);
@@ -160,7 +160,7 @@ export class Connection {
     this.send({ type: 'Ping', t: now >>> 0 });
   }
 
-  private retry(): void {
+  private retry(text: string | null = null): void {
     if (this.online && performance.now() - this.onlineAt > STABLE_MS) this.attempt = 0;
     this.drop();
     this.attempt += 1;
@@ -168,7 +168,7 @@ export class Connection {
     const limit = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (this.attempt - 1));
     const delay = limit * (0.5 + Math.random() / 2);
     this.retryTimer = setTimeout(() => void this.open(), delay);
-    this.options.onState({ phase: 'waiting', attempt: this.attempt });
+    this.options.onState({ phase: 'waiting', attempt: this.attempt, text });
   }
 
   private end(reason: EndReason, text: string): void {
