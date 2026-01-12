@@ -3,7 +3,7 @@ import type { WorldMap } from './game/map';
 import { World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
-import { Channel, type ServerFrame, type ServerMsgOf } from './net/protocol';
+import { Channel, RejectCode, type ServerFrame, type ServerMsgOf } from './net/protocol';
 import type { Dial } from './net/transport';
 import { REJECT_TEXT } from './reject-text';
 import type { Scene } from './render/scene';
@@ -33,6 +33,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly overlay: ConnectionOverlay;
   private readonly scene: Scene;
+  private readonly character: SavedCharacter;
   private readonly listeners = new AbortController();
   private readonly onlineTimer: ReturnType<typeof setInterval>;
   private hudUpdatedAt = 0;
@@ -40,6 +41,7 @@ export class Game {
 
   constructor({ root, map, scene, dial, character }: GameOptions) {
     this.scene = scene;
+    this.character = character;
     this.world = new World(map);
     this.finished = new Promise((resolve) => {
       this.leave = (notice) => {
@@ -89,6 +91,7 @@ export class Game {
       if (msg.type === 'Chat') this.showChat(msg);
       else if (msg.type === 'Reject') {
         this.hud.chat.add('system', REJECT_TEXT[msg.code] ?? '요청이 거절되었습니다.');
+        if (msg.code === RejectCode.ChatLimit) this.hud.chat.restore();
       }
     }
   }
@@ -102,16 +105,17 @@ export class Game {
     }
   }
 
-  private sendChat(text: string): void {
-    if (!this.connection.send({ type: 'Chat', text })) {
-      this.hud.chat.add('system', '연결이 끊겨 보내지 못했습니다.');
-    }
+  private sendChat(text: string): boolean {
+    const sent = this.connection.send({ type: 'Chat', text });
+    if (!sent) this.hud.chat.add('system', '연결이 끊겨 보내지 못했습니다.');
+    return sent;
   }
 
   private connectionChanged(state: ConnectionState): void {
     if (state.phase === 'ended' && state.reason === 'bad_token') {
-      forgetCharacter();
-      this.leave('저장된 캐릭터를 찾을 수 없습니다. 새로 시작해 주세요.');
+      const { token, name } = this.character;
+      forgetCharacter(token);
+      this.leave(`${name} 캐릭터를 찾을 수 없습니다.`);
       return;
     }
     if (state.phase === 'online') void this.refreshOnline();

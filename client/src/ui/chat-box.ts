@@ -22,7 +22,10 @@ export class ChatBox {
     attrs: { 'aria-label': '대화 입력', enterkeyhint: 'send' },
   });
 
-  constructor(onSend: (text: string) => void) {
+  private lastSent = '';
+
+  /** `onSend`는 보내지 못했으면 false를 돌려준다. */
+  constructor(onSend: (text: string) => boolean) {
     this.element = h('section', { className: 'chat', attrs: { 'aria-label': '채팅' } }, this.log, this.input);
     this.input.addEventListener('keydown', (event) => {
       // 한글 조합을 끝내는 Enter는 보내기가 아니다. Safari는 이때 isComposing 없이 229만 준다.
@@ -31,7 +34,11 @@ export class ChatBox {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       const text = this.input.value.trim();
-      if (text !== '') onSend(text);
+      if (text !== '') {
+        // 못 보낸 말은 다시 쓰지 않아도 되게 그대로 둔다.
+        if (!onSend(text)) return;
+        this.lastSent = text;
+      }
       this.input.value = '';
       // 보내고 나면 바로 다시 걸을 수 있게 한다.
       this.input.blur();
@@ -40,6 +47,11 @@ export class ChatBox {
 
   focus(): void {
     this.input.focus();
+  }
+
+  /** 서버가 받지 않은 말을 입력칸에 되돌린다. 그사이 새로 쓰던 말이 있으면 건드리지 않는다. */
+  restore(): void {
+    if (this.input.value === '') this.input.value = this.lastSent;
   }
 
   add(tone: ChatTone, text: string, name?: string): void {

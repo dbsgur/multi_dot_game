@@ -33,13 +33,15 @@ async function main(): Promise<void> {
   const dial = createDialer(preferredTransport());
   let notice: string | null = null;
   for (;;) {
+    const saved = loadCharacter();
     const character = await showTitle(ui, {
       sheet: await sheetReady,
-      saved: loadCharacter(),
+      saved,
       info: fetchInfo(),
       notice,
     });
-    saveCharacter(character);
+    // 이어할 때도 저장하면 그사이 다른 탭에서 만든 캐릭터를 덮어쓴다.
+    if (character !== saved) saveCharacter(character);
     game = await enter(character, sceneReady, await mapReady);
     notice = await game.finished;
     game = null;

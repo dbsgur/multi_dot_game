@@ -24,7 +24,9 @@ export function saveCharacter(character: SavedCharacter): void {
   }
 }
 
-export function forgetCharacter(): void {
+/** 그사이 다른 탭에서 만든 캐릭터는 지우지 않는다. 토큰을 잃으면 되찾을 수 없다. */
+export function forgetCharacter(token: string): void {
+  if (loadCharacter()?.token !== token) return;
   try {
     localStorage.removeItem(KEY);
   } catch {
