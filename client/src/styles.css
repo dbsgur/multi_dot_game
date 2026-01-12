@@ -413,11 +413,34 @@ input {
   border-color: var(--gold);
 }
 
+.hint,
+.touch-hint {
+  padding: 6px 8px;
+  background: rgb(29 26 38 / 55%);
+}
+
 .hint {
   right: 0;
   bottom: 0;
-  padding: 6px 8px;
-  background: rgb(29 26 38 / 55%);
+}
+
+/* 걷기는 아직 키보드로만 된다. 채팅창과 겹치지 않게 내 정보 아래에 둔다. */
+.touch-hint {
+  display: none;
+  top: 64px;
+  left: 0;
+  max-width: calc(100% - 116px);
+  word-break: keep-all;
+}
+
+@media (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+
+  .touch-hint {
+    display: block;
+  }
 }
 
 .overlay {

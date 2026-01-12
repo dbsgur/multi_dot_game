@@ -15,7 +15,7 @@ export class Hud {
   private readonly ping = h('span');
   private readonly element: HTMLElement;
 
-  constructor(root: HTMLElement, map: WorldMap, onSend: (text: string) => void) {
+  constructor(root: HTMLElement, map: WorldMap, onSend: (text: string) => boolean) {
     this.chat = new ChatBox(onSend);
     this.minimap = new Minimap(map);
     this.element = h(
@@ -30,6 +30,7 @@ export class Hud {
       this.minimap.element,
       this.chat.element,
       h('p', { className: 'hint' }, '이동 방향키 · WASD'),
+      h('p', { className: 'touch-hint' }, '키보드가 있어야 걸을 수 있습니다.'),
     );
     root.append(this.element);
   }
