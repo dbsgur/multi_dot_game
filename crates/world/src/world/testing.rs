@@ -71,9 +71,10 @@ impl Client {
         }
     }
 
+    /// 브라우저(`remote-motion.ts`)와 같은 규칙이다.
     fn apply(&mut self, tick: u32, m: &protocol::Move) {
         if let Some(seen) = self.others.get_mut(&m.id)
-            && tick >= seen.tick
+            && tick > seen.tick
         {
             *seen = Seen {
                 pos: Pos::new(m.x, m.y),

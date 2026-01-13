@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+
 use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, Wire, player_flag};
 
+use crate::TICKS_PER_SEC;
 use crate::chat::ChatLimiter;
 use crate::grid::Grid;
 use crate::ids::IdPool;
@@ -94,6 +97,16 @@ impl Player {
 }
 
 const NO_SLOT: u16 = u16::MAX;
+/// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한보다 짧으면 안 된다.
+const REMEMBER_TICKS: u32 = 10 * TICKS_PER_SEC;
+
+/// 너무 자주 하지 못하게 막는 상태. 나갔다 바로 들어와도 이어진다.
+#[derive(Default)]
+struct Limits {
+    chat: ChatLimiter,
+    /// [`StepQueue::ready_at`]
+    step_ready_at: u32,
+}
 
 /// 맵 하나의 모든 상태.
 ///
@@ -108,6 +121,10 @@ pub struct World {
     /// 자리 번호별로 이번 틱의 이동.
     pub(crate) traces: Vec<Trace>,
     pub(crate) words: WordFilter,
+    /// 지난 틱 뒤에 들어와 아직 보이는 목록이 없는 자리.
+    joined: Vec<u16>,
+    /// 방금 나간 사람의 이름별로, 나간 틱과 제한 상태.
+    departed: HashMap<String, (u32, Limits)>,
     rng: Rng,
     ids: IdPool,
     slot_of: Vec<u16>,
@@ -127,6 +144,8 @@ impl World {
             views: Views::new(capacity, capacity, VIEW_CAP),
             traces: vec![Trace::Still; capacity],
             words: WordFilter::default(),
+            joined: Vec::new(),
+            departed: HashMap::new(),
             rng: Rng::new(config.seed),
             ids: IdPool::new(),
             slot_of: vec![NO_SLOT; usize::from(u16::MAX) + 1],
@@ -157,6 +176,11 @@ impl World {
                 spawns[self.rng.below(spawns.len())]
             });
 
+        let limits = self
+            .departed
+            .remove(&save.name)
+            .map_or_else(Limits::default, |(_, limits)| limits);
+
         let mut player = Player {
             id,
             name: save.name,
@@ -166,9 +190,9 @@ impl World {
             admin: save.admin,
             pos,
             dir: save.dir,
-            steps: StepQueue::default(),
+            steps: StepQueue::new(limits.step_ready_at),
             settle_at: None,
-            chat: ChatLimiter::default(),
+            chat: limits.chat,
             out: new_frame(),
         };
         player.send(&ServerMsg::Welcome {
@@ -187,7 +211,7 @@ impl World {
         self.players[usize::from(slot)] = Some(player);
         self.slot_of[usize::from(id)] = slot;
         self.grid.insert(slot, pos);
-        self.refresh_view(slot);
+        self.joined.push(slot);
         Some(id)
     }
 
@@ -205,7 +229,13 @@ impl World {
         self.slot_of[usize::from(id)] = NO_SLOT;
         self.free_slots.push(slot);
         self.ids.give_back(id);
-        Some(player.save())
+        let save = player.save();
+        let limits = Limits {
+            step_ready_at: player.steps.ready_at(),
+            chat: player.chat,
+        };
+        self.departed.insert(player.name, (self.tick, limits));
+        Some(save)
     }
 
     /// 지금 저장할 상태.
@@ -230,10 +260,19 @@ impl World {
     pub fn tick(&mut self, mut sink: impl FnMut(u16, Output<'_>)) {
         self.tick += 1;
         self.advance_steps();
+        // 이동 뒤에 계산해야 `Enter*`의 좌표가 이 프레임의 틱과 맞는다.
         for slot in 0..self.players.len() as u16 {
             if (self.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
                 self.refresh_view(slot);
             }
+        }
+        for slot in std::mem::take(&mut self.joined) {
+            self.refresh_view(slot);
+        }
+        if self.tick.is_multiple_of(REMEMBER_TICKS) {
+            let now = self.tick;
+            self.departed
+                .retain(|_, (at, _)| now - *at < REMEMBER_TICKS);
         }
 
         for (slot, player) in self.players.iter_mut().enumerate() {

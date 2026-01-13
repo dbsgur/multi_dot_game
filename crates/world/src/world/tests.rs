@@ -41,6 +41,61 @@ fn joining_sends_welcome_then_everyone_nearby() {
 }
 
 #[test]
+fn someone_walking_the_moment_i_join_is_shown_where_they_went() {
+    let mut sim = Sim::new();
+    let walker = sim.join_at("가", 100, 100);
+    sim.tick(walker);
+    let me = sim.join_at("나", 105, 100);
+    sim.step(walker, 1, RIGHT);
+    sim.advance();
+    let seen = &sim.clients[&me].others[&walker];
+    assert_eq!((seen.pos, seen.dir), (Pos::new(101, 100), RIGHT));
+}
+
+#[test]
+fn rejoining_does_not_reset_the_limits() {
+    let mut sim = Sim::new();
+    let mut id = sim.join_at("가", 100, 100);
+    let rejoin = |sim: &mut Sim, id: &mut u16| {
+        let pos = sim.leave(*id).pos.unwrap();
+        *id = sim.join_at("가", pos.x, pos.y);
+        sim.tick(*id);
+    };
+
+    let mut said = 0;
+    for _ in 0..4 {
+        for _ in 0..3 {
+            sim.say(id, "안녕");
+        }
+        let msgs = sim.tick(id);
+        said += msgs
+            .iter()
+            .filter(|m| matches!(m, ServerMsg::Chat { .. }))
+            .count();
+        rejoin(&mut sim, &mut id);
+    }
+    assert_eq!(said, 5);
+
+    let start = sim.world.save(id).unwrap().pos.unwrap().x;
+    for _ in 0..30 {
+        for seq in 1..=3 {
+            sim.step(id, seq, RIGHT);
+        }
+        sim.tick(id);
+        rejoin(&mut sim, &mut id);
+    }
+    let walked = sim.world.save(id).unwrap().pos.unwrap().x - start;
+    assert!(walked <= 60 / 3 + 1, "60틱에 {walked}칸");
+
+    // 기억해 둔 것은 시간이 지나면 지운다.
+    sim.leave(id);
+    for _ in 0..2 * REMEMBER_TICKS {
+        sim.advance();
+    }
+    assert!(sim.world.departed.is_empty());
+}
+
+#[test]
 fn newcomers_start_in_town_and_bad_positions_are_corrected() {
     let mut sim = Sim::new();
     sim.wall(200, 200);

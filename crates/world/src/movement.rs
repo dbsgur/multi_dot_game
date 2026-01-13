@@ -21,7 +21,6 @@ pub(crate) struct Step {
 }
 
 /// 한 사람의 걸음 요청 줄.
-#[derive(Default)]
 pub(crate) struct StepQueue {
     waiting: [Option<Step>; QUEUE_LEN],
     /// 이 틱부터 다음 칸으로 갈 수 있다.
@@ -29,6 +28,17 @@ pub(crate) struct StepQueue {
 }
 
 impl StepQueue {
+    pub fn new(ready_at: u32) -> Self {
+        Self {
+            waiting: [None; QUEUE_LEN],
+            ready_at,
+        }
+    }
+
+    pub fn ready_at(&self) -> u32 {
+        self.ready_at
+    }
+
     /// 자리가 없으면 `false`.
     fn push(&mut self, step: Step) -> bool {
         match self.waiting.iter_mut().find(|slot| slot.is_none()) {
@@ -100,6 +110,10 @@ impl World {
             if to.is_some() || turned {
                 player.settle_at = Some(now + SETTLE_TICKS);
                 self.traces[usize::from(slot)] = Trace::moved(player);
+            } else if player.settle_at.is_some_and(|at| at <= now) {
+                // 보던 쪽 벽에 다시 부딪힌 것은 움직인 것이 아니므로 다시 알리는 일을 미루지 않는다.
+                player.settle_at = None;
+                self.traces[usize::from(slot)] = Trace::settled(player);
             }
         }
     }
@@ -215,6 +229,32 @@ mod tests {
         sim.step(id, 7, RIGHT);
         assert_eq!(acks(&mut sim, id), [(7, 101, 100, false)]);
         assert!(sim.moves(watcher).is_empty());
+    }
+
+    #[test]
+    fn bumping_into_a_wall_does_not_cancel_the_last_position_notice() {
+        for bump_after in 1..=8 {
+            let mut sim = Sim::new();
+            sim.wall(102, 100);
+            let id = sim.join_at("가", 100, 100);
+            let watcher = sim.join_at("나", 100, 103);
+            sim.tick(id);
+            sim.step(id, 1, RIGHT);
+            sim.tick(id);
+
+            let mut notices = 0;
+            for tick in 1..=30 {
+                if tick == bump_after {
+                    sim.step(id, 2, RIGHT);
+                }
+                sim.world.tick(|viewer, output| {
+                    if viewer == watcher && output.stream_frame().is_some() {
+                        notices += 1;
+                    }
+                });
+            }
+            assert_eq!(notices, 1, "{bump_after}틱 뒤에 부딪힘");
+        }
     }
 
     #[test]
