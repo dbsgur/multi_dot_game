@@ -13,7 +13,7 @@ use tokio::time::{self, MissedTickBehavior, timeout};
 use crate::app::App;
 use crate::game::{ClientLink, Command, Packet, SessionKey};
 use crate::limits::TokenBucket;
-use crate::link::{PING_EVERY, Sink, Source};
+use crate::link::{PING_EVERY, Received, Sink, Source};
 use crate::metrics::Metrics;
 use crate::store::TokenHash;
 
@@ -30,7 +30,7 @@ const PONG_QUEUE: usize = 8;
 const HELLO_OP: u8 = 0x01;
 
 pub async fn serve(app: Arc<App>, mut source: Source, sink: Sink) {
-    let Ok(Some(hello)) = timeout(HELLO_TIMEOUT, source.next()).await else {
+    let Ok(Some(hello)) = timeout(HELLO_TIMEOUT, source.next_frame()).await else {
         return;
     };
     let (packet_tx, packets) = mpsc::channel(SEND_QUEUE);
@@ -135,10 +135,13 @@ async fn read_loop(
         config.messages_burst,
         Instant::now(),
     );
-    while let Some(frame) = source.next().await {
+    while let Some(received) = source.next().await {
         if !bucket.take(Instant::now()) {
             return Some(kick::RATE_LIMIT);
         }
+        let Received::Frame(frame) = received else {
+            continue;
+        };
         match decode_client(&frame) {
             // 게임 루프를 거치지 않아야 네트워크 왕복 시간만 잴 수 있다.
             Ok(ClientMsg::Ping { t }) => _ = pongs.try_send(t),

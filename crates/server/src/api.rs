@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -19,9 +20,11 @@ use protocol::{MAX_CLIENT_FRAME, PROTOCOL_VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tokio::time::timeout;
 use tower_http::cors::CorsLayer;
 use world::CharacterSave;
 
+use crate::REQUEST_TIMEOUT;
 use crate::app::App;
 use crate::limits::ClientKey;
 use crate::link::{Sink, Source};
@@ -55,6 +58,7 @@ pub fn router(app: Arc<App>) -> anyhow::Result<Router> {
         .route("/ws", get(open_websocket))
         .fallback(async || ApiError::NOT_FOUND)
         .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn(limit_time))
         .layer(cors)
         .with_state(app))
 }
@@ -72,6 +76,11 @@ impl ApiError {
         StatusCode::BAD_REQUEST,
         "bad_request",
         "요청 형식이 올바르지 않습니다.",
+    );
+    const TIMEOUT: Self = Self::new(
+        StatusCode::REQUEST_TIMEOUT,
+        "timeout",
+        "요청이 너무 오래 걸려 끊었습니다.",
     );
     const SIGNUPS_CLOSED: Self = Self::new(
         StatusCode::FORBIDDEN,
@@ -138,6 +147,13 @@ impl From<anyhow::Error> for ApiError {
         tracing::error!(%error, "API 처리 실패");
         Self::INTERNAL
     }
+}
+
+/// 본문을 조금씩 보내며 연결을 붙잡고 있지 못하게 한다.
+async fn limit_time(request: Request, next: Next) -> Result<Response, ApiError> {
+    timeout(REQUEST_TIMEOUT, next.run(request))
+        .await
+        .map_err(|_| ApiError::TIMEOUT)
 }
 
 #[derive(Serialize)]

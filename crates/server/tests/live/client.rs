@@ -19,10 +19,11 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use wtransport::endpoint::ConnectOptions;
+use wtransport::quinn;
 use wtransport::tls::Sha256Digest;
 use wtransport::{ClientConfig, Connection, Endpoint, RecvStream, SendStream};
 
-const PATIENCE: Duration = Duration::from_secs(8);
+pub const PATIENCE: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Via {
@@ -150,16 +151,38 @@ pub async fn connect_web_transport(
     cert_hash: &str,
     origin: Option<&str>,
 ) -> anyhow::Result<Connection> {
-    let hash: [u8; 32] = STANDARD.decode(cert_hash)?.try_into().unwrap();
-    let config = ClientConfig::builder()
-        .with_bind_default()
-        .with_server_certificate_hashes([Sha256Digest::new(hash)])
-        .build();
+    let config = trusting(cert_hash);
     let mut options = ConnectOptions::builder(url);
     if let Some(origin) = origin {
         options = options.add_header("origin", origin);
     }
     Ok(Endpoint::client(config)?.connect(options.build()).await?)
+}
+
+fn trusting(cert_hash: &str) -> ClientConfig {
+    let hash: [u8; 32] = STANDARD.decode(cert_hash).unwrap().try_into().unwrap();
+    ClientConfig::builder()
+        .with_bind_default()
+        .with_server_certificate_hashes([Sha256Digest::new(hash)])
+        .build()
+}
+
+/// WebTransport 절차를 하나도 밟지 않은 QUIC 연결.
+pub async fn connect_quic(server: &Server) -> quinn::Connection {
+    let info = get(server, "/api/info").await.json();
+    let config = trusting(info["wt"]["cert_hash"].as_str().unwrap());
+    let url = info["wt"]["url"].as_str().unwrap();
+    let addr = url.trim_start_matches("https://").trim_end_matches("/wt");
+    quinn::Endpoint::client("127.0.0.1:0".parse().unwrap())
+        .unwrap()
+        .connect_with(
+            config.quic_config().clone(),
+            addr.parse().unwrap(),
+            "localhost",
+        )
+        .unwrap()
+        .await
+        .unwrap()
 }
 
 impl Client {
@@ -236,6 +259,13 @@ impl Client {
                 _ = send.write_all(&stream_header(frame.len())).await;
                 _ = send.write_all(&frame).await;
             }
+        }
+    }
+
+    /// WebSocket의 ping. 브라우저에서는 보낼 수 없다.
+    pub async fn websocket_ping(&mut self) {
+        if let Link::WebSocket(ws) = &mut self.link {
+            _ = ws.send(Message::Ping(Default::default())).await;
         }
     }
 

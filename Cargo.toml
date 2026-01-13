@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +10,10 @@ publish = false
 
 [workspace.dependencies]
 bytes = "1"
+
+# 이유는 vendor/wtransport/Cargo.toml에 있다.
+[patch.crates-io]
+wtransport = { path = "vendor/wtransport" }
 
 [profile.release]
 lto = "thin"

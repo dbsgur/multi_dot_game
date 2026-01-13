@@ -7,10 +7,12 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::time::timeout;
-use wtransport::endpoint::IncomingSession;
-use wtransport::endpoint::endpoint_side::Server;
-use wtransport::quinn::TransportConfig;
-use wtransport::{Endpoint, ServerConfig};
+use wtransport::endpoint::IncomingSessionFuture;
+use wtransport::quinn::crypto::rustls::QuicServerConfig;
+use wtransport::quinn::{
+    self, Endpoint, EndpointConfig, Incoming, ServerConfig, TokioRuntime, TransportConfig, VarInt,
+};
+use wtransport::{Connection, RecvStream, SendStream};
 
 use crate::app::App;
 use crate::limits::ClientKey;
@@ -37,22 +39,27 @@ const DATAGRAM_RECEIVE_BUFFER: usize = 16 * 1024;
 /// 세션용 하나와 게임용 하나, 그리고 HTTP/3가 쓰는 것들.
 const MAX_STREAMS: u32 = 8;
 
-pub fn open(addr: SocketAddr, certificate: &Certificate) -> Result<Endpoint<Server>> {
+pub fn open(addr: SocketAddr, certificate: &Certificate) -> Result<Endpoint> {
     let socket = bind(addr).with_context(|| format!("WebTransport 주소 {addr} 열기 실패"))?;
-    let config = ServerConfig::builder()
-        .with_bind_socket(socket)
-        .with_custom_tls_and_transport(certificate.for_web_transport()?, transport())
-        .build();
-    Ok(Endpoint::server(config)?)
+    Ok(Endpoint::new(
+        EndpointConfig::default(),
+        Some(server_config(certificate)?),
+        socket,
+        Arc::new(TokioRuntime),
+    )?)
 }
 
 /// 새로 들어오는 접속부터 새 인증서를 쓴다.
-pub fn reload(endpoint: &Endpoint<Server>, certificate: &Certificate) -> Result<()> {
-    let config = ServerConfig::builder()
-        .with_bind_default(0)
-        .with_custom_tls_and_transport(certificate.for_web_transport()?, transport())
-        .build();
-    Ok(endpoint.reload_config(config, false)?)
+pub fn reload(endpoint: &Endpoint, certificate: &Certificate) -> Result<()> {
+    endpoint.set_server_config(Some(server_config(certificate)?));
+    Ok(())
+}
+
+fn server_config(certificate: &Certificate) -> Result<ServerConfig> {
+    let crypto = QuicServerConfig::try_from(certificate.for_web_transport()?)?;
+    let mut config = ServerConfig::with_crypto(Arc::new(crypto));
+    config.transport_config(Arc::new(transport()));
+    Ok(config)
 }
 
 fn bind(addr: SocketAddr) -> std::io::Result<std::net::UdpSocket> {
@@ -83,9 +90,8 @@ fn transport() -> TransportConfig {
     config
 }
 
-pub async fn accept(app: Arc<App>, endpoint: Arc<Endpoint<Server>>) {
-    loop {
-        let incoming = endpoint.accept().await;
+pub async fn accept(app: Arc<App>, endpoint: Endpoint) {
+    while let Some(incoming) = endpoint.accept().await {
         let app = Arc::clone(&app);
         tokio::spawn(async move {
             if let Err(error) = open_session(app, incoming).await {
@@ -95,26 +101,31 @@ pub async fn accept(app: Arc<App>, endpoint: Arc<Endpoint<Server>>) {
     }
 }
 
-async fn open_session(app: Arc<App>, incoming: IncomingSession) -> Result<()> {
-    let request = timeout(HELLO_TIMEOUT, incoming).await??;
-    if request.path() != PATH {
-        request.not_found().await;
-        return Ok(());
+/// 어디서 끝나든 연결을 닫는다. 상대가 스트림을 쓰다 말면 wtransport가 띄운 작업이
+/// 연결을 계속 들고 있어서, 우리 쪽 핸들을 놓는 것만으로는 닫히지 않는다.
+struct CloseOnDrop(quinn::Connection);
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        self.0.close(VarInt::from_u32(0), b"");
     }
-    if !app.config.allows_origin(request.origin()) {
-        request.forbidden().await;
-        return Ok(());
-    }
+}
+
+async fn open_session(app: Arc<App>, incoming: Incoming) -> Result<()> {
+    let quic = timeout(HELLO_TIMEOUT, incoming).await??;
+    let _close = CloseOnDrop(quic.clone());
     // 주소를 속인 패킷이 남의 한도를 쓰지 못하게 연결이 맺어진 뒤에 센다.
-    let client = ClientKey::from(request.remote_address().ip());
+    let client = ClientKey::from(quic.remote_address().ip());
     let Some(permit) = app.connections.acquire(client) else {
-        request.too_many_requests().await;
+        quic.close(VarInt::from_u32(0), b"connection_limit");
         return Ok(());
     };
-
-    let connection = request.accept().await?;
     let gauge = app.metrics.count_connection(Transport::WebTransport);
-    let (stream, source) = timeout(HELLO_TIMEOUT, connection.accept_bi()).await??;
+
+    let accepted = timeout(HELLO_TIMEOUT, accept_session(&app, quic)).await??;
+    let Some((connection, stream, source)) = accepted else {
+        return Ok(());
+    };
     let sink = Sink::WebTransport { connection, stream };
     let tracker = app.sessions.clone();
     tracker
@@ -122,4 +133,23 @@ async fn open_session(app: Arc<App>, incoming: IncomingSession) -> Result<()> {
         .await;
     drop((gauge, permit));
     Ok(())
+}
+
+/// 세션을 맺고 브라우저가 게임용 스트림을 열 때까지 기다린다. 받을 수 없는 요청이면 `None`.
+async fn accept_session(
+    app: &App,
+    quic: quinn::Connection,
+) -> Result<Option<(Connection, SendStream, RecvStream)>> {
+    let request = IncomingSessionFuture::with_quic_connection(quic).await?;
+    if request.path() != PATH {
+        request.not_found().await;
+        return Ok(None);
+    }
+    if !app.config.allows_origin(request.origin()) {
+        request.forbidden().await;
+        return Ok(None);
+    }
+    let connection = request.accept().await?;
+    let (stream, source) = connection.accept_bi().await?;
+    Ok(Some((connection, stream, source)))
 }

@@ -5,15 +5,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::client::{
-    BOTH, Client, Via, config, connect_web_transport, connect_websocket, get, guest, http,
-    http_over, post_guest,
+    BOTH, Client, PATIENCE, Via, config, connect_quic, connect_web_transport, connect_websocket,
+    get, guest, http, http_over, post_guest,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use protocol::{ClientMsg, MAX_CLIENT_FRAME, PROTOCOL_VERSION, ServerMsg, dir, kick};
 use serde_json::json;
 use server::{Server, TlsFiles};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls;
 use tokio_tungstenite::tungstenite::Error as WsError;
@@ -79,6 +81,13 @@ async fn flooding_is_kicked() {
         }
         assert_eq!(client.kicked().await, Some(kick::RATE_LIMIT), "{via:?}");
     }
+
+    let token = guest(&server, "도배셋").await;
+    let (mut client, _) = Client::join(&server, Via::WebSocket, &token).await;
+    for _ in 0..300 {
+        client.websocket_ping().await;
+    }
+    assert_eq!(client.kicked().await, Some(kick::RATE_LIMIT));
     server.shutdown().await.unwrap();
 }
 
@@ -186,6 +195,78 @@ async fn connections_per_address_are_limited() {
     drop(first);
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(connect_websocket(&server, None).await.is_ok());
+    server.shutdown().await.unwrap();
+}
+
+/// 스트림을 쓰다 만 상대도 5초 뒤에는 끊기고, 그동안 한도에 세어진다.
+#[tokio::test(flavor = "multi_thread")]
+async fn half_open_web_transport_does_not_linger() {
+    let mut config = config();
+    config.connections_per_ip = 2;
+    let server = Server::start(config).await.unwrap();
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        let quic = connect_quic(&server).await;
+        let (mut send, recv) = quic.open_bi().await.unwrap();
+        send.write_all(&[1]).await.unwrap();
+        held.push((quic, send, recv));
+    }
+    let extra = connect_quic(&server).await;
+    timeout(Duration::from_secs(1), extra.closed())
+        .await
+        .expect("한도를 넘은 연결이 남음");
+    let connections = "game_connections{transport=\"webtransport\"}";
+    let metrics = get(&server, "/metrics").await.body;
+    assert!(metrics.contains(&format!("{connections} 2")), "{metrics}");
+
+    for (quic, ..) in &held {
+        timeout(PATIENCE, quic.closed())
+            .await
+            .expect("절차를 마치지 않은 연결이 남음");
+    }
+    Client::connect(&server, Via::WebTransport).await;
+    server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn http_connections_are_limited_in_time_and_number() {
+    let mut config = config();
+    config.connections_per_ip = 1;
+    let server = Server::start(config).await.unwrap();
+    let connect = async || TcpStream::connect(server.http_addr()).await.unwrap();
+
+    // 게임에 접속한 WebSocket은 HTTP 연결로 세지 않는다.
+    let _player = Client::connect(&server, Via::WebSocket).await;
+    let mut slow = Vec::new();
+    for _ in 0..4 {
+        let mut stream = connect().await;
+        let request = "POST /api/guest HTTP/1.1\r\nHost: localhost\r\n\
+                       Content-Type: application/json\r\nContent-Length: 500\r\n\r\n{";
+        stream.write_all(request.as_bytes()).await.unwrap();
+        slow.push(stream);
+    }
+    let mut response = String::new();
+    let mut refused = connect().await;
+    _ = timeout(
+        Duration::from_secs(1),
+        refused.read_to_string(&mut response),
+    )
+    .await
+    .expect("한도를 넘은 연결이 남음");
+    assert_eq!(response, "");
+
+    for mut stream in slow {
+        timeout(
+            Duration::from_secs(12),
+            stream.read_to_string(&mut response),
+        )
+        .await
+        .expect("본문을 보내지 않는 연결이 남음")
+        .unwrap();
+        assert!(response.starts_with("HTTP/1.1 408"), "{response}");
+        response.clear();
+    }
+    assert_eq!(get(&server, "/healthz").await.status, 200);
     server.shutdown().await.unwrap();
 }
 

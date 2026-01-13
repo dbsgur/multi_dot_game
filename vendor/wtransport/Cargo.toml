@@ -1,0 +1,46 @@
+# crates.io의 wtransport 0.7.2에 `IncomingSessionFuture::with_quic_connection` 하나만 더한 사본.
+# 이 함수가 없으면 접속 절차 중간에 멈춘 QUIC 연결을 닫을 방법이 없다(crates/server/src/wt.rs).
+# 원본에 같은 기능이 생기면 이 폴더와 루트 Cargo.toml의 [patch.crates-io]를 지운다.
+[package]
+name = "wtransport"
+version = "0.7.2"
+license = "MIT OR Apache-2.0"
+authors = ["Biagio Festa"]
+description = "Implementation of the WebTransport (over HTTP3) protocol"
+repository = "https://github.com/BiagioFesta/wtransport"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+bytes = "1.4.0"
+pem = "3.0.4"
+quinn = { version = "0.11.6", default-features = false, features = ["runtime-tokio"] }
+rcgen = { version = "0.14.5", default-features = false, optional = true }
+rustls = { version = "0.23.23", default-features = false }
+rustls-native-certs = "0.8.0"
+rustls-pki-types = "1.13.2"
+sha2 = "0.11.0"
+socket2 = "0.6.3"
+thiserror = "2.0.3"
+time = "0.3.21"
+tokio = { version = "1.28.1", default-features = false, features = ["macros", "fs", "io-util"] }
+tracing = "0.1.37"
+url = "2.4.0"
+wtransport-proto = { version = "0.7.2", features = ["async"] }
+x509-parser = "0.18.1"
+
+[features]
+default = ["self-signed", "ring"]
+aws-lc-rs = ["quinn/aws-lc-rs", "quinn/rustls-aws-lc-rs", "rustls/aws-lc-rs", "rcgen?/aws_lc_rs"]
+aws-lc-rs-fips = ["quinn/aws-lc-rs-fips", "quinn/rustls-aws-lc-rs-fips", "rustls/fips", "rcgen?/fips"]
+dangerous-configuration = []
+fips = ["aws-lc-rs-fips"]
+quinn = []
+quinn-log = ["quinn/log"]
+ring = ["quinn/ring", "quinn/rustls", "rustls/ring", "rcgen?/ring"]
+self-signed = ["dep:rcgen"]

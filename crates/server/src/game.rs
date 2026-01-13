@@ -169,7 +169,7 @@ impl Game {
             self.tick();
 
             let took = started.elapsed();
-            self.metrics.record_tick(took);
+            self.metrics.record_tick(took, behind);
             if took > TICK {
                 self.metrics.tick_overruns.fetch_add(1, Relaxed);
             }
@@ -192,7 +192,11 @@ impl Game {
                 client,
                 reply,
             } => {
-                _ = reply.send(self.join(character, save, client));
+                let joined = self.join(character, save, client);
+                // 기다리다 포기한 접속은 `Leave`를 보내지 않으므로 여기서 내보내야 한다.
+                if let Err(Some(session)) = reply.send(joined) {
+                    self.end(session.id);
+                }
             }
             Command::Message { session, msg } => {
                 if self.is_current(session) {
@@ -470,6 +474,27 @@ mod tests {
         drop(client.packets);
         f.game.tick();
         assert_eq!(f.game.world.online(), 0);
+    }
+
+    #[test]
+    fn a_login_that_gave_up_waiting_does_not_leave_a_ghost() {
+        let mut f = fixture();
+        let (packets, _packet_rx) = mpsc::channel(8);
+        let (kick, _kick_rx) = mpsc::channel(1);
+        let (reply, answer) = oneshot::channel();
+        drop(answer);
+        f.game.handle(Command::Join {
+            character: 1,
+            save: save_at(50),
+            client: ClientLink {
+                datagrams: false,
+                packets,
+                kick,
+            },
+            reply,
+        });
+        assert_eq!(f.game.world.online(), 0);
+        assert!(f.evict(1).is_some());
     }
 
     #[test]

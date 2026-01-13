@@ -11,6 +11,8 @@ use crate::metrics::Metrics;
 use crate::store::{CharacterId, Store};
 
 const LOGIN_TURNS: usize = 1024;
+/// 접속 하나마다 허용하는 HTTP 연결 수. 접속하기 전에 API를 부르는 데만 쓰인다.
+const HTTP_PER_CONNECTION: u32 = 4;
 
 /// HTTP 처리와 접속 작업이 함께 쓰는 것들.
 pub struct App {
@@ -19,7 +21,9 @@ pub struct App {
     pub metrics: Arc<Metrics>,
     pub game: mpsc::Sender<Command>,
     pub guests: GuestLimiter,
+    /// 게임에 접속한 WebSocket과 WebTransport.
     pub connections: ConnectionLimiter,
+    pub http_connections: ConnectionLimiter,
     pub words: WordFilter,
     pub map_hash: u32,
     pub web_transport: Option<WebTransportInfo>,
@@ -70,6 +74,11 @@ impl App {
         Self {
             guests: GuestLimiter::new(config.guests_per_hour, config.guests_per_day),
             connections: ConnectionLimiter::new(config.connections_per_ip),
+            http_connections: ConnectionLimiter::new(
+                config
+                    .connections_per_ip
+                    .saturating_mul(HTTP_PER_CONNECTION),
+            ),
             config,
             store,
             metrics,

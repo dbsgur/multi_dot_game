@@ -1,5 +1,6 @@
 //! 게임 서버. 접속을 받아 게임 루프(`game`)와 이어 준다.
 
+mod accept;
 mod api;
 mod app;
 mod config;
@@ -18,18 +19,17 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
-use axum_server::accept::NoDelayAcceptor;
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::timeout;
 use world::{Map, World};
-use wtransport::endpoint::endpoint_side;
-use wtransport::{Endpoint, VarInt};
+use wtransport::quinn::{Endpoint, VarInt};
 
 pub use config::{Config, TlsFiles};
 
+use accept::Acceptor;
 use app::{App, WebTransportInfo};
 use game::{COMMAND_QUEUE, Command, Game};
 use metrics::Metrics;
@@ -38,7 +38,10 @@ use tls::Certificate;
 
 const MAP: &[u8] = include_bytes!("../../../shared/map.bin");
 
+/// 요청 하나를 다 받고 답할 때까지, 그리고 다음 요청이 올 때까지 기다리는 시간.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// 이 간격으로 HTTP/2 ping을 보내, 인사 없이 사라진 상대를 찾는다.
+const HTTP2_PING_EVERY: Duration = Duration::from_secs(15);
 const LISTEN_BACKLOG: i32 = 1024;
 /// 받지 않는 상대에게 커널이 쌓아 두는 양. 자동으로 커지게 두면 느린 접속을 몇 분씩 못 알아챈다.
 const TCP_SEND_BUFFER: usize = 64 * 1024;
@@ -51,14 +54,12 @@ const SAVE_TIMEOUT: Duration = Duration::from_secs(20);
 const SESSIONS_TIMEOUT: Duration = Duration::from_secs(4);
 const ENDPOINT_TIMEOUT: Duration = Duration::from_secs(1);
 
-type WtEndpoint = Endpoint<endpoint_side::Server>;
-
 /// 돌고 있는 서버. 끝낼 때는 반드시 [`Self::shutdown`]을 부른다.
 pub struct Server {
     http_addr: SocketAddr,
     app: Arc<App>,
     http: axum_server::Handle<SocketAddr>,
-    endpoint: Option<Arc<WtEndpoint>>,
+    endpoint: Option<Endpoint>,
     game_ended: oneshot::Receiver<()>,
     saver: JoinHandle<()>,
     /// 서버를 끌 때 그냥 멈춰도 되는 작업들.
@@ -79,7 +80,7 @@ impl Server {
             }
         };
         let endpoint = match config.wt_addr {
-            Some(addr) => Some(Arc::new(wt::open(addr, &certificate)?)),
+            Some(addr) => Some(wt::open(addr, &certificate)?),
             None => None,
         };
         let web_transport = match &endpoint {
@@ -125,10 +126,11 @@ impl Server {
             listener,
             tls.clone(),
             http.clone(),
+            Arc::clone(&app),
             api::router(Arc::clone(&app))?,
         ));
         if let Some(endpoint) = &endpoint {
-            background.spawn(wt::accept(Arc::clone(&app), Arc::clone(endpoint)));
+            background.spawn(wt::accept(Arc::clone(&app), endpoint.clone()));
         }
         if let Some(tls) = tls {
             background.spawn(watch_cert_files(
@@ -138,7 +140,7 @@ impl Server {
                 endpoint.clone(),
             ));
         } else if let Some(endpoint) = &endpoint {
-            background.spawn(renew_self_signed(Arc::clone(&app), Arc::clone(endpoint)));
+            background.spawn(renew_self_signed(Arc::clone(&app), endpoint.clone()));
         }
 
         Ok(Self {
@@ -204,8 +206,10 @@ async fn serve_http(
     listener: std::net::TcpListener,
     tls: Option<RustlsConfig>,
     handle: axum_server::Handle<SocketAddr>,
+    app: Arc<App>,
     router: axum::Router,
 ) {
+    let acceptor = Acceptor { app };
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     let result = async {
         let mut server = axum_server::from_tcp(listener)?
@@ -214,16 +218,16 @@ async fn serve_http(
         server
             .http_builder()
             .http1()
-            .header_read_timeout(REQUEST_TIMEOUT);
+            .header_read_timeout(REQUEST_TIMEOUT)
+            .http2()
+            .keep_alive_interval(HTTP2_PING_EVERY)
+            .keep_alive_timeout(REQUEST_TIMEOUT);
         match tls {
             Some(tls) => {
-                let acceptor = RustlsAcceptor::new(tls).acceptor(NoDelayAcceptor::new());
+                let acceptor = RustlsAcceptor::new(tls).acceptor(acceptor);
                 server.acceptor(acceptor).serve(service).await
             }
-            None => {
-                let acceptor = NoDelayAcceptor::new();
-                server.acceptor(acceptor).serve(service).await
-            }
+            None => server.acceptor(acceptor).serve(service).await,
         }
     };
     if let Err(error) = result.await {
@@ -235,7 +239,7 @@ async fn watch_cert_files(
     app: Arc<App>,
     mut current: Certificate,
     http: RustlsConfig,
-    endpoint: Option<Arc<WtEndpoint>>,
+    endpoint: Option<Endpoint>,
 ) {
     let Some(files) = &app.config.tls else {
         return;
@@ -266,7 +270,7 @@ async fn watch_cert_files(
     }
 }
 
-async fn renew_self_signed(app: Arc<App>, endpoint: Arc<WtEndpoint>) {
+async fn renew_self_signed(app: Arc<App>, endpoint: Endpoint) {
     let mut made_at = SystemTime::now();
     loop {
         // 컴퓨터가 잠들면 타이머도 멈추므로, 길게 자지 않고 실제 시각을 자주 확인한다.

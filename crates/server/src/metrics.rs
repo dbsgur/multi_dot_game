@@ -34,6 +34,14 @@ struct Ticks {
     /// 최근 틱의 처리 시간(µs). 다 차면 오래된 것부터 덮어쓴다.
     recent: Vec<u32>,
     next: usize,
+    took: Histogram,
+    /// 예정된 때보다 얼마나 늦게 시작했는지. 스레드가 제때 깨어나지 못하면 틱 하나하나는
+    /// 빨라도 플레이어에게는 멈춘 것으로 보인다.
+    late: Histogram,
+}
+
+#[derive(Clone, Default)]
+struct Histogram {
     buckets: [u64; BUCKETS_MS.len()],
     count: u64,
     total: Duration,
@@ -61,7 +69,7 @@ impl Metrics {
         }
     }
 
-    pub fn record_tick(&self, took: Duration) {
+    pub fn record_tick(&self, took: Duration, late: Duration) {
         let micros = u32::try_from(took.as_micros()).unwrap_or(u32::MAX);
         let mut ticks = self.ticks.lock().unwrap_or_else(PoisonError::into_inner);
         if ticks.recent.len() < WINDOW {
@@ -71,14 +79,8 @@ impl Metrics {
             ticks.recent[next] = micros;
             ticks.next = (next + 1) % WINDOW;
         }
-        if let Some(i) = BUCKETS_MS
-            .iter()
-            .position(|&ms| took <= Duration::from_millis(ms))
-        {
-            ticks.buckets[i] += 1;
-        }
-        ticks.count += 1;
-        ticks.total += took;
+        ticks.took.record(took);
+        ticks.late.record(late);
     }
 
     /// Prometheus 텍스트 형식.
@@ -144,14 +146,9 @@ impl Metrics {
     }
 
     fn render_ticks(&self, out: &mut String) {
-        let (mut recent, buckets, count, total) = {
+        let (mut recent, took, late) = {
             let ticks = self.ticks.lock().unwrap_or_else(PoisonError::into_inner);
-            (
-                ticks.recent.clone(),
-                ticks.buckets,
-                ticks.count,
-                ticks.total,
-            )
+            (ticks.recent.clone(), ticks.took.clone(), ticks.late.clone())
         };
 
         recent.sort_unstable();
@@ -162,17 +159,38 @@ impl Metrics {
             _ = writeln!(out, "{name}{{quantile=\"{label}\"}} {seconds}");
         }
 
-        let name = "game_tick_seconds";
-        header(out, "histogram", name, "Tick duration since start.");
+        took.render(out, "game_tick_seconds", "Tick duration since start.");
+        late.render(
+            out,
+            "game_tick_lateness_seconds",
+            "How long after its due time each tick started.",
+        );
+    }
+}
+
+impl Histogram {
+    fn record(&mut self, value: Duration) {
+        if let Some(i) = BUCKETS_MS
+            .iter()
+            .position(|&ms| value <= Duration::from_millis(ms))
+        {
+            self.buckets[i] += 1;
+        }
+        self.count += 1;
+        self.total += value;
+    }
+
+    fn render(&self, out: &mut String, name: &str, help: &str) {
+        header(out, "histogram", name, help);
         let mut below = 0;
-        for (ms, in_bucket) in BUCKETS_MS.iter().zip(buckets) {
+        for (ms, in_bucket) in BUCKETS_MS.iter().zip(self.buckets) {
             below += in_bucket;
             let le = *ms as f64 / 1000.0;
             _ = writeln!(out, "{name}_bucket{{le=\"{le}\"}} {below}");
         }
-        _ = writeln!(out, "{name}_bucket{{le=\"+Inf\"}} {count}");
-        _ = writeln!(out, "{name}_sum {}", total.as_secs_f64());
-        _ = writeln!(out, "{name}_count {count}");
+        _ = writeln!(out, "{name}_bucket{{le=\"+Inf\"}} {}", self.count);
+        _ = writeln!(out, "{name}_sum {}", self.total.as_secs_f64());
+        _ = writeln!(out, "{name}_count {}", self.count);
     }
 }
 
@@ -211,11 +229,12 @@ mod tests {
     #[test]
     fn histogram_is_cumulative_and_the_window_forgets() {
         let metrics = Metrics::default();
-        metrics.record_tick(Duration::from_millis(700));
+        let on_time = Duration::ZERO;
+        metrics.record_tick(Duration::from_millis(700), on_time);
         for _ in 0..WINDOW {
-            metrics.record_tick(Duration::from_millis(30));
+            metrics.record_tick(Duration::from_millis(30), on_time);
         }
-        metrics.record_tick(Duration::from_micros(30_001));
+        metrics.record_tick(Duration::from_micros(30_001), Duration::from_millis(400));
         let text = metrics.render();
         for line in [
             "game_tick_seconds_bucket{le=\"0.02\"} 0",
@@ -224,6 +243,8 @@ mod tests {
             "game_tick_seconds_bucket{le=\"0.1\"} 601",
             "game_tick_seconds_bucket{le=\"+Inf\"} 602",
             "game_tick_seconds_count 602",
+            "game_tick_lateness_seconds_bucket{le=\"0.2\"} 601",
+            "game_tick_lateness_seconds_bucket{le=\"0.5\"} 602",
             "game_tick_recent_seconds{quantile=\"0.5\"} 0.03",
             "game_tick_recent_seconds{quantile=\"1\"} 0.030001",
         ] {

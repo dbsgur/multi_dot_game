@@ -9,7 +9,7 @@ use futures_util::SinkExt;
 use futures_util::stream::{SplitSink, SplitStream, StreamExt};
 use protocol::{MAX_CLIENT_FRAME, stream_header};
 use tokio::time::timeout;
-use wtransport::{Connection, RecvStream, SendStream, VarInt};
+use wtransport::{Connection, RecvStream, SendStream};
 
 /// 이 간격으로 WebSocket ping을 보낸다. 브라우저는 알아서 답한다.
 pub const PING_EVERY: Duration = Duration::from_secs(15);
@@ -22,17 +22,23 @@ pub enum Source {
     WebTransport(RecvStream),
 }
 
+pub enum Received {
+    Frame(Bytes),
+    /// WebSocket ping이나 pong. 할 일은 없지만 받는 데 드는 비용이 있어 개수는 세야 한다.
+    KeepAlive,
+}
+
 impl Source {
-    /// 다음 프레임. 접속이 끝났거나 형식이 잘못됐으면 `None`.
-    pub async fn next(&mut self) -> Option<Bytes> {
+    /// 다음에 온 것. 접속이 끝났거나 형식이 잘못됐으면 `None`.
+    pub async fn next(&mut self) -> Option<Received> {
         match self {
-            Self::WebSocket(stream) => loop {
+            Self::WebSocket(stream) => {
                 match timeout(IDLE_TIMEOUT, stream.next()).await.ok()??.ok()? {
-                    Message::Binary(frame) => return Some(frame),
-                    Message::Ping(_) | Message::Pong(_) => {}
-                    Message::Text(_) | Message::Close(_) => return None,
+                    Message::Binary(frame) => Some(Received::Frame(frame)),
+                    Message::Ping(_) | Message::Pong(_) => Some(Received::KeepAlive),
+                    Message::Text(_) | Message::Close(_) => None,
                 }
-            },
+            }
             Self::WebTransport(stream) => {
                 let mut len = [0; 4];
                 stream.read_exact(&mut len).await.ok()?;
@@ -42,7 +48,15 @@ impl Source {
                 }
                 let mut frame = vec![0; len];
                 stream.read_exact(&mut frame).await.ok()?;
-                Some(frame.into())
+                Some(Received::Frame(frame.into()))
+            }
+        }
+    }
+
+    pub async fn next_frame(&mut self) -> Option<Bytes> {
+        loop {
+            if let Received::Frame(frame) = self.next().await? {
+                return Some(frame);
             }
         }
     }
@@ -111,13 +125,5 @@ impl Sink {
             Self::WebTransport { stream, .. } => stream.finish().await?,
         }
         Ok(())
-    }
-}
-
-impl Drop for Sink {
-    fn drop(&mut self) {
-        if let Self::WebTransport { connection, .. } = self {
-            connection.close(VarInt::from_u32(0), b"");
-        }
     }
 }
