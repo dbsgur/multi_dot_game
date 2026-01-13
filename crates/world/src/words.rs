@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use unicode_normalization::UnicodeNormalization;
+
 const LIST: &str = include_str!("../data/banned_words.txt");
 
 /// 금칙어 찾기. 대소문자와, 글자 사이에 끼워 넣은 띄어쓰기·기호를 무시한다.
@@ -73,7 +75,7 @@ impl WordFilter {
                 if split && !(is_edge(chars, range.start) && is_edge(chars, range.end)) {
                     continue;
                 }
-                if !self.is_allowed(&letters, start..end) {
+                if !self.is_allowed(&letters, &origin, start..end) {
                     found.push(range);
                 }
             }
@@ -81,12 +83,16 @@ impl WordFilter {
         found
     }
 
-    fn is_allowed(&self, letters: &[char], hit: Range<usize>) -> bool {
+    /// 괜찮은 말은 원문에서 붙여 썼을 때만 인정한다.
+    /// 띄어 쓴 것까지 이어 붙이면 욕설 뒤에 온 다른 단어가 욕설을 숨겨 준다.
+    fn is_allowed(&self, letters: &[char], origin: &[usize], hit: Range<usize>) -> bool {
         self.allowed.iter().any(|word| {
-            (0..=hit.start)
-                .rev()
-                .take(word.len())
-                .any(|at| at + word.len() >= hit.end && letters[at..].starts_with(word))
+            (0..=hit.start).rev().take(word.len()).any(|at| {
+                let end = at + word.len();
+                end >= hit.end
+                    && letters[at..].starts_with(word)
+                    && origin[end - 1] - origin[at] == word.len() - 1
+            })
         })
     }
 }
@@ -96,7 +102,9 @@ fn is_edge(chars: &[char], at: usize) -> bool {
     at == 0 || at == chars.len() || !chars[at - 1].is_alphanumeric() || !chars[at].is_alphanumeric()
 }
 
+/// 대소문자, 전각과 반각처럼 모양만 다른 글자를 하나로 맞춘다.
 fn fold(c: char) -> char {
+    let c = std::iter::once(c).nfkc().next().unwrap_or(c);
     c.to_lowercase().next().unwrap_or(c)
 }
 
@@ -138,6 +146,27 @@ mod tests {
         assert!(!f.contains("욕설금지 구역"));
         assert!(f.contains("욕설 하지마"));
         assert!(f.contains("욕설금지 욕설"));
+        assert!(f.contains("욕설 금지"), "띄어 쓰면 다른 말이다");
+    }
+
+    #[test]
+    fn width_and_case_do_not_matter() {
+        let f = filter();
+        assert_eq!(f.mask("ｂＡｄ"), "***");
+        assert_eq!(WordFilter::default().mask("ㅅㅂ ﾡ"), "** ﾡ");
+    }
+
+    #[test]
+    fn a_swear_word_is_not_excused_by_the_next_word() {
+        let f = WordFilter::default();
+        for (text, masked) in [
+            ("시발 점심 뭐 먹냐", "** 점심 뭐 먹냐"),
+            ("시발 역시 또 죽었네", "** 역시 또 죽었네"),
+            ("병신년아 꺼져", "**년아 꺼져"),
+            ("나도시발 힘들다", "나도** 힘들다"),
+        ] {
+            assert_eq!(f.mask(text), masked);
+        }
     }
 
     #[test]
@@ -147,6 +176,12 @@ mod tests {
         for text in [
             "다시 발표할게요",
             "여기가 시발점이야",
+            "시발역 가자",
+            "즉시발동 스킬이에요",
+            "동시발사 하자",
+            "다시발견했어",
+            "도시발전",
+            "질병신고 어디서 해요",
             "안녕하세요",
             "hello",
         ] {
