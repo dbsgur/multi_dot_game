@@ -8,7 +8,7 @@ use tokio::time::{Instant, interval_at, sleep_until};
 
 use crate::api::describe;
 use crate::bot::Shared;
-use crate::metrics::TickHistogram;
+use crate::metrics::TickMetrics;
 use crate::report::{Sample, Window, bytes};
 use crate::stats::Bytes;
 
@@ -20,7 +20,7 @@ pub struct Watcher<'a> {
     /// 지금 단계(접속 또는 측정)를 시작한 때.
     started: Instant,
     sampled_at: Instant,
-    ticks: Option<TickHistogram>,
+    ticks: Option<TickMetrics>,
     received: Bytes,
     timeline: Vec<Sample>,
     samples: u32,
@@ -108,8 +108,8 @@ impl<'a> Watcher<'a> {
                     .ticks
                     .as_ref()
                     .and_then(|before| now.since(before).ok())
-                    .filter(|h| h.total() > 0)
-                    .map(|h| h.quantile(0.99) * 1000.0);
+                    .filter(|ticks| ticks.took.total() > 0)
+                    .map(|ticks| ticks.took.quantile(0.99) * 1000.0);
                 self.ticks = Some(now);
             }
             Err(e) => eprintln!("/metrics를 읽지 못함: {}", describe(&e)),

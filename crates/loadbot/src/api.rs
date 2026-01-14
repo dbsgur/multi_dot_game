@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
-use crate::metrics::TickHistogram;
+use crate::metrics::TickMetrics;
 
 #[derive(Debug, Deserialize)]
 pub struct Info {
@@ -66,12 +66,12 @@ impl Api {
         Ok(guest.token)
     }
 
-    pub async fn ticks(&self) -> Result<TickHistogram> {
+    pub async fn ticks(&self) -> Result<TickMetrics> {
         let mut request = self.http.get(self.url("/metrics"));
         if let Some(token) = &self.admin_token {
             request = request.bearer_auth(token);
         }
-        TickHistogram::parse(&checked(request.send().await?).await?.text().await?)
+        TickMetrics::parse(&checked(request.send().await?).await?.text().await?)
     }
 
     fn url(&self, path: &str) -> String {

@@ -7,6 +7,7 @@ mod check;
 mod map;
 mod metrics;
 mod report;
+mod roster;
 mod stats;
 mod transport;
 mod watcher;
@@ -31,6 +32,7 @@ use crate::behavior::Behavior;
 use crate::bot::Shared;
 use crate::map::Map;
 use crate::report::Report;
+use crate::roster::Roster;
 use crate::stats::Stats;
 use crate::transport::WtEndpoints;
 use crate::watcher::{SAMPLE_EVERY, Watcher};
@@ -79,6 +81,12 @@ pub struct Args {
     /// 틱의 99%가 끝나야 하는 시간(ms)
     #[arg(long, default_value_t = 30.0)]
     max_tick_ms: f64,
+    /// 틱의 99%가 예정보다 이만큼(ms) 넘게 늦게 시작하면 안 된다
+    #[arg(long, default_value_t = 50.0)]
+    max_late_ms: f64,
+    /// 이동 응답의 99%가 와야 하는 시간(ms). 틱을 기다리는 시간 최대 100ms가 들어 있다
+    #[arg(long, default_value_t = 300.0)]
+    max_ack_ms: f64,
 }
 
 #[tokio::main(worker_threads = 4)]
@@ -157,6 +165,7 @@ async fn prepare(args: &Args) -> Result<Shared> {
         api,
         map,
         stats: Stats::new(args.count),
+        roster: Roster::new(args.count),
         behavior: args.behavior,
         chat_rate: args.chat_rate,
         name_tag: rand::rng().random(),

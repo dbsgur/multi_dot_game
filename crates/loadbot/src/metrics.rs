@@ -1,11 +1,35 @@
-//! 서버 `/metrics`의 틱 처리 시간 히스토그램.
+//! 서버 `/metrics`의 틱 히스토그램.
 //!
 //! 서버가 주는 누적값 두 개의 차이로 계산하므로, 한 시간을 재면 한 시간 전체의 분포가 된다.
 
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 
-const TICK_METRIC: &str = "game_tick_seconds";
+/// 게임 루프가 제때 돌았는지 보여 주는 값들.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TickMetrics {
+    /// 틱 하나를 처리한 시간.
+    pub took: Histogram,
+    /// 예정보다 늦게 시작한 시간.
+    pub late: Histogram,
+}
+
+impl TickMetrics {
+    pub fn parse(text: &str) -> Result<Self> {
+        Ok(Self {
+            took: Histogram::parse(text, "game_tick_seconds")?,
+            late: Histogram::parse(text, "game_tick_lateness_seconds")?,
+        })
+    }
+
+    /// `earlier` 이후에 돈 틱만 남긴다. 값이 줄었으면 서버가 재시작한 것이다.
+    pub fn since(&self, earlier: &Self) -> Result<Self> {
+        Ok(Self {
+            took: self.took.since(&earlier.took)?,
+            late: self.late.since(&earlier.late)?,
+        })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Bucket {
@@ -16,16 +40,16 @@ pub struct Bucket {
 
 /// `le` 이하인 틱의 누적 개수. 작은 `le`부터 있고 마지막은 전체 개수다.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct TickHistogram {
+pub struct Histogram {
     pub buckets: Vec<Bucket>,
 }
 
-impl TickHistogram {
-    pub fn parse(text: &str) -> Result<Self> {
+impl Histogram {
+    fn parse(text: &str, metric: &str) -> Result<Self> {
         let mut buckets = Vec::new();
         for line in text.lines() {
             let Some((le, count)) = line
-                .strip_prefix(TICK_METRIC)
+                .strip_prefix(metric)
                 .and_then(|rest| rest.strip_prefix("_bucket{"))
                 .and_then(|rest| rest.split_once('}'))
                 .and_then(|(labels, count)| {
@@ -45,13 +69,12 @@ impl TickHistogram {
         buckets.sort_by(|a, b| a.le.total_cmp(&b.le));
         ensure!(
             buckets.last().is_some_and(|b| b.le == f64::INFINITY),
-            "/metrics에 {TICK_METRIC} 히스토그램이 없다"
+            "/metrics에 {metric} 히스토그램이 없다"
         );
         Ok(Self { buckets })
     }
 
-    /// `earlier` 이후에 돈 틱만 남긴다. 값이 줄었으면 서버가 재시작한 것이다.
-    pub fn since(&self, earlier: &Self) -> Result<Self> {
+    fn since(&self, earlier: &Self) -> Result<Self> {
         ensure!(
             self.buckets.len() == earlier.buckets.len()
                 && self
@@ -77,16 +100,19 @@ impl TickHistogram {
         self.buckets.last().map_or(0, |b| b.count)
     }
 
-    /// `limit`초 안에 끝난 틱의 비율. 경계가 `limit`과 맞지 않으면 더 엄격한 쪽 칸을 쓴다.
+    /// `limit`초 이하인 비율.
     pub fn share_within(&self, limit: f64) -> f64 {
-        let within = self
-            .buckets
+        self.count_within(limit) as f64 / self.total().max(1) as f64
+    }
+
+    /// `limit`초 이하인 개수. 경계가 `limit`과 맞지 않으면 더 엄격한 쪽 칸을 쓴다.
+    pub fn count_within(&self, limit: f64) -> u64 {
+        self.buckets
             .iter()
             .rev()
             // 0.03 같은 값이 밀리초에서 바뀌며 생기는 오차는 같은 값으로 본다.
             .find(|b| b.le <= limit * (1.0 + 1e-9))
-            .map_or(0, |b| b.count);
-        within as f64 / self.total().max(1) as f64
+            .map_or(0, |b| b.count)
     }
 
     /// 칸 안에서는 고르게 퍼져 있다고 보고 추정한 값(초). 마지막 칸이면 그 아래 경계.
@@ -113,17 +139,17 @@ impl TickHistogram {
 mod tests {
     use super::*;
 
-    fn histogram(counts: [u64; 4]) -> TickHistogram {
+    fn histogram(counts: [u64; 4]) -> Histogram {
         let buckets = [0.01, 0.03, 0.05, f64::INFINITY]
             .into_iter()
             .zip(counts)
             .map(|(le, count)| Bucket { le, count })
             .collect();
-        TickHistogram { buckets }
+        Histogram { buckets }
     }
 
     #[test]
-    fn parses_only_the_tick_histogram() {
+    fn parses_only_the_named_histogram() {
         let text = "\
 # TYPE game_tick_seconds histogram
 game_tick_seconds_bucket{le=\"0.01\"} 5
@@ -132,10 +158,16 @@ game_tick_seconds_bucket{le=\"0.05\"} 7
 game_tick_seconds_bucket{le=\"+Inf\"} 9
 game_tick_seconds_sum 0.4
 game_tick_seconds_count 9
+game_tick_lateness_seconds_bucket{le=\"0.01\"} 9
+game_tick_lateness_seconds_bucket{le=\"0.03\"} 9
+game_tick_lateness_seconds_bucket{le=\"0.05\"} 9
+game_tick_lateness_seconds_bucket{le=\"+Inf\"} 9
 other_bucket{le=\"0.01\"} 100
 ";
-        assert_eq!(TickHistogram::parse(text).unwrap(), histogram([5, 7, 7, 9]));
-        assert!(TickHistogram::parse("up 1\n").is_err());
+        let metrics = TickMetrics::parse(text).unwrap();
+        assert_eq!(metrics.took, histogram([5, 7, 7, 9]));
+        assert_eq!(metrics.late, histogram([9, 9, 9, 9]));
+        assert!(TickMetrics::parse("up 1\n").is_err());
     }
 
     #[test]

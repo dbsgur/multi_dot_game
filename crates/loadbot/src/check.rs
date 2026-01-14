@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 
-use protocol::{Move, ServerMsg};
+use protocol::{Move, ServerMsg, dir};
 use serde::Serialize;
+
+use crate::map::Pos;
 
 pub const PLAYER_CAP: usize = 50;
 /// 일반 몬스터 64마리와 항상 보이는 보스 1마리.
@@ -12,6 +14,11 @@ const MONSTER_CAP: usize = 65;
 const MAX_DATAGRAM: usize = 1100;
 /// 이보다 오래된 데이터그램은 근거가 남아 있지 않아 판정하지 않는다.
 const JUDGE_TICKS: u32 = 100;
+/// 이만큼 가까운 사람은 반드시 보여야 한다. 서버가 보여 주는 범위(가로 32칸, 세로 16칸)에서
+/// 서로 1초 넘게 반대로 걸을 만큼을 뺐다. 목록은 0.5초에 한 번만 다시 계산되기 때문이다.
+const NEAR: Pos = (22, 6);
+/// 보이는 자리가 실제보다 이만큼(약 2.4초 걸을 거리)까지 뒤처지는 것은 네트워크 탓일 수 있다.
+const MAX_DRIFT: u8 = 8;
 
 macro_rules! violations {
     ($($name:ident => $label:literal),* $(,)?) => {
@@ -34,6 +41,9 @@ violations! {
     WelcomeOrder => "Welcome이 첫 메시지가 아니거나 두 번 옴",
     TickBackwards => "스트림의 tick이 거꾸로 감",
     UnknownMove => "보이지 않는 id의 이동",
+    ImpossibleMove => "없는 방향이거나 걸어서 갈 수 없는 자리",
+    HiddenPlayer => "가까이 있는 사람이 보이지 않음",
+    WrongPosition => "보이는 자리가 실제 자리와 다름",
     SelfMove => "자기 자신의 이동",
     DuplicateEnter => "이미 보이는 id의 Enter",
     UnknownLeave => "보이지 않는 id의 Leave",
@@ -44,6 +54,7 @@ violations! {
     AckPosition => "받아들인 이동의 좌표가 예측과 다름",
     AckTimeout => "5초 안에 오지 않은 StepAck",
     UnexpectedPong => "보낸 적 없는 값의 Pong",
+    PongTimeout => "5초 안에 오지 않은 Pong",
 }
 
 #[derive(Debug)]
@@ -64,6 +75,9 @@ impl Finding {
 struct Seen {
     since: u32,
     player: bool,
+    at: Pos,
+    /// `at`을 알려 준 tick.
+    moved: u32,
 }
 
 /// 봇 하나에게 보이는 목록.
@@ -140,8 +154,37 @@ impl View {
                 self.early.push((tick, m.id));
             } else {
                 self.judge_datagram_move(tick, m.id, out);
+                self.walk(tick, m, out);
             }
         }
+    }
+
+    /// 온 메시지끼리는 앞뒤가 맞아도 와야 할 것이 오지 않았을 수 있다.
+    /// `others`는 다른 봇들의 id와 실제 자리.
+    pub fn audit(&self, me: Pos, others: impl Iterator<Item = (u16, Pos)>, out: &mut Vec<Finding>) {
+        let mut near = 0;
+        for (id, at) in others {
+            let (dx, dy) = (at.0.abs_diff(me.0), at.1.abs_diff(me.1));
+            near += usize::from(dx <= NEAR.0 && dy <= NEAR.1);
+            if let Some(seen) = self.seen.get(&id)
+                && seen.at.0.abs_diff(at.0).max(seen.at.1.abs_diff(at.1)) > MAX_DRIFT
+            {
+                out.push(Finding::new(
+                    Violation::WrongPosition,
+                    format!("id {id}, 보이는 자리 {:?}, 실제 {at:?}", seen.at),
+                ));
+            }
+        }
+        if self.players < near.min(PLAYER_CAP) {
+            out.push(Finding::new(
+                Violation::HiddenPlayer,
+                format!("가까이 {near}명, 보이는 사람 {}명", self.players),
+            ));
+        }
+    }
+
+    pub fn self_id(&self) -> Option<u16> {
+        self.self_id
     }
 
     pub fn is_self(&self, id: u16) -> bool {
@@ -164,8 +207,19 @@ impl View {
             _ => {}
         }
         match msg {
-            ServerMsg::EnterPlayer { id, .. } => self.enter(tick, *id, true, out),
-            ServerMsg::EnterMonster { id, .. } => self.enter(tick, *id, false, out),
+            ServerMsg::EnterPlayer { id, x, y, dir, .. } => {
+                check_dir(tick, *id, *dir, out);
+                self.enter(tick, *id, true, (*x, *y), out);
+            }
+            ServerMsg::EnterMonster { id, x, y, dir, .. } => {
+                check_dir(tick, *id, *dir, out);
+                self.enter(tick, *id, false, (*x, *y), out);
+            }
+            ServerMsg::Teleport { id, x, y } => {
+                if let Some(seen) = self.seen.get_mut(id) {
+                    (seen.at, seen.moved) = ((*x, *y), tick);
+                }
+            }
             ServerMsg::Leave { ids } => {
                 for &id in ids {
                     self.leave(tick, id, out);
@@ -173,7 +227,12 @@ impl View {
             }
             ServerMsg::Moves { moves } => {
                 for m in moves {
-                    if !self.is_self_move(m, tick, out) && !self.seen.contains_key(&m.id) {
+                    if self.is_self_move(m, tick, out) {
+                        continue;
+                    }
+                    if self.seen.contains_key(&m.id) {
+                        self.walk(tick, m, out);
+                    } else {
                         out.push(Finding::new(
                             Violation::UnknownMove,
                             format!("tick {tick}, id {}", m.id),
@@ -185,12 +244,38 @@ impl View {
         }
     }
 
-    fn enter(&mut self, tick: u32, id: u16, player: bool, out: &mut Vec<Finding>) {
+    /// 보이는 대상을 옮긴다. 이미 아는 것보다 오래된 이동은 브라우저처럼 버린다.
+    fn walk(&mut self, tick: u32, m: &Move, out: &mut Vec<Finding>) {
+        check_dir(tick, m.id, m.dir, out);
+        let Some(seen) = self.seen.get_mut(&m.id).filter(|s| tick >= s.moved) else {
+            return;
+        };
+        // 3틱에 한 칸이고, 늦게 온 요청은 앞당겨 처리될 수 있다. 몬스터는 종류마다 빠르기가 다르다.
+        let reach = (tick - seen.moved) / 3 + 2;
+        let steps = seen.at.0.abs_diff(m.x) as u32 + seen.at.1.abs_diff(m.y) as u32;
+        if seen.player && steps > reach {
+            out.push(Finding::new(
+                Violation::ImpossibleMove,
+                format!(
+                    "id {}, tick {} {:?} 다음에 tick {tick} {:?}",
+                    m.id,
+                    seen.moved,
+                    seen.at,
+                    (m.x, m.y)
+                ),
+            ));
+        }
+        (seen.at, seen.moved) = ((m.x, m.y), tick);
+    }
+
+    fn enter(&mut self, tick: u32, id: u16, player: bool, at: Pos, out: &mut Vec<Finding>) {
         let previous = self.seen.insert(
             id,
             Seen {
                 since: tick,
                 player,
+                at,
+                moved: tick,
             },
         );
         self.players += usize::from(player);
@@ -242,6 +327,15 @@ impl View {
         out.push(Finding::new(
             Violation::UnknownMove,
             format!("데이터그램 tick {tick}, id {id}"),
+        ));
+    }
+}
+
+fn check_dir(tick: u32, id: u16, dir: u8, out: &mut Vec<Finding>) {
+    if dir > dir::RIGHT {
+        out.push(Finding::new(
+            Violation::ImpossibleMove,
+            format!("tick {tick}, id {id}, 방향 {dir}"),
         ));
     }
 }
@@ -348,6 +442,57 @@ mod tests {
         s.stream(3, &[ServerMsg::Pong { t: 1 }]);
         s.stream(4, &[leave(&[2, 9]), enter(4)]);
         s.stream(9, &[enter(2)]);
+        assert_eq!(s.kinds(), []);
+    }
+
+    fn move_to(id: u16, x: u8, y: u8, dir: u8) -> ServerMsg {
+        ServerMsg::Moves {
+            moves: vec![Move { id, x, y, dir }],
+        }
+    }
+
+    #[test]
+    fn walking_is_step_by_step() {
+        let mut s = Session::new();
+        s.stream(10, &[enter(2), enter(3)]);
+        // 데이터그램 몇 개를 잃어버려 여러 칸을 건너뛴 것은 괜찮다.
+        s.stream(11, &[move_to(2, 2, 1, 3)]);
+        s.stream(41, &[move_to(2, 12, 1, 3)]);
+        // 늦게 온 옛 이동은 자리를 바꾸지 않는다.
+        s.view
+            .datagram(20, 12, &[move_to(2, 2, 2, 0)], &mut s.found);
+        s.stream(42, &[move_to(2, 12, 2, 0)]);
+        assert_eq!(s.kinds(), []);
+
+        s.stream(43, &[move_to(2, 0, 0, 0)]);
+        s.stream(44, &[move_to(3, 1, 1, 9)]);
+        assert_eq!(s.kinds(), [Violation::ImpossibleMove; 2]);
+    }
+
+    #[test]
+    fn missing_people_and_stale_positions_are_found() {
+        let mut s = Session::new();
+        s.stream(2, &[enter(2)]);
+        let audit = |s: &mut Session, others: &[(u16, Pos)]| {
+            s.view.audit((1, 1), others.iter().copied(), &mut s.found);
+        };
+        // 멀리 있는 사람은 보이지 않아도 된다.
+        audit(&mut s, &[(2, (5, 1)), (3, (60, 1)), (4, (1, 20))]);
+        assert_eq!(s.kinds(), []);
+        audit(&mut s, &[(2, (5, 1)), (3, (4, 4))]);
+        assert_eq!(s.kinds(), [Violation::HiddenPlayer]);
+        audit(&mut s, &[(2, (1, 40))]);
+        assert_eq!(
+            s.kinds(),
+            [Violation::HiddenPlayer, Violation::WrongPosition]
+        );
+
+        // 50명이 보이면 나머지는 보이지 않는 것이 맞다.
+        let mut s = Session::new();
+        let fifty: Vec<_> = (100..150).map(enter).collect();
+        s.stream(2, &fifty);
+        let crowd: Vec<_> = (100..200).map(|id| (id, (1, 1))).collect();
+        audit(&mut s, &crowd);
         assert_eq!(s.kinds(), []);
     }
 

@@ -9,20 +9,23 @@ use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, encode_client};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use tokio::sync::watch;
-use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, sleep_until, timeout};
 
 use crate::api::{Api, describe};
 use crate::behavior::{Behavior, Brain};
 use crate::check::{Finding, View, Violation};
 use crate::map::{Map, Pos, step};
+use crate::roster::Roster;
 use crate::stats::Stats;
 use crate::transport::{Conn, Inbound, WtEndpoints};
 
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 const STEP_EVERY: Duration = Duration::from_millis(300);
 const PING_EVERY: Duration = Duration::from_secs(5);
+/// 화면을 다른 봇들의 실제 자리와 견주는 간격.
+const AUDIT_EVERY: Duration = Duration::from_secs(5);
 const MAX_UNACKED: usize = 3;
-const ACK_TIMEOUT: Duration = Duration::from_secs(5);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 const NAME_CHARS: &[u8; 29] = b"0123456789bcdfghjkmnpqrstvwxz";
 const CHAT_LINES: [&str; 4] = [
     "안녕하세요",
@@ -35,6 +38,7 @@ pub struct Shared {
     pub api: Api,
     pub map: Map,
     pub stats: Stats,
+    pub roster: Roster,
     pub behavior: Behavior,
     /// 분당 채팅 수.
     pub chat_rate: f64,
@@ -62,6 +66,7 @@ pub async fn run(shared: &Shared, id: usize, use_wt: bool, mut stop: watch::Rece
         _ = stop.changed() => Ok(()),
     };
     shared.stats.connected.fetch_sub(1, Relaxed);
+    shared.roster.remove(id);
     if let Err(e) = ended {
         shared.stats.disconnected(describe(&e));
     }
@@ -72,6 +77,12 @@ struct Pending {
     seq: u16,
     sent: Instant,
     to: Pos,
+    overdue: bool,
+}
+
+struct Ping {
+    t: u32,
+    sent: Instant,
     overdue: bool,
 }
 
@@ -86,11 +97,15 @@ struct Bot<'a> {
     dead: bool,
     /// 아직 답을 못 받은 이동까지 반영한 자리.
     at: Pos,
+    /// 서버가 마지막으로 알려 준 내 자리.
+    confirmed: Pos,
+    /// 접속한 지 조금 지나 모두에게 보여야 하는 때가 됐는지.
+    listed: bool,
     pending: VecDeque<Pending>,
     next_seq: u16,
     /// 거절당한 뒤 이미 보낸 이동의 답이 모두 올 때까지 새로 보내지 않는다.
     resync: bool,
-    ping: Option<(u32, Instant)>,
+    ping: Option<Ping>,
     started: Instant,
 }
 
@@ -107,6 +122,8 @@ impl<'a> Bot<'a> {
             welcomed: false,
             dead: false,
             at: (0, 0),
+            confirmed: (0, 0),
+            listed: false,
             pending: VecDeque::with_capacity(MAX_UNACKED),
             next_seq: 1,
             resync: false,
@@ -150,6 +167,8 @@ impl<'a> Bot<'a> {
         steps.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut pings = interval(PING_EVERY);
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut audits = interval_at(Instant::now() + AUDIT_EVERY, AUDIT_EVERY);
+        audits.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut chat_at = self.next_chat();
 
         loop {
@@ -160,6 +179,10 @@ impl<'a> Bot<'a> {
                 }
                 _ = steps.tick() => self.next_step(),
                 _ = pings.tick() => self.next_ping(),
+                _ = audits.tick() => {
+                    self.audit();
+                    None
+                }
                 () = async {
                     match chat_at {
                         Some(at) => sleep_until(at).await,
@@ -200,13 +223,35 @@ impl<'a> Bot<'a> {
         } else {
             self.view.reliable(tick, &msgs, &mut self.found);
         }
-        for finding in self.found.drain(..) {
-            self.shared.stats.violation(self.id, finding);
-        }
+        self.report_found();
         for msg in msgs {
             self.handle(msg)?;
         }
         Ok(())
+    }
+
+    fn report_found(&mut self) {
+        for finding in self.found.drain(..) {
+            self.shared.stats.violation(self.id, finding);
+        }
+    }
+
+    fn audit(&mut self) {
+        self.listed = true;
+        self.stand(self.confirmed);
+        let others = self.shared.roster.others(self.id);
+        self.view.audit(self.confirmed, others, &mut self.found);
+        self.report_found();
+    }
+
+    /// 서버가 알려 준 내 자리를 다른 봇들이 볼 수 있게 적어 둔다.
+    fn stand(&mut self, at: Pos) {
+        self.confirmed = at;
+        if self.listed
+            && let Some(id) = self.view.self_id()
+        {
+            self.shared.roster.set(self.id, id, at);
+        }
     }
 
     fn handle(&mut self, msg: ServerMsg) -> Result<()> {
@@ -222,17 +267,19 @@ impl<'a> Bot<'a> {
                     bail!("서버의 프로토콜({version})이나 맵({map_hash:#010x})이 다르다");
                 }
                 self.at = (x, y);
+                self.stand((x, y));
                 self.welcomed = true;
             }
             ServerMsg::StepAck { seq, x, y, ok } => self.on_ack(seq, (x, y), ok),
             ServerMsg::Teleport { id, x, y } if self.view.is_self(id) => {
                 self.dead = false;
+                self.stand((x, y));
                 self.move_to((x, y));
             }
             ServerMsg::Death { id } if self.view.is_self(id) => self.dead = true,
-            ServerMsg::Pong { t } => match self.ping.take_if(|(sent, _)| *sent == t) {
-                Some((_, sent)) if self.shared.stats.is_measuring() => {
-                    self.shared.stats.ping.record(sent.elapsed());
+            ServerMsg::Pong { t } => match self.ping.take_if(|ping| ping.t == t) {
+                Some(ping) if self.shared.stats.is_measuring() => {
+                    self.shared.stats.ping.record(ping.sent.elapsed());
                 }
                 Some(_) => {}
                 None => self.violation(Violation::UnexpectedPong, format!("t {t}")),
@@ -245,6 +292,7 @@ impl<'a> Bot<'a> {
     }
 
     fn on_ack(&mut self, seq: u16, at: Pos, ok: bool) {
+        self.stand(at);
         let Some(step) = self.pending.pop_front_if(|s| s.seq == seq) else {
             let expected = self.pending.front().map(|s| s.seq);
             self.violation(
@@ -276,15 +324,27 @@ impl<'a> Bot<'a> {
         self.brain.forget_path();
     }
 
-    fn next_step(&mut self) -> Option<ClientMsg> {
+    fn check_overdue(&mut self) {
         if let Some(oldest) = self.pending.front_mut()
             && !oldest.overdue
-            && oldest.sent.elapsed() > ACK_TIMEOUT
+            && oldest.sent.elapsed() > ANSWER_TIMEOUT
         {
             oldest.overdue = true;
             let detail = format!("seq {}", oldest.seq);
             self.violation(Violation::AckTimeout, detail);
         }
+        if let Some(ping) = &mut self.ping
+            && !ping.overdue
+            && ping.sent.elapsed() > ANSWER_TIMEOUT
+        {
+            ping.overdue = true;
+            let detail = format!("t {}", ping.t);
+            self.violation(Violation::PongTimeout, detail);
+        }
+    }
+
+    fn next_step(&mut self) -> Option<ClientMsg> {
+        self.check_overdue();
         if self.dead
             || self.pending.len() >= MAX_UNACKED
             || (self.resync && !self.pending.is_empty())
@@ -313,7 +373,11 @@ impl<'a> Bot<'a> {
             return None;
         }
         let t = self.started.elapsed().as_millis() as u32;
-        self.ping = Some((t, Instant::now()));
+        self.ping = Some(Ping {
+            t,
+            sent: Instant::now(),
+            overdue: false,
+        });
         Some(ClientMsg::Ping { t })
     }
 
@@ -358,6 +422,7 @@ mod tests {
             api: Api::new("http://127.0.0.1:1", None).unwrap(),
             map: split_map(),
             stats: Stats::new(1),
+            roster: Roster::new(1),
             behavior: Behavior::Walk,
             chat_rate: 0.0,
             name_tag: 0,
@@ -396,6 +461,23 @@ mod tests {
         bot.on_ack(1, first, true);
         assert_eq!(sent_seq(bot.next_step()), Some(4));
         assert_eq!(shared.stats.violations(), []);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_never_comes_is_counted_once() {
+        let shared = shared();
+        let mut bot = walking(&shared);
+        bot.next_step();
+        assert!(bot.next_ping().is_some());
+        for _ in 0..30 {
+            tokio::time::advance(Duration::from_millis(300)).await;
+            bot.next_step();
+        }
+        assert_eq!(bot.next_ping(), None);
+        assert_eq!(
+            shared.stats.violations(),
+            [(Violation::AckTimeout, 1), (Violation::PongTimeout, 1)]
+        );
     }
 
     #[test]
