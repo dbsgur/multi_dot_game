@@ -5,3 +5,6 @@
 
 - [구조](docs/architecture.md)
 - [게임 규칙](docs/game-rules.md)
+- [전투와 저장 규약](docs/combat.md)
+- [관문 기록](docs/gates.md)
+- [에셋과 라이선스](docs/assets.md)
