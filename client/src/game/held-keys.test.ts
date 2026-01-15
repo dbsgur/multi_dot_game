@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Dir } from '../net/protocol';
-import { HeldKeys } from './held-keys';
+import { HeldAttack, HeldKeys } from './held-keys';
 
 describe('HeldKeys', () => {
   it('마지막에 누른 방향으로 가고, 떼면 먼저 누른 방향으로 돌아간다', () => {
@@ -37,5 +37,31 @@ describe('HeldKeys', () => {
     keys.press('KeyA', 1000);
     keys.clear();
     expect(keys.dir(1010)).toBeNull();
+  });
+});
+
+describe('HeldAttack', () => {
+  it('자판과 화면 단추 중 하나라도 누르고 있으면 계속 때린다', () => {
+    const attack = new HeldAttack();
+    expect(attack.press('Space', 1000)).toBe(true);
+    expect(attack.press('Space', 1500)).toBe(false);
+    attack.press('button', 1500);
+    attack.release('Space');
+    attack.consumeTap();
+    expect(attack.wants(9000)).toBe(true);
+    attack.release('button');
+    expect(attack.wants(9000)).toBe(false);
+  });
+
+  it('짧게 누르면 조금 뒤까지 한 번을 기억한다', () => {
+    const attack = new HeldAttack();
+    attack.press('Space', 1000);
+    attack.release('Space');
+    expect(attack.wants(1490)).toBe(true);
+    expect(attack.wants(1510)).toBe(false);
+    attack.press('Space', 2000);
+    attack.release('Space');
+    attack.consumeTap();
+    expect(attack.wants(2010)).toBe(false);
   });
 });

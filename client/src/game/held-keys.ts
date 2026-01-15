@@ -50,3 +50,38 @@ export class HeldKeys {
     this.tap = null;
   }
 }
+
+/** 짧게 누른 공격을 기억하는 시간. 스킬을 쓰고 쉬는 동안 누른 것도 빠지지 않아야 한다. */
+const ATTACK_TAP_MS = 500;
+
+/** 공격 단추. 누르고 있으면 계속, 짧게 누르면 한 번 때린다. */
+export class HeldAttack {
+  private readonly held = new Set<string>();
+  private tappedAt = -Infinity;
+
+  /** `source`는 누른 것(자판이나 화면 단추). 새로 눌렸으면 true. */
+  press(source: string, now: number): boolean {
+    if (this.held.has(source)) return false;
+    this.held.add(source);
+    this.tappedAt = now;
+    return true;
+  }
+
+  release(source: string): void {
+    this.held.delete(source);
+  }
+
+  clear(): void {
+    this.held.clear();
+    this.tappedAt = -Infinity;
+  }
+
+  wants(now: number): boolean {
+    return this.held.size > 0 || now - this.tappedAt < ATTACK_TAP_MS;
+  }
+
+  /** 때렸거나 때릴 수 없다고 알렸으면 짧게 누른 기록을 지운다. */
+  consumeTap(): void {
+    this.tappedAt = -Infinity;
+  }
+}
