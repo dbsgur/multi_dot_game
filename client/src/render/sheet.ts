@@ -1,6 +1,8 @@
+import itemData from '@shared/data/items.json' with { type: 'json' };
 import jobData from '@shared/data/jobs.json' with { type: 'json' };
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
+import { SKILLS, jobOf } from '../game/data';
 import { Dir } from '../net/protocol';
 import { TILE_COLORS } from './tile-colors';
 
@@ -33,17 +35,36 @@ const FACING: Readonly<Record<number, string>> = {
   [Dir.Right]: 'side',
 };
 
-const JOBS = new Map(jobData.jobs.map((job) => [job.id, job]));
-const DEFAULT_JOB = jobData.jobs[0]!;
-
 export const SHADOW = 'ui/shadow';
+export const TARGET = 'ui/target';
+export const GHOST = 'player/dead';
 
 export function playerName(job: number, dir: number, frame: number): string {
-  return `player/${(JOBS.get(job) ?? DEFAULT_JOB).key}/${FACING[dir]}/${frame}`;
+  return `player/${jobOf(job).key}/${FACING[dir]}/${frame}`;
+}
+
+export function attackName(job: number, dir: number): string {
+  return `player/${jobOf(job).key}/attack/${FACING[dir]}`;
 }
 
 export function monsterName(key: string, frame: number): string {
   return `${key === monsterData.boss.key ? 'boss' : 'monster'}/${key}/${frame}`;
+}
+
+/** 이펙트마다 그림이 몇 장인지. */
+export const FX_FRAMES = { slash: 4, hit: 3, fire: 5, ice: 4, heal: 4, guard: 3, levelup: 4 } as const;
+
+export function fxName(kind: keyof typeof FX_FRAMES, frame: number): string {
+  return `fx/${kind}/${frame}`;
+}
+
+export function skillIcon(key: string): string {
+  return `skill/${key}`;
+}
+
+/** 기본 공격 단추에는 그 직업이 처음 쓰는 무기를 그린다. */
+export function weaponIcon(job: number): string {
+  return `item/${itemData.items.find((item) => item.slot === 'weapon' && item.job === job)!.key}`;
 }
 
 /** 옆모습은 왼쪽만 그려져 있다. */
@@ -118,13 +139,24 @@ async function loadAtlas(baseUrl: string): Promise<{ json: AtlasJson; image: Ima
 }
 
 function requiredNames(): string[] {
-  const jobs = jobData.jobs.flatMap(({ id }) =>
-    [Dir.Down, Dir.Up, Dir.Left].flatMap((dir) => [0, 1, 2].map((n) => playerName(id, dir, n))),
-  );
+  const jobs = jobData.jobs.flatMap(({ id }) => [
+    weaponIcon(id),
+    ...[Dir.Down, Dir.Up, Dir.Left].flatMap((dir) => [
+      attackName(id, dir),
+      ...[0, 1, 2].map((n) => playerName(id, dir, n)),
+    ]),
+  ]);
   const monsters = [...monsterData.monsters, monsterData.boss].flatMap(({ key }) =>
     [0, 1].map((n) => monsterName(key, n)),
   );
-  return [...tileData.tiles.map(({ name }) => `tile/${name}`), ...jobs, ...monsters, SHADOW];
+  const effects = Object.entries(FX_FRAMES).flatMap(([kind, count]) =>
+    Array.from({ length: count }, (_, n) => fxName(kind as keyof typeof FX_FRAMES, n)),
+  );
+  const skills = [...SKILLS.values()].map(({ key }) => skillIcon(key));
+  return [
+    ...tileData.tiles.map(({ name }) => `tile/${name}`),
+    ...jobs, ...monsters, ...effects, ...skills, SHADOW, TARGET, GHOST,
+  ];
 }
 
 const CELL = 48;
@@ -157,16 +189,24 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
     rect(TILE_COLORS[key!]!, 0, 0, 16, 16);
     return { x, y, w: 16, h: 16, anchorX: 0, anchorY: 0 };
   }
+  if (group === 'fx') {
+    rect('#f9e294', 4, 4, 8, 8);
+    return { x, y, w: 16, h: 16, anchorX: 0.5, anchorY: key === 'levelup' ? 1 : 0.5 };
+  }
+  if (name === GHOST) {
+    rect('#fbf5e3', 4, 6, 8, 12);
+    return { x, y, w: 16, h: 24, ...standing };
+  }
   if (group === 'player') {
     rect('#312c3d', 4, 1, 8, 8);
     if (facing !== 'up') rect('#f3cea6', facing === 'down' ? 5 : 4, 4, facing === 'down' ? 6 : 5, 4);
-    rect(key === DEFAULT_JOB.key ? '#8c3739' : '#394868', 3, 9, 10, 9);
+    rect(key === jobData.jobs[0]!.key ? '#8c3739' : '#394868', 3, 9, 10, 9);
     rect('#1d1a26', 4, 18, 3, index === '1' ? 4 : 6);
     rect('#1d1a26', 9, 18, 3, index === '2' ? 4 : 6);
     return { x, y, w: 16, h: 24, ...standing };
   }
-  if (name === SHADOW) {
-    rect('rgb(29 26 38 / 35%)', 2, 2, 12, 4);
+  if (name === SHADOW || name === TARGET) {
+    rect(name === TARGET ? '#e08d64' : 'rgb(29 26 38 / 35%)', 2, 2, 12, 4);
     return { x, y, w: 16, h: 8, anchorX: 0.5, anchorY: 0.5 };
   }
   const size = group === 'boss' ? CELL : 16;

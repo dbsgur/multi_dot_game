@@ -21,7 +21,7 @@ const NAME_STYLES: Record<NameTone, TextStyle> = {
   self: nameStyle(0xf9e294),
   player: nameStyle(PAPER),
   admin: nameStyle(0x92cfad),
-  monster: nameStyle(0xe08d64),
+  monster: nameStyle(0xf3b795),
 };
 
 const BUBBLE_STYLE = new TextStyle({
