@@ -68,7 +68,7 @@ export class Scene {
     const actor = this.createActor({ kind: 'player', job: 0 }, '가', 'player');
     actor.say('가', 0);
     // 화면 밖에 둔다.
-    actor.update({ x: -MAP_SIZE, y: -MAP_SIZE, dir: 0, frame: 0 }, this.camera, 0);
+    actor.update({ x: -MAP_SIZE, y: -MAP_SIZE, dir: 0, frame: 0, walking: false }, this.camera, 0);
     this.draw({ x: MAP_SIZE / 2, y: MAP_SIZE / 2 }, null, 0);
     actor.destroy();
   }

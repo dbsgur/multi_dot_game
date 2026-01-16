@@ -11,6 +11,8 @@ export interface Pose {
   dir: number;
   /** 0은 서 있기, 1과 2는 걷기 그림. */
   frame: 0 | 1 | 2;
+  /** 다음 칸으로 가는 중. 걷는 중에도 `frame`은 0일 수 있다. */
+  walking: boolean;
 }
 
 export const DELTA: Readonly<Record<number, readonly [dx: number, dy: number]>> = {
@@ -19,6 +21,19 @@ export const DELTA: Readonly<Record<number, readonly [dx: number, dy: number]>> 
   [Dir.Left]: [-1, 0],
   [Dir.Right]: [1, 0],
 };
+
+/** 멀리 떨어진 축을 따라 바라본다. 제자리면 `fallback`. */
+export function facing(dx: number, dy: number, fallback: number): number {
+  if (dx === 0 && dy === 0) return fallback;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? Dir.Left : Dir.Right;
+  return dy < 0 ? Dir.Up : Dir.Down;
+}
+
+/** 왼쪽을 보는 그림을 `dir` 쪽으로 돌리는 각도. */
+export function angleOf(dir: number): number {
+  const [dx, dy] = DELTA[dir]!;
+  return Math.atan2(dy, dx) - Math.PI;
+}
 
 interface Leg {
   fromX: number;
@@ -59,12 +74,12 @@ export class Tween {
     this.leg = { fromX: x, fromY: y, toX: x, toY: y, start: 0, duration: 0 };
   }
 
-  at(now: number): { x: number; y: number; frame: Pose['frame'] } {
+  at(now: number): Omit<Pose, 'dir'> {
     const { fromX, fromY, toX, toY, duration } = this.leg;
-    if (now >= this.end) return { x: toX, y: toY, frame: 0 };
+    if (now >= this.end) return { x: toX, y: toY, frame: 0, walking: false };
     const t = Math.max(0, (now - this.leg.start) / duration);
     // 한 칸의 앞 절반에만 발을 내딛고, 칸마다 발을 바꾼다.
     const frame = t >= 0.5 ? 0 : (toX + toY) % 2 === 0 ? 1 : 2;
-    return { x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t, frame };
+    return { x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t, frame, walking: true };
   }
 }

@@ -12,10 +12,10 @@ describe('RemoteMotion', () => {
   it('받은 칸까지 0.3초 동안 걸어간다', () => {
     const motion = new RemoteMotion(0, 5, 5, Dir.Down, EXACT);
     motion.push(10, 6, 5, Dir.Right, at(10), at(9));
-    expect(motion.sample(at(10))).toEqual({ x: 5, y: 5, dir: Dir.Right, frame: 2 });
+    expect(motion.sample(at(10))).toMatchObject({ x: 5, y: 5, dir: Dir.Right, frame: 2 });
     expect(motion.sample(at(10) + 75).frame).toBe(2);
     expect(motion.sample(at(10) + 150).x).toBeCloseTo(5.5);
-    expect(motion.sample(at(13))).toEqual({ x: 6, y: 5, dir: Dir.Right, frame: 0 });
+    expect(motion.sample(at(13))).toMatchObject({ x: 6, y: 5, dir: Dir.Right, frame: 0 });
   });
 
   it('늦게 온 옛 틱은 버린다', () => {
@@ -57,7 +57,7 @@ describe('RemoteMotion', () => {
       motion.push(i * 3, i % 50, 0, Dir.Right, at(i * 3), at(i * 3));
     }
     motion.push(303, 1, 0, Dir.Right, at(303), at(303));
-    expect(motion.sample(at(306))).toEqual({ x: 1, y: 0, dir: Dir.Right, frame: 0 });
+    expect(motion.sample(at(306))).toMatchObject({ x: 1, y: 0, dir: Dir.Right, frame: 0 });
   });
 
   it('쉬지 않고 오래 걸어도 밀리지 않는다', () => {

@@ -26,6 +26,9 @@ export class Predictor {
   x = 0;
   y = 0;
   dir = 0;
+  /** 서버가 마지막으로 알려 준 칸. */
+  confirmedX = 0;
+  confirmedY = 0;
 
   private readonly tween = new Tween(0, 0);
   private unacked: Unacked[] = [];
@@ -48,6 +51,8 @@ export class Predictor {
   teleport(x: number, y: number): void {
     this.x = x;
     this.y = y;
+    this.confirmedX = x;
+    this.confirmedY = y;
     this.unacked = [];
     this.settling = false;
     this.tween.jumpTo(x, y);
@@ -80,6 +85,8 @@ export class Predictor {
     if (index < 0) return;
     const expected = this.unacked[index]!;
     this.unacked.splice(0, index + 1);
+    this.confirmedX = x;
+    this.confirmedY = y;
     const agreed = (ok || expected.turn) && expected.x === x && expected.y === y;
     if (this.settling || !agreed) {
       this.correct(x, y, now);

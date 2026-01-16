@@ -24,6 +24,8 @@ interface Waypoint {
 
 /** 다른 캐릭터의 움직임. 0.1초마다 오는 칸 좌표를 매 프레임 부드럽게 잇는다. */
 export class RemoteMotion {
+  /** 마지막으로 다른 칸에 간 것을 안 때. */
+  movedAt = -Infinity;
   private readonly tween: Tween;
   private readonly queue: Waypoint[] = [];
   private lastTick: number;
@@ -59,6 +61,7 @@ export class RemoteMotion {
     this.lastTick = tick;
     this.advance(now);
     const distance = Math.max(Math.abs(x - this.x), Math.abs(y - this.y));
+    if (distance > 0) this.movedAt = now;
     if (distance > SNAP_TILES) {
       this.jump(x, y);
       this.dir = dir;
@@ -87,8 +90,8 @@ export class RemoteMotion {
     this.sampledAt = now;
     this.errorX *= decay;
     this.errorY *= decay;
-    const { x, y, frame } = this.tween.at(now);
-    return { x: x + this.errorX, y: y + this.errorY, dir: this.dir, frame };
+    const { x, y, frame, walking } = this.tween.at(now);
+    return { x: x + this.errorX, y: y + this.errorY, dir: this.dir, frame, walking };
   }
 
   private schedule(at: number, walks: boolean): Pick<Waypoint, 'start' | 'end'> {
