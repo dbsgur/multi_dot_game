@@ -3,7 +3,7 @@ import tileData from '@shared/data/tiles.json' with { type: 'json' };
 import { Dir, PlayerFlag, type ServerMsg } from '../net/protocol';
 import { MAP_SIZE, WorldMap, fnv1a } from './map';
 import { World } from './world';
-import { zoneIndexAt } from './zones';
+import { ZONES, isDangerous, zoneIndexAt } from './zones';
 
 const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
 const welcome: ServerMsg = {
@@ -25,7 +25,7 @@ describe('World', () => {
   });
 
   it('나와 주변 사람을 따로 담는다', () => {
-    expect(world.self).toEqual({ id: 7, name: '나그네', job: 1, admin: false });
+    expect(world.self).toMatchObject({ id: 7, name: '나그네', job: 1, admin: false });
     expect(world.me.pose(1000)).toMatchObject({ x: 128, y: 127 });
     expect([...world.entities.keys()]).toEqual([8]);
     expect(world.entities.get(8)).toMatchObject({ kind: 'player', name: '손님8', admin: true });
@@ -102,5 +102,12 @@ describe('맵과 구역', () => {
     [35, 128, 3], [228, 236, 3], [0, 0, 3],
   ])('(%i, %i)은 %i번 구역', (x, y, zone) => {
     expect(zoneIndexAt(x, y)).toBe(zone);
+  });
+
+  it('구역의 몬스터보다 레벨이 한참 낮으면 위험하다고 본다', () => {
+    const danger = (level: number) => ZONES.map((zone) => isDangerous(zone, level));
+    expect(danger(1)).toEqual([false, false, true, true]);
+    expect(danger(8)).toEqual([false, false, false, true]);
+    expect(danger(18)).toEqual([false, false, false, false]);
   });
 });
