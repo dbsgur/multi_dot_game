@@ -1,10 +1,10 @@
 import mapUrl from '@shared/map.bin?url';
 import { exposeDebug } from './debug';
 import { Game } from './game';
-import { loadMap } from './game/map';
+import { type WorldMap, loadMap } from './game/map';
 import { fetchInfo } from './net/api';
 import { type TransportPreference, createDialer } from './net/transport';
-import { loadSheet } from './render/sheet';
+import { type Sheet, loadSheet } from './render/sheet';
 import type { Scene } from './render/scene';
 import { type SavedCharacter, loadCharacter, saveCharacter } from './saved-character';
 import { h } from './ui/dom';
@@ -42,17 +42,17 @@ async function main(): Promise<void> {
     });
     // 이어할 때도 저장하면 그사이 다른 탭에서 만든 캐릭터를 덮어쓴다.
     if (character !== saved) saveCharacter(character);
-    game = await enter(character, sceneReady, await mapReady);
+    game = await enter(character, sceneReady, await mapReady, await sheetReady);
     notice = await game.finished;
     game = null;
   }
 
-  async function enter(character: SavedCharacter, ready: Promise<Scene>, map: Awaited<typeof mapReady>) {
+  async function enter(character: SavedCharacter, ready: Promise<Scene>, map: WorldMap, sheet: Sheet) {
     const loading = h('p', { className: 'loading', attrs: { role: 'status' } }, '불러오고 있습니다.');
     ui.append(loading);
     const scene = await ready;
     loading.remove();
-    return new Game({ root: ui, map, scene, dial, character });
+    return new Game({ root: ui, map, sheet, scene, dial, character });
   }
 }
 
@@ -60,7 +60,7 @@ function startLoop(scene: Scene, current: () => Game | null): void {
   const loop = (now: number) => {
     const game = current();
     if (game) game.frame(now);
-    else scene.draw(TOWN_CENTER, null, now);
+    else scene.draw(TOWN_CENTER, null, null, now);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

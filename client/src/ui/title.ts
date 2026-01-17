@@ -1,9 +1,11 @@
 import jobData from '@shared/data/jobs.json' with { type: 'json' };
+import { jobOf } from '../game/data';
 import { type Guest, type ServerInfo, createGuest } from '../net/api';
 import { Dir } from '../net/protocol';
 import { type Sheet, playerName } from '../render/sheet';
 import type { SavedCharacter } from '../saved-character';
 import { h, setText } from './dom';
+import { drawIcon } from './icon';
 
 const MAX_NICKNAME = 8;
 const PREVIEW_ZOOM = 3;
@@ -57,7 +59,7 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
           'div',
           { className: 'resume' },
           preview(options.sheet, saved.job),
-          h('div', {}, h('strong', {}, saved.name), h('span', {}, jobName(saved.job))),
+          h('div', {}, h('strong', {}, saved.name), h('span', {}, jobOf(saved.job).name)),
         ),
         resume,
         restart,
@@ -148,20 +150,6 @@ function createForm(
   return { element: form, focus: () => nickname.focus() };
 }
 
-function jobName(id: number): string {
-  return jobData.jobs.find((job) => job.id === id)?.name ?? '';
-}
-
 function preview(sheet: Sheet, job: number): HTMLCanvasElement {
-  const { x, y, w, h: height } = sheet.frame(playerName(job, Dir.Down, 0));
-  const canvas = h('canvas', {
-    className: 'preview',
-    width: w * PREVIEW_ZOOM,
-    height: height * PREVIEW_ZOOM,
-    attrs: { 'aria-hidden': 'true' },
-  });
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(sheet.canvas, x, y, w, height, 0, 0, canvas.width, canvas.height);
-  return canvas;
+  return drawIcon(sheet, playerName(job, Dir.Down, 0), PREVIEW_ZOOM, 'preview');
 }

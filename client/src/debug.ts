@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import type { Stats } from './game/world';
 
 export interface DebugEntity {
   id: number;
@@ -10,10 +11,22 @@ export interface DebugEntity {
   /** 지금 화면에 그려지는 위치. */
   shownX: number;
   shownY: number;
+  hpPct: number;
+  dead: boolean;
 }
 
 export interface GameDebug {
-  readonly self: { id: number; name: string; x: number; y: number; dir: number } | null;
+  readonly self: {
+    id: number;
+    name: string;
+    x: number;
+    y: number;
+    dir: number;
+    dead: boolean;
+  } | null;
+  readonly stats: Stats | null;
+  /** 고른 몬스터의 번호. */
+  readonly target: number | null;
   readonly entities: DebugEntity[];
   readonly transport: string | null;
   readonly rtt: number | null;
@@ -41,13 +54,20 @@ export function exposeDebug(current: () => Game | null): void {
       const world = current()?.world;
       if (!world?.self) return null;
       const { self, me } = world;
-      return { id: self.id, name: self.name, x: me.x, y: me.y, dir: me.dir };
+      return { id: self.id, name: self.name, x: me.x, y: me.y, dir: me.dir, dead: self.dead };
+    },
+    get stats() {
+      return current()?.world.stats ?? null;
+    },
+    get target() {
+      return current()?.combat.target?.id ?? null;
     },
     get entities() {
       const now = performance.now();
-      return [...(current()?.world.entities.values() ?? [])].map(({ id, name, kind, motion }) => {
+      return [...(current()?.world.entities.values() ?? [])].map((entity) => {
+        const { id, name, kind, hpPct, dead, motion } = entity;
         const { x: shownX, y: shownY } = motion.sample(now);
-        return { id, name, kind, x: motion.x, y: motion.y, shownX, shownY };
+        return { id, name, kind, x: motion.x, y: motion.y, shownX, shownY, hpPct, dead };
       });
     },
     get transport() {

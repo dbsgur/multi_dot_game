@@ -43,9 +43,13 @@ export class Minimap {
       ctx.fillRect(x - half, y - half, size, size);
     };
     ctx.drawImage(this.background, 0, 0);
-    for (const entity of entities.values()) {
-      if (entity.kind !== 'player') continue;
-      dot(entity.motion.x, entity.motion.y, 4, '#fbf5e3');
+    // 몬스터는 테두리 없는 작은 점이라 색을 구별하지 못해도 사람과 다르게 보인다.
+    ctx.fillStyle = '#8c3739';
+    for (const { kind, motion } of entities.values()) {
+      if (kind === 'monster') ctx.fillRect(motion.x - 1, motion.y - 1, 3, 3);
+    }
+    for (const { kind, motion } of entities.values()) {
+      if (kind === 'player') dot(motion.x, motion.y, 4, '#fbf5e3');
     }
     dot(me.x, me.y, 8, '#f9e294');
   }
