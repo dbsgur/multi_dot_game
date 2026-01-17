@@ -1,45 +1,7 @@
-import {
-  type Browser,
-  type BrowserContext,
-  type BrowserContextOptions,
-  type Page,
-  expect,
-  test as base,
-} from '@playwright/test';
+import { expect } from '@playwright/test';
 import { KickReason, RejectCode } from '../src/net/protocol';
-import { MockServer } from './support/mock-server';
+import { open, openTab, start, test } from './support/mock-page';
 import { entity, say, self, waitOnline } from './support/player';
-
-/** 서버 없이 화면만 시험한다. */
-const test = base.extend<{ server: MockServer }>({
-  server: async ({}, use) => {
-    const server = new MockServer();
-    await use(server);
-    server.stop();
-  },
-});
-
-async function open(
-  browser: Browser,
-  server: MockServer,
-  options: BrowserContextOptions = {},
-): Promise<Page> {
-  const viewport = { width: 960, height: 640 };
-  return openTab(await browser.newContext({ viewport, ...options }), server);
-}
-
-async function openTab(context: BrowserContext, server: MockServer): Promise<Page> {
-  const page = await context.newPage();
-  await server.attach(page);
-  await page.goto('/?debug');
-  return page;
-}
-
-async function start(page: Page, nickname: string): Promise<void> {
-  await page.getByLabel('닉네임').fill(nickname);
-  await page.getByRole('button', { name: '시작' }).click();
-  await waitOnline(page);
-}
 
 test('닉네임과 직업을 고르면 바로 시작하고, 오류는 그 자리에 보인다', async ({ browser, server }) => {
   const page = await open(browser, server);
@@ -52,7 +14,7 @@ test('닉네임과 직업을 고르면 바로 시작하고, 오류는 그 자리
 
   await page.getByRole('radio', { name: /술사/ }).check();
   await start(page, '나그네');
-  await expect(page.getByLabel('내 정보')).toContainText('나그네술사');
+  await expect(page.getByLabel('내 정보')).toContainText('나그네술사 Lv.1');
   await expect(page.getByLabel('지도').first()).toContainText('마을');
 });
 
@@ -234,7 +196,7 @@ test('터치 화면에서는 키보드가 있어야 걸을 수 있다고 알린�
   const page = await open(browser, server, { viewport, isMobile: true, hasTouch: true });
   await start(page, '여덟글자긴닉네임');
   await expect(page.getByText('키보드가 있어야 걸을 수 있습니다.')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('이동 방향키 · WASD')).toBeHidden();
+  await expect(page.getByLabel('도움말')).toBeHidden();
 });
 
 test('너비 360px에서도 겹치거나 넘치지 않는다', async ({ browser, server }) => {
@@ -242,13 +204,20 @@ test('너비 360px에서도 겹치거나 넘치지 않는다', async ({ browser,
   await expect(page.getByRole('button', { name: '시작' })).toBeInViewport({ ratio: 1 });
   await start(page, '여덟글자긴닉네임');
   await say(page, '가'.repeat(100));
-  const boxes = await Promise.all(
-    ['.me', '.minimap', '.chat'].map((selector) => page.locator(selector).boundingBox()),
+  const [me, minimap, chat, skills] = await Promise.all(
+    ['.side', '.minimap', '.chat', '.skills'].map(async (selector) => {
+      const { x, y, width, height } = (await page.locator(selector).boundingBox())!;
+      return { left: x, top: y, right: x + width, bottom: y + height };
+    }),
   );
-  for (const box of boxes) {
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+  for (const box of [me!, minimap!, chat!, skills!]) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(360);
+    expect(box.bottom).toBeLessThanOrEqual(640);
   }
-  expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
+  expect(me!.right).toBeLessThanOrEqual(minimap!.left);
+  expect(chat!.bottom).toBeLessThanOrEqual(skills!.top);
+  // 가운데의 내 캐릭터 주변은 비워 둔다.
+  expect(Math.max(me!.bottom, minimap!.bottom)).toBeLessThan(260);
+  expect(chat!.top).toBeGreaterThan(400);
 });

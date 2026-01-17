@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test';
+import { distance } from '../src/game/targeting';
+import { isInTown } from '../src/game/zones';
+import { join } from './support/player';
+import { walk } from './support/walker';
+
+/** 새 캐릭터가 혼자 잡을 수 있는 몬스터. */
+const PREY = '먹물방울';
+const EAST_GATE = { x: 155, y: 128 };
+
+for (const [job, reach] of [['검사', 1], ['술사', 5]] as const) {
+  test(`새 ${job}가 마을을 나가 몬스터를 잡고 경험치를 얻는다`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await join(browser, `사${Date.now().toString(36).slice(-5)}`, '', job);
+    const guide = page.getByLabel('도움말');
+    await expect(guide).toContainText('방향키나 W A S D');
+    expect(await page.evaluate(() => window.__game!.stats)).toMatchObject({ level: 1, exp: 0 });
+
+    await walk(page, async (at) => (isInTown(at.x, at.y) ? EAST_GATE : null));
+    await expect(guide).toContainText('Space를 누르고 있으면 공격');
+
+    const prey = async (at: { x: number; y: number }) => {
+      const entities = await page.evaluate(() => window.__game!.entities);
+      return entities
+        .filter(({ name, hpPct }) => name === PREY && hpPct === 100)
+        .sort((a, b) => distance(at, a) - distance(at, b))[0];
+    };
+    await walk(page, async (at) => {
+      const found = (await prey(at)) ?? { x: 170, y: 128 };
+      return distance(at, found) > reach ? found : null;
+    });
+    await page.keyboard.down('Space');
+    await expect
+      .poll(() => page.evaluate(() => window.__game!.stats!.exp), { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    await page.keyboard.up('Space');
+    await expect(guide).toBeHidden();
+    expect((await page.evaluate(() => window.__game!.self!)).dead).toBe(false);
+    await page.context().close();
+  });
+}
