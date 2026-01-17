@@ -1,0 +1,25 @@
+# 개발용 PostgreSQL. 이 컴퓨터에서만 접속할 수 있다.
+#   docker compose up -d --wait
+name: mdg-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: mdg-dev-db
+    environment:
+      POSTGRES_USER: mdg
+      POSTGRES_PASSWORD: mdg
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # 18부터는 버전별 폴더를 이 아래에 스스로 만든다.
+      - db:/var/lib/postgresql
+    healthcheck:
+      # 처음 만들 때 잠깐 뜨는 준비용 서버는 TCP를 열지 않는다.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=mdg"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db:
