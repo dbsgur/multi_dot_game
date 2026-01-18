@@ -1,7 +1,7 @@
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 /// 최근 1분.
 const WINDOW: usize = 600;
@@ -24,6 +24,12 @@ pub struct Metrics {
     pub reliable_bytes: AtomicU64,
     pub datagram_bytes: AtomicU64,
     pub slow_kicks: AtomicU64,
+    pub save_failures: AtomicU64,
+    /// 저장소가 값을 받아 주지 않아 저장을 포기한 횟수.
+    pub saves_refused: AtomicU64,
+    pub unsaved: AtomicU64,
+    oldest_unsaved: Mutex<Option<Instant>>,
+    save_took: Mutex<Histogram>,
     websocket: AtomicU64,
     webtransport: AtomicU64,
     ticks: Mutex<Ticks>,
@@ -71,7 +77,7 @@ impl Metrics {
 
     pub fn record_tick(&self, took: Duration, late: Duration) {
         let micros = u32::try_from(took.as_micros()).unwrap_or(u32::MAX);
-        let mut ticks = self.ticks.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ticks = lock(&self.ticks);
         if ticks.recent.len() < WINDOW {
             ticks.recent.push(micros);
         } else {
@@ -81,6 +87,16 @@ impl Metrics {
         }
         ticks.took.record(took);
         ticks.late.record(late);
+    }
+
+    pub fn record_save(&self, took: Duration) {
+        lock(&self.save_took).record(took);
+    }
+
+    /// 저장을 기다리는 캐릭터 수와, 그중 가장 오래 기다린 것의 시작.
+    pub fn set_unsaved(&self, characters: usize, oldest: Option<Instant>) {
+        self.unsaved.store(characters as u64, Relaxed);
+        *lock(&self.oldest_unsaved) = oldest;
     }
 
     /// Prometheus 텍스트 형식.
@@ -114,6 +130,24 @@ impl Metrics {
             "Clients dropped because their send queue was full.",
             &self.slow_kicks,
         );
+        single(
+            "counter",
+            "game_save_failures_total",
+            "Save statements that failed. Most are retried.",
+            &self.save_failures,
+        );
+        single(
+            "counter",
+            "game_saves_refused_total",
+            "Character saves given up on because the database refused the values.",
+            &self.saves_refused,
+        );
+        single(
+            "gauge",
+            "game_unsaved_characters",
+            "Characters waiting to be saved.",
+            &self.unsaved,
+        );
 
         let name = "game_connections";
         header(&mut out, "gauge", name, "Open connections by transport.");
@@ -141,13 +175,22 @@ impl Metrics {
             );
         }
 
+        let name = "game_oldest_unsaved_seconds";
+        let help = "How long the oldest unsaved character has been waiting.";
+        header(&mut out, "gauge", name, help);
+        let waiting = lock(&self.oldest_unsaved).map_or(Duration::ZERO, |since| since.elapsed());
+        _ = writeln!(out, "{name} {}", waiting.as_secs_f64());
+
+        let took = lock(&self.save_took).clone();
+        took.render(&mut out, "game_save_seconds", "Duration of saves.");
+
         self.render_ticks(&mut out);
         out
     }
 
     fn render_ticks(&self, out: &mut String) {
         let (mut recent, took, late) = {
-            let ticks = self.ticks.lock().unwrap_or_else(PoisonError::into_inner);
+            let ticks = lock(&self.ticks);
             (ticks.recent.clone(), ticks.took.clone(), ticks.late.clone())
         };
 
@@ -200,6 +243,10 @@ impl Drop for ConnectionGauge {
             .connections(self.transport)
             .fetch_sub(1, Relaxed);
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn header(out: &mut String, kind: &str, name: &str, help: &str) {

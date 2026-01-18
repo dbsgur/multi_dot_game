@@ -1,11 +1,17 @@
+mod postgres;
+
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use world::CharacterSave;
+
+use crate::config::StoreConfig;
+use postgres::Postgres;
 
 pub type CharacterId = i64;
 
@@ -32,44 +38,100 @@ pub enum Created {
     NameTaken,
 }
 
+/// 캐릭터 하나를 저장해 달라는 요청.
+#[derive(Debug, Clone)]
+pub struct SaveRequest {
+    pub character: CharacterId,
+    /// 요청마다 커지는 번호. 서버를 다시 켜도 이어진다.
+    /// 어느 요청이 끝났는지, 어느 상태가 더 새것인지 이 값으로 안다.
+    pub seq: u64,
+    pub save: CharacterSave,
+    pub since: Instant,
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    /// 저장소에 닿지 못했다. 기다렸다가 모두 다시 하면 된다.
+    Unavailable(sqlx::Error),
+    /// 일부 때문에 전체가 실패했다. 다른 작업이 잠가 둔 줄이 있는 경우 등이고, 나중에는 될 수 있다.
+    Stuck(sqlx::Error),
+    /// 저장할 수 없는 값이 있다. 다시 해도 똑같이 실패한다.
+    Rejected(sqlx::Error),
+}
+
 /// 캐릭터가 저장되는 곳.
 pub enum Store {
     Memory(MemoryStore),
+    Postgres(Postgres),
 }
 
 impl Store {
+    pub async fn open(config: &StoreConfig) -> Result<Self> {
+        match config {
+            StoreConfig::Memory => {
+                tracing::warn!("메모리에만 저장합니다. 서버를 끄면 캐릭터가 모두 사라집니다");
+                Ok(Self::Memory(MemoryStore::default()))
+            }
+            StoreConfig::Postgres(options) => {
+                let store = Postgres::open(options).await?;
+                tracing::info!("PostgreSQL에 저장합니다");
+                Ok(Self::Postgres(store))
+            }
+        }
+    }
+
+    /// 이번에 켠 서버는 이보다 큰 [`SaveRequest::seq`]를 쓴다. 전에 쓴 어떤 번호보다도 크다.
+    pub async fn seq_base(&self) -> Result<u64> {
+        match self {
+            Self::Memory(_) => Ok(0),
+            Self::Postgres(store) => Ok(store.seq_base().await?),
+        }
+    }
+
     /// 이름은 대소문자를 가리지 않고 하나뿐이어야 한다.
     pub async fn create_guest(&self, token: TokenHash, save: CharacterSave) -> Result<Created> {
         match self {
             Self::Memory(store) => Ok(store.create_guest(token, save)),
+            Self::Postgres(store) => Ok(store.create_guest(token, &save).await?),
         }
     }
 
     pub async fn find(&self, token: &TokenHash) -> Result<Option<CharacterId>> {
         match self {
             Self::Memory(store) => Ok(store.lock().by_token.get(token).copied()),
+            Self::Postgres(store) => Ok(store.find(token).await?),
         }
     }
 
-    pub async fn load(&self, id: CharacterId) -> Result<CharacterSave> {
+    /// 게임에 들어갈 캐릭터를 읽는다. 그사이 지워졌으면 `None`.
+    pub async fn load(&self, id: CharacterId) -> Result<Option<CharacterSave>> {
         match self {
-            Self::Memory(store) => {
-                let data = store.lock();
-                let save = data.characters.get(&id).context("없는 캐릭터입니다")?;
-                Ok(save.clone())
-            }
+            Self::Memory(store) => Ok(store.lock().characters.get(&id).cloned()),
+            Self::Postgres(store) => Ok(store.load(id).await?),
         }
     }
 
-    pub async fn save(&self, batch: &HashMap<CharacterId, CharacterSave>) -> Result<()> {
+    /// 전부 저장하거나 하나도 저장하지 않는다. 한 캐릭터는 한 번만 들어 있어야 한다.
+    pub async fn save(&self, batch: &[&SaveRequest]) -> Result<(), SaveError> {
         match self {
             Self::Memory(store) => {
                 let mut data = store.lock();
-                for (&id, save) in batch {
-                    data.characters.insert(id, save.clone());
+                for request in batch {
+                    data.characters
+                        .insert(request.character, request.save.clone());
                 }
                 Ok(())
             }
+            Self::Postgres(store) => store.save(batch).await,
+        }
+    }
+
+    /// 오래 들어오지 않은 게스트를 지우고 그 수를 돌려준다. `keep`은 지우지 않는다.
+    pub async fn delete_stale_guests(&self, keep: &[CharacterId]) -> Result<u64> {
+        match self {
+            // 서버를 끄면 어차피 모두 사라진다.
+            Self::Memory(_) => Ok(0),
+            Self::Postgres(store) => Ok(store.delete_stale_guests(keep).await?),
         }
     }
 }
@@ -129,7 +191,7 @@ mod tests {
             Created::NameTaken
         );
         let id = store.find(&a).await.unwrap().unwrap();
-        assert_eq!(store.load(id).await.unwrap().name, "Hero");
+        assert_eq!(store.load(id).await.unwrap().unwrap().name, "Hero");
         assert_eq!(store.find(&b).await.unwrap(), None);
     }
 }

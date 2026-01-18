@@ -38,7 +38,6 @@ async fn run(config: Config) -> Result<()> {
         Some(url) => tracing::info!("WebTransport: {url}"),
         None => tracing::info!("WebTransport: 꺼짐"),
     }
-    tracing::warn!("메모리에만 저장합니다. 서버를 끄면 캐릭터가 모두 사라집니다");
 
     let crashed = tokio::select! {
         _ = interrupt.recv() => false,

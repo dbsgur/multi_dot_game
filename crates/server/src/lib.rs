@@ -3,6 +3,7 @@
 mod accept;
 mod api;
 mod app;
+mod cleanup;
 mod config;
 mod game;
 mod limits;
@@ -11,11 +12,15 @@ mod metrics;
 mod saver;
 mod session;
 mod store;
+#[cfg(test)]
+#[path = "../tests/live/database.rs"]
+mod test_database;
 mod tls;
 mod wt;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
@@ -33,7 +38,8 @@ use accept::Acceptor;
 use app::{App, WebTransportInfo};
 use game::{COMMAND_QUEUE, Command, Game};
 use metrics::Metrics;
-use store::{MemoryStore, Store};
+use saver::Saver;
+use store::Store;
 use tls::Certificate;
 
 const MAP: &[u8] = include_bytes!("../../../shared/map.bin");
@@ -95,7 +101,8 @@ impl Server {
         let http_addr = listener.local_addr()?;
 
         let metrics = Arc::new(Metrics::default());
-        let store = Arc::new(Store::Memory(MemoryStore::default()));
+        let store = Arc::new(Store::open(&config.store).await?);
+        let seq_base = store.seq_base().await?;
         let (commands, command_rx) = mpsc::channel(COMMAND_QUEUE);
         let (saves, save_rx) = mpsc::unbounded_channel();
         let world = World::new(
@@ -105,8 +112,10 @@ impl Server {
             },
             map,
         );
-        let game_ended = Game::new(world, saves, Arc::clone(&metrics)).spawn(command_rx)?;
-        let saver = tokio::spawn(saver::run(Arc::clone(&store), save_rx, commands.clone()));
+        let game_ended =
+            Game::new(world, saves, Arc::clone(&metrics), seq_base).spawn(command_rx)?;
+        let saver = Saver::new(Arc::clone(&store), Arc::clone(&metrics));
+        let saver = tokio::spawn(saver.run(save_rx, commands.clone()));
         let app = Arc::new(App::new(
             config,
             store,
@@ -129,6 +138,7 @@ impl Server {
             Arc::clone(&app),
             api::router(Arc::clone(&app))?,
         ));
+        background.spawn(cleanup::run(Arc::clone(&app)));
         if let Some(endpoint) = &endpoint {
             background.spawn(wt::accept(Arc::clone(&app), endpoint.clone()));
         }
@@ -184,7 +194,10 @@ impl Server {
         }
         match saved {
             Ok(result) => Ok(result?),
-            Err(_) => bail!("캐릭터 저장을 끝내지 못했습니다"),
+            Err(_) => bail!(
+                "캐릭터 {}명을 저장하지 못했습니다",
+                self.app.metrics.unsaved.load(Relaxed)
+            ),
         }
     }
 }

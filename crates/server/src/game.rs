@@ -12,8 +12,7 @@ use tokio::sync::{mpsc, oneshot};
 use world::{CharacterSave, Output, TICK_MS, TICKS_PER_SEC, World};
 
 use crate::metrics::Metrics;
-use crate::saver::SaveRequest;
-use crate::store::CharacterId;
+use crate::store::{CharacterId, SaveRequest};
 
 const TICK: Duration = Duration::from_millis(TICK_MS);
 /// 밀렸을 때 따라잡는 최대 틱 수. 그보다 많이 밀린 것은 버린다.
@@ -52,6 +51,10 @@ pub enum Command {
     },
     /// 저장이 끝났다.
     Saved(Vec<(CharacterId, u64)>),
+    /// 접속 중이거나 나갔지만 저장이 끝나지 않은 캐릭터들. 저장소에서 지우면 안 된다.
+    Present {
+        reply: oneshot::Sender<Vec<CharacterId>>,
+    },
     /// 모두 끊고 저장을 맡긴 뒤 루프를 끝낸다.
     Shutdown,
 }
@@ -103,16 +106,18 @@ pub struct Game {
     leaving: HashMap<CharacterId, (u64, CharacterSave)>,
     saves: mpsc::UnboundedSender<SaveRequest>,
     metrics: Arc<Metrics>,
-    next_serial: u64,
-    next_save: u64,
+    last_serial: u64,
+    last_save: u64,
     stopped: bool,
 }
 
 impl Game {
+    /// 저장 요청의 번호는 `seq_base`보다 큰 것부터 쓴다.
     pub fn new(
         world: World,
         saves: mpsc::UnboundedSender<SaveRequest>,
         metrics: Arc<Metrics>,
+        seq_base: u64,
     ) -> Self {
         Self {
             world,
@@ -121,8 +126,8 @@ impl Game {
             leaving: HashMap::new(),
             saves,
             metrics,
-            next_serial: 0,
-            next_save: 0,
+            last_serial: 0,
+            last_save: seq_base,
             stopped: false,
         }
     }
@@ -215,6 +220,10 @@ impl Game {
                     }
                 }
             }
+            Command::Present { reply } => {
+                let present = self.online.keys().chain(self.leaving.keys());
+                _ = reply.send(present.copied().collect());
+            }
             Command::Shutdown => {
                 let ids: Vec<u16> = self.sessions.keys().copied().collect();
                 for id in ids {
@@ -233,8 +242,8 @@ impl Game {
         client: ClientLink,
     ) -> Option<SessionKey> {
         let id = self.world.join(save.clone())?;
-        self.next_serial += 1;
-        let serial = self.next_serial;
+        self.last_serial += 1;
+        let serial = self.last_serial;
         self.sessions.insert(
             id,
             Session {
@@ -292,11 +301,12 @@ impl Game {
                 && save != session.saved
             {
                 session.saved = save.clone();
-                self.next_save += 1;
+                self.last_save += 1;
                 _ = self.saves.send(SaveRequest {
                     character: session.character,
-                    seq: self.next_save,
+                    seq: self.last_save,
                     save,
+                    since: Instant::now(),
                 });
             }
         }
@@ -317,13 +327,14 @@ impl Game {
         let Some(save) = self.world.leave(id) else {
             return;
         };
-        self.next_save += 1;
-        let seq = self.next_save;
+        self.last_save += 1;
+        let seq = self.last_save;
         self.leaving.insert(session.character, (seq, save.clone()));
         _ = self.saves.send(SaveRequest {
             character: session.character,
             seq,
             save,
+            since: Instant::now(),
         });
     }
 }
@@ -352,13 +363,14 @@ mod tests {
             seed: 1,
         };
         let (tx, saves) = mpsc::unbounded_channel();
-        let game = Game::new(World::new(config, map), tx, Arc::default());
+        let game = Game::new(World::new(config, map), tx, Arc::default(), 0);
         Fixture { game, saves }
     }
 
+    /// 몬스터가 오지 않는 마을 광장.
     fn save_at(x: u8) -> CharacterSave {
         CharacterSave {
-            pos: Some(Pos::new(x, 50)),
+            pos: Some(Pos::new(x, 128)),
             ..CharacterSave::new_guest("가나".into(), 0)
         }
     }
@@ -396,7 +408,7 @@ mod tests {
     fn rejoining_before_the_save_finishes_uses_the_state_in_memory() {
         let mut f = fixture();
         assert_eq!(f.evict(1), None, "처음에는 저장소에서 읽는다");
-        let first = f.join(1, save_at(50), 8);
+        let first = f.join(1, save_at(126), 8);
         let step = ClientMsg::Step {
             seq: 1,
             dir: protocol::dir::RIGHT,
@@ -411,7 +423,7 @@ mod tests {
         });
 
         let kept = f.evict(1).expect("저장이 끝나지 않았다");
-        assert_eq!(kept.pos, Some(Pos::new(51, 50)));
+        assert_eq!(kept.pos, Some(Pos::new(127, 128)));
 
         // 다시 들어갔다 나온 뒤에 첫 번째 저장이 끝나도 두 번째 상태를 잊지 않는다.
         let second = f.join(1, kept, 8);
@@ -430,10 +442,10 @@ mod tests {
     #[test]
     fn a_second_login_kicks_the_first() {
         let mut f = fixture();
-        let mut first = f.join(1, save_at(50), 8);
+        let mut first = f.join(1, save_at(126), 8);
         assert!(f.evict(1).is_some());
         assert_eq!(first.kick.try_recv(), Ok(kick::REPLACED));
-        let second = f.join(1, save_at(50), 8);
+        let second = f.join(1, save_at(126), 8);
 
         // 끊긴 접속이 늦게 보낸 명령은 새 접속에 영향을 주지 않는다.
         f.game.handle(Command::Leave {
@@ -446,8 +458,8 @@ mod tests {
     #[test]
     fn a_client_that_does_not_read_is_dropped_without_blocking_the_loop() {
         let mut f = fixture();
-        let mut slow = f.join(1, save_at(50), 2);
-        let mut ok = f.join(2, save_at(52), 8);
+        let mut slow = f.join(1, save_at(126), 2);
+        let mut ok = f.join(2, save_at(128), 8);
         for tick in 0..12 {
             if tick % 3 == 0 {
                 let msg = ClientMsg::Step {
@@ -470,7 +482,7 @@ mod tests {
     #[test]
     fn a_vanished_connection_is_cleaned_up() {
         let mut f = fixture();
-        let client = f.join(1, save_at(50), 8);
+        let client = f.join(1, save_at(126), 8);
         drop(client.packets);
         f.game.tick();
         assert_eq!(f.game.world.online(), 0);
@@ -485,7 +497,7 @@ mod tests {
         drop(answer);
         f.game.handle(Command::Join {
             character: 1,
-            save: save_at(50),
+            save: save_at(126),
             client: ClientLink {
                 datagrams: false,
                 packets,
@@ -498,9 +510,30 @@ mod tests {
     }
 
     #[test]
+    fn players_who_left_are_present_until_they_are_saved() {
+        let mut f = fixture();
+        let _online = f.join(1, save_at(126), 8);
+        let left = f.join(2, save_at(128), 8);
+        f.game.handle(Command::Leave {
+            session: left.session,
+        });
+        let mut present = |saved| {
+            let (reply, mut answer) = oneshot::channel();
+            f.game.handle(Command::Saved(saved));
+            f.game.handle(Command::Present { reply });
+            let mut present = answer.try_recv().unwrap();
+            present.sort_unstable();
+            present
+        };
+        assert_eq!(present(vec![]), [1, 2]);
+        let seq = f.saves.try_recv().unwrap().seq;
+        assert_eq!(present(vec![(2, seq)]), [1]);
+    }
+
+    #[test]
     fn changes_are_saved_every_30_seconds() {
         let mut f = fixture();
-        let mut client = f.join(1, save_at(50), 8);
+        let mut client = f.join(1, save_at(126), 8);
         let mut run = |f: &mut Fixture| {
             for _ in 0..SAVE_EVERY {
                 f.game.tick();
@@ -508,6 +541,8 @@ mod tests {
             }
             std::iter::from_fn(|| f.saves.try_recv().ok()).count()
         };
+        // 들어오면서 최대치로 맞춘 체력이 먼저 한 번 저장된다.
+        run(&mut f);
         assert_eq!(run(&mut f), 0, "바뀐 것이 없으면 저장하지 않는다");
         let msg = ClientMsg::Step {
             seq: 1,

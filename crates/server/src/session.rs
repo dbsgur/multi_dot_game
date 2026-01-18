@@ -62,8 +62,14 @@ pub async fn serve(app: Arc<App>, mut source: Source, sink: Sink) {
             _ = app.game.send(Command::Leave { session }).await;
         }
         Ok(Err(Refusal::Kick(reason))) => writer.farewell(reason).await,
-        Ok(Err(Refusal::Failed(error))) => tracing::error!(%error, "로그인 처리 실패"),
-        Err(_) => tracing::error!("로그인 처리가 너무 오래 걸려 끊었습니다"),
+        Ok(Err(Refusal::Failed(error))) => {
+            tracing::error!(%error, "로그인 처리 실패");
+            writer.login_failed().await;
+        }
+        Err(_) => {
+            tracing::error!("로그인 처리가 너무 오래 걸려 끊었습니다");
+            writer.login_failed().await;
+        }
     }
     _ = timeout(DRAIN_TIMEOUT, source.drain()).await;
 }
@@ -105,7 +111,12 @@ async fn login(app: &App, hello: &[u8], client: ClientLink) -> Result<SessionKey
     app.game.send(evict).await.map_err(|_| closed())?;
     let save = match unsaved.await.map_err(|_| closed())? {
         Some(save) => save,
-        None => app.store.load(character).await?,
+        // 오래 들어오지 않아 방금 지워졌으면 토큰도 함께 사라졌다.
+        None => app
+            .store
+            .load(character)
+            .await?
+            .ok_or(Refusal::Kick(kick::BAD_TOKEN))?,
     };
 
     let (reply, joined) = oneshot::channel();
@@ -251,8 +262,19 @@ impl Writer {
     }
 
     async fn farewell(&mut self, reason: u8) {
+        self.goodbye(reason, kick_text(reason)).await;
+    }
+
+    /// 우리 쪽 문제로 들여보내지 못했다. 따로 정해진 이유가 없어, 잠시 뒤 다시 접속하라는
+    /// 뜻이 같은 `SHUTDOWN`에 문구만 바꿔 보낸다.
+    async fn login_failed(&mut self) {
+        let text = "지금은 캐릭터를 불러올 수 없습니다. 잠시 뒤 다시 접속해 주세요.";
+        self.goodbye(kick::SHUTDOWN, text).await;
+    }
+
+    async fn goodbye(&mut self, reason: u8, text: &str) {
         let goodbye = async {
-            let text = kick_text(reason).to_owned();
+            let text = text.to_owned();
             self.message(&ServerMsg::Kick { reason, text }).await?;
             self.sink.finish().await
         };

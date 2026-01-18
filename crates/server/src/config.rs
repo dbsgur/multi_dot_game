@@ -5,12 +5,14 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail, ensure};
+use sqlx::postgres::PgConnectOptions;
 
 /// 시야 표가 인원의 제곱만큼 메모리를 쓰고, 한 스레드에서 도는 구조라 이보다 크게는 의미가 없다.
 const MAX_PLAYERS_LIMIT: u16 = 5000;
 
 #[derive(Debug, Clone)]
 pub struct Config {
+    pub(crate) store: StoreConfig,
     pub http_addr: SocketAddr,
     /// `None`이면 WebTransport를 쓰지 않는다.
     pub wt_addr: Option<SocketAddr>,
@@ -26,6 +28,13 @@ pub struct Config {
     pub guests_per_day: u32,
     pub messages_per_sec: u32,
     pub messages_burst: u32,
+}
+
+/// 캐릭터를 저장할 곳.
+#[derive(Debug, Clone)]
+pub enum StoreConfig {
+    Memory,
+    Postgres(Box<PgConnectOptions>),
 }
 
 #[derive(Debug, Clone)]
@@ -45,13 +54,27 @@ impl Config {
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
         let vars = Vars { get };
 
-        if vars.text("DATABASE_URL").is_some() {
-            bail!("DATABASE_URL은 아직 지원하지 않습니다(PostgreSQL 저장은 2단계에서 추가)");
-        }
-        ensure!(
-            vars.flag("MEMORY_STORE", false)?,
-            "저장할 곳이 없습니다. 개발 중이라면 MEMORY_STORE=1을 설정하세요(서버를 끄면 캐릭터가 사라집니다)"
-        );
+        let store = match (vars.flag("MEMORY_STORE", false)?, vars.text("DATABASE_URL")) {
+            (true, None) => StoreConfig::Memory,
+            (false, Some(url)) => {
+                // sqlx는 앞부분을 확인하지 않아 `사용자:비밀번호@주소`도 엉뚱하게 읽는다.
+                let is_postgres =
+                    url.starts_with("postgres://") || url.starts_with("postgresql://");
+                match url.parse() {
+                    Ok(options) if is_postgres => StoreConfig::Postgres(Box::new(options)),
+                    // 비밀번호가 들어 있으므로 값을 오류에 넣지 않는다.
+                    _ => bail!(
+                        "DATABASE_URL이 올바르지 않습니다. 예: postgres://사용자:비밀번호@주소:포트/DB이름"
+                    ),
+                }
+            }
+            (true, Some(_)) => {
+                bail!("MEMORY_STORE=1과 DATABASE_URL 가운데 하나만 설정해야 합니다")
+            }
+            (false, None) => bail!(
+                "저장할 곳이 없습니다. DATABASE_URL을 설정하세요. 개발 중이라면 MEMORY_STORE=1도 됩니다(서버를 끄면 캐릭터가 사라집니다)"
+            ),
+        };
 
         let wt_addr = match (vars.get)("WT_ADDR") {
             Some(value) if value.trim().is_empty() => None,
@@ -79,6 +102,7 @@ impl Config {
         );
 
         Ok(Self {
+            store,
             http_addr: vars.parse("HTTP_ADDR", SocketAddr::from(([127, 0, 0, 1], 8090)))?,
             wt_addr,
             wt_url,
@@ -172,20 +196,33 @@ mod tests {
 
     #[test]
     fn a_store_must_be_chosen_explicitly() {
-        assert!(
-            config(&[])
-                .unwrap_err()
-                .to_string()
-                .contains("MEMORY_STORE")
-        );
-        assert!(config(&[("MEMORY_STORE", "0")]).is_err());
-        let both = [("MEMORY_STORE", "1"), ("DATABASE_URL", "postgres://x")];
-        assert!(
-            config(&both)
-                .unwrap_err()
-                .to_string()
-                .contains("DATABASE_URL")
-        );
+        const URL: &str = "postgres://mdg:secret@127.0.0.1:5433/mdg";
+        let chosen = |vars: &[_]| config(vars).map(|config| config.store);
+        assert!(matches!(
+            chosen(&[("MEMORY_STORE", "1"), ("DATABASE_URL", " ")]),
+            Ok(StoreConfig::Memory)
+        ));
+        for memory in ["", "0"] {
+            let vars = [("MEMORY_STORE", memory), ("DATABASE_URL", URL)];
+            let Ok(StoreConfig::Postgres(options)) = chosen(&vars) else {
+                panic!("DATABASE_URL을 쓰지 않음");
+            };
+            assert_eq!(options.get_port(), 5433);
+        }
+
+        let error = |vars: &[_]| chosen(vars).unwrap_err().to_string();
+        assert!(error(&[]).contains("DATABASE_URL"));
+        assert!(error(&[("MEMORY_STORE", "0")]).contains("MEMORY_STORE"));
+        assert!(error(&[("MEMORY_STORE", "1"), ("DATABASE_URL", URL)]).contains("하나만"));
+    }
+
+    #[test]
+    fn a_wrong_database_url_does_not_show_the_password() {
+        for url in ["mdg:secret@db", "postgres://mdg:secret@db:port/mdg"] {
+            let error = config(&[("DATABASE_URL", url)]).unwrap_err();
+            let error = format!("{error:?}");
+            assert!(error.contains("DATABASE_URL") && !error.contains("secret"));
+        }
     }
 
     #[test]
