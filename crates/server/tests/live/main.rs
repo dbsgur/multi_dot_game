@@ -2,4 +2,6 @@
 
 mod access;
 mod client;
+mod database;
+mod persist;
 mod play;

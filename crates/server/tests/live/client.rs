@@ -35,8 +35,12 @@ pub const BOTH: [Via; 2] = [Via::WebSocket, Via::WebTransport];
 
 /// 빈 포트에 뜨고 한도가 넉넉한 설정.
 pub fn config() -> Config {
-    let mut config =
-        Config::from_vars(|name| (name == "MEMORY_STORE").then(|| "1".to_owned())).unwrap();
+    config_storing_in("MEMORY_STORE", "1")
+}
+
+/// 저장할 곳을 정하는 환경 변수만 다르다.
+pub fn config_storing_in(name: &str, value: &str) -> Config {
+    let mut config = Config::from_vars(|asked| (asked == name).then(|| value.to_owned())).unwrap();
     config.http_addr = "127.0.0.1:0".parse().unwrap();
     config.wt_addr = Some("127.0.0.1:0".parse().unwrap());
     config.guests_per_hour = 1000;

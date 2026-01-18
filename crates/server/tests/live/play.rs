@@ -96,7 +96,9 @@ async fn a_steady_walker_is_never_refused() {
         let mut clock = tokio::time::interval(Duration::from_millis(300));
         for seq in 1..=20 {
             clock.tick().await;
-            client.step(seq, dir::DOWN).await;
+            client
+                .step(seq, [dir::LEFT, dir::RIGHT][usize::from(seq % 2)])
+                .await;
         }
         let acks: Vec<_> = client
             .collect(Duration::from_secs(1))
@@ -107,7 +109,9 @@ async fn a_steady_walker_is_never_refused() {
                 _ => None,
             })
             .collect();
-        let expected: Vec<_> = (1..=20).map(|seq| (seq, x, y + seq as u8, true)).collect();
+        let expected: Vec<_> = (1..=20)
+            .map(|seq| (seq, x + (seq % 2) as u8, y, true))
+            .collect();
         assert_eq!(acks, expected);
     }
     server.shutdown().await.unwrap();
