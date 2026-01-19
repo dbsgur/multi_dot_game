@@ -4,10 +4,12 @@ mod api;
 mod behavior;
 mod bot;
 mod check;
+mod hunt;
 mod map;
 mod metrics;
 mod report;
 mod roster;
+mod rules;
 mod stats;
 mod transport;
 mod watcher;
@@ -32,7 +34,8 @@ use crate::behavior::Behavior;
 use crate::bot::Shared;
 use crate::map::Map;
 use crate::report::Report;
-use crate::roster::Roster;
+use crate::roster::{Roster, Sightings};
+use crate::rules::Rules;
 use crate::stats::Stats;
 use crate::transport::WtEndpoints;
 use crate::watcher::{SAMPLE_EVERY, Watcher};
@@ -141,6 +144,7 @@ async fn run(args: Args) -> Result<bool> {
 async fn prepare(args: &Args) -> Result<Shared> {
     let api = Api::new(&args.api, args.admin_token.clone())?;
     let map = Map::load()?;
+    let rules = Rules::load().context("게임 데이터를 읽을 수 없다")?;
     let info = api.info().await.context("/api/info를 읽을 수 없다")?;
     ensure!(
         info.protocol == PROTOCOL_VERSION,
@@ -164,8 +168,10 @@ async fn prepare(args: &Args) -> Result<Shared> {
     Ok(Shared {
         api,
         map,
+        rules,
         stats: Stats::new(args.count),
         roster: Roster::new(args.count),
+        sightings: Sightings::new(),
         behavior: args.behavior,
         chat_rate: args.chat_rate,
         name_tag: rand::rng().random(),

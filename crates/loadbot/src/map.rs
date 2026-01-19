@@ -97,10 +97,11 @@ impl Map {
         None
     }
 
-    pub fn random_walkable(&self, rng: &mut SmallRng) -> Pos {
+    /// `wanted`인 칸 중에 걸을 수 있는 곳이 있어야 한다.
+    pub fn random_walkable(&self, rng: &mut SmallRng, wanted: impl Fn(Pos) -> bool) -> Pos {
         loop {
             let pos = (rng.random_range(0..=u8::MAX), rng.random_range(0..=u8::MAX));
-            if self.is_walkable(pos) {
+            if wanted(pos) && self.is_walkable(pos) {
                 return pos;
             }
         }

@@ -5,25 +5,30 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, encode_client};
+use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, dir, encode_client, hit_kind, reject};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use tokio::sync::watch;
 use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, sleep_until, timeout};
 
 use crate::api::{Api, describe};
-use crate::behavior::{Behavior, Brain};
-use crate::check::{Finding, View, Violation};
+use crate::behavior::{Behavior, Brain, Scene};
+use crate::check::{Finding, View, Violation, Vitals};
 use crate::map::{Map, Pos, step};
-use crate::roster::Roster;
+use crate::roster::{PeerVitals, Roster, Sightings};
+use crate::rules::Rules;
 use crate::stats::Stats;
 use crate::transport::{Conn, Inbound, WtEndpoints};
 
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 const STEP_EVERY: Duration = Duration::from_millis(300);
+/// 공격할 때가 됐는지 살피는 간격.
+const BLOW_EVERY: Duration = Duration::from_millis(100);
 const PING_EVERY: Duration = Duration::from_secs(5);
 /// 화면을 다른 봇들의 실제 자리와 견주는 간격.
 const AUDIT_EVERY: Duration = Duration::from_secs(5);
+/// 갑자기 나타난 뒤 모두의 화면에 보일 때까지 넉넉히 기다리는 시간.
+const LISTED_AFTER: Duration = Duration::from_secs(5);
 const MAX_UNACKED: usize = 3;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 const NAME_CHARS: &[u8; 29] = b"0123456789bcdfghjkmnpqrstvwxz";
@@ -37,8 +42,10 @@ const CHAT_LINES: [&str; 4] = [
 pub struct Shared {
     pub api: Api,
     pub map: Map,
+    pub rules: Rules,
     pub stats: Stats,
     pub roster: Roster,
+    pub sightings: Sightings,
     pub behavior: Behavior,
     /// 분당 채팅 수.
     pub chat_rate: f64,
@@ -48,7 +55,7 @@ pub struct Shared {
 }
 
 pub async fn run(shared: &Shared, id: usize, use_wt: bool, mut stop: watch::Receiver<bool>) {
-    let mut bot = Bot::new(shared, id);
+    let mut bot = Bot::new(shared, id, use_wt);
     let joined = tokio::select! {
         joined = timeout(JOIN_TIMEOUT, bot.join(use_wt)) => joined,
         _ = stop.changed() => return,
@@ -89,18 +96,26 @@ struct Ping {
 struct Bot<'a> {
     id: usize,
     shared: &'a Shared,
-    view: View,
+    view: View<'a>,
+    vitals: Vitals<'a>,
     found: Vec<Finding>,
     brain: Brain,
     rng: SmallRng,
     welcomed: bool,
-    dead: bool,
+    /// 부활을 기다리기 시작한 때. 너무 늦어 위반으로 알렸으면 다시 `None`이다.
+    died_at: Option<Instant>,
+    /// 죽은 뒤 걸음이 정말 거절되는지 아직 확인하지 않았는지.
+    unproven: bool,
+    /// 지금 처리하는 프레임의 앞이나 뒤에 죽어 있었는지.
+    was_dead: bool,
     /// 아직 답을 못 받은 이동까지 반영한 자리.
     at: Pos,
     /// 서버가 마지막으로 알려 준 내 자리.
     confirmed: Pos,
-    /// 접속한 지 조금 지나 모두에게 보여야 하는 때가 됐는지.
-    listed: bool,
+    /// 이때부터 모두에게 보여야 한다.
+    listed_at: Instant,
+    /// 다른 봇들의 화면과 견줄 내 상태.
+    shown: Option<PeerVitals>,
     pending: VecDeque<Pending>,
     next_seq: u16,
     /// 거절당한 뒤 이미 보낸 이동의 답이 모두 올 때까지 새로 보내지 않는다.
@@ -110,25 +125,30 @@ struct Bot<'a> {
 }
 
 impl<'a> Bot<'a> {
-    fn new(shared: &'a Shared, id: usize) -> Self {
+    fn new(shared: &'a Shared, id: usize, lossy: bool) -> Self {
         let mut rng = SmallRng::seed_from_u64(id as u64);
+        let now = Instant::now();
         Self {
             id,
             shared,
-            view: View::default(),
+            view: View::new(&shared.rules, lossy),
+            vitals: Vitals::new(&shared.rules),
             found: Vec::new(),
             brain: Brain::new(shared.behavior, SmallRng::seed_from_u64(rng.random())),
             rng,
             welcomed: false,
-            dead: false,
+            died_at: None,
+            unproven: false,
+            was_dead: false,
             at: (0, 0),
             confirmed: (0, 0),
-            listed: false,
+            listed_at: now,
+            shown: None,
             pending: VecDeque::with_capacity(MAX_UNACKED),
             next_seq: 1,
             resync: false,
             ping: None,
-            started: Instant::now(),
+            started: now,
         }
     }
 
@@ -165,11 +185,14 @@ impl<'a> Bot<'a> {
     async fn play(&mut self, conn: &mut Conn) -> Result<()> {
         let mut steps = interval(STEP_EVERY);
         steps.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut blows = interval(BLOW_EVERY);
+        blows.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut pings = interval(PING_EVERY);
         pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut audits = interval_at(Instant::now() + AUDIT_EVERY, AUDIT_EVERY);
         audits.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut chat_at = self.next_chat();
+        let hunting = self.shared.behavior == Behavior::Hunt;
 
         loop {
             let msg = tokio::select! {
@@ -178,6 +201,7 @@ impl<'a> Bot<'a> {
                     None
                 }
                 _ = steps.tick() => self.next_step(),
+                _ = blows.tick(), if hunting => self.next_blow(),
                 _ = pings.tick() => self.next_ping(),
                 _ = audits.tick() => {
                     self.audit();
@@ -217,13 +241,23 @@ impl<'a> Bot<'a> {
                 return Ok(());
             }
         };
+        self.was_dead = self.vitals.is_dead();
         if datagram {
             self.view
                 .datagram(payload.len(), tick, &msgs, &mut self.found);
         } else {
             self.view.reliable(tick, &msgs, &mut self.found);
+            self.vitals.frame(tick, &msgs, &mut self.found);
+            self.show_vitals(tick);
         }
+        self.was_dead |= self.vitals.is_dead();
         self.report_found();
+
+        let stats = &self.shared.stats;
+        let kills = self.view.publish(tick, &self.shared.sightings);
+        if stats.is_measuring() {
+            stats.hunting.kills.fetch_add(kills, Relaxed);
+        }
         for msg in msgs {
             self.handle(msg)?;
         }
@@ -237,21 +271,53 @@ impl<'a> Bot<'a> {
     }
 
     fn audit(&mut self) {
-        self.listed = true;
         self.stand(self.confirmed);
         let others = self.shared.roster.others(self.id);
-        self.view.audit(self.confirmed, others, &mut self.found);
+        self.view.audit(
+            self.confirmed,
+            others,
+            &self.shared.sightings,
+            &mut self.found,
+        );
         self.report_found();
     }
 
     /// 서버가 알려 준 내 자리를 다른 봇들이 볼 수 있게 적어 둔다.
     fn stand(&mut self, at: Pos) {
         self.confirmed = at;
-        if self.listed
+        if Instant::now() >= self.listed_at
             && let Some(id) = self.view.self_id()
         {
             self.shared.roster.set(self.id, id, at);
         }
+    }
+
+    /// 걷지 않고 나타난 자리. 남들의 화면에 나타날 때까지 견주지 않는다.
+    fn appear(&mut self, at: Pos) {
+        self.shared.roster.remove(self.id);
+        self.listed_at = Instant::now() + LISTED_AFTER;
+        self.stand(at);
+    }
+
+    /// 내 레벨과 체력도 다른 봇들이 볼 수 있게 적어 둔다.
+    fn show_vitals(&mut self, tick: u32) {
+        let Some(me) = self.vitals.stats() else {
+            return;
+        };
+        let mut now = PeerVitals {
+            level: me.level,
+            hp_pct: me.hp_pct(),
+            dead: self.vitals.is_dead(),
+            since: tick,
+        };
+        if let Some(before) = self.shown
+            && (before.level, before.hp_pct, before.dead) == (now.level, now.hp_pct, now.dead)
+        {
+            now.since = before.since;
+        }
+        self.shown = Some(now);
+        self.shared.roster.set_vitals(self.id, now);
+        self.shared.stats.levels[self.id].store(me.level, Relaxed);
     }
 
     fn handle(&mut self, msg: ServerMsg) -> Result<()> {
@@ -267,16 +333,39 @@ impl<'a> Bot<'a> {
                     bail!("서버의 프로토콜({version})이나 맵({map_hash:#010x})이 다르다");
                 }
                 self.at = (x, y);
-                self.stand((x, y));
+                self.appear((x, y));
                 self.welcomed = true;
             }
             ServerMsg::StepAck { seq, x, y, ok } => self.on_ack(seq, (x, y), ok),
             ServerMsg::Teleport { id, x, y } if self.view.is_self(id) => {
-                self.dead = false;
-                self.stand((x, y));
+                self.died_at = None;
+                self.appear((x, y));
                 self.move_to((x, y));
             }
-            ServerMsg::Death { id } if self.view.is_self(id) => self.dead = true,
+            ServerMsg::Death { id } if self.view.is_self(id) => {
+                self.died_at = Some(Instant::now());
+                self.unproven = true;
+                if self.shared.stats.is_measuring() {
+                    self.shared.stats.hunting.deaths.fetch_add(1, Relaxed);
+                }
+            }
+            ServerMsg::Hit { src, dst, kind, .. }
+                if self.view.is_self(dst) && kind != hit_kind::HEAL =>
+            {
+                if let Brain::Hunt(hunter) = &mut self.brain {
+                    hunter.hurt_by(src);
+                }
+            }
+            ServerMsg::Reward { exp, .. } if self.shared.stats.is_measuring() => {
+                let stats = &self.shared.stats;
+                stats.rewards[self.id].fetch_add(1, Relaxed);
+                stats.hunting.exp.fetch_add(u64::from(exp), Relaxed);
+            }
+            ServerMsg::Cooldown { slot, ms } => {
+                if let Brain::Hunt(hunter) = &mut self.brain {
+                    hunter.skill_accepted(slot, Duration::from_millis(u64::from(ms)));
+                }
+            }
             ServerMsg::Pong { t } => match self.ping.take_if(|ping| ping.t == t) {
                 Some(ping) if self.shared.stats.is_measuring() => {
                     self.shared.stats.ping.record(ping.sent.elapsed());
@@ -284,11 +373,33 @@ impl<'a> Bot<'a> {
                 Some(_) => {}
                 None => self.violation(Violation::UnexpectedPong, format!("t {t}")),
             },
-            ServerMsg::Reject { code } => self.shared.stats.rejected(code),
+            ServerMsg::Reject { code } => self.on_reject(code),
             ServerMsg::Kick { reason, text } => bail!("Kick {reason} {text}"),
             _ => {}
         }
         Ok(())
+    }
+
+    fn on_reject(&mut self, code: u8) {
+        if self.shared.stats.is_measuring() {
+            self.shared.stats.rejected(code);
+        }
+        // 화면이 조금 늦거나 죽고 부활하는 사이에 보낸 요청은 거절될 수 있다.
+        let may_happen = matches!(
+            code,
+            reject::OUT_OF_RANGE
+                | reject::NOT_ENOUGH_MP
+                | reject::COOLDOWN
+                | reject::NOT_IN_TOWN
+                | reject::NOT_FOUND
+                | reject::CHAT_LIMIT
+        );
+        if !may_happen {
+            self.violation(Violation::UnexpectedReject, format!("코드 {code}"));
+        }
+        if let Brain::Hunt(hunter) = &mut self.brain {
+            hunter.rejected(code);
+        }
     }
 
     fn on_ack(&mut self, seq: u16, at: Pos, ok: bool) {
@@ -304,7 +415,10 @@ impl<'a> Bot<'a> {
         let stats = &self.shared.stats;
         if stats.is_measuring() {
             stats.ack.record(step.sent.elapsed());
-            stats.step_rejected.fetch_add(u64::from(!ok), Relaxed);
+            // 죽은 것을 알기 전에 보낸 걸음이 거절되는 것은 맞다.
+            stats
+                .step_rejected
+                .fetch_add(u64::from(!ok && !self.was_dead), Relaxed);
         }
         if ok && !self.resync && at != step.to {
             self.violation(
@@ -341,19 +455,58 @@ impl<'a> Bot<'a> {
             let detail = format!("t {}", ping.t);
             self.violation(Violation::PongTimeout, detail);
         }
+        if self
+            .died_at
+            .take_if(|died| died.elapsed() > ANSWER_TIMEOUT)
+            .is_some()
+        {
+            self.violation(Violation::ReviveTimeout, format!("{:?}", self.at));
+        }
+    }
+
+    /// 판단하는 쪽과 그 근거.
+    fn mind(&mut self) -> (&mut Brain, Scene<'_>) {
+        let scene = Scene {
+            rules: &self.shared.rules,
+            map: &self.shared.map,
+            view: &self.view,
+            vitals: &self.vitals,
+            at: self.at,
+            confirmed: self.confirmed,
+        };
+        (&mut self.brain, scene)
     }
 
     fn next_step(&mut self) -> Option<ClientMsg> {
         self.check_overdue();
-        if self.dead
-            || self.pending.len() >= MAX_UNACKED
-            || (self.resync && !self.pending.is_empty())
-        {
+        if self.pending.len() >= MAX_UNACKED || (self.resync && !self.pending.is_empty()) {
             return None;
         }
+        if self.vitals.is_dead() {
+            return self.step_while_dead();
+        }
         self.resync = false;
-        let dir = self.brain.next_dir(self.at, &self.shared.map)?;
+        let (brain, scene) = self.mind();
+        let dir = brain.next_dir(scene)?;
         self.at = step(self.at, dir)?;
+        if self.shared.stats.is_measuring() {
+            self.shared.stats.steps.fetch_add(1, Relaxed);
+        }
+        Some(self.send_step(dir))
+    }
+
+    /// 죽을 때마다 한 번, 갈 수 있는 쪽으로 걸어 본다. 서버가 받아 주면 위반이다.
+    fn step_while_dead(&mut self) -> Option<ClientMsg> {
+        if !std::mem::take(&mut self.unproven) {
+            return None;
+        }
+        let is_open =
+            |&dir: &u8| step(self.confirmed, dir).is_some_and(|to| self.shared.map.is_walkable(to));
+        let dir = (dir::DOWN..=dir::RIGHT).find(is_open)?;
+        Some(self.send_step(dir))
+    }
+
+    fn send_step(&mut self, dir: u8) -> ClientMsg {
         let seq = self.next_seq;
         self.next_seq = seq.wrapping_add(1);
         self.pending.push_back(Pending {
@@ -362,10 +515,24 @@ impl<'a> Bot<'a> {
             to: self.at,
             overdue: false,
         });
-        if self.shared.stats.is_measuring() {
-            self.shared.stats.steps.fetch_add(1, Relaxed);
+        ClientMsg::Step { seq, dir }
+    }
+
+    fn next_blow(&mut self) -> Option<ClientMsg> {
+        if self.vitals.is_dead() {
+            return None;
         }
-        Some(ClientMsg::Step { seq, dir })
+        let (brain, scene) = self.mind();
+        let blow = brain.next_blow(scene)?;
+        let hunting = &self.shared.stats.hunting;
+        if self.shared.stats.is_measuring() {
+            match blow {
+                ClientMsg::Skill { .. } => &hunting.skills,
+                _ => &hunting.attacks,
+            }
+            .fetch_add(1, Relaxed);
+        }
+        Some(blow)
     }
 
     fn next_ping(&mut self) -> Option<ClientMsg> {
@@ -421,8 +588,10 @@ mod tests {
         Shared {
             api: Api::new("http://127.0.0.1:1", None).unwrap(),
             map: split_map(),
+            rules: Rules::load().unwrap(),
             stats: Stats::new(1),
             roster: Roster::new(1),
+            sightings: Sightings::new(),
             behavior: Behavior::Walk,
             chat_rate: 0.0,
             name_tag: 0,
@@ -431,7 +600,7 @@ mod tests {
     }
 
     fn walking(shared: &Shared) -> Bot<'_> {
-        let mut bot = Bot::new(shared, 0);
+        let mut bot = Bot::new(shared, 0, false);
         bot.at = (50, 50);
         bot
     }
@@ -508,6 +677,77 @@ mod tests {
         assert_eq!(
             shared.stats.violations(),
             [(Violation::UnexpectedAck, 1), (Violation::AckPosition, 1)]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn death_excuses_refused_steps_but_not_a_missing_revival() {
+        let shared = shared();
+        shared.stats.measuring.store(true, Relaxed);
+        let mut bot = walking(&shared);
+        let frame = |msgs: &[ServerMsg]| {
+            let mut payload = protocol::begin_frame(1);
+            msgs.iter()
+                .for_each(|msg| protocol::Wire::put(msg, &mut payload));
+            Inbound {
+                payload: payload.into(),
+                datagram: false,
+            }
+        };
+        let refused = |seq| ServerMsg::StepAck {
+            seq,
+            x: 50,
+            y: 50,
+            ok: false,
+        };
+        let welcome = ServerMsg::Welcome {
+            version: PROTOCOL_VERSION,
+            self_id: 0,
+            map_hash: shared.map.hash,
+            x: 50,
+            y: 50,
+            dir: 0,
+            job: 0,
+            guest: true,
+            admin: false,
+            name: "봇".into(),
+        };
+        bot.receive(frame(&[welcome])).unwrap();
+        bot.next_step();
+        bot.next_step();
+        bot.receive(frame(&[refused(1), ServerMsg::Death { id: 0 }]))
+            .unwrap();
+        bot.receive(frame(&[refused(2)])).unwrap();
+        assert_eq!(shared.stats.step_rejected.load(Relaxed), 0);
+        assert_eq!(shared.stats.hunting.deaths.load(Relaxed), 1);
+
+        let revive_timeouts = || {
+            let found = shared.stats.violations();
+            found.iter().any(|v| v.0 == Violation::ReviveTimeout)
+        };
+        // 한 번은 걸어 보고, 거절당하면 부활할 때까지 가만히 있는다.
+        assert_eq!(sent_seq(bot.next_step()), Some(3));
+        assert_eq!(bot.next_step(), None);
+        bot.receive(frame(&[refused(3)])).unwrap();
+        assert_eq!(shared.stats.step_rejected.load(Relaxed), 0);
+        tokio::time::advance(Duration::from_secs(4)).await;
+        assert_eq!(bot.next_step(), None);
+        assert!(!revive_timeouts());
+        tokio::time::advance(Duration::from_secs(2)).await;
+        assert_eq!(bot.next_step(), None);
+        assert!(revive_timeouts());
+    }
+
+    #[test]
+    fn some_rejections_can_never_be_right() {
+        let shared = shared();
+        let mut bot = walking(&shared);
+        bot.on_reject(reject::OUT_OF_RANGE);
+        assert_eq!(shared.stats.violations(), []);
+        bot.on_reject(reject::SKILL_LOCKED);
+        assert_eq!(
+            shared.stats.violations(),
+            [(Violation::UnexpectedReject, 1)]
         );
     }
 }

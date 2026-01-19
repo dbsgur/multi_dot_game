@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 
 use clap::ValueEnum;
+use protocol::reject;
 use serde::Serialize;
 
 use crate::Args;
+use crate::behavior::Behavior;
 use crate::check::Violation;
 use crate::metrics::TickMetrics;
 use crate::stats::{Bytes, Percentiles, Stats};
@@ -16,6 +18,8 @@ const REQUIRED_SHARE: f64 = 0.99;
 /// 틱이 이만큼(초) 늦으면 화면이 멈춘 것이 보인다. 드물어도 비율에 묻히지 않게 따로 센다.
 const STALL: f64 = 0.5;
 const TICKS_PER_SECOND: f64 = 10.0;
+/// 사냥하는 봇 가운데 적어도 이만큼은 몬스터를 잡아 보상을 받아야 한다.
+const REWARDED_SHARE: f64 = 0.1;
 
 #[derive(Serialize)]
 pub struct Report<'a> {
@@ -30,9 +34,9 @@ pub struct Report<'a> {
     steps: u64,
     steps_rejected: u64,
     rejects_by_code: BTreeMap<u8, u64>,
+    hunt: Option<Hunt>,
     traffic_bytes_per_second: Traffic,
     violations: Vec<ViolationCount>,
-    violation_samples: Vec<String>,
     timeline: Vec<Sample>,
 }
 
@@ -66,6 +70,25 @@ struct Ticks {
     histograms: TickMetrics,
 }
 
+/// 사냥한 결과.
+#[derive(Serialize)]
+struct Hunt {
+    /// 여럿이 함께 잡은 것도 한 마리로 센다.
+    monsters_killed: u64,
+    kills_per_bot_minute: f64,
+    /// 잡는 데 보태 보상을 받은 횟수.
+    rewards: u64,
+    rewards_per_bot_minute: f64,
+    rewarded_bots: usize,
+    exp_per_bot_hour: f64,
+    deaths: u64,
+    deaths_per_bot_hour: f64,
+    attacks: u64,
+    skills: u64,
+    /// 끝날 때 레벨마다 봇 수.
+    levels: BTreeMap<u8, usize>,
+}
+
 /// 초당 바이트. 메시지 내용만 세고 TLS, QUIC, WebSocket 머리말은 뺀다.
 #[derive(Serialize)]
 struct Traffic {
@@ -80,6 +103,7 @@ struct Traffic {
 struct ViolationCount {
     kind: Violation,
     count: u64,
+    samples: Vec<String>,
 }
 
 /// 5초마다 한 번. 틱과 수신량은 직전 기록 이후의 값이다.
@@ -109,7 +133,11 @@ impl<'a> Report<'a> {
         let violations: Vec<_> = stats
             .violations()
             .into_iter()
-            .map(|(kind, count)| ViolationCount { kind, count })
+            .map(|(kind, count)| ViolationCount {
+                kind,
+                count,
+                samples: stats.violation_samples(kind),
+            })
             .collect();
         let connections = Connections {
             joined: stats.joined.load(Relaxed),
@@ -131,6 +159,10 @@ impl<'a> Report<'a> {
             judge_step_ack(&step_ack, args.max_ack_ms),
             judge_violations(&violations),
         ];
+        let hunt = (args.behavior == Behavior::Hunt).then(|| Hunt::new(stats, window.seconds));
+        if let Some(hunt) = &hunt {
+            criteria.push(judge_hunt(hunt, args.count));
+        }
         if window.interrupted {
             criteria.push(Criterion {
                 name: "측정 시간",
@@ -154,9 +186,9 @@ impl<'a> Report<'a> {
             steps,
             steps_rejected,
             rejects_by_code: stats.rejects(),
+            hunt,
             traffic_bytes_per_second: Traffic::new(&window.traffic, window.seconds),
             violations,
-            violation_samples: stats.violation_samples(),
             timeline: window.timeline,
         }
     }
@@ -184,7 +216,10 @@ impl<'a> Report<'a> {
             self.steps, self.steps_rejected
         );
         for (code, count) in &self.rejects_by_code {
-            println!("  요청 거절      코드 {code}: {count}번");
+            println!("  요청 거절      {}: {count}번", reject_reason(*code));
+        }
+        if let Some(hunt) = &self.hunt {
+            hunt.print();
         }
         let t = &self.traffic_bytes_per_second;
         println!(
@@ -203,9 +238,9 @@ impl<'a> Report<'a> {
         print_reasons("끊김", &self.connections.disconnects);
         for v in &self.violations {
             println!("  위반           {}: {}번", v.kind.label(), v.count);
-        }
-        for sample in self.violation_samples.iter().take(5) {
-            println!("    예) {sample}");
+            for sample in &v.samples {
+                println!("    예) {sample}");
+            }
         }
         println!();
         for c in &self.criteria {
@@ -235,6 +270,62 @@ impl Ticks {
             stalls: late.total() - late.count_within(STALL),
             histograms,
         }
+    }
+}
+
+impl Hunt {
+    fn new(stats: &Stats, seconds: f64) -> Self {
+        let hunting = &stats.hunting;
+        let bots = stats.levels.len() as f64;
+        let per_bot = |count: u64, unit_seconds: f64| count as f64 / bots * unit_seconds / seconds;
+        let rewards: Vec<_> = stats.rewards.iter().map(|r| r.load(Relaxed)).collect();
+        let rewarded_bots = rewards.iter().filter(|&&r| r > 0).count();
+        let rewards = rewards.iter().sum();
+        let (monsters_killed, deaths) = (hunting.kills.load(Relaxed), hunting.deaths.load(Relaxed));
+        let mut levels = BTreeMap::new();
+        for level in stats.levels.iter().map(|level| level.load(Relaxed)) {
+            // 접속하지 못한 봇은 뺀다.
+            if level > 0 {
+                *levels.entry(level).or_default() += 1;
+            }
+        }
+        Self {
+            monsters_killed,
+            kills_per_bot_minute: per_bot(monsters_killed, 60.0),
+            rewards,
+            rewards_per_bot_minute: per_bot(rewards, 60.0),
+            rewarded_bots,
+            exp_per_bot_hour: per_bot(hunting.exp.load(Relaxed), 3600.0),
+            deaths,
+            deaths_per_bot_hour: per_bot(deaths, 3600.0),
+            attacks: hunting.attacks.load(Relaxed),
+            skills: hunting.skills.load(Relaxed),
+            levels,
+        }
+    }
+
+    fn print(&self) {
+        println!(
+            "  사냥           {}마리 (봇당 1분에 {:.2}마리), 보상 {}번 (봇당 1분에 {:.2}번)",
+            self.monsters_killed,
+            self.kills_per_bot_minute,
+            self.rewards,
+            self.rewards_per_bot_minute
+        );
+        println!(
+            "  봇당 1시간     경험치 {:.0}, 사망 {:.1}번",
+            self.exp_per_bot_hour, self.deaths_per_bot_hour
+        );
+        println!(
+            "  공격 요청      기본 공격 {}번, 스킬 {}번",
+            self.attacks, self.skills
+        );
+        let levels: Vec<_> = self
+            .levels
+            .iter()
+            .map(|(level, bots)| format!("{level}레벨 {bots}"))
+            .collect();
+        println!("  끝날 때 레벨   {}", levels.join(", "));
     }
 }
 
@@ -333,6 +424,18 @@ fn judge_step_ack(latency: &Option<Percentiles>, limit_ms: f64) -> Criterion {
     }
 }
 
+fn judge_hunt(hunt: &Hunt, count: usize) -> Criterion {
+    let required = (count as f64 * REWARDED_SHARE).ceil() as usize;
+    Criterion {
+        name: "봇이 몬스터를 잡음",
+        pass: hunt.monsters_killed > 0 && hunt.rewarded_bots >= required,
+        detail: format!(
+            "{}마리, 보상을 받은 봇 {}개, 기준 {required}개",
+            hunt.monsters_killed, hunt.rewarded_bots
+        ),
+    }
+}
+
 fn judge_violations(violations: &[ViolationCount]) -> Criterion {
     let total: u64 = violations.iter().map(|v| v.count).sum();
     Criterion {
@@ -340,6 +443,20 @@ fn judge_violations(violations: &[ViolationCount]) -> Criterion {
         pass: total == 0,
         detail: format!("{total}번"),
     }
+}
+
+fn reject_reason(code: u8) -> String {
+    let reason = match code {
+        reject::OUT_OF_RANGE => "사거리 밖",
+        reject::NOT_ENOUGH_MP => "마력 부족",
+        reject::COOLDOWN => "재사용 대기",
+        reject::SKILL_LOCKED => "배우지 않은 스킬",
+        reject::NOT_IN_TOWN => "마을 안",
+        reject::NOT_FOUND => "대상 없음",
+        reject::CHAT_LIMIT => "채팅 제한",
+        _ => return format!("코드 {code}"),
+    };
+    reason.to_owned()
 }
 
 fn option_name(value: &impl ValueEnum) -> String {
@@ -443,6 +560,26 @@ mod tests {
         assert!(judge_step_ack(&latency(300.0), 300.0).pass);
         assert!(!judge_step_ack(&latency(1_600.0), 300.0).pass);
         assert!(!judge_step_ack(&None, 300.0).pass);
+    }
+
+    #[test]
+    fn a_hunt_without_kills_fails() {
+        let hunt = |rewarded: usize| {
+            let stats = Stats::new(100);
+            for bot in 0..rewarded {
+                stats.hunting.kills.fetch_add(1, Relaxed);
+                stats.rewards[bot].fetch_add(2, Relaxed);
+            }
+            stats.levels[0].store(3, Relaxed);
+            Hunt::new(&stats, 30.0)
+        };
+        assert!(!judge_hunt(&hunt(0), 100).pass);
+        assert!(!judge_hunt(&hunt(9), 100).pass);
+        let good = hunt(10);
+        assert!(judge_hunt(&good, 100).pass);
+        assert_eq!(good.kills_per_bot_minute, 0.2);
+        assert_eq!(good.rewards_per_bot_minute, 0.4);
+        assert_eq!(good.levels, BTreeMap::from([(3, 1)]));
     }
 
     #[test]

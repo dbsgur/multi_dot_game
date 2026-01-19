@@ -43,7 +43,11 @@ pub struct Api {
 impl Api {
     pub fn new(base: &str, admin_token: Option<String>) -> Result<Self> {
         Ok(Self {
-            http: Client::builder().timeout(Duration::from_secs(10)).build()?,
+            // 서버는 10초 쉰 연결을 끊는다. 끊기는 순간에 다시 쓰지 않게 먼저 버린다.
+            http: Client::builder()
+                .timeout(Duration::from_secs(10))
+                .pool_idle_timeout(Duration::from_secs(5))
+                .build()?,
             base: base.trim_end_matches('/').to_owned(),
             admin_token,
         })

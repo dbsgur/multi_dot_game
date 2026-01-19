@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -98,10 +98,22 @@ impl Traffic {
     }
 }
 
-const MAX_SAMPLES: usize = 30;
+/// 모든 봇의 사냥을 더한 것.
+#[derive(Default)]
+pub struct Hunting {
+    /// 여러 봇이 함께 본 죽음도 한 번만 센다.
+    pub kills: AtomicU64,
+    pub exp: AtomicU64,
+    pub deaths: AtomicU64,
+    pub attacks: AtomicU64,
+    pub skills: AtomicU64,
+}
+
+/// 자주 나는 위반이 드문 위반의 예를 밀어내지 않게 종류마다 따로 센다.
+const SAMPLES_PER_KIND: usize = 3;
 
 pub struct Stats {
-    /// 참일 때만 지연과 거절을 센다. 규칙 위반과 끊김은 접속하는 동안에도 센다.
+    /// 참일 때만 지연과 거절, 사냥 결과를 센다. 규칙 위반과 끊김은 접속하는 동안에도 센다.
     pub measuring: AtomicBool,
     pub joined: AtomicU64,
     pub failed: AtomicU64,
@@ -112,8 +124,13 @@ pub struct Stats {
     pub ping: Histogram,
     /// 봇마다 하나.
     pub traffic: Vec<Traffic>,
+    pub hunting: Hunting,
+    /// 봇마다 몬스터를 잡아 보상을 받은 횟수.
+    pub rewards: Vec<AtomicU64>,
+    /// 봇마다 마지막으로 들은 레벨. 아직 모르면 0.
+    pub levels: Vec<AtomicU8>,
     violations: [AtomicU64; Violation::ALL.len()],
-    samples: Mutex<Vec<String>>,
+    samples: Mutex<Vec<(Violation, String)>>,
     disconnects: Mutex<BTreeMap<String, u64>>,
     join_failures: Mutex<BTreeMap<String, u64>>,
     rejects: Mutex<BTreeMap<u8, u64>>,
@@ -131,7 +148,10 @@ impl Stats {
             ack: Histogram::new(),
             ping: Histogram::new(),
             traffic: (0..count).map(|_| Traffic::default()).collect(),
-            violations: Default::default(),
+            hunting: Hunting::default(),
+            rewards: (0..count).map(|_| AtomicU64::new(0)).collect(),
+            levels: (0..count).map(|_| AtomicU8::new(0)).collect(),
+            violations: std::array::from_fn(|_| AtomicU64::new(0)),
             samples: Mutex::default(),
             disconnects: Mutex::default(),
             join_failures: Mutex::default(),
@@ -144,14 +164,11 @@ impl Stats {
     }
 
     pub fn violation(&self, bot: usize, finding: Finding) {
-        self.violations[finding.kind as usize].fetch_add(1, Relaxed);
-        let mut samples = self.samples.lock().unwrap();
-        if samples.len() < MAX_SAMPLES {
-            samples.push(format!(
-                "봇 {bot}: {} ({})",
-                finding.kind.label(),
-                finding.detail
-            ));
+        let Finding { kind, detail } = finding;
+        let before = self.violations[kind as usize].fetch_add(1, Relaxed);
+        if before < SAMPLES_PER_KIND as u64 {
+            let sample = (kind, format!("봇 {bot}: {detail}"));
+            self.samples.lock().unwrap().push(sample);
         }
     }
 
@@ -163,8 +180,10 @@ impl Stats {
             .collect()
     }
 
-    pub fn violation_samples(&self) -> Vec<String> {
-        self.samples.lock().unwrap().clone()
+    pub fn violation_samples(&self, kind: Violation) -> Vec<String> {
+        let samples = self.samples.lock().unwrap();
+        let of_kind = samples.iter().filter(|(k, _)| *k == kind);
+        of_kind.map(|(_, sample)| sample.clone()).collect()
     }
 
     pub fn disconnected(&self, reason: String) {
@@ -240,11 +259,8 @@ mod tests {
     #[test]
     fn violations_are_counted_by_kind() {
         let stats = Stats::new(1);
-        for kind in [
-            Violation::UnknownMove,
-            Violation::UnknownMove,
-            Violation::PlayerCap,
-        ] {
+        let many = [Violation::UnknownMove; 5];
+        for kind in many.into_iter().chain([Violation::PlayerCap]) {
             stats.violation(
                 0,
                 Finding {
@@ -255,7 +271,9 @@ mod tests {
         }
         assert_eq!(
             stats.violations(),
-            [(Violation::UnknownMove, 2), (Violation::PlayerCap, 1)]
+            [(Violation::UnknownMove, 5), (Violation::PlayerCap, 1)]
         );
+        assert_eq!(stats.violation_samples(Violation::UnknownMove).len(), 3);
+        assert_eq!(stats.violation_samples(Violation::PlayerCap).len(), 1);
     }
 }
