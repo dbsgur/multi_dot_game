@@ -63,6 +63,12 @@ impl Grid {
     }
 }
 
+/// 서로의 5×3 구역 안에 있는지.
+pub(crate) fn in_sight(a: Pos, b: Pos) -> bool {
+    let apart = |a: u8, b: u8| (usize::from(a) / SECTOR).abs_diff(usize::from(b) / SECTOR);
+    apart(a.x, b.x) <= REACH_X && apart(a.y, b.y) <= REACH_Y
+}
+
 fn sector_of(pos: Pos) -> usize {
     usize::from(pos.y) / SECTOR * SIDE + usize::from(pos.x) / SECTOR
 }
@@ -88,6 +94,9 @@ mod tests {
         grid.insert(4, Pos::new(130, 111)); // (8, 6)
         grid.insert(5, Pos::new(130, 160)); // (8, 10)
         assert_eq!(around(&grid, me), [0, 1]);
+        for entry in grid.sectors.iter().flatten() {
+            assert_eq!(in_sight(me, entry.pos), entry.slot <= 1);
+        }
     }
 
     #[test]
