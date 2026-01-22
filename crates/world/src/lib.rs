@@ -4,20 +4,31 @@
 //! 0.1초마다 [`World::tick`]을 불러 사람마다 보낼 바이트를 받는다.
 
 mod chat;
+mod combat;
+mod data;
+mod events;
 mod grid;
+mod growth;
 mod ids;
 mod map;
+mod monster;
 mod movement;
 mod output;
+mod path;
+mod player;
 mod rng;
+mod skill;
+mod spawn;
 mod view;
+mod vitals;
 mod words;
 mod world;
 
 pub use map::{MAP_SIZE, Map, MapError, Pos, Zone, fnv1a, zone_at};
 pub use output::Output;
+pub use player::CharacterSave;
 pub use words::WordFilter;
-pub use world::{CharacterSave, Config, World};
+pub use world::{Config, World};
 
 pub const TICK_MS: u64 = 100;
 pub const TICKS_PER_SEC: u32 = 1000 / TICK_MS as u32;

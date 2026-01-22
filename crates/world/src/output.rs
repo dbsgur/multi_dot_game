@@ -1,6 +1,6 @@
 use protocol::{begin_frame, frame_has_content};
 
-use crate::world::Player;
+use crate::map::Pos;
 
 /// `Moves` 메시지 번호. 이동은 메시지 객체를 거치지 않고 바이트를 바로 이어 붙인다.
 const MOVES_OP: u8 = 0x05;
@@ -20,18 +20,18 @@ pub(crate) enum Trace {
 }
 
 impl Trace {
-    pub fn moved(player: &Player) -> Self {
-        Self::Moved(record(player))
+    pub fn moved(id: u16, pos: Pos, dir: u8) -> Self {
+        Self::Moved(record(id, pos, dir))
     }
 
-    pub fn settled(player: &Player) -> Self {
-        Self::Settled(record(player))
+    pub fn settled(id: u16, pos: Pos, dir: u8) -> Self {
+        Self::Settled(record(id, pos, dir))
     }
 }
 
-fn record(player: &Player) -> [u8; MOVE_BYTES] {
-    let [lo, hi] = player.id.to_le_bytes();
-    [lo, hi, player.pos.x, player.pos.y, player.dir]
+fn record(id: u16, pos: Pos, dir: u8) -> [u8; MOVE_BYTES] {
+    let [lo, hi] = id.to_le_bytes();
+    [lo, hi, pos.x, pos.y, dir]
 }
 
 /// 한 사람에게 이번 틱에 보낼 것. 전송 방식에 맞는 함수로 꺼내 쓴다.

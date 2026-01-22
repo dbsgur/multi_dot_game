@@ -72,7 +72,7 @@ impl StepQueue {
 impl World {
     pub(crate) fn queue_step(&mut self, slot: u16, step: Step) {
         let player = self.player_mut(slot);
-        if step.dir > protocol::dir::RIGHT || !player.steps.push(step) {
+        if player.is_dead() || step.dir > protocol::dir::RIGHT || !player.steps.push(step) {
             player.ack(step.seq, false);
         }
     }
@@ -87,7 +87,8 @@ impl World {
             let Some(step) = player.steps.pop_ready(now) else {
                 if player.settle_at == Some(now) {
                     player.settle_at = None;
-                    self.traces[usize::from(slot)] = Trace::settled(player);
+                    self.traces[usize::from(slot)] =
+                        Trace::settled(player.id, player.pos, player.dir);
                 }
                 continue;
             };
@@ -103,23 +104,28 @@ impl World {
                 self.grid.relocate(slot, from, to);
             } else {
                 player.ack(step.seq, false);
-                while let Some(rest) = player.steps.pop() {
-                    player.ack(rest.seq, false);
-                }
+                player.refuse_steps();
             }
             if to.is_some() || turned {
                 player.settle_at = Some(now + SETTLE_TICKS);
-                self.traces[usize::from(slot)] = Trace::moved(player);
+                self.traces[usize::from(slot)] = Trace::moved(player.id, player.pos, player.dir);
             } else if player.settle_at.is_some_and(|at| at <= now) {
                 // 보던 쪽 벽에 다시 부딪힌 것은 움직인 것이 아니므로 다시 알리는 일을 미루지 않는다.
                 player.settle_at = None;
-                self.traces[usize::from(slot)] = Trace::settled(player);
+                self.traces[usize::from(slot)] = Trace::settled(player.id, player.pos, player.dir);
             }
         }
     }
 }
 
-impl crate::world::Player {
+impl crate::player::Player {
+    /// 줄에 남은 요청을 모두 거절한다.
+    pub fn refuse_steps(&mut self) {
+        while let Some(rest) = self.steps.pop() {
+            self.ack(rest.seq, false);
+        }
+    }
+
     fn ack(&mut self, seq: u16, ok: bool) {
         self.send(&ServerMsg::StepAck {
             seq,

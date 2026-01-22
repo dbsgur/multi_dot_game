@@ -3,12 +3,15 @@ use crate::map::Pos;
 
 /// 한 사람에게 보이는 플레이어의 최대 수.
 pub const VIEW_CAP: usize = 50;
+/// 한 사람에게 보이는 몬스터의 최대 수.
+pub const MONSTER_VIEW_CAP: usize = 64;
 /// 보이는 목록을 다시 계산하는 간격(틱).
 pub(crate) const VIEW_PERIOD: u32 = 5;
 /// 이미 보이던 대상은 이만큼 가까운 것으로 쳐서 경계에서 깜빡이지 않게 한다.
 const KEEP_BONUS: u32 = 2;
 
 /// 누가 누구를 보고 있는지. 대상과 보는 사람 모두 자리 번호로 가리킨다.
+/// 대상은 플레이어이거나 몬스터이고, 둘은 표를 따로 쓴다.
 pub(crate) struct Views {
     cap: usize,
     /// 보는 사람 → 보이는 대상들.
@@ -47,7 +50,12 @@ impl Views {
     }
 
     pub fn viewers(&self, target: u16) -> impl Iterator<Item = u16> {
-        self.viewers.iter(target)
+        bits(self.viewer_bits(target))
+    }
+
+    /// `target`을 보고 있는 사람의 자리 번호를 비트로 적은 것.
+    pub fn viewer_bits(&self, target: u16) -> &[u64] {
+        &self.viewers.words[self.viewers.row(target)]
     }
 
     /// `at`에 있는 `viewer`에게 보일 대상을 가까운 순서로 `cap`개까지 다시 고른다.
@@ -111,7 +119,7 @@ impl Views {
 
     /// 대상이 사라졌다. 보고 있던 사람마다 `on_viewer`를 부른다.
     pub fn remove_target(&mut self, target: u16, mut on_viewer: impl FnMut(u16)) {
-        for viewer in self.viewers.iter(target) {
+        for viewer in bits(&self.viewers.words[self.viewers.row(target)]) {
             let visible = &mut self.visible[usize::from(viewer)];
             if let Some(at) = visible.iter().position(|&slot| slot == target) {
                 visible.swap_remove(at);
@@ -162,23 +170,21 @@ impl BitRows {
         let range = self.row(row);
         self.words[range].fill(0);
     }
+}
 
-    fn iter(&self, row: u16) -> impl Iterator<Item = u16> {
-        self.words[self.row(row)]
-            .iter()
-            .enumerate()
-            .flat_map(|(i, &word)| {
-                let mut rest = word;
-                std::iter::from_fn(move || {
-                    if rest == 0 {
-                        return None;
-                    }
-                    let bit = rest.trailing_zeros() as usize;
-                    rest &= rest - 1;
-                    Some((i * 64 + bit) as u16)
-                })
-            })
-    }
+/// 켜진 비트의 번호를 작은 것부터.
+pub(crate) fn bits(words: &[u64]) -> impl Iterator<Item = u16> {
+    words.iter().enumerate().flat_map(|(i, &word)| {
+        let mut rest = word;
+        std::iter::from_fn(move || {
+            if rest == 0 {
+                return None;
+            }
+            let bit = rest.trailing_zeros() as usize;
+            rest &= rest - 1;
+            Some((i * 64 + bit) as u16)
+        })
+    })
 }
 
 #[cfg(test)]
@@ -197,10 +203,11 @@ mod tests {
             rows.set(1, column);
         }
         rows.clear(1, 64);
-        assert_eq!(rows.iter(1).collect::<Vec<_>>(), [0, 63, 127, 199]);
-        assert_eq!(rows.iter(0).count(), 0);
+        let columns = |rows: &BitRows, row| bits(&rows.words[rows.row(row)]).collect::<Vec<_>>();
+        assert_eq!(columns(&rows, 1), [0, 63, 127, 199]);
+        assert!(columns(&rows, 0).is_empty());
         rows.clear_row(1);
-        assert_eq!(rows.iter(1).count(), 0);
+        assert!(columns(&rows, 1).is_empty());
     }
 
     #[test]
