@@ -27,6 +27,8 @@ const GUARD_FRAME_MS = 300;
 const GUARD_LIFT_PX = 11;
 const FROZEN_TINT = 0x86b8e8;
 const NAME_GAP = 2;
+/** 마지막으로 때리거나 맞은 뒤 이만큼은 싸우는 중으로 본다. */
+const FIGHT_MS = 3000;
 
 const MONSTER_BAR = 0xd0594a;
 const PLAYER_BAR = 0x92cfad;
@@ -110,6 +112,10 @@ export class Actor {
       Math.round(headX - (this.name.width * pixelRatio) / 2) / pixelRatio,
       Math.round(top) / pixelRatio,
     );
+    // 바로 위 칸의 몬스터와 그 체력을 가리지 않게, 싸우는 동안에는 내 이름을 감춘다.
+    this.name.visible =
+      character.kind !== 'self' ||
+      now - Math.max(character.attackAt, character.hurtAt) >= FIGHT_MS;
     if (this.bubble && now >= this.bubble.until) this.clearBubble();
     this.bubble?.view.position.set(
       Math.round(headX) / pixelRatio,

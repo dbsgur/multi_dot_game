@@ -10,6 +10,8 @@ interface Quad {
   /** 월드 픽셀. */
   x: number;
   y: number;
+  /** 가로와 세로를 바꿔 그린다. 빛이 드는 왼쪽 위는 그대로다. */
+  transposed?: boolean;
 }
 
 interface Chunk {
@@ -97,6 +99,10 @@ export class Terrain {
       if (this.map.tileName(x, y - 1) !== 'house') add(floor, 'prop/house_ridge');
       return;
     }
+    if (name === 'bridge' && this.runsSideways(x, y)) {
+      floor.push({ ...this.quad(this.sheet.variantAt('tile/bridge', x, y)!, x, y), transposed: true });
+      return;
+    }
     if (name === 'rock') {
       const under = this.barrenGroundNear(x, y);
       if (under && add(floor, `tile/${under}`) && add(floor, 'prop/rock')) return;
@@ -116,6 +122,16 @@ export class Terrain {
     while (this.isHouseFront(left - 1, y)) left -= 1;
     while (this.isHouseFront(right + 1, y)) right += 1;
     return x === (left + right) >> 1 ? 'prop/house_front#1' : 'prop/house_front';
+  }
+
+  /** 옆으로 건너는 다리인지. 다리는 직사각형이고 긴 쪽으로 건넌다. 널빤지는 위아래로 건너는 다리에 맞게 그려져 있다. */
+  private runsSideways(x: number, y: number): boolean {
+    const reach = (dx: number, dy: number) => {
+      let n = 0;
+      while (this.map.tileName(x + dx * (n + 1), y + dy * (n + 1)) === 'bridge') n += 1;
+      return n;
+    };
+    return reach(-1, 0) + reach(1, 0) > reach(0, -1) + reach(0, 1);
   }
 
   /** `tile/rock`은 풀 바닥이라 풀이 아닌 곳에서는 옆 칸의 바닥을 깔아 준다. */
@@ -142,13 +158,13 @@ export class Terrain {
     const positions = new Float32Array(quads.length * 8);
     const uvs = new Float32Array(quads.length * 8);
     const indices = new Uint32Array(quads.length * 6);
-    quads.forEach(({ frame, x, y }, i) => {
+    quads.forEach(({ frame, x, y, transposed }, i) => {
       const u = frame.x / width;
       const v = frame.y / height;
       const u2 = (frame.x + frame.w) / width;
       const v2 = (frame.y + frame.h) / height;
       positions.set([x, y, x + frame.w, y, x + frame.w, y + frame.h, x, y + frame.h], i * 8);
-      uvs.set([u, v, u2, v, u2, v2, u, v2], i * 8);
+      uvs.set(transposed ? [u, v, u, v2, u2, v2, u2, v] : [u, v, u2, v, u2, v2, u, v2], i * 8);
       const first = i * 4;
       indices.set([first, first + 1, first + 2, first, first + 2, first + 3], i * 6);
     });

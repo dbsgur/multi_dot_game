@@ -53,6 +53,16 @@ describe('기본 공격', () => {
     expect(combat.attack(2000)).toEqual(attack(20));
   });
 
+  it('저절로 고른 몬스터를 두고 떠나면 놓고, 직접 고른 것은 놓지 않는다', () => {
+    combat.attack(2000);
+    receive(world, 2500, moved(20, 10));
+    expect(combat.target?.id).toBe(20);
+    receive(world, 3000, moved(20, 11));
+    expect(combat.target).toBeNull();
+    combat.select(monsterOf(world, 20));
+    expect(combat.target?.id).toBe(20);
+  });
+
   it('방금 움직인 몬스터는 한 칸 더 봐준다', () => {
     receive(world, 2000, { type: 'Leave', ids: [21] }, moved(20, 2));
     expect(combat.attack(2100)).toEqual(attack(20));

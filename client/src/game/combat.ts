@@ -20,6 +20,9 @@ const ANSWER_MS = 1000;
 /** 돌아가는 몬스터는 때릴 수 없다. 이만큼은 저절로 고르지 않는다. */
 const EVADE_MS = 3000;
 
+/** 저절로 고른 대상은 이보다 멀어지면 놓는다. 이미 지나온 몬스터가 화면 위에 남지 않게 한다. */
+const LOSE_TILES = 10;
+
 /** 보내 봐야 거절될 요청을 막은 이유. 서버의 거절 코드에 화면에서만 아는 것을 더했다. */
 export const Refusal = { ...RejectCode, NoTarget: 100, TargetFar: 101 } as const;
 export type Refusal = (typeof Refusal)[keyof typeof Refusal];
@@ -50,9 +53,10 @@ export class Combat {
   constructor(private readonly world: World) {}
 
   get target(): Monster | null {
-    const { picked } = this;
+    const { picked, world } = this;
     // 번호는 다시 쓰이므로 같은 번호의 다른 몬스터로 이어지지 않게 한다.
-    return picked && this.world.entities.get(picked.id) === picked ? picked : null;
+    if (!picked || world.entities.get(picked.id) !== picked) return null;
+    return this.chosen || distance(world.me, picked.motion) <= LOSE_TILES ? picked : null;
   }
 
   select(monster: Monster | null): void {
