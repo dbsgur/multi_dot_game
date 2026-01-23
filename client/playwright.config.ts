@@ -21,7 +21,8 @@ export default defineConfig({
             name: 'server',
             command: 'cargo run -p server',
             cwd: '..',
-            env: { MEMORY_STORE: '1' },
+            // `.env`에 적힌 DB에 시험용 캐릭터를 남기지 않는다.
+            env: { MEMORY_STORE: '1', DATABASE_URL: '' },
             url: `${apiBase}/api/info`,
             timeout: 600_000,
           },
