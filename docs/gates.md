@@ -23,12 +23,38 @@
 
 아직 모르는 것: 실제 서버(vCPU 2개, 메모리 2GB)에서의 수치와 실제 인터넷의 지연, 패킷 유실. 공개 전에 그 서버에서 다시 잰다.
 
+### 사냥과 저장을 넣은 뒤 (2026-12-29)
+
+같은 맥에서, 이번에는 PostgreSQL에 저장하면서 쟀다. 모두 봇 1,000개, 두 전송 방식 반반, 위반과 끊김과 이동 거절 0.
+
+| 행동 | 시간 | 틱 p50 / p99 | 틱 시작 지연 p99 | 이동 응답 p99 | 봇당 받은 양 | 저장 평균 / 최대 |
+|---|---|---|---|---|---|---|
+| hunt, 모두 1레벨로 시작 | 120초 | 1.5 / 4.6ms | 19.3ms | 109ms | 초당 1.27KB | 2.8 / 30ms 이하 |
+| hunt, 1~30레벨을 섞음 | 120초 | 1.5 / 4.2ms | 19.4ms | 107ms | 초당 1.21KB | 2.8 / 30ms 이하 |
+| crowd(한곳에 모두 모임) | 60초 | 3.2 / 5.0ms | 19.2ms | 108ms | 초당 1.81KB | 3.1 / 20ms 이하 |
+
+- 저장 시간은 저장 한 번(그 틱에 바뀐 몇 명을 한 문장으로)에 걸린 시간이다.
+- 1레벨 1,000명이 한꺼번에 시작하면 1레벨에게 맞는 몬스터가 70마리뿐이라 모자란다. 봇 하나가 1분에 0.33마리를 잡았다(레벨을 섞으면 1.37마리).
+- 아직 재지 않은 것: 1시간, 실제 서버, 실제 인터넷.
+
 ### 다시 재는 법
 
+개발용 DB가 봇 캐릭터로 차지 않게 DB를 따로 만들고, 끝나면 지운다.
+
 ```
-MEMORY_STORE=1 ADMIN_TOKEN=local MAX_CONNECTIONS_PER_IP=5000 \
+docker compose exec db createdb -U mdg mdg_load
+DATABASE_URL=postgres://mdg:mdg@127.0.0.1:5433/mdg_load ADMIN_TOKEN=local MAX_CONNECTIONS_PER_IP=5000 \
   GUESTS_PER_IP_HOUR=1000000 GUESTS_PER_IP_DAY=1000000 cargo run --release -p server
-ADMIN_TOKEN=local cargo run --release -p loadbot -- --count 1000 --duration 3600 --chat-rate 1 --report report.json
+ADMIN_TOKEN=local cargo run --release -p loadbot -- --count 1000 --duration 3600 --behavior hunt --chat-rate 1 --report report.json
+docker compose exec db dropdb -U mdg mdg_load
+```
+
+`--behavior`는 `walk`, `crowd`, `hunt`. 레벨을 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다.
+
+```sql
+CREATE FUNCTION mix() RETURNS trigger LANGUAGE plpgsql AS
+  $$ BEGIN NEW.level := 1 + floor(random() * 30); RETURN NEW; END $$;
+CREATE TRIGGER mix BEFORE INSERT ON characters FOR EACH ROW EXECUTE FUNCTION mix();
 ```
 
 ## 관문 2: 지인 20명, 1시간
