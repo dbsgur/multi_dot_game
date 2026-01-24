@@ -69,6 +69,7 @@ export const VEILS = {
   goldVeil: ['gold3', 0.45],
   frostVeil: ['blue4', 0.35],
   jadeVeil: ['jade3', 0.45],
+  plumVeil: ['plum3', 0.5],
 };
 
 const RAMPS = [

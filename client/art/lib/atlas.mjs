@@ -1,7 +1,8 @@
 import { Canvas } from './canvas.mjs';
 
 const ATLAS_WIDTH = 512;
-const MAX_HEIGHT = 1024;
+/** 오래된 휴대폰 GPU도 받아 주는 텍스처 한 변의 크기. */
+const MAX_HEIGHT = 2048;
 const MARGIN = 1;
 
 /** 바깥 한 칸을 가장자리 색으로 늘려 확대할 때 옆 그림이나 빈칸이 비치지 않게 한다. */

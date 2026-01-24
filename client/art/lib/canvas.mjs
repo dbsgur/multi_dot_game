@@ -78,6 +78,14 @@ export class Canvas {
     return out;
   }
 
+  flipY() {
+    const out = new Canvas(this.width, this.height);
+    for (let y = 0; y < this.height; y++) {
+      for (let x = 0; x < this.width; x++) out.set(x, this.height - 1 - y, this.get(x, y));
+    }
+    return out;
+  }
+
   /** 투명한 칸 중 그림에 상하좌우로 닿은 곳을 칠한다. */
   outline(color = 'ink') {
     const before = this.pixels.slice();
