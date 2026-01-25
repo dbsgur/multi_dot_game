@@ -1,4 +1,5 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
+import { COAT, LEGS, ROBE, SKIN } from './bodies.mjs';
 
 const WIDTH = 16;
 const HEIGHT = 24;
@@ -10,7 +11,9 @@ function assemble(...parts) {
   return canvas.outline('ink');
 }
 
-const SKIN = { L: 'skin3', s: 'skin2', S: 'skin1', e: 'ink', c: 'rose' };
+const drawAll = (poses, legend) =>
+  Object.fromEntries(Object.entries(poses).map(([pose, rows]) => [pose, sprite(rows, legend)]));
+
 const STEEL = { x: 'paper3', X: 'blue4', v: 'blue3', V: 'blue2', g: 'gold1', G: 'gold2', u: 'wood1', U: 'wood2' };
 
 const SWORDSMAN = {
@@ -18,7 +21,7 @@ const SWORDSMAN = {
   ...STEEL,
   h: 'ink2', H: 'ink3', i: 'stone1',
   r: 'red2', R: 'red3', d: 'red1',
-  b: 'blue1', B: 'blue2', D: 'blue0',
+  b: 'blue1', B: 'blue2', D: 'blue0', a: 'blue1', A: 'blue2', q: 'blue0', f: 'blue1', F: 'blue2', V: 'blue0',
   w: 'paper2', W: 'paper1', p: 'paper1', P: 'stone3',
   k: 'wood1', K: 'wood0',
 };
@@ -77,81 +80,9 @@ const ribbon = [
   sword(['r...', 'rr..', '.rd.', '..d.']),
 ];
 
-const swordBody = {
-  down: sword([
-    '....BBwwWWbD....',
-    '...BBbbwWbbDD...',
-    '..BBbbbwWbbbDD..',
-    '..BbDbbbWbbDbD..',
-    '..BbDrRrrrdDbD..',
-    '..LsDbbbrdbDsS..',
-    '...BbbbbrbbbD...',
-  ]),
-  downSwing: sword([
-    '....BBwwWWbD....',
-    '...BBbbwWbbDD...',
-    '..BBbbbwWbbbDD..',
-    '..BbDbbbWbbDbD..',
-    '..LsDrRrrrdDbD..',
-    '....BbbbrdbbbD..',
-    '...BbbbbrbbDsS..',
-  ]),
-  up: sword([
-    '....BBbbbbbD....',
-    '...BBbbbbbbDD...',
-    '..BBbbbbbbbbDD..',
-    '..BbDbbbbbbDbD..',
-    '..BbDrRrrrdDbD..',
-    '..LsDbbbbbbDsS..',
-    '...BbbbbDbbbD...',
-  ]),
-  upSwing: sword([
-    '....BBbbbbbD....',
-    '...BBbbbbbbDD...',
-    '..BBbbbbbbbbDD..',
-    '..BbDbbbbbbDbD..',
-    '..LsDrRrrrdDbD..',
-    '....BbbbbbbbbD..',
-    '...BbbbbDbbDsS..',
-  ]),
-  side: sword([
-    '.....BwbbbD.....',
-    '.....BBbbbDD....',
-    '....BBbBbbDD....',
-    '....BbBbbDbD....',
-    '....RrBbbDrd....',
-    '....BbLsSbbD....',
-    '....BbbbbbbDD...',
-  ]),
-  sideForward: sword([
-    '.....BwbbbD.....',
-    '.....BBbbbDD....',
-    '....BBBbbbDD....',
-    '...BBbbbDbbD....',
-    '..LsbrrrDrrd....',
-    '...sBbbbbbbD....',
-    '....BbbbbbbDD...',
-  ]),
-  sideBack: sword([
-    '.....BwbbbD.....',
-    '.....BBbbbDD....',
-    '....BBbbBbbD....',
-    '....BbbDBbbDD...',
-    '....RrrrDbbsS...',
-    '....BbbbbDbS....',
-    '....BbbbbbbDD...',
-  ]),
-};
+const swordBody = drawAll(COAT, SWORDSMAN);
 
-const legs = {
-  stand: sword(['....pPP..pPP....', '....kkK..kkK....']),
-  stepLeft: sword(['....pPP..kkK....', '....kkK.........']),
-  stepRight: sword(['....kkK..pPP....', '.........kkK....']),
-  side: sword(['.....ppPP.......', '....kkkkK.......']),
-  sideWide: sword(['....pp..PPP.....', '...kkk....KK....']),
-  sideWideOther: sword(['....PP..ppp.....', '...KKk....kk....']),
-  lunge: sword(['....pp...PPP....', '...kkk.....KK...']),
-};
+const legs = drawAll(LEGS, SWORDSMAN);
 
 const scabbard = {
   down: sword(['gG...', '.uU..', '..uU.', '...uU', '....u']),
@@ -238,85 +169,7 @@ const mageFace = {
   up: mage(['..hhhhhhhhhhhh..', '..HHhhhhhhhhhh..', '..HHhhhhhhhhhh..', '...Hhhhhhhhhh...', '....hhhhhhhh....']),
   side: mage(['..SssSShhhhhhh..', '..LesssSHhhhhh..', '..LesssSHhhhhh..', '..scsssSShhhh...', '...sssSSShhh....']),
 };
-const robe = {
-  down: mage([
-    '....PwwwWWWq....',
-    '...PPpwwWWqqQ...',
-    '..PPpppwWppqQQ..',
-    '..PpqppwWppQpQ..',
-    '.PPpqtTtttiQpqQ.',
-    '.wWWqpppppqQWWW.',
-    '..LsPppppppqsS..',
-    '...PpppqpppqQ...',
-    '...kkK....kkK...',
-  ]),
-  downSwing: mage([
-    '....PwwwWWWq....',
-    '...PPpwwWWqqQ...',
-    '..PPpppwWppqQQ..',
-    '.PPpqppwWppQpQ..',
-    '.wWWqtTtttiQpqQ.',
-    '..LsqpppppqQpqQ.',
-    '...PPppppppqWWW.',
-    '...PppppqppqQsS.',
-    '...kkK..........',
-  ]),
-  up: mage([
-    '....PPppppqq....',
-    '...PPppppppqQ...',
-    '..PPppppppppQQ..',
-    '..PpqppppppQpQ..',
-    '.PPpqtTtttiQpqQ.',
-    '.wWWqppppppQWWW.',
-    '..LsPppppppqsS..',
-    '...PpppqpppqQ...',
-    '...kkK....kkK...',
-  ]),
-  upSwing: mage([
-    '....PPppppqq....',
-    '...PPppppppqQ...',
-    '..PPppppppppQQ..',
-    '.PPpqppppppQpQ..',
-    '.wWWqtTtttiQpqQ.',
-    '..LsqppppppQpqQ.',
-    '...PPppppppqWWW.',
-    '...PppppqppqQsS.',
-    '...kkK..........',
-  ]),
-  side: mage([
-    '.....PwpppqQ....',
-    '....PPppppqQ....',
-    '....PpPPppqqQ...',
-    '...PPPPpppqqQ...',
-    '...tTPppppqiQ...',
-    '...PwWWpppqqQ...',
-    '...PpLsppppqqQ..',
-    '...PpppppppqqQ..',
-    '....kkkK........',
-  ]),
-  sideForward: mage([
-    '.....PwpppqQ....',
-    '....PPppppqQ....',
-    '...PPPPpppqqQ...',
-    '..PPPppppqqqQ...',
-    '..wWWTttttqiQ...',
-    '..LsPpppppqqQ...',
-    '...PpppppppqqQ..',
-    '..PppppppppqqQ..',
-    '..kkk....KKK....',
-  ]),
-  sideBack: mage([
-    '.....PwpppqQ....',
-    '....PPppppqQ....',
-    '....PpppPPqqQ...',
-    '...PppppPPPqQ...',
-    '...tTtttiPPqQ...',
-    '...PppppqwWWQ...',
-    '...PpppppqLsqQ..',
-    '..PppppppppqqQ..',
-    '..KKk....kkk....',
-  ]),
-};
+const robe = drawAll(ROBE, MAGE);
 
 const staff = mage(['.gG.', 'gGxG', 'ogGg', '.og.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.', '.Uu.']);
 
