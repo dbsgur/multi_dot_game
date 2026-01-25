@@ -136,7 +136,7 @@ const swords = {
   ),
 };
 
-const staffs = {
+export const staffs = {
   willow_staff: sprite(
     [
       '................',
