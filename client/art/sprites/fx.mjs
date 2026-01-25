@@ -1,16 +1,16 @@
 import { Canvas, outlinedSprite, sprite } from '../lib/canvas.mjs';
 import { random } from '../lib/random.mjs';
 
-const TAU = Math.PI * 2;
-const frames = (count, paint) => Array.from({ length: count }, (_, i) => paint(i));
+export const TAU = Math.PI * 2;
+export const frames = (count, paint) => Array.from({ length: count }, (_, i) => paint(i));
 
-function eachPixel(canvas, visit) {
+export function eachPixel(canvas, visit) {
   for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) visit(x, y);
   return canvas;
 }
 
 /** 겹친 공 무더기를 바깥 색부터 안쪽 색까지 층층이 칠한다. 불덩이와 먼지에 쓴다. */
-function puffs(canvas, blobs, layers) {
+export function puffs(canvas, blobs, layers) {
   for (const [scale, color, lift = 0] of layers) {
     for (const [x, y, r] of blobs) {
       if (r * scale >= 0.7) canvas.ellipse(x - lift, y - lift, r * scale, r * scale, color);
@@ -75,7 +75,7 @@ const hitFrames = [
   })(),
 ];
 
-const ring = (count, radius, size, seed, squash = 1) => {
+export const ring = (count, radius, size, seed, squash = 1) => {
   const rng = random(seed);
   return Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * TAU + rng.next() * 0.5;
@@ -83,10 +83,10 @@ const ring = (count, radius, size, seed, squash = 1) => {
     return [Math.cos(angle) * r, Math.sin(angle) * r * squash, size * (0.7 + rng.next() * 0.6)];
   });
 };
-const at = (cx, cy, blobs) => blobs.map(([x, y, r]) => [cx + x, cy + y, r]);
+export const at = (cx, cy, blobs) => blobs.map(([x, y, r]) => [cx + x, cy + y, r]);
 
-const FLAME = [[1.18, 'red1'], [1, 'red2'], [0.78, 'gold1', 0.4], [0.56, 'gold2', 0.8], [0.32, 'gold3', 1]];
-const SMOKE = [[1.12, 'ink2'], [0.92, 'ink3', 0.5], [0.6, 'stone1', 1.2]];
+export const FLAME = [[1.18, 'red1'], [1, 'red2'], [0.78, 'gold1', 0.4], [0.56, 'gold2', 0.8], [0.32, 'gold3', 1]];
+export const SMOKE = [[1.12, 'ink2'], [0.92, 'ink3', 0.5], [0.6, 'stone1', 1.2]];
 
 /** 불꽃 혀. 위로 갈수록 가늘어진다. */
 const tongues = (cx, base, list) =>
@@ -273,7 +273,8 @@ const SLAM = 112;
 const HALF = SLAM / 2;
 
 /** 가운데에서 사각형 범위 끝까지 갈라지는 금. 끝으로 갈수록 가늘어진다. */
-function fissures(canvas, reach, colors, seed) {
+export function fissures(canvas, reach, colors, seed) {
+  const half = canvas.width / 2;
   const rng = random(seed);
   const crack = (x, y, heading, length, width) => {
     let turn = heading;
@@ -282,7 +283,7 @@ function fissures(canvas, reach, colors, seed) {
       turn = heading + (rng.next() - 0.5) * 1.1;
       const [nx, ny] = [x + Math.cos(turn) * stride, y + Math.sin(turn) * stride];
       const left = 1 - walked / length;
-      if (Math.max(Math.abs(nx - HALF), Math.abs(ny - HALF)) > HALF - 3) return;
+      if (Math.max(Math.abs(nx - half), Math.abs(ny - half)) > half - 3) return;
       if (width * left > 1.4) canvas.line(x, y + 1, nx, ny + 1, colors[1]).line(x + 1, y, nx + 1, ny, colors[0]);
       canvas.line(x, y, nx, ny, colors[0]);
       if (width > 2 && rng.next() < 0.3) crack(nx, ny, heading + (rng.next() < 0.5 ? 0.9 : -0.9), length * 0.3, 1);
@@ -292,34 +293,35 @@ function fissures(canvas, reach, colors, seed) {
   };
   for (let i = 0; i < 9; i++) {
     const angle = (i / 9) * TAU + rng.next() * 0.4;
-    crack(HALF + Math.cos(angle) * 3, HALF + Math.sin(angle) * 3, angle, 60 * reach * (0.8 + rng.next() * 0.3), 3);
+    crack(half + Math.cos(angle) * 3, half + Math.sin(angle) * 3, angle, 60 * (half / 56) * reach * (0.8 + rng.next() * 0.3), 3);
   }
   return canvas;
 }
 
 /** 모서리가 둥근 사각형을 따라 이는 흙먼지. 판정 범위가 정사각형이라 원으로 그리면 범위를 속이게 된다. */
-function dust(reach, size, count, seed) {
+export function dust(reach, size, count, seed, center = HALF) {
   const rng = random(seed);
   return Array.from({ length: count }, () => {
     const angle = rng.next() * TAU;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
     const square = 1 / (Math.abs(cos) ** 6 + Math.abs(sin) ** 6) ** (1 / 6);
     const r = reach * square * (0.8 + rng.next() * 0.22);
-    return [HALF + cos * r, HALF + sin * r, size * (0.45 + rng.next() * 0.75)];
+    return [center + cos * r, center + sin * r, size * (0.45 + rng.next() * 0.75)];
   });
 }
 
-const DUST = [[1.12, 'ink3'], [0.96, 'stone1', 0.3], [0.78, 'stone2', 1.2], [0.42, 'stone3', 2.4]];
+export const DUST = [[1.12, 'ink3'], [0.96, 'stone1', 0.3], [0.78, 'stone2', 1.2], [0.42, 'stone3', 2.4]];
 const DEBRIS = [
   sprite(['..kkk.', '.klssk', 'klssdk', 'kssddk', '.kkkk.'], { k: 'ink', s: 'stone2', l: 'paper1', d: 'stone1' }),
   sprite(['.kk.', 'klsk', 'ksdk', '.kk.'], { k: 'ink', s: 'stone2', l: 'stone3', d: 'stone1' }),
 ];
-function debris(canvas, reach, seed) {
+export function debris(canvas, reach, seed) {
+  const half = canvas.width / 2;
   const rng = random(seed);
   for (let i = 0; i < 18; i++) {
     const angle = (i / 18) * TAU + rng.next() * 0.3;
     const r = reach * (0.55 + rng.next() * 0.5);
-    canvas.blit(DEBRIS[i % 2], Math.round(HALF + Math.cos(angle) * r) - 2, Math.round(HALF + Math.sin(angle) * r) - 6);
+    canvas.blit(DEBRIS[i % 2], Math.round(half + Math.cos(angle) * r) - 2, Math.round(half + Math.sin(angle) * r) - 6);
   }
   return canvas;
 }
