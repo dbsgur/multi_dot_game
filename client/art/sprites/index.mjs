@@ -1,12 +1,17 @@
 import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
+import { heroes } from './heroes/index.mjs';
 import { consumables, itemIcon } from './items.mjs';
 import { monsters } from './monsters.mjs';
 import { deadPlayer, players } from './players.mjs';
 import { props } from './props.mjs';
+import { GROUNDED, skillEffects } from './skill-fx.mjs';
 import { skillIcons } from './skills.mjs';
+import { statusIcons } from './status.mjs';
 import { tiles } from './tiles.mjs';
 import { ui } from './ui.mjs';
+import { weaponIcons } from './weapon-icons.mjs';
+import { weaponSkillIcons } from './weapon-skills.mjs';
 
 const TOP_LEFT = { x: 0, y: 0 };
 const CENTER = { x: 0.5, y: 0.5 };
@@ -30,6 +35,10 @@ export function collectFrames(items) {
     for (const [facing, canvas] of Object.entries(attack)) add(`player/${job}/attack/${facing}`, canvas, FEET);
   }
   add('player/dead', deadPlayer, FEET);
+  for (const [weapon, { attack, ...walks }] of Object.entries(heroes)) {
+    for (const [facing, list] of Object.entries(walks)) list.forEach((c, i) => add(`player/${weapon}/${facing}/${i}`, c, FEET));
+    for (const [facing, { canvas, anchor }] of Object.entries(attack)) add(`player/${weapon}/attack/${facing}`, canvas, anchor);
+  }
 
   for (const [key, list] of Object.entries(monsters)) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
   for (const [key, list] of Object.entries(boss)) list.forEach((c, i) => add(`boss/${key}/${i}`, c, FEET));
@@ -38,15 +47,19 @@ export function collectFrames(items) {
     const icon = itemIcon(key, grade);
     if (icon) add(`item/${key}`, icon, TOP_LEFT);
   }
+  for (const [key, canvas] of Object.entries(weaponIcons)) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(consumables)) add(`item/${key}`, canvas, TOP_LEFT);
-  for (const [key, canvas] of Object.entries(skillIcons)) add(`skill/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries({ ...skillIcons, ...weaponSkillIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries(statusIcons)) add(`status/${key}`, canvas, TOP_LEFT);
 
-  for (const [key, list] of Object.entries(effects)) {
-    list.forEach((c, i) => add(`fx/${key}/${i}`, c, key === 'levelup' ? FEET : CENTER));
+  for (const [key, list] of Object.entries({ ...effects, ...skillEffects })) {
+    list.forEach((c, i) => add(`fx/${key}/${i}`, c, key === 'levelup' || GROUNDED.has(key) ? FEET : CENTER));
   }
 
-  add('ui/shadow', ui.shadow, CENTER);
-  add('ui/target', ui.target, CENTER);
-  add('ui/chat_tail', ui.chat_tail, { x: 0.5, y: 0 });
+  const { shadow, target, chat_tail: chatTail, ...buttons } = ui;
+  add('ui/shadow', shadow, CENTER);
+  add('ui/target', target, CENTER);
+  add('ui/chat_tail', chatTail, { x: 0.5, y: 0 });
+  for (const [key, canvas] of Object.entries(buttons)) add(`ui/${key}`, canvas, TOP_LEFT);
   return frames;
 }

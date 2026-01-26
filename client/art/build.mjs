@@ -1,4 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { packAtlas } from './lib/atlas.mjs';
 import { encodeIndexed } from './lib/png.mjs';
 import { RGBA } from './palette.mjs';
@@ -6,42 +8,81 @@ import { drawPreview } from './preview.mjs';
 import { drawScene } from './scene.mjs';
 import { collectFrames } from './sprites/index.mjs';
 
-const MAX_ATLAS_BYTES = 300 * 1024;
+const MAX_ATLAS_BYTES = 400 * 1024;
 const FACINGS = ['down', 'up', 'side'];
-const EFFECT_COUNTS = { slash: 4, hit: 3, fire: 5, ice: 4, heal: 4, guard: 3, slam: 4, slam_warning: 2, levelup: 4 };
+const EFFECT_COUNTS = {
+  slash: 4, hit: 3, fire: 5, ice: 4, heal: 4, guard: 3, slam: 4, slam_warning: 2, levelup: 4,
+  arc: 4, line: 4, line_tip: 4, whirl: 4, whirl_small: 4, whirl_large: 4, thrust: 3, fist: 3,
+  arrow: 2, bolt_fire: 3, bolt_ice: 3, bolt_orb: 3, thunder: 4, meteor: 5, stone: 4, rain: 4, quake: 4,
+  poison: 4, blood: 3, petals: 4, moon: 3, dash: 3,
+  buff: 4, debuff: 4, shield: 3, taunt: 4, stun: 3, mana: 4, revive: 5,
+};
+const UI_NAMES = ['shadow', 'target', 'chat_tail', 'bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'];
 
-const readData = (name) => JSON.parse(readFileSync(new URL(`../../shared/data/${name}.json`, import.meta.url), 'utf8'));
 const numbered = (base, count) => Array.from({ length: count }, (_, i) => `${base}/${i}`);
+const playerNames = (key) => [
+  ...FACINGS.flatMap((facing) => numbered(`player/${key}/${facing}`, 3)),
+  ...FACINGS.map((facing) => `player/${key}/attack/${facing}`),
+];
 
-const { tiles } = readData('tiles');
-const { jobs } = readData('jobs');
-const { boss, monsters } = readData('monsters');
-const { items } = readData('items');
-const { skills } = readData('skills');
+/** 데이터 폴더 하나를 읽는다. 없는 파일은 빈 목록으로 본다. */
+function readData(directory) {
+  const read = (name) => {
+    const file = new URL(`${name}.json`, directory);
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  };
+  return {
+    tiles: read('tiles').tiles ?? [],
+    // 직업에서 무기로 바뀌는 동안에는 둘 중 있는 쪽을 검사한다.
+    looks: [...(read('jobs').jobs ?? []), ...(read('weapons').weapons ?? [])],
+    boss: read('monsters').boss,
+    monsters: read('monsters').monsters ?? [],
+    items: read('items').items ?? [],
+    skills: read('skills').skills ?? [],
+  };
+}
 
-const frames = collectFrames(items);
+function requiredNames({ tiles, looks, boss, monsters, items, skills }) {
+  const lasting = skills.flatMap(({ effects }) => effects ?? []).filter(({ ms }) => ms > 0);
+  return [
+    ...tiles.map(({ name }) => `tile/${name}`),
+    ...tiles.filter(({ walkable }) => walkable).map(({ name }) => `tile/${name}#1`),
+    ...looks.flatMap(({ key }) => playerNames(key)),
+    ...monsters.flatMap(({ key }) => numbered(`monster/${key}`, 2)),
+    ...(boss ? numbered(`boss/${boss.key}`, 2) : []),
+    ...items.map(({ key }) => `item/${key}`),
+    ...skills.map(({ key }) => `skill/${key}`),
+    ...lasting.map(({ kind }) => `status/${kind}`),
+  ];
+}
+
+const shared = readData(new URL('../../shared/data/', import.meta.url));
+if (!shared.tiles.length || !shared.monsters.length || !shared.looks.length) throw new Error('shared/data를 읽지 못했다');
+const sources = [shared];
+if (process.env.ART_DATA) {
+  const extra = readData(pathToFileURL(`${resolve(process.env.ART_DATA)}/`));
+  if (requiredNames(extra).length === 0) throw new Error(`ART_DATA에 읽을 데이터가 없다: ${process.env.ART_DATA}`);
+  sources.push(extra);
+}
+
+const items = new Map(sources.flatMap((source) => source.items).map((item) => [item.key, item]));
+const frames = collectFrames([...items.values()]);
 
 const required = [
-  ...tiles.map(({ name }) => `tile/${name}`),
-  ...tiles.filter(({ walkable }) => walkable).map(({ name }) => `tile/${name}#1`),
-  ...jobs.flatMap(({ key }) => [
-    ...FACINGS.flatMap((facing) => numbered(`player/${key}/${facing}`, 3)),
-    ...FACINGS.map((facing) => `player/${key}/attack/${facing}`),
-  ]),
+  ...sources.flatMap(requiredNames),
   'player/dead',
-  ...monsters.flatMap(({ key }) => numbered(`monster/${key}`, 2)),
-  ...numbered(`boss/${boss.key}`, 2),
-  ...items.map(({ key }) => `item/${key}`),
   ...['hp_potion', 'mp_potion', 'gold'].map((key) => `item/${key}`),
-  ...skills.map(({ key }) => `skill/${key}`),
   ...Object.entries(EFFECT_COUNTS).flatMap(([key, count]) => numbered(`fx/${key}`, count)),
-  ...['shadow', 'target', 'chat_tail'].map((key) => `ui/${key}`),
+  ...UI_NAMES.map((key) => `ui/${key}`),
 ];
-const missing = required.filter((name) => !frames.has(name));
-if (missing.length > 0) throw new Error(`그림이 없는 이름: ${missing.join(', ')}`);
+const missing = new Set(required.filter((name) => !frames.has(name)));
+if (missing.size > 0) throw new Error(`그림이 없는 이름: ${[...missing].join(', ')}`);
 for (const [name, { canvas }] of frames) {
   if (name.startsWith('tile/') && (canvas.width !== 16 || canvas.height !== 16 || canvas.pixels.includes(0))) {
     throw new Error(`${name}: 타일은 빈칸 없는 16×16이어야 한다`);
+  }
+  if (name.startsWith('player/') && (canvas.height !== 24 || (canvas.width !== 16 && !name.includes('/attack/')))) {
+    throw new Error(`${name}: 캐릭터는 16×24이고 공격 그림만 옆으로 넓어질 수 있다`);
   }
 }
 

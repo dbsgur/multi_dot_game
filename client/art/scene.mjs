@@ -34,21 +34,24 @@ const MAP = [
 ];
 
 const ACTORS = [
-  ['player/swordsman/down/0', 8, 6], ['player/mage/side/1', 13, 7], ['player/mage/down/0', 3, 7],
-  ['player/swordsman/side/1', 19, 8, 'flip'], ['player/swordsman/up/0', 7, 12], ['player/mage/up/2', 8, 14],
-  ['player/swordsman/attack/side', 12, 16], ['monster/ink_drop/0', 11, 16], ['monster/ink_drop/1', 14, 15],
+  ['player/glaive/down/0', 8, 6], ['player/staff/side/1', 13, 7], ['player/orb/down/0', 3, 7],
+  ['player/great_shield/down/0', 5, 8], ['player/beads/down/1', 7, 8], ['player/sword_shield/down/0', 10, 8],
+  ['player/katana/side/1', 19, 8, 'flip'], ['player/twin_blades/up/0', 7, 12], ['player/staff/up/2', 8, 14],
+  ['player/sword_shield/attack/side', 12, 16], ['monster/ink_drop/0', 11, 16], ['monster/ink_drop/1', 14, 15],
   ['monster/acorn_sprite/0', 5, 12], ['monster/acorn_sprite/1', 18, 5], ['monster/pinecone_toad/0', 17, 17],
-  ['player/mage/attack/down', 20, 12], ['player/dead', 10, 12],
-  ['monster/lantern_goblin/0', 30, 4], ['monster/reed_wolf/0', 30, 10], ['monster/reed_wolf/1', 29, 13],
-  ['monster/stone_cairn/0', 32, 16], ['player/swordsman/attack/up', 30, 11],
-  ['monster/frost_fox/0', 36, 3], ['monster/storm_warrior/0', 38, 6], ['monster/ebony_tiger/0', 36, 10],
-  ['monster/ebony_tiger/1', 38, 12], ['boss/ashen_imugi/0', 37, 17], ['player/swordsman/attack/side', 34, 15, 'flip'],
-  ['player/mage/side/0', 33, 18, 'flip'],
+  ['player/beads/side/0', 20, 12], ['player/dead', 10, 12], ['player/glaive/attack/side', 21, 5],
+  ['monster/lantern_goblin/0', 30, 4], ['player/bow/attack/side', 34, 4], ['monster/reed_wolf/0', 30, 10],
+  ['monster/reed_wolf/1', 29, 13], ['monster/stone_cairn/0', 32, 16], ['player/katana/attack/up', 30, 11],
+  ['player/staff/attack/side', 32, 12], ['monster/frost_fox/0', 36, 3], ['monster/storm_warrior/0', 38, 6],
+  ['monster/ebony_tiger/0', 36, 10], ['monster/ebony_tiger/1', 38, 12], ['player/twin_blades/attack/down', 36, 9],
+  ['boss/ashen_imugi/0', 37, 17], ['player/great_shield/attack/side', 34, 15, 'flip'], ['player/orb/side/0', 33, 18, 'flip'],
+  ['player/beads/attack/side', 34, 17, 'flip'], ['player/bow/down/0', 22, 14],
 ];
 
 const EFFECTS = [
-  ['fx/slash/1', 11, 15.4], ['fx/hit/1', 11, 16], ['fx/fire/2', 29, 13], ['fx/heal/1', 7, 11.5],
-  ['fx/guard/1', 34, 14.6], ['fx/slash/1', 30, 10], ['fx/levelup/1', 3, 7, 'feet'],
+  ['fx/slash/1', 11, 15.4], ['fx/hit/1', 11, 16], ['fx/fire/2', 29, 13], ['fx/heal/1', 7, 11.5], ['fx/arc/1', 21, 4.6],
+  ['fx/guard/1', 34, 14.6], ['fx/slash/1', 30, 10], ['fx/levelup/1', 3, 7, 'feet'], ['fx/arrow/0', 32, 3.6, 'flip'],
+  ['fx/shield/1', 33, 17.4], ['fx/buff/2', 5, 7.4], ['fx/thunder/1', 38, 6, 'feet'], ['fx/stun/0', 36, 8.4],
 ];
 
 /** 브라우저와 같은 방식으로 좌표를 섞어 변형을 고른다. */
@@ -75,7 +78,8 @@ export function drawScene(frames) {
   const drawAt = (name, px, py, flip) => {
     const { canvas, anchor } = frames.get(name);
     const shown = flip ? canvas.flipX() : canvas;
-    board.draw(shown, Math.round(px - anchor.x * canvas.width), Math.round(py - anchor.y * canvas.height));
+    const left = (flip ? 1 - anchor.x : anchor.x) * canvas.width;
+    board.draw(shown, Math.round(px - left), Math.round(py - anchor.y * canvas.height));
   };
 
   const standing = [];
@@ -109,6 +113,6 @@ export function drawScene(frames) {
   }
   standing.sort((a, b) => a[2] - b[2]);
   for (const entry of standing) drawAt(...entry);
-  for (const [name, x, y, feet] of EFFECTS) drawAt(name, x * TILE + 8, feet ? (y + 1) * TILE : y * TILE + 8);
+  for (const [name, x, y, how] of EFFECTS) drawAt(name, x * TILE + 8, how === 'feet' ? (y + 1) * TILE : y * TILE + 8, how === 'flip');
   return board.enlarged(SCALE).toPng();
 }

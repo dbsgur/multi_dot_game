@@ -14,6 +14,7 @@ const SECTIONS = [
   ['boss', 'stone1', 'paper2'],
   ['item', 'paper1', 'ink'],
   ['skill', 'paper1', 'ink'],
+  ['status', 'leaf3', 'ink'],
   ['fx', 'stone1', 'paper2'],
   ['ui', 'leaf3', 'ink'],
 ];
