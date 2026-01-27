@@ -1,0 +1,224 @@
+use protocol::slot;
+
+use super::skill::{EffectKind, Shape, Target, To, Unlock};
+use super::*;
+use crate::map::Pos;
+
+#[test]
+fn floor_ignores_float_noise() {
+    assert_eq!(floor(2.2 * 15.0), 33);
+    assert_eq!(floor(1.1 * 1.1 * 100.0), 121);
+    assert_eq!(floor(32.99), 32);
+}
+
+#[test]
+fn the_real_tables_say_what_the_rules_say() {
+    let data = GameData::load();
+    assert_eq!((data.skills.len(), data.items.len()), (72, 66));
+    let ranges = (1..=9).map(|kind| data.weapons.kind(kind).range);
+    assert_eq!(ranges.collect::<Vec<_>>(), [2, 1, 1, 1, 1, 5, 6, 4, 1]);
+    let supporters = (1..=9).filter(|&kind| data.weapons.kind(kind).supports);
+    assert_eq!(supporters.collect::<Vec<_>>(), [8, 9], "오브와 염주");
+
+    // 성운은 효과가 셋이고, 화염구는 대상 주변 한 칸이다.
+    let nebula = data.skill(64).unwrap();
+    assert_eq!(nebula.unlock, Unlock::Focus(3));
+    assert_eq!(
+        (nebula.power, nebula.hits, nebula.effects.len()),
+        (0.0, 0, 3)
+    );
+    let regen = nebula.effects[2];
+    assert_eq!((regen.kind, regen.to), (EffectKind::Regen, To::Allies));
+    let fireball = data.skill(41).unwrap();
+    assert_eq!(
+        (fireball.shape, fireball.target),
+        (Shape::Circle(1), Target::Enemy)
+    );
+    let levels = [3, 4, 5].map(|id| data.skill(id).unwrap().unlock);
+    assert_eq!(levels, [10, 20, 30].map(Unlock::Level));
+
+    let boss = data.monsters.last().unwrap();
+    assert!(boss.is_boss() && boss.id == 10 && boss.count == 0);
+    assert!(data.monsters[..9].iter().all(|kind| !kind.is_boss()));
+    assert_eq!(data.boss.altar(), Pos::new(228, 236));
+    assert_eq!(
+        (data.shop.enhance.percent, data.shop.enhance.main_min),
+        (8, 1)
+    );
+    assert_eq!(data.starter(8).id, 43);
+}
+
+#[test]
+fn numbers_outside_the_tables_find_nothing() {
+    let data = GameData::load();
+    for id in [0, 73, 255] {
+        assert!(data.skill(id).is_none());
+    }
+    for id in [0, 67, 255] {
+        assert!(data.item(id).is_none() && data.weapon_of(id).is_none());
+    }
+    assert!(data.weapon_of(54).is_some() && data.weapon_of(55).is_none());
+    assert!(data.shop.entry(0).is_none() && data.shop.entry(23).is_none());
+}
+
+#[test]
+fn gear_fits_only_its_own_slots() {
+    let data = GameData::load();
+    let slots = |id: u8| {
+        let item = data.item(id).unwrap();
+        (0..=5).filter(|&s| item.fits(s)).collect::<Vec<u8>>()
+    };
+    assert_eq!(slots(1), [slot::MAIN, slot::SPARE]);
+    assert_eq!(slots(55), [slot::ARMOR]);
+    assert_eq!(slots(61), [slot::ACCESSORY]);
+}
+
+/// `file`에서 처음 나오는 `from`을 바꾼다.
+fn broken(file: &str, from: &str, to: &str) -> String {
+    assert!(file.contains(from), "{from}");
+    file.replacen(from, to, 1)
+}
+
+/// 바꾼 데이터를 거절하는 이유에 `why`가 들어 있어야 한다.
+fn refuses(files: Files<'_>, why: &str) {
+    let error = GameData::parse(files).err();
+    let error = error.unwrap_or_else(|| panic!("받아들임: {why}"));
+    assert!(error.contains(why), "{error}");
+}
+
+#[test]
+fn bad_weapons_are_refused_at_start() {
+    for (from, to, why) in [
+        (r#"{"id": 1,"#, r#"{"id": 7,"#, "count up from 1"),
+        (r#""range": 2"#, r#""range": 0"#, "range"),
+        (
+            r#""attack_ticks": 11"#,
+            r#""attack_ticks": 0"#,
+            "attack_ticks",
+        ),
+        (r#""hp": [50, 9]"#, r#""hp": [0, 0]"#, "hp must be positive"),
+        (r#""atk": [8, 2.1]"#, r#""atk": [8, 9999]"#, "fit in u16"),
+        (r#""bands": 3"#, r#""bands": 2"#, "focus bands"),
+        (
+            r#""swap_cooldown_ms": 1500"#,
+            r#""swap_cooldown_ms": 0"#,
+            "swap",
+        ),
+        (r#""key": "beads""#, r#""name2": "beads""#, "missing field"),
+    ] {
+        let weapons = &broken(FILES.weapons, from, to);
+        refuses(Files { weapons, ..FILES }, why);
+    }
+}
+
+#[test]
+fn bad_skills_are_refused_at_start() {
+    for (from, to, why) in [
+        (r#""order": 1"#, r#""order": 0"#, "count up together"),
+        (r#""unlock": "level1""#, r#""unlock": "focus1""#, "unlock"),
+        (
+            r#""cooldown_ms": 4000"#,
+            r#""cooldown_ms": 900000"#,
+            "remembers",
+        ),
+        (r#""range": 2"#, r#""range": 0"#, "range must be positive"),
+        (r#""range": 2"#, r#""range": 40"#, "within sight"),
+        (r#""shape": "arc""#, r#""shape": "star""#, "unknown variant"),
+        (r#""shape": "arc""#, r#""shape": "single""#, "size"),
+        (
+            r#""shape": "circle""#,
+            r#""shape": "line""#,
+            "need an enemy",
+        ),
+        (r#""power": 1.4"#, r#""power": 0"#, "go together"),
+        (r#""ms": 1000}"#, r#""ms": 0}"#, "ms must fit"),
+        (r#""value": 0.4"#, r#""value": 4"#, "between 0 and 1"),
+        (r#""kind": "stun""#, r#""kind": "nap""#, "unknown variant"),
+        (r#""kind": "atk_up""#, r#""kind": "atk_down""#, "wrong side"),
+        (
+            r#""kind": "stun", "to": "target""#,
+            r#""kind": "stun", "to": "self""#,
+            "wrong side",
+        ),
+        (
+            "[0, 1, 2, 5, 3, 6, 4, 7]",
+            "[0, 1, 2, 5, 3, 6, 4, 4]",
+            "key_order",
+        ),
+    ] {
+        let skills = &broken(FILES.skills, from, to);
+        refuses(Files { skills, ..FILES }, why);
+    }
+}
+
+#[test]
+fn bad_items_and_shops_are_refused_at_start() {
+    for (from, to, why) in [
+        (r#"{"id": 1,"#, r#"{"id": 3,"#, "count up from 1"),
+        (r#""weapon": 1"#, r#""weapon": 2"#, "kind, tier and grade"),
+        (r#""weapon": 1"#, r#""weapon": null"#, "weapon slot"),
+        (r#""atk": 4"#, r#""atk": 0"#, "need atk"),
+        (r#""slot": "armor""#, r#""slot": "hat""#, "unknown variant"),
+        (r#""grade": 2"#, r#""grade": 1"#, "accessories"),
+        (
+            r#""inventory_size": 30"#,
+            r#""inventory_size": 300"#,
+            "inventory_size",
+        ),
+        (r#""sell_price": 20"#, r#""sell_price": 0"#, "sell_price"),
+        (r#""sell_price": 20"#, r#""sell_price": 30"#, "earn gold"),
+    ] {
+        let items = &broken(FILES.items, from, to);
+        refuses(Files { items, ..FILES }, why);
+    }
+    for (from, to, why) in [
+        (r#""item": 3"#, r#""item": 90"#, "no such item"),
+        (r#""price": 8"#, r#""price": 0"#, "price"),
+        ("0.25, 0.15]", "0.25]", "one chance"),
+        ("0.25, 0.15]", "0.25, 1.5]", "one chance"),
+        (
+            r#""bonus_per_plus": 0.08"#,
+            r#""bonus_per_plus": 0.085"#,
+            "whole percent",
+        ),
+        (r#""cooldown_ms": 8000"#, r#""cooldown_ms": 0"#, "cooldown"),
+        (
+            r#""type": "mp_potion""#,
+            r#""type": "beer""#,
+            "unknown variant",
+        ),
+    ] {
+        let shop = &broken(FILES.shop, from, to);
+        refuses(Files { shop, ..FILES }, why);
+    }
+}
+
+#[test]
+fn bad_monsters_are_refused_at_start() {
+    for (from, to, why) in [
+        (r#""zone": 1"#, r#""zone": 0"#, "zone"),
+        (r#""aggro_range": 0"#, r#""aggro_range": 40"#, "leash"),
+        (r#""group": 1"#, r#""group": 0"#, "group"),
+        (r#""count": 70"#, r#""count": 99999"#, "more than"),
+        (r#""monsters": ["#, r#""monsters": [{},"#, "missing field"),
+        (r#"{"id": 2,"#, r#"{"id": 1,"#, "twice"),
+        (r#"{"id": 9,"#, r#"{"id": 10,"#, "twice"),
+        (r#""x": 228, "y": 236"#, r#""x": 128, "y": 128"#, "altar"),
+        (
+            r#""slam_warning_ticks": 15"#,
+            r#""slam_warning_ticks": 80"#,
+            "slam",
+        ),
+        (
+            r#""reward_min_windows": 6"#,
+            r#""reward_min_windows": 200"#,
+            "time to earn",
+        ),
+        ("[0.55, 0.35, 0.1]", "[0.55, 0.35, 0.2]", "add up to 1"),
+        ("[0.05, 0.01, 0.001]", "[0.9, 0.2, 0.001]", "at most 1"),
+        (r#""together": 2.0"#, r#""together": 0.6"#, "together"),
+    ] {
+        let monsters = &broken(FILES.monsters, from, to);
+        refuses(Files { monsters, ..FILES }, why);
+    }
+}
