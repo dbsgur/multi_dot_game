@@ -1,14 +1,28 @@
 {
   "potion": {"max": 99, "heal_ratio": 0.4, "cooldown_ms": 8000},
-  "enhance": {"max": 10, "bonus_per_plus": 0.08, "cost_base": [30, 150, 500], "chance": [1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]},
+  "enhance": {"max": 10, "bonus_per_plus": 0.08, "main_min_per_plus": 1, "cost_base": [30, 150, 500], "chance": [1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]},
   "entries": [
     {"id": 1, "type": "hp_potion", "price": 8},
     {"id": 2, "type": "mp_potion", "price": 8},
-    {"id": 3, "type": "item", "item": 1, "price": 60},
-    {"id": 4, "type": "item", "item": 2, "price": 60},
-    {"id": 5, "type": "item", "item": 3, "price": 60},
+    {"id": 3, "type": "item", "item": 1, "price": 30},
+    {"id": 4, "type": "item", "item": 3, "price": 600},
+    {"id": 5, "type": "item", "item": 7, "price": 30},
     {"id": 6, "type": "item", "item": 9, "price": 600},
-    {"id": 7, "type": "item", "item": 10, "price": 600},
-    {"id": 8, "type": "item", "item": 11, "price": 600}
+    {"id": 7, "type": "item", "item": 13, "price": 30},
+    {"id": 8, "type": "item", "item": 15, "price": 600},
+    {"id": 9, "type": "item", "item": 19, "price": 30},
+    {"id": 10, "type": "item", "item": 21, "price": 600},
+    {"id": 11, "type": "item", "item": 25, "price": 30},
+    {"id": 12, "type": "item", "item": 27, "price": 600},
+    {"id": 13, "type": "item", "item": 31, "price": 30},
+    {"id": 14, "type": "item", "item": 33, "price": 600},
+    {"id": 15, "type": "item", "item": 37, "price": 30},
+    {"id": 16, "type": "item", "item": 39, "price": 600},
+    {"id": 17, "type": "item", "item": 43, "price": 30},
+    {"id": 18, "type": "item", "item": 45, "price": 600},
+    {"id": 19, "type": "item", "item": 49, "price": 30},
+    {"id": 20, "type": "item", "item": 51, "price": 600},
+    {"id": 21, "type": "item", "item": 55, "price": 30},
+    {"id": 22, "type": "item", "item": 57, "price": 600}
   ]
 }
