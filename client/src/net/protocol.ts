@@ -1,14 +1,39 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
 export const Channel = { Say: 0, System: 1, Notice: 2 } as const;
 export const PlayerFlag = { Dead: 1, Admin: 2 } as const;
-export const HitKind = { Normal: 0, Skill: 1, Heal: 2 } as const;
+export const HitKind = { Normal: 0, Skill: 1, Heal: 2, OverTime: 3, Blocked: 4 } as const;
 export const BossState = { Waiting: 0, Alive: 1 } as const;
-export const StatusKind = { Frozen: 1, Guard: 2 } as const;
+/** 이름은 `skills.json`의 `effects[].kind`와 같다. */
+export const StatusKind = {
+  atk_up: 1,
+  def_up: 2,
+  atk_down: 3,
+  def_down: 4,
+  haste: 5,
+  slow: 6,
+  root: 7,
+  stun: 8,
+  freeze: 9,
+  burn: 10,
+  bleed: 11,
+  poison: 12,
+  taunt: 13,
+  reduce: 14,
+  shield: 15,
+  reflect: 16,
+  regen: 17,
+} as const;
+export const Slot = { Bag: 0, Main: 1, Spare: 2, Armor: 3, Accessory: 4 } as const;
+export const ReportReason = { Abuse: 0, Spam: 1, Cheating: 2, Other: 3 } as const;
+/** `Focus.band`의 특별한 값. */
+export const FocusBand = { None: 0, Broken: 255 } as const;
+/** `Cooldown.skill`에서 스킬이 아닌 것. */
+export const CooldownKey = { Swap: 0, HpPotion: 254, MpPotion: 255 } as const;
 export const KickReason = {
   BadToken: 1,
   Version: 2,
@@ -19,6 +44,7 @@ export const KickReason = {
   ServerFull: 7,
   Shutdown: 8,
   Slow: 9,
+  Deleted: 10,
 } as const;
 export const RejectCode = {
   OutOfRange: 1,
@@ -28,13 +54,17 @@ export const RejectCode = {
   NotInTown: 5,
   NotEnoughGold: 6,
   InventoryFull: 7,
-  WrongJob: 8,
+  InCombat: 8,
   LevelTooLow: 9,
   MaxEnhance: 10,
   ChatLimit: 11,
   Muted: 12,
   NoPotion: 13,
   NotFound: 14,
+  NoSpare: 15,
+  PotionFull: 16,
+  AlreadyFull: 17,
+  BlockLimit: 18,
 } as const;
 
 export class DecodeError extends Error {
@@ -211,15 +241,15 @@ function messages<M extends Messages>(defs: M): Codec<Union<M>> {
 }
 
 const move = struct({ id: u16, x: u8, y: u8, dir: u8 });
-const itemStack = struct({ uid: u32, item: u8, plus: u8, equipped: bool });
+const itemStack = struct({ uid: u32, item: u8, plus: u8, slot: u8 });
 
 const clientMsg = messages({
   Hello: [0x01, { version: u8, token: str }],
   Step: [0x02, { seq: u16, dir: u8 }],
   Chat: [0x03, { text: str }],
   Attack: [0x04, { target: u16 }],
-  Skill: [0x05, { slot: u8, target: u16 }],
-  Equip: [0x06, { uid: u32 }],
+  Skill: [0x05, { skill: u8, target: u16 }],
+  Equip: [0x06, { uid: u32, slot: u8 }],
   Unequip: [0x07, { uid: u32 }],
   Sell: [0x08, { uid: u32 }],
   Enhance: [0x09, { uid: u32 }],
@@ -228,6 +258,7 @@ const clientMsg = messages({
   Ping: [0x0c, { t: u32 }],
   Block: [0x0d, { name: str, on: bool }],
   Report: [0x0e, { name: str, reason: u8, text: str }],
+  Swap: [0x0f, {}],
 });
 
 const serverMsg = messages({
@@ -240,7 +271,6 @@ const serverMsg = messages({
       x: u8,
       y: u8,
       dir: u8,
-      job: u8,
       guest: bool,
       admin: bool,
       name: str,
@@ -253,7 +283,6 @@ const serverMsg = messages({
       x: u8,
       y: u8,
       dir: u8,
-      job: u8,
       level: u8,
       hp_pct: u8,
       weapon: u8,
@@ -289,15 +318,21 @@ const serverMsg = messages({
   SkillFx: [0x0c, { src: u16, skill: u8, x: u8, y: u8 }],
   Inventory: [0x0d, { items: list(itemStack) }],
   Loot: [0x0e, { uid: u32, item: u8 }],
-  Reward: [0x0f, { exp: u32, gold: u32 }],
+  Reward: [0x0f, { exp: u32, gold: u32, help: bool }],
   LevelUp: [0x10, { id: u16, level: u8 }],
   Boss: [0x11, { state: u8, next_in: u16, id: u16, x: u8, y: u8, hp: u32, max_hp: u32 }],
-  Cooldown: [0x12, { slot: u8, ms: u32 }],
+  Cooldown: [0x12, { skill: u8, ms: u32 }],
   Pong: [0x13, { t: u32 }],
   Kick: [0x14, { reason: u8, text: str }],
   Reject: [0x15, { code: u8 }],
   Enhanced: [0x16, { uid: u32, ok: bool, plus: u8 }],
-  Status: [0x17, { id: u16, status: u8, ms: u16 }],
+  Status: [0x17, { id: u16, status: u8, value: u8, ms: u16, src: u16 }],
+  Weapon: [0x18, { id: u16, item: u8 }],
+  Focus: [0x19, { counts: list(u8), band: u8 }],
+  Slam: [0x1a, { x: u8, y: u8, radius: u8, ms: u16 }],
+  BossPoints: [0x1b, { points: u8, need: u8 }],
+  AutoSold: [0x1c, { item: u8, plus: u8, gold: u32 }],
+  Blocked: [0x1d, { names: list(str) }],
 });
 
 type MsgOf<C> = C extends Codec<infer T> ? T : never;

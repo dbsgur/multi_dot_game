@@ -1,11 +1,11 @@
 {
   "client": [
-    { "hex": "01010600616263313233", "debug": "Hello { version: 1, token: \"abc123\" }" },
+    { "hex": "01020600616263313233", "debug": "Hello { version: 2, token: \"abc123\" }" },
     { "hex": "02efbe03", "debug": "Step { seq: 48879, dir: 3 }" },
     { "hex": "030c00ec9588eb85952120f09f9089", "debug": "Chat { text: \"안녕! 🐉\" }" },
     { "hex": "040102", "debug": "Attack { target: 513 }" },
-    { "hex": "05020700", "debug": "Skill { slot: 2, target: 7 }" },
-    { "hex": "0670110100", "debug": "Equip { uid: 70000 }" },
+    { "hex": "05480700", "debug": "Skill { skill: 72, target: 7 }" },
+    { "hex": "067011010002", "debug": "Equip { uid: 70000, slot: 2 }" },
     { "hex": "0701000000", "debug": "Unequip { uid: 1 }" },
     { "hex": "0802000000", "debug": "Sell { uid: 2 }" },
     { "hex": "09ffffffff", "debug": "Enhance { uid: 4294967295 }" },
@@ -13,11 +13,12 @@
     { "hex": "0b01", "debug": "UsePotion { kind: 1 }" },
     { "hex": "0c04030201", "debug": "Ping { t: 16909060 }" },
     { "hex": "0d0900eb8f84ebb0b0eabebc01", "debug": "Block { name: \"도배꾼\", on: true }" },
-    { "hex": "0e0900eb8f84ebb0b0eabebc020000", "debug": "Report { name: \"도배꾼\", reason: 2, text: \"\" }" }
+    { "hex": "0e0900eb8f84ebb0b0eabebc020000", "debug": "Report { name: \"도배꾼\", reason: 2, text: \"\" }" },
+    { "hex": "0f", "debug": "Swap" }
   ],
   "server": [
-    { "hex": "01012c01efbeadde807f000101000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 1, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, job: 1, guest: true, admin: false, name: \"나그네\" }" },
-    { "hex": "022d0100ff02001e3704030700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: 0, y: 255, dir: 2, job: 0, level: 30, hp_pct: 55, weapon: 4, flags: 3, name: \"검객1\" }" },
+    { "hex": "01022c01efbeadde807f0001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 2, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
+    { "hex": "022d0100ff021e3704030700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: 0, y: 255, dir: 2, level: 30, hp_pct: 55, weapon: 4, flags: 3, name: \"검객1\" }" },
     { "hex": "0309000301020164", "debug": "EnterMonster { id: 9, kind: 3, x: 1, y: 2, dir: 1, hp_pct: 100 }" },
     { "hex": "040301000001ffff", "debug": "Leave { ids: [1, 256, 65535] }" },
     { "hex": "050201000203000110ff0003", "debug": "Moves { moves: [Move { id: 1, x: 2, y: 3, dir: 0 }, Move { id: 4097, x: 255, y: 0, dir: 3 }] }" },
@@ -28,16 +29,22 @@
     { "hex": "0a05000900e7030100", "debug": "Hit { src: 5, dst: 9, amount: 999, kind: 1, hp_pct: 0 }" },
     { "hex": "0b0900", "debug": "Death { id: 9 }" },
     { "hex": "0c0500040708", "debug": "SkillFx { src: 5, skill: 4, x: 7, y: 8 }" },
-    { "hex": "0d020100000018070100000100010000", "debug": "Inventory { items: [ItemStack { uid: 1, item: 24, plus: 7, equipped: true }, ItemStack { uid: 65536, item: 1, plus: 0, equipped: false }] }" },
+    { "hex": "0d020100000018070100000100010000", "debug": "Inventory { items: [ItemStack { uid: 1, item: 24, plus: 7, slot: 1 }, ItemStack { uid: 65536, item: 1, plus: 0, slot: 0 }] }" },
     { "hex": "0e030000000c", "debug": "Loot { uid: 3, item: 12 }" },
-    { "hex": "0f5f0000001f000000", "debug": "Reward { exp: 95, gold: 31 }" },
+    { "hex": "0f5f0000001f00000001", "debug": "Reward { exp: 95, gold: 31, help: true }" },
     { "hex": "10050008", "debug": "LevelUp { id: 5, level: 8 }" },
     { "hex": "110100004d00e4ecc0d4010090d00300", "debug": "Boss { state: 1, next_in: 0, id: 77, x: 228, y: 236, hp: 120000, max_hp: 250000 }" },
-    { "hex": "1201905f0100", "debug": "Cooldown { slot: 1, ms: 90000 }" },
+    { "hex": "1208905f0100", "debug": "Cooldown { skill: 8, ms: 90000 }" },
     { "hex": "1304030201", "debug": "Pong { t: 16909060 }" },
     { "hex": "14032300eb8ba4eba5b820eab3b3ec9790ec849c20eca091ec868ded9688ec8ab5eb8b88eb8ba4", "debug": "Kick { reason: 3, text: \"다른 곳에서 접속했습니다\" }" },
     { "hex": "1505", "debug": "Reject { code: 5 }" },
     { "hex": "16010000000108", "debug": "Enhanced { uid: 1, ok: true, plus: 8 }" },
-    { "hex": "17090001d007", "debug": "Status { id: 9, status: 1, ms: 2000 }" }
+    { "hex": "1709000900d0070500", "debug": "Status { id: 9, status: 9, value: 0, ms: 2000, src: 5 }" },
+    { "hex": "18050036", "debug": "Weapon { id: 5, item: 54 }" },
+    { "hex": "1909000200000000000000ff", "debug": "Focus { counts: [0, 2, 0, 0, 0, 0, 0, 0, 0], band: 255 }" },
+    { "hex": "1ae4ec03dc05", "debug": "Slam { x: 228, y: 236, radius: 3, ms: 1500 }" },
+    { "hex": "1b0306", "debug": "BossPoints { points: 3, need: 6 }" },
+    { "hex": "1c01000a000000", "debug": "AutoSold { item: 1, plus: 0, gold: 10 }" },
+    { "hex": "1d020900eb8f84ebb0b0eabebc02007831", "debug": "Blocked { names: [\"도배꾼\", \"x1\"] }" }
   ]
 }

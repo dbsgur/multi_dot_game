@@ -1,7 +1,7 @@
 //! 서버, 브라우저, 부하 봇이 함께 쓰는 바이너리 프로토콜.
 //!
 //! 브라우저 쪽 구현은 `client/src/net/protocol.ts`이고, 두 구현이 같은 바이트를
-//! 만드는지는 `shared/protocol-vectors.json`으로 검사한다. 자세한 설명은 `docs/protocol.md`.
+//! 만드는지는 `shared/protocol-vectors.json`으로 검사한다. 전송 방식은 `docs/architecture.md`.
 
 mod messages;
 pub mod wire;
@@ -10,7 +10,7 @@ pub use messages::*;
 pub use wire::{DecodeError, Reader, Wire};
 
 /// 메시지 형식이 바뀌면 올린다. 서버와 다르면 접속이 거절된다.
-pub const PROTOCOL_VERSION: u8 = 1;
+pub const PROTOCOL_VERSION: u8 = 2;
 
 /// 클라이언트가 보낼 수 있는 메시지 하나의 최대 크기.
 pub const MAX_CLIENT_FRAME: usize = 1024;

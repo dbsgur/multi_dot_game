@@ -11,7 +11,7 @@ const PATH: &str = concat!(
 fn client_samples() -> Vec<ClientMsg> {
     vec![
         ClientMsg::Hello {
-            version: 1,
+            version: 2,
             token: "abc123".into(),
         },
         ClientMsg::Step {
@@ -22,8 +22,14 @@ fn client_samples() -> Vec<ClientMsg> {
             text: "안녕! 🐉".into(),
         },
         ClientMsg::Attack { target: 513 },
-        ClientMsg::Skill { slot: 2, target: 7 },
-        ClientMsg::Equip { uid: 70_000 },
+        ClientMsg::Skill {
+            skill: 72,
+            target: 7,
+        },
+        ClientMsg::Equip {
+            uid: 70_000,
+            slot: slot::SPARE,
+        },
         ClientMsg::Unequip { uid: 1 },
         ClientMsg::Sell { uid: 2 },
         ClientMsg::Enhance { uid: u32::MAX },
@@ -39,22 +45,22 @@ fn client_samples() -> Vec<ClientMsg> {
         },
         ClientMsg::Report {
             name: "도배꾼".into(),
-            reason: 2,
+            reason: report::CHEATING,
             text: String::new(),
         },
+        ClientMsg::Swap {},
     ]
 }
 
 fn server_samples() -> Vec<ServerMsg> {
     vec![
         ServerMsg::Welcome {
-            version: 1,
+            version: 2,
             self_id: 300,
             map_hash: 0xDEAD_BEEF,
             x: 128,
             y: 127,
             dir: dir::DOWN,
-            job: 1,
             guest: true,
             admin: false,
             name: "나그네".into(),
@@ -64,7 +70,6 @@ fn server_samples() -> Vec<ServerMsg> {
             x: 0,
             y: 255,
             dir: dir::LEFT,
-            job: 0,
             level: 30,
             hp_pct: 55,
             weapon: 4,
@@ -149,18 +154,22 @@ fn server_samples() -> Vec<ServerMsg> {
                     uid: 1,
                     item: 24,
                     plus: 7,
-                    equipped: true,
+                    slot: slot::MAIN,
                 },
                 ItemStack {
                     uid: 65_536,
                     item: 1,
                     plus: 0,
-                    equipped: false,
+                    slot: slot::BAG,
                 },
             ],
         },
         ServerMsg::Loot { uid: 3, item: 12 },
-        ServerMsg::Reward { exp: 95, gold: 31 },
+        ServerMsg::Reward {
+            exp: 95,
+            gold: 31,
+            help: true,
+        },
         ServerMsg::LevelUp { id: 5, level: 8 },
         ServerMsg::Boss {
             state: boss_state::ALIVE,
@@ -172,7 +181,7 @@ fn server_samples() -> Vec<ServerMsg> {
             max_hp: 250_000,
         },
         ServerMsg::Cooldown {
-            slot: 1,
+            skill: 8,
             ms: 90_000,
         },
         ServerMsg::Pong { t: 0x0102_0304 },
@@ -190,8 +199,30 @@ fn server_samples() -> Vec<ServerMsg> {
         },
         ServerMsg::Status {
             id: 9,
-            status: status::FROZEN,
+            status: status::FREEZE,
+            value: 0,
             ms: 2000,
+            src: 5,
+        },
+        ServerMsg::Weapon { id: 5, item: 54 },
+        ServerMsg::Focus {
+            counts: vec![0, 2, 0, 0, 0, 0, 0, 0, 0],
+            band: 255,
+        },
+        ServerMsg::Slam {
+            x: 228,
+            y: 236,
+            radius: 3,
+            ms: 1500,
+        },
+        ServerMsg::BossPoints { points: 3, need: 6 },
+        ServerMsg::AutoSold {
+            item: 1,
+            plus: 0,
+            gold: 10,
+        },
+        ServerMsg::Blocked {
+            names: vec!["도배꾼".into(), "x1".into()],
         },
     ]
 }
