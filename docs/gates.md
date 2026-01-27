@@ -60,3 +60,5 @@ CREATE TRIGGER mix BEFORE INSERT ON characters FOR EACH ROW EXECUTE FUNCTION mix
 ## 관문 2: 지인 20명, 1시간
 
 아직 하지 않았다. 기준은 20명이 한 시간 동시에 플레이하고 절반 이상이 다음 날 다시 접속하는 것.
+
+이때 함께 잴 것: 25~29레벨 캐릭터로 같은 고급 사냥터에서 10분씩, 분당 경험치를 적는다. (1) 카타나 혼자 (2) 카타나와 염주 (3) 카타나 둘 (4) 카타나 둘이 예비 오브로 서로 버프. (2)와 (3)의 한 사람 몫이 (1)보다 적으면 `monsters.json`의 `share.together`를 올리고, (4)가 (3)보다 눈에 띄게 많으면 `share.help_min`을 내린다. 처음 10분은 1레벨 두 사람이 같은 몬스터를 때릴 때도 한 번 잰다.
