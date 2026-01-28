@@ -1,0 +1,186 @@
+use protocol::ServerMsg;
+
+use crate::bag::Bag;
+use crate::data::item::{Item, ItemKind};
+use crate::data::shop::Enhance;
+use crate::data::{GameData, floor};
+use crate::events::{Audience, Who};
+use crate::player::Player;
+use crate::world::World;
+
+/// 레벨, 손에 든 무기, 낀 장비로 정해지는 능력치.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stats {
+    pub max_hp: u16,
+    pub max_mp: u16,
+    pub atk: u16,
+    pub def: u16,
+}
+
+impl Stats {
+    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 장비`. 예비 무기는 더하지 않는다.
+    pub fn of(level: u8, bag: &Bag) -> Self {
+        let data = GameData::load();
+        let (base, weapon) = (&data.weapons.base, bag.weapon());
+        let at = |[start, per_level]: [f64; 2], scale: f64| {
+            floor((start + per_level * f64::from(level)) * scale) as u16
+        };
+        let bare = Self {
+            max_hp: at(base.hp, weapon.hp),
+            max_mp: at(base.mp, weapon.mp),
+            atk: at(base.atk, weapon.atk),
+            def: at(base.def, weapon.def),
+        };
+        bag.worn().fold(bare, |sum, stack| {
+            let gear = data.item(stack.item).expect("the bag holds known items");
+            let gear = gear.stats(stack.plus);
+            Self {
+                max_hp: sum.max_hp + gear.max_hp,
+                max_mp: sum.max_mp + gear.max_mp,
+                atk: sum.atk + gear.atk,
+                def: sum.def + gear.def,
+            }
+        })
+    }
+}
+
+impl Item {
+    /// 강화를 더한 능력치. 무기의 공격력과 갑옷의 방어력은 강화할 때마다 적어도 1 오른다.
+    pub fn stats(&self, plus: u8) -> Stats {
+        let Enhance {
+            percent, main_min, ..
+        } = GameData::load().shop.enhance;
+        let raise = |base: u16, least: u32| {
+            let each = (u32::from(base) * percent).max(least * 100);
+            base + (each * u32::from(plus)).div_ceil(100) as u16
+        };
+        let least = |main: bool| if main { main_min } else { 0 };
+        Stats {
+            max_hp: raise(self.hp, 0),
+            max_mp: raise(self.mp, 0),
+            atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))),
+            def: raise(self.def, least(self.kind == ItemKind::Armor)),
+        }
+    }
+}
+
+/// 최대치가 바뀌어도 비율을 지킨다(내림).
+fn keep_ratio(now: u16, old_max: u16, new_max: u16) -> u16 {
+    (u32::from(now) * u32::from(new_max) / u32::from(old_max).max(1)) as u16
+}
+
+impl Player {
+    /// 능력치를 다시 계산하고 체력과 마력의 비율을 지킨다.
+    fn refresh_stats(&mut self) {
+        let old = std::mem::replace(&mut self.stats, Stats::of(self.level, &self.bag));
+        self.mp = keep_ratio(self.mp, old.max_mp, self.stats.max_mp);
+        if !self.is_dead() {
+            self.hp = keep_ratio(self.hp, old.max_hp, self.stats.max_hp).max(1);
+        }
+    }
+}
+
+impl World {
+    /// 낀 장비나 그 강화 수치를 바꾼 뒤에 부른다. 능력치를 맞추고, 손에 든 무기가 달라졌으면 알린다.
+    pub(crate) fn gear_changed(&mut self, slot: u16) {
+        let player = self.player_mut(slot);
+        let before = (player.hp, player.hp_pct());
+        player.refresh_stats();
+        let (id, item) = (player.id, player.bag.hand().item);
+        let shown = std::mem::replace(&mut player.shown_weapon, item);
+        if shown != item {
+            self.events.push(
+                Audience::seeing(Who::Player(slot)),
+                ServerMsg::Weapon { id, item },
+            );
+        }
+        self.show_recovery(slot, slot, before);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::{ItemStack, slot};
+
+    use super::*;
+
+    fn wearing(items: &[(u8, u8, u8)]) -> Bag {
+        let items = items
+            .iter()
+            .zip(1..)
+            .map(|(&(item, plus, slot), uid)| ItemStack {
+                uid,
+                item,
+                plus,
+                slot,
+            });
+        Bag::restore(items.collect(), 100, 30)
+    }
+
+    fn numbers(stats: Stats) -> [u16; 4] {
+        [stats.max_hp, stats.max_mp, stats.atk, stats.def]
+    }
+
+    #[test]
+    fn stats_are_level_times_weapon_plus_gear() {
+        // 1레벨 언월도: (59, 34, 10.1, 1.7) × (1.05, 1, 1, 1) + 나무 언월도 4.
+        let bag = wearing(&[(1, 0, slot::MAIN)]);
+        assert_eq!(numbers(Stats::of(1, &bag)), [61, 34, 14, 1]);
+        // 30레벨 큰 방패: (320, 150, 71, 22) × (1.5, 1, 0.85, 1.8) + 서리 대방패, 솜털, 비늘.
+        let bag = wearing(&[
+            (23, 0, slot::MAIN),
+            (59, 0, slot::ARMOR),
+            (65, 0, slot::ACCESSORY),
+        ]);
+        assert_eq!(
+            numbers(Stats::of(30, &bag)),
+            [480 + 90 + 100, 150, 60 + 18 + 15, 39 + 14 + 18]
+        );
+    }
+
+    #[test]
+    fn the_spare_weapon_and_the_bag_add_nothing() {
+        let alone = wearing(&[(1, 0, slot::MAIN)]);
+        let loaded = wearing(&[
+            (1, 0, slot::MAIN),
+            (12, 10, slot::SPARE),
+            (65, 0, slot::BAG),
+        ]);
+        assert_eq!(Stats::of(30, &alone), Stats::of(30, &loaded));
+    }
+
+    #[test]
+    fn enhancing_raises_the_main_stat_by_at_least_one() {
+        let data = GameData::load();
+        for item in data.items() {
+            let mut last = numbers(item.stats(0));
+            assert_eq!(last, [item.hp, item.mp, item.atk, item.def]);
+            for plus in 1..=data.shop.enhance.max {
+                let next = numbers(item.stats(plus));
+                assert!(next.iter().zip(last).all(|(now, before)| *now >= before));
+                match item.kind {
+                    ItemKind::Weapon(_) => assert!(next[2] > last[2], "{}", item.id),
+                    ItemKind::Armor => assert!(next[3] > last[3], "{}", item.id),
+                    ItemKind::Accessory => {}
+                }
+                last = next;
+            }
+        }
+        let stats = |id: u8, plus| numbers(data.item(id).unwrap().stats(plus));
+        // 나무 대방패(공격력 3, 방어력 2): 공격력은 1씩, 방어력은 올림(16% × 강화).
+        assert_eq!(stats(19, 3), [0, 0, 6, 3]);
+        assert_eq!(stats(19, 7), [0, 0, 10, 4]);
+        // 서리 오브(공격력 23, 마력 50).
+        assert_eq!(stats(47, 10), [0, 90, 42, 0]);
+        // 도토리 목걸이는 주된 능력치가 없어 모두 비율로만 오른다.
+        assert_eq!(stats(61, 1), [22, 0, 4, 0]);
+    }
+
+    #[test]
+    fn ratio_is_kept_rounding_down() {
+        assert_eq!(keep_ratio(50, 100, 67), 33);
+        assert_eq!(keep_ratio(100, 100, 67), 67);
+        assert_eq!(keep_ratio(0, 100, 67), 0);
+        assert_eq!(keep_ratio(65_000, 65_000, 65_535), 65_535);
+    }
+}
