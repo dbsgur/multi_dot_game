@@ -1,373 +1,187 @@
-use protocol::{ServerMsg, hit_kind, reject, status};
+use protocol::{ServerMsg, hit_kind, reject};
 
-use crate::combat::{ATTACK, REST_AFTER_SKILL, Refusal, boosted, skill_action};
-use crate::data::{Effect, floor, ticks};
+use crate::combat::{Refusal, boosted};
+use crate::data::skill::{EffectKind, Shape, Skill, Target, To};
+use crate::data::{floor, ticks};
+use crate::effect::Casting;
 use crate::events::{Audience, Who};
-use crate::map::Pos;
-use crate::vitals::Guard;
+use crate::map::{Pos, Zone, zone_at};
 use crate::world::World;
 
+mod dash;
+
 impl World {
-    pub(crate) fn cast(&mut self, slot: u16, index: usize, target: u16) -> Result<(), Refusal> {
+    /// 스킬을 받아들일 수 있는지 보고, 받아들였으면 값을 치르고 효과를 낸다.
+    pub(crate) fn cast(&mut self, slot: u16, id: u8, target: u16) -> Result<(), Refusal> {
         let now = self.tick;
+        let skill = self.data.skill(id).ok_or(reject::SKILL_LOCKED)?;
         let player = self.player(slot);
-        let skill = self.data.jobs[usize::from(player.job)].skills[index];
-        if player.level < skill.level {
+        if player.bag.weapon().id != skill.weapon || !player.focus.unlocks(skill, player.level) {
             return Err(reject::SKILL_LOCKED);
         }
         if player.mp < skill.mp {
             return Err(reject::NOT_ENOUGH_MP);
         }
-        let (id, atk, here) = (player.id, player.stats.atk, player.pos);
-        if let Effect::Damage { .. } = skill.effect {
+        if skill.power > 0.0 || skill.target == Target::Enemy {
             self.check_outside_town(slot)?;
         }
-        let center = match skill.range {
-            Some(range) => {
-                let monster = self.aim(slot, target, range)?;
-                self.monsters.all[usize::from(monster)].pos
-            }
-            None => here,
+        let on = match skill.target {
+            Target::Enemy => Who::Monster(self.aim(slot, target, skill.range)?),
+            Target::Me => Who::Player(slot),
+            Target::Ally => Who::Player(self.aim_ally(slot, target, skill.range)?),
+        };
+        let center = self.pos_of(on);
+        let landing = match skill.shape {
+            Shape::Dash => Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?),
+            _ => None,
         };
 
+        let rest = self.data.weapons.skill_rest_ticks;
         let player = self.player_mut(slot);
         player.mp -= skill.mp;
-        player
-            .cooldowns
-            .rest_until(skill_action(index), now + ticks(skill.cooldown_ms));
-        player.cooldowns.rest_until(ATTACK, now + REST_AFTER_SKILL);
+        let ready_at = now + ticks(skill.cooldown_ms);
+        player.cooldowns.start(skill.id, now, ready_at);
+        player.cooldowns.rest(now + rest);
         player.send(&ServerMsg::Cooldown {
-            slot: index as u8,
+            skill: skill.id,
             ms: skill.cooldown_ms,
         });
+        let src = player.id;
         self.face(slot, center);
         self.events.push(
             Audience::seeing(Who::Player(slot)),
             ServerMsg::SkillFx {
-                src: id,
+                src,
                 skill: skill.id,
                 x: center.x,
                 y: center.y,
             },
         );
-
-        match skill.effect {
-            Effect::Damage { power, freeze_ms } => {
-                for monster in self.monsters.hittable(center, skill.radius) {
-                    let alive =
-                        self.hurt_monster(slot, monster, boosted(atk, power), hit_kind::SKILL);
-                    if alive && freeze_ms > 0 {
-                        self.freeze(monster, freeze_ms);
-                    }
-                }
-            }
-            Effect::Guard { def_bonus, ms } => {
-                self.player_mut(slot).guard = Some(Guard {
-                    until: now + ticks(u32::from(ms)),
-                    bonus: def_bonus,
-                });
-                self.show_status(Who::Player(slot), id, status::GUARD, ms);
-            }
-            Effect::Heal { ratio } => self.heal_around(slot, here, skill.radius, ratio),
+        if let Some(to) = landing {
+            self.leap(slot, to, center);
         }
+        self.fought(slot);
+        self.apply_skill(slot, skill, on);
         Ok(())
     }
 
-    fn freeze(&mut self, slot: u16, ms: u16) {
-        let until = self.tick + ticks(u32::from(ms));
-        let monster = &mut self.monsters.all[usize::from(slot)];
-        monster.frozen_until = monster.frozen_until.max(until);
-        let id = monster.id;
-        self.show_status(Who::Monster(slot), id, status::FROZEN, ms);
-    }
-
-    fn show_status(&mut self, who: Who, id: u16, status: u8, ms: u16) {
-        self.events
-            .push(Audience::seeing(who), ServerMsg::Status { id, status, ms });
-    }
-
-    fn heal_around(&mut self, by: u16, center: Pos, radius: u8, ratio: f64) {
-        let near: Vec<u16> = self
-            .grid
-            .around(center)
-            .filter(|entry| entry.pos.distance(center) <= radius)
-            .map(|entry| entry.slot)
-            .collect();
-        for slot in near {
-            let player = self.player_mut(slot);
-            if player.is_dead() {
-                continue;
+    /// 치유할 사람. 사람을 골랐으면 그 사람, 아니면 사거리 안에서 체력 비율이 가장 낮은 사람.
+    /// 같으면 나, 그다음 가까운 사람이다. 적을 고른 채로도 치유할 수 있다.
+    fn aim_ally(&self, slot: u16, target: u16, range: u8) -> Result<u16, Refusal> {
+        if let Some(chosen) = self.slot(target) {
+            let ally = self.player(chosen);
+            if ally.is_dead() {
+                return Err(reject::NOT_FOUND);
             }
-            let before = (player.hp, player.hp_pct());
-            let max_hp = player.stats.max_hp;
-            let amount = floor(f64::from(max_hp) * ratio) as u16;
-            player.hp += amount.min(max_hp - player.hp);
-            self.show_recovery(by, slot, before);
+            self.check_reach(slot, ally.pos, ally.moved_at, range)?;
+            return Ok(chosen);
         }
+        let here = self.player(slot).pos;
+        let near = self.grid.around(here).filter_map(|entry| {
+            let ally = self.player(entry.slot);
+            let distance = entry.pos.distance(here);
+            (distance <= range && !ally.is_dead()).then_some((entry.slot, distance, ally))
+        });
+        let most_hurt = near.min_by(|(a, a_far, x), (b, b_far, y)| {
+            // 체력 비율은 나누지 않고 엇갈려 곱해 비교한다.
+            let ratio = |hp: u16, other_max: u16| u32::from(hp) * u32::from(other_max);
+            ratio(x.hp, y.stats.max_hp)
+                .cmp(&ratio(y.hp, x.stats.max_hp))
+                .then((*a != slot, a_far, x.id).cmp(&(*b != slot, b_far, y.id)))
+        });
+        Ok(most_hurt.map_or(slot, |(ally, ..)| ally))
+    }
+
+    fn pos_of(&self, who: Who) -> Pos {
+        match who {
+            Who::Player(slot) => self.player(slot).pos,
+            Who::Monster(slot) => self.monsters.all[usize::from(slot)].pos,
+        }
+    }
+
+    /// 받아들인 스킬의 피해와 효과. `on`은 고른 대상이고, `Target::Me`면 쓴 사람이다.
+    fn apply_skill(&mut self, slot: u16, skill: &'static Skill, on: Who) {
+        let player = self.player(slot);
+        let blow = boosted(player.atk(), skill.power * player.focus.scale(skill.weapon));
+        let foes = self.foes_in_reach(slot, skill, on);
+        let mut dealt = 0;
+        for _ in 0..skill.hits {
+            for &foe in &foes {
+                dealt += self.hurt_monster(slot, foe, blow, hit_kind::SKILL);
+            }
+        }
+
+        let scale = self.effect_scale(slot);
+        for effect in &skill.effects {
+            let cast = Casting {
+                by: slot,
+                kind: effect.kind,
+                value: effect.kind.capped(effect.value * scale),
+                ms: effect.ms,
+                helps: skill.power == 0.0,
+            };
+            match (effect.to, on) {
+                (_, _) if cast.kind == EffectKind::Lifesteal => {
+                    self.heal(slot, slot, floor(f64::from(dealt) * cast.value));
+                }
+                (To::Me, _) => self.bless(slot, cast),
+                (To::Allies, _) => {
+                    for ally in self.allies_in_reach(skill, on) {
+                        self.bless(ally, cast);
+                    }
+                }
+                (To::Target, Who::Player(ally)) if skill.target == Target::Ally => {
+                    self.bless(ally, cast);
+                }
+                (To::Target, _) => {
+                    for &foe in &foes {
+                        self.afflict(foe, cast);
+                    }
+                }
+            }
+        }
+    }
+
+    /// 스킬이 닿는 몬스터들. 바라보는 쪽은 이미 정해져 있다.
+    fn foes_in_reach(&self, slot: u16, skill: &Skill, on: Who) -> Vec<u16> {
+        let player = self.player(slot);
+        let (here, dir) = (player.pos, player.dir);
+        // 마을 안의 사람은 노릴 수 없으므로, 마을에서 한 도발은 아무 몬스터도 듣지 않는다.
+        if zone_at(here) == Zone::Town {
+            return Vec::new();
+        }
+        let mut foes = match skill.shape {
+            Shape::Single | Shape::Dash => Vec::new(),
+            Shape::Circle(size) => self.monsters.hittable(self.pos_of(on), size),
+            Shape::Arc(size) | Shape::Line(size) => {
+                let is_line = matches!(skill.shape, Shape::Line(_));
+                let mut near = self.monsters.hittable(here, size);
+                near.retain(|&foe| {
+                    let (ahead, aside) = here.seen_from(dir, self.pos_of(Who::Monster(foe)));
+                    ahead >= 0 && (aside == 0 || !is_line)
+                });
+                near
+            }
+        };
+        // 고른 대상은 비스듬히 있거나 방금 한 칸 벗어났어도 맞는다.
+        if let Who::Monster(chosen) = on
+            && !foes.contains(&chosen)
+        {
+            foes.push(chosen);
+        }
+        foes
+    }
+
+    /// 스킬이 닿는, 살아 있는 사람들(나 포함).
+    fn allies_in_reach(&self, skill: &Skill, on: Who) -> Vec<u16> {
+        let center = self.pos_of(on);
+        let radius = match skill.shape {
+            Shape::Circle(size) => size,
+            _ => 0,
+        };
+        self.people_within(center, radius)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use protocol::dir::RIGHT;
-
-    use super::*;
-    use crate::data::GameData;
-    use crate::world::testing::{Sim, hits, refusals};
-
-    const FOX: u8 = 7;
-    const SWORD: u8 = 0;
-    const MAGE: u8 = 1;
-
-    /// (90, 90)에 선 사람과, 맞기만 하는 몬스터들.
-    fn arena(job: u8, level: u8, monsters: &[(u8, u8)]) -> (Sim, u16, Vec<u16>) {
-        let foxes: Vec<_> = monsters.iter().map(|&(x, y)| (FOX, x, y)).collect();
-        let mut sim = Sim::with_monsters(&foxes);
-        sim.hold_monsters();
-        let id = sim.join_as("가", job, level, 90, 90);
-        sim.advance_by(5);
-        let targets = sim.world.monsters.all.iter().map(|m| m.id).collect();
-        (sim, id, targets)
-    }
-
-    fn skill_of(job: u8, slot: usize) -> crate::data::Skill {
-        GameData::load().jobs[usize::from(job)].skills[slot]
-    }
-
-    /// 스킬 피해.
-    fn damage(sim: &mut Sim, id: u16, power: f64) -> u16 {
-        let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
-        boosted(sim.player(id).stats.atk, power) as u16 - def
-    }
-
-    fn victims(msgs: &[ServerMsg]) -> Vec<u16> {
-        let mut victims: Vec<u16> = hits(msgs).iter().map(|hit| hit.1).collect();
-        victims.sort_unstable();
-        victims
-    }
-
-    #[test]
-    fn heavy_strike_hits_one_and_starts_the_cooldown() {
-        let (mut sim, id, targets) = arena(SWORD, 20, &[(91, 90), (91, 91)]);
-        let skill = skill_of(SWORD, 0);
-        let mp = sim.player(id).mp;
-        sim.skill(id, 0, targets[0]);
-        let msgs = sim.tick(id);
-        assert_eq!(
-            msgs[..2],
-            [
-                ServerMsg::Cooldown {
-                    slot: 0,
-                    ms: skill.cooldown_ms
-                },
-                ServerMsg::SkillFx {
-                    src: id,
-                    skill: skill.id,
-                    x: 91,
-                    y: 90
-                },
-            ]
-        );
-        assert_eq!(victims(&msgs), [targets[0]]);
-        let damage = damage(&mut sim, id, 2.2);
-        assert_eq!(
-            (hits(&msgs)[0].2, hits(&msgs)[0].3),
-            (damage, hit_kind::SKILL)
-        );
-        assert_eq!(sim.player(id).mp, mp - skill.mp);
-        assert_eq!(sim.player(id).dir, RIGHT);
-    }
-
-    #[test]
-    fn every_skill_checks_level_mp_and_cooldown() {
-        for job in [SWORD, MAGE] {
-            for slot in 0..3u8 {
-                let skill = skill_of(job, slot.into());
-                if skill.level > 1 {
-                    let (mut sim, id, targets) = arena(job, skill.level - 1, &[(91, 90)]);
-                    sim.skill(id, slot, targets[0]);
-                    assert_eq!(refusals(&sim.tick(id)), [reject::SKILL_LOCKED]);
-                }
-
-                let (mut sim, id, targets) = arena(job, skill.level, &[(91, 90)]);
-                sim.player(id).mp = skill.mp - 1;
-                sim.skill(id, slot, targets[0]);
-                assert_eq!(refusals(&sim.tick(id)), [reject::NOT_ENOUGH_MP]);
-
-                sim.player(id).mp = skill.mp;
-                let mut used_at = Vec::new();
-                for tick in 0..=ticks(skill.cooldown_ms) {
-                    sim.player(id).mp = skill.mp;
-                    sim.skill(id, slot, targets[0]);
-                    let msgs = sim.tick(id);
-                    if msgs.iter().any(|m| matches!(m, ServerMsg::Cooldown { .. })) {
-                        used_at.push(tick);
-                    }
-                }
-                assert_eq!(
-                    used_at,
-                    [0, ticks(skill.cooldown_ms)],
-                    "직업 {job}, {slot}번"
-                );
-            }
-        }
-        let (mut sim, id, _) = arena(SWORD, 30, &[]);
-        sim.skill(id, 3, 0);
-        assert_eq!(refusals(&sim.tick(id)), [reject::SKILL_LOCKED]);
-    }
-
-    #[test]
-    fn reconnecting_does_not_reset_a_long_cooldown() {
-        let (mut sim, id, _) = arena(SWORD, 30, &[]);
-        sim.skill(id, 2, 0);
-        assert!(refusals(&sim.tick(id)).is_empty());
-        let save = sim.leave(id);
-        // 가장 긴 재사용 대기가 끝날 무렵까지 나가 있는다.
-        sim.advance_by(ticks(skill_of(SWORD, 2).cooldown_ms) - 5);
-        let id = sim.join(save);
-        sim.skill(id, 2, 0);
-        assert_eq!(refusals(&sim.tick(id)), [reject::COOLDOWN]);
-    }
-
-    #[test]
-    fn a_skill_rests_the_basic_attack_for_five_ticks() {
-        let (mut sim, id, targets) = arena(SWORD, 20, &[(91, 90)]);
-        sim.skill(id, 0, targets[0]);
-        sim.advance();
-        let mut answers = Vec::new();
-        for tick in 1..=6 {
-            sim.attack(id, targets[0]);
-            let msgs = sim.tick(id);
-            answers.push((tick, refusals(&msgs).len(), hits(&msgs).len()));
-        }
-        assert_eq!(
-            answers,
-            [
-                (1, 1, 0),
-                (2, 1, 0),
-                (3, 0, 0),
-                (4, 1, 0),
-                (5, 1, 1),
-                (6, 1, 0)
-            ],
-            "3틱째 요청이 기다렸다가 5틱째에 나간다"
-        );
-    }
-
-    #[test]
-    fn whirl_hits_everything_next_to_me() {
-        let around = [(89, 89), (90, 91), (91, 90), (92, 90)];
-        let (mut sim, id, targets) = arena(SWORD, 20, &around);
-        sim.skill(id, 1, 0);
-        assert_eq!(victims(&sim.tick(id)), targets[..3]);
-    }
-
-    #[test]
-    fn fireball_hits_around_the_target() {
-        let spots = [(95, 90), (96, 91), (94, 89), (97, 90)];
-        let (mut sim, id, targets) = arena(MAGE, 20, &spots);
-        sim.skill(id, 0, targets[0]);
-        let msgs = sim.tick(id);
-        assert_eq!(victims(&msgs), targets[..3]);
-        sim.advance_by(ticks(skill_of(MAGE, 0).cooldown_ms));
-        sim.skill(id, 0, targets[3]);
-        assert_eq!(refusals(&sim.tick(id)), [reject::OUT_OF_RANGE]);
-    }
-
-    #[test]
-    fn frost_field_holds_the_survivors() {
-        let (mut sim, id, targets) = arena(MAGE, 20, &[(92, 90), (94, 92), (95, 90)]);
-        for monster in &mut sim.world.monsters.all {
-            monster.frozen_until = 0;
-        }
-        sim.world.monsters.all[1].hp = 1;
-        sim.skill(id, 1, targets[0]);
-        let msgs = sim.tick(id);
-        assert_eq!(victims(&msgs), targets[..2]);
-        let Effect::Damage { freeze_ms, .. } = skill_of(MAGE, 1).effect else {
-            panic!("빙결진은 피해를 준다");
-        };
-        let frozen: Vec<_> = msgs
-            .iter()
-            .filter(|m| matches!(m, ServerMsg::Status { .. }))
-            .collect();
-        assert_eq!(
-            frozen,
-            [&ServerMsg::Status {
-                id: targets[0],
-                status: status::FROZEN,
-                ms: freeze_ms
-            }],
-            "죽은 몬스터는 얼지 않는다"
-        );
-
-        let at = sim.monster(0).pos;
-        for _ in 0..ticks(freeze_ms.into()) - 1 {
-            let msgs = sim.tick(id);
-            assert!(hits(&msgs).iter().all(|hit| hit.0 != targets[0]));
-            assert_eq!(sim.monster(0).pos, at);
-        }
-        sim.advance_by(20);
-        assert_ne!(sim.monster(0).pos, at, "풀리면 다시 쫓아온다");
-    }
-
-    #[test]
-    fn iron_guard_raises_defence_for_a_while() {
-        let (mut sim, id, _) = arena(SWORD, 20, &[]);
-        let def = sim.player(id).stats.def;
-        let Effect::Guard { ms, .. } = skill_of(SWORD, 2).effect else {
-            panic!("철벽은 방어력을 올린다");
-        };
-        sim.skill(id, 2, 0);
-        let msgs = sim.tick(id);
-        assert!(msgs.contains(&ServerMsg::Status {
-            id,
-            status: status::GUARD,
-            ms
-        }));
-        let told = |msgs: &[ServerMsg]| {
-            msgs.iter().find_map(|m| match m {
-                ServerMsg::Stats { def, .. } => Some(*def),
-                _ => None,
-            })
-        };
-        assert_eq!(told(&msgs), Some(def * 3 / 2));
-        sim.advance_by(ticks(ms.into()) - 1);
-        assert_eq!(sim.player(id).def(), def * 3 / 2);
-        assert_eq!(told(&sim.tick(id)), Some(def));
-    }
-
-    #[test]
-    fn healing_breeze_heals_the_living_nearby() {
-        let (mut sim, id, _) = arena(MAGE, 20, &[]);
-        let spots = [("나", 93), ("다", 94), ("라", 92), ("마", 91)];
-        let [near, far, dead, healthy] = spots.map(|(name, x)| sim.join_at(name, x, 90));
-        sim.advance_by(5);
-        for hurt in [id, near, far] {
-            sim.player(hurt).hp = 10;
-        }
-        sim.player(dead).hp = 0;
-        sim.player(dead).revive_at = Some(1000);
-        // 저절로 회복하는 것과 섞이지 않게 한다.
-        for player in sim.world.players.iter_mut().flatten() {
-            player.regen.hp_from = u32::MAX;
-        }
-
-        sim.skill(id, 2, 0);
-        let msgs = sim.tick(id);
-        assert_eq!(victims(&msgs), [id, near], "가득 찬 사람은 알리지 않는다");
-        for healed in [id, near] {
-            let player = sim.player(healed);
-            assert_eq!(player.hp, 10 + player.stats.max_hp / 4);
-        }
-        assert!(
-            hits(&msgs)
-                .iter()
-                .all(|h| h.0 == id && h.3 == hit_kind::HEAL)
-        );
-        assert_eq!(sim.player(far).hp, 10);
-        assert_eq!(sim.player(dead).hp, 0);
-        let healthy = sim.player(healthy);
-        assert_eq!(healthy.hp, healthy.stats.max_hp);
-    }
-}
+mod tests;
