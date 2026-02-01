@@ -46,6 +46,18 @@ impl Pos {
             false => protocol::dir::DOWN,
         })
     }
+
+    /// 여기서 `dir`을 볼 때 `to`가 앞으로 몇 칸, 옆으로 몇 칸인지. 뒤쪽이면 앞이 음수다.
+    pub(crate) fn seen_from(self, dir: u8, to: Pos) -> (i16, i16) {
+        let right = i16::from(to.x) - i16::from(self.x);
+        let down = i16::from(to.y) - i16::from(self.y);
+        match dir {
+            protocol::dir::UP => (-down, right),
+            protocol::dir::LEFT => (-right, down),
+            protocol::dir::RIGHT => (right, down),
+            _ => (down, right),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

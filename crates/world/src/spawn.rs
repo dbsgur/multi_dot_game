@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use crate::data::Kind;
+use crate::data::GameData;
+use crate::data::monster::Kind;
 use crate::map::{MAP_SIZE, Map, Pos, Zone, index_of, zone_at};
 use crate::monster::square;
 use crate::rng::Rng;
@@ -19,12 +20,19 @@ pub(crate) struct Home {
 const WIDEST_GAP: u8 = 8;
 /// 무리는 첫 마리에서 이 거리 안에 모여 나온다.
 const PACK_SPREAD: u8 = 2;
+/// 제단에서 이 거리 안은 보스의 자리라 다른 몬스터가 나오거나 어슬렁거리지 않는다.
+const ALTAR_RADIUS: u8 = 10;
+
+pub(crate) fn is_near_altar(data: &GameData, pos: Pos) -> bool {
+    pos.distance(data.boss.altar()) <= ALTAR_RADIUS
+}
 
 /// 종류마다 자기 구역 안에 `count`마리의 자리를 고른다. 같은 구역에서는 약한 종류일수록
 /// 마을에 가깝다. 자리가 모자라면 들어가는 만큼만 놓는다.
-pub(crate) fn place(map: &Map, kinds: &[Kind], rng: &mut Rng) -> Vec<Home> {
+pub(crate) fn place(map: &Map, data: &GameData, rng: &mut Rng) -> Vec<Home> {
+    let kinds = &data.monsters;
     let mut land = map.reachable();
-    land.retain(|&pos| zone_at(pos) != Zone::Town);
+    land.retain(|&pos| zone_at(pos) != Zone::Town && !is_near_altar(data, pos));
     rng.shuffle(&mut land);
 
     let mut placer = Placer {
@@ -34,13 +42,16 @@ pub(crate) fn place(map: &Map, kinds: &[Kind], rng: &mut Rng) -> Vec<Home> {
     for &pos in &land {
         placer.free[index_of(pos)] = true;
     }
-    for (index, kind) in kinds.iter().enumerate() {
+    for (index, kind) in kinds.iter().enumerate().filter(|(_, k)| k.count > 0) {
         let zone: Vec<Pos> = land
             .iter()
             .copied()
             .filter(|&pos| zone_at(pos) == kind.zone)
             .collect();
-        let peers = || kinds.iter().filter(|peer| peer.zone == kind.zone);
+        let peers = || {
+            let placed = kinds.iter().filter(|peer| peer.count > 0);
+            placed.filter(|peer| peer.zone == kind.zone)
+        };
         let rank = peers()
             .filter(|peer| (peer.level, peer.id) < (kind.level, kind.id))
             .count();
@@ -136,15 +147,14 @@ fn crowd(crowded: &mut [bool], pos: Pos, gap: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::GameData;
 
     const WATER: u8 = 4;
 
-    fn placed(bytes: &[u8], seed: u64) -> (Map, Vec<Kind>, Vec<Home>) {
+    fn placed(bytes: &[u8], seed: u64) -> (Map, &'static [Kind], Vec<Home>) {
         let map = Map::load(bytes).unwrap();
-        let kinds = GameData::load().monsters;
-        let homes = place(&map, &kinds, &mut Rng::new(seed));
-        (map, kinds, homes)
+        let data = GameData::load();
+        let homes = place(&map, data, &mut Rng::new(seed));
+        (map, &data.monsters, homes)
     }
 
     /// 종류마다 마리 수.
@@ -161,12 +171,13 @@ mod tests {
         for seed in 0..3 {
             let (map, kinds, homes) = placed(&bytes, seed);
             let wanted: Vec<usize> = kinds.iter().map(|kind| kind.count).collect();
-            assert_eq!(counts(&kinds, &homes), wanted);
-            check(&map, &kinds, &homes);
+            assert_eq!(counts(kinds, &homes), wanted);
+            check(&map, kinds, &homes);
 
             for zone in [Zone::Beginner, Zone::Middle, Zone::Advanced] {
                 let mut depths: Vec<(u8, usize)> = Vec::new();
-                for (index, kind) in kinds.iter().enumerate().filter(|(_, k)| k.zone == zone) {
+                let own = |k: &Kind| k.zone == zone && k.count > 0;
+                for (index, kind) in kinds.iter().enumerate().filter(|(_, k)| own(k)) {
                     let own = homes.iter().filter(|home| home.kind == index);
                     let sum: usize = own.map(|home| depth(home.pos)).sum();
                     depths.push((kind.level, sum / kind.count));
@@ -184,6 +195,11 @@ mod tests {
             let kind = &kinds[home.kind];
             assert!(reachable.contains(&home.pos));
             assert_eq!(zone_at(home.pos), kind.zone);
+            assert!(!kind.is_boss());
+            assert!(
+                home.pos.distance(Pos::new(228, 236)) > 10,
+                "제단은 비워 둔다"
+            );
             assert!(seen.insert(home.pos), "한 자리에 둘");
             assert!(home.pack.contains(&(slot as u16)));
             assert!(home.pack.len() <= kind.group);
@@ -204,9 +220,9 @@ mod tests {
             bytes[index_of(pos)] = 0;
         }
         let (map, kinds, homes) = placed(&bytes, 1);
-        check(&map, &kinds, &homes);
+        check(&map, kinds, &homes);
         let beginner = homes.iter().filter(|h| zone_at(h.pos) == Zone::Beginner);
         assert_eq!(beginner.count(), 104 - 73);
-        assert_eq!(counts(&kinds, &homes)[6..], [0, 0, 0]);
+        assert_eq!(counts(kinds, &homes)[6..], [0, 0, 0, 0]);
     }
 }

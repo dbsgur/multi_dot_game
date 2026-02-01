@@ -99,6 +99,7 @@ impl World {
             let to = from.step(step.dir).filter(|&to| self.map.is_walkable(to));
             if let Some(to) = to {
                 player.pos = to;
+                player.moved_at = Some(now);
                 player.steps.walked(now);
                 player.ack(step.seq, true);
                 self.grid.relocate(slot, from, to);

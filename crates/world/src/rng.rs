@@ -19,6 +19,16 @@ impl Rng {
         ((u128::from(self.next()) * n as u128) >> 64) as usize
     }
 
+    /// 0 이상 1 미만.
+    pub fn unit(&mut self) -> f64 {
+        (self.next() >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// `chance`(0~1)의 확률로 `true`.
+    pub fn hits(&mut self, chance: f64) -> bool {
+        self.unit() < chance
+    }
+
     pub fn shuffle<T>(&mut self, items: &mut [T]) {
         for last in (1..items.len()).rev() {
             items.swap(last, self.below(last + 1));
@@ -40,5 +50,17 @@ mod tests {
             seen[n] = true;
         }
         assert_eq!(seen, [true; 5]);
+    }
+
+    #[test]
+    fn chances_come_true_as_often_as_they_say() {
+        let mut rng = Rng::new(7);
+        for chance in [0.0, 0.001, 0.15, 0.8, 1.0] {
+            let hits = (0..100_000).filter(|_| rng.hits(chance)).count();
+            let off = (hits as f64 / 100_000.0 - chance).abs();
+            assert!(off < 0.005, "{chance}: {hits}");
+            assert!(chance == 0.0 || hits > 0);
+            assert!(chance == 1.0 || hits < 100_000);
+        }
     }
 }
