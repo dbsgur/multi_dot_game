@@ -1,0 +1,150 @@
+use protocol::{ItemStack, slot};
+
+use super::*;
+use crate::focus::Focus;
+use crate::map::Pos;
+use crate::world::testing::Sim;
+
+#[test]
+fn a_new_guest_holds_the_chosen_weapon_and_five_potions() {
+    for weapon in 1..=9 {
+        let save = CharacterSave::new_guest("가".into(), weapon);
+        let mut sim = Sim::new();
+        let id = sim.join(save.clone());
+        let player = sim.player(id);
+        assert_eq!(player.bag.weapon().id, weapon);
+        assert_eq!((player.hp_potion, player.mp_potion, player.gold), (5, 0, 0));
+        let same = CharacterSave {
+            hp: player.hp,
+            mp: player.mp,
+            pos: Some(player.pos),
+            ..save
+        };
+        assert_eq!(
+            sim.world.save(id),
+            Some(same),
+            "들어온 것만으로 바뀌지 않는다"
+        );
+    }
+}
+
+#[test]
+fn everything_saved_comes_back_unchanged() {
+    let stack = |uid, item, plus, slot| ItemStack {
+        uid,
+        item,
+        plus,
+        slot,
+    };
+    let save = CharacterSave {
+        name: "가".into(),
+        level: 22,
+        exp: 1234,
+        hp: 77,
+        mp: 33,
+        guest: false,
+        admin: true,
+        pos: Some(Pos::new(90, 91)),
+        dir: protocol::dir::LEFT,
+        gold: 98_765,
+        hp_potion: 12,
+        mp_potion: 7,
+        items: vec![
+            stack(4, 12, 7, slot::MAIN),
+            stack(9, 47, 0, slot::SPARE),
+            stack(2, 58, 1, slot::ARMOR),
+            stack(11, 63, 0, slot::ACCESSORY),
+            stack(12, 1, 0, slot::BAG),
+        ],
+        next_uid: 40,
+        focus: Focus {
+            counts: [0, 2, 0, 0, 0, 0, 0, 0, 0],
+            band: 255,
+        },
+        blocked: vec!["나쁜말".into(), "Spammer".into()],
+    };
+    let mut sim = Sim::new();
+    let id = sim.join(save.clone());
+    assert_eq!(sim.world.save(id).as_ref(), Some(&save));
+    assert_eq!(sim.leave(id), save);
+}
+
+#[test]
+fn the_first_frame_greets_in_the_agreed_order() {
+    let mut sim = Sim::new();
+    let save = CharacterSave {
+        items: vec![
+            ItemStack {
+                uid: 1,
+                item: 1,
+                plus: 0,
+                slot: slot::MAIN,
+            },
+            ItemStack {
+                uid: 2,
+                item: 7,
+                plus: 0,
+                slot: slot::SPARE,
+            },
+        ],
+        blocked: vec!["나".into()],
+        ..CharacterSave::new_guest("가".into(), 1)
+    };
+    let id = sim.join(save);
+    sim.advance();
+    sim.swap(id);
+    sim.advance();
+    let save = sim.leave(id);
+    let id = sim.join(save);
+    let msgs = sim.tick(id);
+    assert!(
+        matches!(
+            &msgs[..],
+            [
+                ServerMsg::Welcome { .. },
+                ServerMsg::Stats { .. },
+                ServerMsg::Inventory { .. },
+                ServerMsg::Focus { .. },
+                ServerMsg::Blocked { names },
+                ServerMsg::Cooldown {
+                    skill: 0,
+                    ms: 1400
+                },
+                ServerMsg::Boss { .. },
+            ] if names == &["나"]
+        ),
+        "{msgs:?}"
+    );
+}
+
+#[test]
+fn people_are_found_by_name_whatever_the_case() {
+    let mut sim = Sim::new();
+    let id = sim.join_at("Tiger", 90, 90);
+    assert_eq!(sim.world.find("tIGER"), Some(id));
+    assert_eq!(sim.world.find("Tige"), None);
+    assert_eq!(sim.world.name(id), Some("Tiger"));
+    sim.leave(id);
+    assert_eq!(sim.world.find("Tiger"), None);
+    assert_eq!(sim.world.name(id), None);
+}
+
+#[test]
+fn signing_up_and_becoming_an_operator_are_saved() {
+    let mut sim = Sim::new();
+    let id = sim.join_at("가", 90, 90);
+    sim.world.set_guest(id, false);
+    sim.world.set_admin(id, true);
+    let watcher = sim.join_at("나", 91, 90);
+    let msgs = sim.tick(watcher);
+    let flags = msgs.iter().find_map(|msg| match msg {
+        ServerMsg::EnterPlayer { flags, .. } => Some(*flags),
+        _ => None,
+    });
+    assert_eq!(flags, Some(protocol::player_flag::ADMIN));
+    let save = sim.leave(id);
+    assert!(!save.guest && save.admin);
+    // 이미 나간 번호는 조용히 무시한다.
+    sim.world.set_guest(id, true);
+    sim.world.set_admin(id, false);
+}

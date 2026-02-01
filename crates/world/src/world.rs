@@ -1,47 +1,32 @@
-use std::collections::HashMap;
+use protocol::{ClientMsg, ServerMsg, Wire};
 
-use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, Wire};
-
-use crate::TICKS_PER_SEC;
-use crate::chat::ChatLimiter;
-use crate::combat::{ATTACK, Cooldowns, skill_action};
+use crate::boss::BossFight;
+use crate::chat::TalkLogs;
 use crate::data::GameData;
+use crate::entry::{Names, REMEMBER_TICKS};
 use crate::events::Events;
 use crate::grid::Grid;
-use crate::growth::{MAX_LEVEL, exp_need};
 use crate::ids::IdPool;
 use crate::map::{Map, Pos};
 use crate::monster::Monsters;
-use crate::movement::{Step, StepQueue};
-use crate::output::{Output, Trace, new_frame, reset, stamp};
+use crate::movement::Step;
+use crate::output::{Output, Trace, reset, stamp};
 use crate::path::PathFinder;
-use crate::player::{CharacterSave, Player};
+use crate::player::Player;
 use crate::rng::Rng;
 use crate::spawn::{self, Home};
 use crate::view::{VIEW_CAP, VIEW_PERIOD, Views};
-use crate::vitals::Regen;
 use crate::words::WordFilter;
 
 pub struct Config {
     /// 동시에 들어올 수 있는 인원. 시야 표가 이 값의 제곱에 비례하는 메모리를 쓴다.
     pub max_players: u16,
     pub seed: u64,
+    /// 보스가 처음 나타날 때까지의 틱 수. 없으면 정해진 간격(30분)을 따른다.
+    pub boss_first_ticks: Option<u32>,
 }
 
 pub(crate) const NO_SLOT: u16 = u16::MAX;
-/// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한보다 짧으면 안 된다.
-pub(crate) const REMEMBER_TICKS: u32 = 30 * TICKS_PER_SEC;
-
-/// 너무 자주 하지 못하게 막는 상태. 나갔다 바로 들어와도 이어진다.
-#[derive(Default)]
-struct Limits {
-    chat: ChatLimiter,
-    /// [`StepQueue::ready_at`]
-    step_ready_at: u32,
-    cooldowns: Cooldowns,
-    /// [`Regen::hp_from`]
-    regen_hp_from: u32,
-}
 
 /// 맵 하나의 모든 상태.
 ///
@@ -50,62 +35,69 @@ struct Limits {
 pub struct World {
     pub(crate) tick: u32,
     pub(crate) map: Map,
-    pub(crate) data: GameData,
+    pub(crate) data: &'static GameData,
     pub(crate) players: Vec<Option<Player>>,
     pub(crate) grid: Grid,
     pub(crate) views: Views,
     /// 자리 번호별로 이번 틱의 이동.
     pub(crate) traces: Vec<Trace>,
     pub(crate) monsters: Monsters,
+    pub(crate) boss: BossFight,
     pub(crate) events: Events,
     pub(crate) paths: PathFinder,
     pub(crate) words: WordFilter,
     /// 방금 들어오거나 부활해서, 차례를 기다리지 않고 이번 틱에 보이는 목록을 계산할 자리.
     pub(crate) refresh_now: Vec<u16>,
-    /// 방금 나간 사람의 이름별로, 나간 틱과 제한 상태.
-    departed: HashMap<String, (u32, Limits)>,
+    /// 이번 틱에 뛰어든 자리.
+    pub(crate) leapt: Vec<u16>,
+    pub(crate) names: Names,
+    pub(crate) talks: TalkLogs,
     pub(crate) rng: Rng,
     pub(crate) ids: IdPool,
-    slot_of: Vec<u16>,
-    free_slots: Vec<u16>,
+    pub(crate) slot_of: Vec<u16>,
+    pub(crate) free_slots: Vec<u16>,
     moves: Vec<u8>,
     settled: Vec<u8>,
 }
 
 impl World {
     pub fn new(config: Config, map: Map) -> Self {
-        let data = GameData::load();
         let mut rng = Rng::new(config.seed);
-        let homes = spawn::place(&map, &data.monsters, &mut rng);
-        Self::with_monsters(config.max_players, map, data, homes, rng)
+        let homes = spawn::place(&map, GameData::load(), &mut rng);
+        let mut world = Self::with_monsters(config.max_players, map, homes, rng);
+        if let Some(ticks) = config.boss_first_ticks {
+            world.boss.comes_after(ticks);
+        }
+        world
     }
 
-    fn with_monsters(
-        max_players: u16,
-        map: Map,
-        data: GameData,
-        homes: Vec<Home>,
-        rng: Rng,
-    ) -> Self {
+    fn with_monsters(max_players: u16, map: Map, mut homes: Vec<Home>, rng: Rng) -> Self {
         let capacity = usize::from(max_players);
+        let boss = BossFight::new(homes.len() as u16);
+        homes.push(boss.home());
         assert!(
             capacity + homes.len() <= usize::from(u16::MAX),
             "not enough ids for everyone"
         );
+        let mut monsters = Monsters::new(capacity, homes);
+        monsters.views.always = Some(boss.slot);
         Self {
             tick: 0,
             map,
-            data,
+            data: GameData::load(),
             players: (0..capacity).map(|_| None).collect(),
             grid: Grid::new(capacity),
             views: Views::new(capacity, capacity, VIEW_CAP),
             traces: vec![Trace::Still; capacity],
-            monsters: Monsters::new(capacity, homes),
+            monsters,
+            boss,
             events: Events::default(),
             paths: PathFinder::new(),
             words: WordFilter::default(),
             refresh_now: Vec::new(),
-            departed: HashMap::new(),
+            leapt: Vec::new(),
+            names: Names::default(),
+            talks: TalkLogs::default(),
             rng,
             ids: IdPool::new(),
             slot_of: vec![NO_SLOT; usize::from(u16::MAX) + 1],
@@ -124,107 +116,8 @@ impl World {
         self.tick
     }
 
-    /// 캐릭터를 맵에 넣고 번호를 돌려준다. 자리가 없거나 없는 직업이면 `None`.
-    pub fn join(&mut self, save: CharacterSave) -> Option<u16> {
-        let level = save.level.clamp(1, MAX_LEVEL);
-        let stats = self.data.jobs.get(usize::from(save.job))?.stats(level);
-        let slot = self.free_slots.pop()?;
-        let id = self.ids.take().expect("more ids than slots");
-        let died = save.hp == 0;
-        let pos = save
-            .pos
-            .filter(|&pos| self.map.is_walkable(pos) && !died)
-            .unwrap_or_else(|| self.town_spawn());
-
-        let limits = self
-            .departed
-            .remove(&save.name)
-            .map_or_else(Limits::default, |(_, limits)| limits);
-
-        let mut player = Player {
-            id,
-            name: save.name,
-            job: save.job,
-            level,
-            exp: match level {
-                MAX_LEVEL => 0,
-                _ => save.exp.min(exp_need(level) - 1),
-            },
-            stats,
-            hp: save.hp.min(stats.max_hp),
-            mp: save.mp.min(stats.max_mp),
-            guest: save.guest,
-            admin: save.admin,
-            pos,
-            dir: save.dir,
-            steps: StepQueue::new(limits.step_ready_at),
-            settle_at: None,
-            chat: limits.chat,
-            cooldowns: limits.cooldowns,
-            regen: Regen::new(self.tick, limits.regen_hp_from),
-            guard: None,
-            revive_at: None,
-            sent_stats: None,
-            out: new_frame(),
-        };
-        if died {
-            player.fill();
-        }
-        player.send(&ServerMsg::Welcome {
-            version: PROTOCOL_VERSION,
-            self_id: id,
-            map_hash: self.map.hash(),
-            x: pos.x,
-            y: pos.y,
-            dir: player.dir,
-            job: player.job,
-            guest: player.guest,
-            admin: player.admin,
-            name: player.name.clone(),
-        });
-        player.send_stats_if_changed();
-
-        self.players[usize::from(slot)] = Some(player);
-        self.slot_of[usize::from(id)] = slot;
-        self.grid.insert(slot, pos);
-        self.refresh_now.push(slot);
-        Some(id)
-    }
-
-    /// 캐릭터를 맵에서 빼고 저장할 상태를 돌려준다.
-    pub fn leave(&mut self, id: u16) -> Option<CharacterSave> {
-        let slot = self.slot(id)?;
-        let player = self.players[usize::from(slot)].take()?;
-        self.grid.remove(slot, player.pos);
-        self.views.remove_viewer(slot);
-        self.monsters.views.remove_viewer(slot);
-        self.monsters.forget_player(id);
-        self.views.remove_target(slot, |viewer| {
-            if let Some(viewer) = &mut self.players[usize::from(viewer)] {
-                viewer.send(&ServerMsg::Leave { ids: vec![id] });
-            }
-        });
-        self.slot_of[usize::from(id)] = NO_SLOT;
-        self.free_slots.push(slot);
-        self.ids.give_back(id);
-        let save = player.save();
-        let limits = Limits {
-            step_ready_at: player.steps.ready_at(),
-            chat: player.chat,
-            cooldowns: player.cooldowns.carried_over(),
-            regen_hp_from: player.regen.hp_from,
-        };
-        self.departed.insert(player.name, (self.tick, limits));
-        Some(save)
-    }
-
-    /// 지금 저장할 상태.
-    pub fn save(&self, id: u16) -> Option<CharacterSave> {
-        let slot = self.slot(id)?;
-        self.players[usize::from(slot)].as_ref().map(Player::save)
-    }
-
-    /// 클라이언트의 요청. 맵에 없는 번호와 아직 지원하지 않는 요청은 무시한다.
+    /// 클라이언트의 요청. 맵에 없는 번호는 무시한다. 접속과 신고, 운영자의 명령은
+    /// 서버가 먼저 처리하므로 여기까지 오지 않는다.
     pub fn handle(&mut self, id: u16, msg: ClientMsg) {
         let Some(slot) = self.slot(id) else {
             return;
@@ -232,11 +125,16 @@ impl World {
         match msg {
             ClientMsg::Step { seq, dir } => self.queue_step(slot, Step { seq, dir }),
             ClientMsg::Chat { text } => self.say(slot, &text),
-            ClientMsg::Attack { target } => self.ask_action(slot, ATTACK, target),
-            ClientMsg::Skill {
-                slot: index,
-                target,
-            } => self.ask_action(slot, skill_action(index.into()), target),
+            ClientMsg::Attack { target } => self.ask_attack(slot, target),
+            ClientMsg::Skill { skill, target } => self.ask_skill(slot, skill, target),
+            ClientMsg::Swap {} => self.swap(slot),
+            ClientMsg::Block { name, on } => self.block(slot, &name, on),
+            ClientMsg::Equip { uid, slot: to } => self.answer(slot, |w| w.equip(slot, uid, to)),
+            ClientMsg::Unequip { uid } => self.answer(slot, |w| w.unequip(slot, uid)),
+            ClientMsg::Buy { entry, count } => self.answer(slot, |w| w.buy(slot, entry, count)),
+            ClientMsg::Sell { uid } => self.answer(slot, |w| w.sell(slot, uid)),
+            ClientMsg::Enhance { uid } => self.answer(slot, |w| w.enhance(slot, uid)),
+            ClientMsg::UsePotion { kind } => self.answer(slot, |w| w.use_potion(slot, kind)),
             _ => {}
         }
     }
@@ -244,10 +142,13 @@ impl World {
     /// 0.1초를 진행하고, 맵에 있는 사람마다 `sink`를 한 번씩 부른다.
     pub fn tick(&mut self, mut sink: impl FnMut(u16, Output<'_>)) {
         self.tick += 1;
+        self.show_landings();
         self.advance_steps();
         self.update_vitals();
+        self.update_ailments();
         self.run_actions();
         self.run_monsters();
+        self.run_boss();
         self.announce();
         // 이동 뒤에 계산해야 `Enter*`의 좌표가 이 프레임의 틱과 맞는다.
         for slot in 0..self.players.len() as u16 {
@@ -259,9 +160,8 @@ impl World {
             self.refresh_view(slot);
         }
         if self.tick.is_multiple_of(REMEMBER_TICKS) {
-            let now = self.tick;
-            self.departed
-                .retain(|_, (at, _)| now - *at < REMEMBER_TICKS);
+            self.names.forget_old(self.tick);
+            self.talks.forget_old(self.tick);
         }
 
         for (slot, player) in self.players.iter_mut().enumerate() {
@@ -316,6 +216,16 @@ impl World {
             .expect("slot is occupied")
     }
 
+    /// `center`에서 `radius` 안에 살아 있는 사람들.
+    pub(crate) fn people_within(&self, center: Pos, radius: u8) -> Vec<u16> {
+        self.grid
+            .around(center)
+            .filter(|entry| entry.pos.distance(center) <= radius)
+            .map(|entry| entry.slot)
+            .filter(|&slot| !self.player(slot).is_dead())
+            .collect()
+    }
+
     /// 접속해 있는 플레이어의 자리 번호.
     pub(crate) fn slot(&self, id: u16) -> Option<u16> {
         Some(self.slot_of[usize::from(id)]).filter(|&slot| slot != NO_SLOT)
@@ -343,12 +253,19 @@ impl World {
             ServerMsg::Leave { ids }.put(&mut out);
         }
         for &slot in &self.views.entered {
-            self.player(slot).enter_msg().put(&mut out);
+            let player = self.player(slot);
+            player.enter_msg().put(&mut out);
+            for msg in player.statuses.msgs(player.id, self.tick) {
+                msg.put(&mut out);
+            }
         }
         for &slot in &seen.entered {
             let monster = monster(slot);
             let kind = &self.data.monsters[monster.kind];
             monster.enter_msg(kind).put(&mut out);
+            for msg in monster.statuses.msgs(monster.id, self.tick) {
+                msg.put(&mut out);
+            }
         }
         self.player_mut(slot).out = out;
     }

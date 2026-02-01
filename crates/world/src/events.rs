@@ -13,6 +13,8 @@ pub(crate) enum Who {
 pub(crate) enum Audience {
     /// 본인만.
     Only(u16),
+    /// 맵에 있는 모두.
+    Everyone,
     /// 둘 중 하나라도 보이는 사람과 당사자.
     Seeing(Who, Who),
 }
@@ -23,7 +25,7 @@ impl Audience {
     }
 }
 
-/// 이번 틱의 전투에서 생긴 일. 여러 명이 동시에 싸워도 순서가 섞이지 않게
+/// 이번 틱에 생긴 일. 여러 명이 동시에 싸워도 순서가 섞이지 않게
 /// 틱이 끝날 때까지 모았다가 종류별로 보낸다.
 #[derive(Default)]
 pub(crate) struct Events {
@@ -37,19 +39,43 @@ impl Events {
     pub fn push(&mut self, audience: Audience, msg: ServerMsg) {
         self.pending.push((audience, msg));
     }
+
+    /// 나간 사람에게 갈 것을 버린다. 자리는 다음 사람이 바로 물려받는다.
+    /// 요청을 처리하다 생긴 일은 틱이 끝나기 전에 받을 사람이 나갈 수 있다.
+    pub fn forget_player(&mut self, slot: u16) {
+        let gone = |who: &Who| matches!(who, Who::Player(own) if *own == slot);
+        self.pending.retain_mut(|(audience, _)| match audience {
+            Audience::Only(own) => *own != slot,
+            Audience::Everyone => true,
+            Audience::Seeing(a, b) => {
+                match (gone(a), gone(b)) {
+                    (true, true) => return false,
+                    (true, false) => *a = *b,
+                    (false, true) => *b = *a,
+                    (false, false) => {}
+                }
+                true
+            }
+        });
+    }
 }
 
 /// 한 틱 안에서 보내는 순서. `docs/combat.md`에 있다.
 fn order(msg: &ServerMsg) -> u8 {
     match msg {
-        ServerMsg::SkillFx { .. } => 0,
-        ServerMsg::Hit { .. } => 1,
-        ServerMsg::Status { .. } => 2,
-        ServerMsg::Death { .. } => 3,
-        ServerMsg::Reward { .. } => 4,
-        ServerMsg::LevelUp { .. } => 5,
-        ServerMsg::Teleport { .. } => 6,
-        other => unreachable!("not a combat event: {other:?}"),
+        // 바꾼 무기로 때리는 것이 바뀌기 전의 모습으로 보이지 않게 가장 먼저 보낸다.
+        ServerMsg::Weapon { .. } => 0,
+        // 뛰어든 뒤에 때리므로 `Teleport`는 `SkillFx` 바로 뒤다. `Death` 뒤에 오면 부활로 보인다.
+        ServerMsg::SkillFx { .. } | ServerMsg::Slam { .. } | ServerMsg::Teleport { .. } => 1,
+        ServerMsg::Hit { .. } => 2,
+        ServerMsg::Status { .. } => 3,
+        ServerMsg::Death { .. } => 4,
+        ServerMsg::Reward { .. } => 5,
+        ServerMsg::LevelUp { .. } => 6,
+        ServerMsg::Inventory { .. } => 7,
+        ServerMsg::Loot { .. } | ServerMsg::AutoSold { .. } | ServerMsg::Enhanced { .. } => 8,
+        ServerMsg::Focus { .. } | ServerMsg::Boss { .. } | ServerMsg::BossPoints { .. } => 9,
+        other => unreachable!("not an event: {other:?}"),
     }
 }
 
@@ -57,6 +83,14 @@ impl World {
     /// 모아 둔 일을 순서대로 보내고, 마지막에 값이 바뀐 사람의 `Stats`를 보낸다.
     pub(crate) fn announce(&mut self) {
         let mut events = std::mem::take(&mut self.events);
+        for (slot, player) in (0..).zip(&mut self.players) {
+            if let Some(player) = player {
+                let news = [player.bag.take_news(), player.focus.take_news()];
+                for msg in news.into_iter().flatten() {
+                    events.push(Audience::Only(slot), msg);
+                }
+            }
+        }
         events.pending.sort_by_key(|(_, msg)| order(msg));
         for (audience, msg) in events.pending.drain(..) {
             events.bytes.clear();
@@ -64,6 +98,11 @@ impl World {
             match audience {
                 Audience::Only(slot) => {
                     self.player_mut(slot).out.extend_from_slice(&events.bytes);
+                }
+                Audience::Everyone => {
+                    for player in self.players.iter_mut().flatten() {
+                        player.out.extend_from_slice(&events.bytes);
+                    }
                 }
                 Audience::Seeing(a, b) => {
                     self.collect_receivers(&mut events.receivers, a, b);

@@ -14,6 +14,8 @@ const KEEP_BONUS: u32 = 2;
 /// 대상은 플레이어이거나 몬스터이고, 둘은 표를 따로 쓴다.
 pub(crate) struct Views {
     cap: usize,
+    /// 근처에 있으면 `cap`에 밀리지 않고 언제나 보이는 대상.
+    pub always: Option<u16>,
     /// 보는 사람 → 보이는 대상들.
     visible: Vec<Vec<u16>>,
     /// 대상 → 그 대상을 보고 있는 사람들.
@@ -36,6 +38,7 @@ impl Views {
     pub fn new(viewers: usize, targets: usize, cap: usize) -> Self {
         Self {
             cap,
+            always: None,
             visible: vec![Vec::with_capacity(cap); viewers],
             viewers: BitRows::new(targets, viewers),
             entered: Vec::new(),
@@ -81,7 +84,10 @@ impl Views {
                 Mark::Seen => 0,
                 _ => KEEP_BONUS,
             };
-            let score = u32::from(at.distance(entry.pos)) + penalty;
+            let score = match self.always == Some(entry.slot) {
+                true => 0,
+                false => u32::from(at.distance(entry.pos)) + penalty,
+            };
             self.candidates
                 .push(score << 16 | u32::from(entry.slot ^ viewer));
         }
