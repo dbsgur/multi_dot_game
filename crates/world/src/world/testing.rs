@@ -1,199 +1,23 @@
-//! 테스트용 클라이언트. 서버가 보낸 바이트만 보고 화면 상태를 만든다.
+//! 테스트용 세상과 그 안의 클라이언트들.
 
-use std::collections::{HashMap, HashSet};
+mod client;
 
-use protocol::{ClientMsg, ServerMsg, decode_frame, player_flag};
+use std::collections::HashMap;
+
+pub use client::{Client, Effects, Seen};
+use protocol::{ClientMsg, ItemStack, ServerMsg};
 
 use super::*;
+use crate::data::skill::EffectKind;
+use crate::focus::Focus;
 use crate::map::{MAP_SIZE, index_of};
 use crate::monster::Monster;
+use crate::player::CharacterSave;
+use crate::status::Lasting;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Seen {
-    pub pos: Pos,
-    pub dir: u8,
-    pub hp_pct: u8,
-    /// 쓰러져 있는 플레이어.
-    pub dead: bool,
-    /// 플레이어면 `None`.
-    pub monster: Option<u8>,
-    /// 마지막으로 위치를 적용한 틱.
-    tick: u32,
-}
-
-#[derive(Default)]
-pub struct Client {
-    id: u16,
-    pub pos: Option<Pos>,
-    pub dead: bool,
-    /// (레벨, 경험치, 체력, 마력)
-    pub stats: Option<(u8, u32, u16, u16)>,
-    pub others: HashMap<u16, Seen>,
-    last_stream_tick: u32,
-}
-
-impl Client {
-    /// 순서대로 도착하는 통로(WebSocket, 스트림).
-    pub fn receive_frame(&mut self, frame: &[u8]) -> Vec<ServerMsg> {
-        let (tick, msgs) = decode_frame(frame).unwrap();
-        assert!(tick > self.last_stream_tick, "틱은 항상 커져야 한다");
-        self.last_stream_tick = tick;
-        check_order(&msgs);
-        for msg in &msgs {
-            self.receive(tick, msg);
-        }
-        msgs
-    }
-
-    fn receive(&mut self, tick: u32, msg: &ServerMsg) {
-        match *msg {
-            ServerMsg::Welcome { self_id, x, y, .. } => {
-                self.id = self_id;
-                self.pos = Some(Pos::new(x, y));
-            }
-            ServerMsg::StepAck { x, y, .. } => self.pos = Some(Pos::new(x, y)),
-            ServerMsg::Stats {
-                level, exp, hp, mp, ..
-            } => {
-                let stats = Some((level, exp, hp, mp));
-                self.stats = stats;
-            }
-            ServerMsg::EnterPlayer {
-                id,
-                x,
-                y,
-                dir,
-                hp_pct,
-                flags,
-                ..
-            } => {
-                let dead = flags & player_flag::DEAD != 0;
-                assert_eq!(dead, hp_pct == 0);
-                self.enter(id, tick, Pos::new(x, y), dir, hp_pct, None);
-            }
-            ServerMsg::EnterMonster {
-                id,
-                kind,
-                x,
-                y,
-                dir,
-                hp_pct,
-            } => {
-                assert!(hp_pct > 0);
-                self.enter(id, tick, Pos::new(x, y), dir, hp_pct, Some(kind));
-            }
-            ServerMsg::Leave { ref ids } => {
-                for id in ids {
-                    assert!(self.others.remove(id).is_some(), "모르는 {id} 나감");
-                }
-            }
-            ServerMsg::Moves { ref moves } => {
-                let ids: HashSet<u16> = moves.iter().map(|m| m.id).collect();
-                assert_eq!(ids.len(), moves.len(), "한 틱에 한 번만 움직인다");
-                for m in moves {
-                    assert!(self.others.contains_key(&m.id), "안 보이는 {} 이동", m.id);
-                    self.apply(tick, m);
-                }
-            }
-            ServerMsg::Hit {
-                src, dst, hp_pct, ..
-            } => {
-                let known = |id| id == self.id || self.others.contains_key(&id);
-                assert!(known(src) || known(dst), "나와 상관없는 {msg:?}");
-                if let Some(seen) = self.others.get_mut(&dst) {
-                    assert!(!seen.dead, "쓰러진 사람이 맞음");
-                    seen.hp_pct = hp_pct;
-                }
-            }
-            ServerMsg::Death { id } if id == self.id => {
-                assert!(!self.dead);
-                self.dead = true;
-            }
-            ServerMsg::Death { id } => {
-                let seen = self.others.get_mut(&id).expect("모르는 번호가 죽음");
-                assert_eq!(seen.hp_pct, 0, "체력이 남았는데 죽음");
-                if seen.monster.is_some() {
-                    self.others.remove(&id);
-                } else {
-                    seen.dead = true;
-                }
-            }
-            ServerMsg::Teleport { id, x, y } if id == self.id => {
-                assert!(self.dead);
-                self.dead = false;
-                self.pos = Some(Pos::new(x, y));
-            }
-            ServerMsg::Teleport { id, x, y } => {
-                let seen = self.others.get_mut(&id).expect("모르는 번호가 부활");
-                assert!(seen.dead);
-                seen.dead = false;
-                seen.hp_pct = 100;
-                seen.pos = Pos::new(x, y);
-                seen.tick = tick;
-            }
-            _ => {}
-        }
-    }
-
-    fn enter(&mut self, id: u16, tick: u32, pos: Pos, dir: u8, hp_pct: u8, monster: Option<u8>) {
-        let seen = Seen {
-            pos,
-            dir,
-            hp_pct,
-            dead: hp_pct == 0,
-            monster,
-            tick,
-        };
-        assert!(self.others.insert(id, seen).is_none(), "{id} 두 번 들어옴");
-    }
-
-    /// 사라지거나 순서가 바뀔 수 있는 통로.
-    pub fn receive_datagram(&mut self, datagram: &[u8]) {
-        let (tick, msgs) = decode_frame(datagram).unwrap();
-        let [ServerMsg::Moves { moves }] = &msgs[..] else {
-            panic!("데이터그램에는 Moves 하나만 들어 있어야 한다: {msgs:?}");
-        };
-        for m in moves {
-            self.apply(tick, m);
-        }
-    }
-
-    /// 브라우저(`remote-motion.ts`)와 같은 규칙이다.
-    fn apply(&mut self, tick: u32, m: &protocol::Move) {
-        if let Some(seen) = self.others.get_mut(&m.id)
-            && tick > seen.tick
-        {
-            seen.pos = Pos::new(m.x, m.y);
-            seen.dir = m.dir;
-            seen.tick = tick;
-        }
-    }
-}
-
-/// `docs/combat.md`의 순서대로 왔는지. 접속하면서 받는 첫 `Stats`는 뺀다.
-fn check_order(msgs: &[ServerMsg]) {
-    let joined = matches!(
-        msgs,
-        [ServerMsg::Welcome { .. }, ServerMsg::Stats { .. }, ..]
-    );
-    let ranks: Vec<u8> = msgs
-        .iter()
-        .skip(if joined { 2 } else { 0 })
-        .filter_map(|msg| match msg {
-            ServerMsg::SkillFx { .. } => Some(0),
-            ServerMsg::Hit { .. } => Some(1),
-            ServerMsg::Status { .. } => Some(2),
-            ServerMsg::Death { .. } => Some(3),
-            ServerMsg::Reward { .. } => Some(4),
-            ServerMsg::LevelUp { .. } => Some(5),
-            ServerMsg::Stats { .. } => Some(6),
-            _ => None,
-        })
-        .collect();
-    assert!(ranks.is_sorted(), "{msgs:?}");
-    let stats = ranks.iter().filter(|&&rank| rank == 6).count();
-    assert!(stats <= 1, "한 틱에 한 번만: {msgs:?}");
-}
+/// 무기의 종류. 한 칸 앞 하나만 때리는 무기와 멀리서 쏘는 무기다.
+pub const KATANA: u8 = 2;
+pub const STAFF: u8 = 6;
 
 /// 풀밭만 있는 맵과 WebSocket 클라이언트들.
 pub struct Sim {
@@ -211,7 +35,7 @@ impl Sim {
 
     /// 몬스터마다 (종류의 `id`, x, y). 따로 노는 몬스터들이고, 가만히 두면 돌아다닌다.
     pub fn with_monsters(monsters: &[(u8, u8, u8)]) -> Self {
-        let kinds = GameData::load().monsters;
+        let kinds = &GameData::load().monsters;
         let homes = monsters.iter().zip(0..).map(|(&(id, x, y), slot)| Home {
             kind: kinds.iter().position(|kind| kind.id == id).unwrap(),
             pos: Pos::new(x, y),
@@ -223,8 +47,7 @@ impl Sim {
     pub fn with_homes(homes: Vec<Home>) -> Self {
         let tiles = vec![0; MAP_SIZE * MAP_SIZE];
         let map = Map::load(&tiles).unwrap();
-        let mut world =
-            World::with_monsters(300, map, GameData::load(), homes.clone(), Rng::new(1));
+        let mut world = World::with_monsters(300, map, homes.clone(), Rng::new(1));
         // 자기 자리 근처가 아니라 바로 그 칸에서 시작한다.
         for (slot, home) in homes.iter().enumerate() {
             let id = world.ids.take().unwrap();
@@ -242,7 +65,11 @@ impl Sim {
     /// 몬스터가 맞기만 하고 아무것도 하지 않게 한다.
     pub fn hold_monsters(&mut self) {
         for monster in &mut self.world.monsters.all {
-            monster.frozen_until = u32::MAX;
+            let forever = Lasting {
+                until: u32::MAX,
+                ..Lasting::new(EffectKind::Freeze, 0.0, 0, 0, 0, 0)
+            };
+            monster.statuses.put(forever, monster.id, self.world.tick);
         }
     }
 
@@ -267,14 +94,31 @@ impl Sim {
     }
 
     pub fn join_at(&mut self, name: &str, x: u8, y: u8) -> u16 {
-        self.join_as(name, 0, 1, x, y)
+        self.join_as(name, KATANA, 1, x, y)
     }
 
-    pub fn join_as(&mut self, name: &str, job: u8, level: u8, x: u8, y: u8) -> u16 {
+    /// `weapon` 종류의 1단계 일반 무기만 든 사람.
+    pub fn join_as(&mut self, name: &str, weapon: u8, level: u8, x: u8, y: u8) -> u16 {
         self.join(CharacterSave {
             level,
             pos: Some(Pos::new(x, y)),
-            ..CharacterSave::new_guest(name.to_owned(), job)
+            ..CharacterSave::new_guest(name.to_owned(), weapon)
+        })
+    }
+
+    /// 장비마다 (장비 번호, `protocol::slot`). 번호(uid)는 1부터 차례로 붙는다.
+    pub fn join_with(&mut self, name: &str, level: u8, items: &[(u8, u8)], x: u8, y: u8) -> u16 {
+        let items = items.iter().zip(1..).map(|(&(item, slot), uid)| ItemStack {
+            uid,
+            item,
+            plus: 0,
+            slot,
+        });
+        self.join(CharacterSave {
+            level,
+            pos: Some(Pos::new(x, y)),
+            items: items.collect(),
+            ..CharacterSave::new_guest(name.to_owned(), 1)
         })
     }
 
@@ -301,8 +145,35 @@ impl Sim {
         self.world.handle(id, ClientMsg::Attack { target });
     }
 
-    pub fn skill(&mut self, id: u16, slot: u8, target: u16) {
-        self.world.handle(id, ClientMsg::Skill { slot, target });
+    pub fn skill(&mut self, id: u16, skill: u8, target: u16) {
+        self.world.handle(id, ClientMsg::Skill { skill, target });
+    }
+
+    /// 재사용 대기와 마력을 채우고 스킬을 쓴 뒤 한 틱 진행한다. 거절되면 실패다.
+    pub fn cast(&mut self, id: u16, skill: u8, target: u16) -> Vec<ServerMsg> {
+        let player = self.player(id);
+        player.cooldowns = Default::default();
+        player.mp = player.stats.max_mp;
+        self.skill(id, skill, target);
+        let msgs = self.tick(id);
+        let fx = |msg: &ServerMsg| matches!(msg, ServerMsg::SkillFx { src, .. } if *src == id);
+        assert!(msgs.iter().any(fx), "스킬 {skill}이 거절됨: {msgs:?}");
+        msgs
+    }
+
+    pub fn swap(&mut self, id: u16) {
+        self.world.handle(id, ClientMsg::Swap {});
+    }
+
+    pub fn block(&mut self, id: u16, name: &str, on: bool) {
+        let name = name.to_owned();
+        self.world.handle(id, ClientMsg::Block { name, on });
+    }
+
+    /// `msg`를 보내고 한 틱 진행해 `id`가 받은 메시지를 돌려준다.
+    pub fn ask(&mut self, id: u16, msg: ClientMsg) -> Vec<ServerMsg> {
+        self.world.handle(id, msg);
+        self.tick(id)
     }
 
     pub fn advance(&mut self) {
@@ -380,4 +251,33 @@ pub fn hits(msgs: &[ServerMsg]) -> Vec<(u16, u16, u16, u8, u8)> {
             _ => None,
         })
         .collect()
+}
+
+/// 메시지에 담긴 `Status`마다 (대상, 종류, 백분율, ms, 건 사람).
+pub fn effects(msgs: &[ServerMsg]) -> Vec<(u16, u8, u8, u16, u16)> {
+    msgs.iter()
+        .filter_map(|msg| match *msg {
+            ServerMsg::Status {
+                id,
+                status,
+                value,
+                ms,
+                src,
+            } => Some((id, status, value, ms, src)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 30레벨이고 모든 무기의 전념이 `focus`만큼 쌓인 사람. `weapon` 종류의 1단계 일반 무기만 들었다.
+pub fn veteran(name: &str, weapon: u8, focus: u8, x: u8, y: u8) -> CharacterSave {
+    CharacterSave {
+        level: 30,
+        pos: Some(Pos::new(x, y)),
+        focus: Focus {
+            counts: [focus; 9],
+            band: 0,
+        },
+        ..CharacterSave::new_guest(name.to_owned(), weapon)
+    }
 }
