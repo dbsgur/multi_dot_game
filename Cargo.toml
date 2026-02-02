@@ -19,3 +19,8 @@ wtransport = { path = "vendor/wtransport" }
 lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
+
+# 비밀번호 해시는 최적화하지 않으면 한 번에 몇 초가 걸려 개발과 테스트를 할 수 없다.
+[profile.dev.package]
+argon2.opt-level = 3
+blake2.opt-level = 3
