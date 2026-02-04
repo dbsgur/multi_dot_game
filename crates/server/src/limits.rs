@@ -1,12 +1,15 @@
 //! 접속자를 막는 한도. IP는 메모리에만 있고 저장하거나 기록하지 않는다.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// 비밀번호를 틀린 횟수를 세는 시간.
+const LOGIN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// 한 사람으로 볼 주소. IPv6는 한 집에 /64가 통째로 주어지므로 앞 64비트만 쓴다.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,79 +27,141 @@ impl From<IpAddr> for ClientKey {
     }
 }
 
-/// 게스트를 만들 수 있는 횟수.
-pub struct GuestLimiter {
-    per_hour: u32,
-    per_day: u32,
-    state: Mutex<GuestState>,
+/// 정해진 시간마다 할 수 있는 횟수.
+pub struct Quota<K> {
+    /// (시간, 횟수)
+    windows: Vec<(Duration, u32)>,
+    state: Mutex<QuotaState<K>>,
 }
 
-struct GuestState {
-    counts: HashMap<ClientKey, GuestCount>,
+struct QuotaState<K> {
+    /// 누구마다, `windows`의 순서대로 (처음 센 때, 센 횟수).
+    counts: HashMap<K, Vec<(Instant, u32)>>,
     cleaned_at: Instant,
 }
 
-struct GuestCount {
-    hour: (Instant, u32),
-    day: (Instant, u32),
-}
-
-impl GuestLimiter {
-    pub fn new(per_hour: u32, per_day: u32) -> Self {
+impl<K: Eq + Hash> Quota<K> {
+    pub fn new(windows: impl Into<Vec<(Duration, u32)>>) -> Self {
         Self {
-            per_hour,
-            per_day,
-            state: Mutex::new(GuestState {
+            windows: windows.into(),
+            state: Mutex::new(QuotaState {
                 counts: HashMap::new(),
                 cleaned_at: Instant::now(),
             }),
         }
     }
 
-    /// 한 번을 미리 쓴다. 만들지 못했으면 [`Self::give_back`]으로 돌려준다.
-    pub fn take(&self, client: ClientKey, now: Instant) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.duration_since(state.cleaned_at) > HOUR {
-            state
-                .counts
-                .retain(|_, count| now.duration_since(count.day.0) < DAY);
+    /// 한 번을 미리 쓴다. 세지 않을 일이었으면 [`Self::give_back`]으로 돌려준다.
+    pub fn take(&self, key: K, now: Instant) -> bool {
+        let mut state = self.lock();
+        let is_over = |&(from, _): &(Instant, u32), window: Duration| {
+            now.saturating_duration_since(from) >= window
+        };
+        if now.saturating_duration_since(state.cleaned_at) > HOUR {
+            state.counts.retain(|_, counts| {
+                let mut each = counts.iter().zip(&self.windows);
+                each.any(|(count, &(window, _))| !is_over(count, window))
+            });
             state.cleaned_at = now;
         }
 
-        let count = state.counts.entry(client).or_insert(GuestCount {
-            hour: (now, 0),
-            day: (now, 0),
-        });
-        if now.duration_since(count.hour.0) >= HOUR {
-            count.hour = (now, 0);
+        let fresh = || vec![(now, 0); self.windows.len()];
+        let counts = state.counts.entry(key).or_insert_with(fresh);
+        for (count, &(window, _)) in counts.iter_mut().zip(&self.windows) {
+            if is_over(count, window) {
+                *count = (now, 0);
+            }
         }
-        if now.duration_since(count.day.0) >= DAY {
-            count.day = (now, 0);
-        }
-        if count.hour.1 >= self.per_hour || count.day.1 >= self.per_day {
+        let mut each = counts.iter().zip(&self.windows);
+        if each.any(|((_, used), (_, most))| used >= most) {
             return false;
         }
-        count.hour.1 += 1;
-        count.day.1 += 1;
+        counts.iter_mut().for_each(|(_, used)| *used += 1);
         true
     }
 
-    pub fn give_back(&self, client: ClientKey) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(count) = state.counts.get_mut(&client) {
-            count.hour.1 = count.hour.1.saturating_sub(1);
-            count.day.1 = count.day.1.saturating_sub(1);
+    pub fn give_back(&self, key: &K) {
+        if let Some(counts) = self.lock().counts.get_mut(key) {
+            for (_, used) in counts {
+                *used = used.saturating_sub(1);
+            }
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, QuotaState<K>> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// 새 캐릭터를 만들 수 있는 횟수.
+pub fn new_characters(per_hour: u32, per_day: u32) -> Quota<ClientKey> {
+    Quota::new([(HOUR, per_hour), (DAY, per_day)])
+}
+
+/// 비밀번호를 틀릴 수 있는 횟수. 아이디 하나를 여러 곳에서 맞혀 보는 것과,
+/// 한 곳에서 여러 아이디를 맞혀 보는 것을 함께 막는다.
+pub struct LoginLimiter {
+    by_id: Quota<String>,
+    by_client: Quota<ClientKey>,
+}
+
+/// 맞는지 확인하는 중인 비밀번호 하나. 틀렸다고 하지 않으면 세지 않는다.
+/// 결과를 보기 전에는 센 것으로 쳐서, 한꺼번에 보내도 한도를 넘지 못한다.
+pub struct LoginAttempt<'a> {
+    limiter: &'a LoginLimiter,
+    client: ClientKey,
+    id: String,
+    failed: bool,
+}
+
+impl LoginLimiter {
+    pub fn new(per_id: u32, per_client: u32) -> Self {
+        Self {
+            by_id: Quota::new([(LOGIN_WINDOW, per_id)]),
+            by_client: Quota::new([(LOGIN_WINDOW, per_client)]),
+        }
+    }
+
+    /// 너무 많이 틀렸으면 `None`. 없는 아이디도 똑같이 센다.
+    pub fn begin(&self, client: ClientKey, id: &str, now: Instant) -> Option<LoginAttempt<'_>> {
+        if !self.by_client.take(client, now) {
+            return None;
+        }
+        if !self.by_id.take(id.to_owned(), now) {
+            self.by_client.give_back(&client);
+            return None;
+        }
+        Some(LoginAttempt {
+            limiter: self,
+            client,
+            id: id.to_owned(),
+            failed: false,
+        })
+    }
+}
+
+impl LoginAttempt<'_> {
+    pub fn failed(mut self) {
+        self.failed = true;
+    }
+}
+
+impl Drop for LoginAttempt<'_> {
+    fn drop(&mut self) {
+        if !self.failed {
+            self.limiter.by_client.give_back(&self.client);
+            self.limiter.by_id.give_back(&self.id);
         }
     }
 }
 
-/// 주소마다 동시에 열 수 있는 접속 수.
+/// 주소마다 동시에 할 수 있는 일의 수.
 pub struct ConnectionLimiter {
     per_client: u32,
     open: Arc<Mutex<HashMap<ClientKey, u32>>>,
 }
 
-/// 들고 있는 동안 접속 하나로 센다.
+/// 들고 있는 동안 하나로 센다.
 pub struct ConnectionPermit {
     client: ClientKey,
     open: Arc<Mutex<HashMap<ClientKey, u32>>>,
@@ -183,22 +248,55 @@ mod tests {
     }
 
     #[test]
-    fn guests_are_limited_by_hour_and_day() {
-        let limiter = GuestLimiter::new(2, 3);
+    fn new_characters_are_limited_by_hour_and_day() {
+        let quota = new_characters(2, 3);
         let (a, b) = (key("10.0.0.1"), key("10.0.0.2"));
         let start = Instant::now();
-        assert!(limiter.take(a, start));
-        assert!(limiter.take(a, start));
-        assert!(!limiter.take(a, start));
-        assert!(limiter.take(b, start));
+        assert!(quota.take(a, start));
+        assert!(quota.take(a, start));
+        assert!(!quota.take(a, start));
+        assert!(quota.take(b, start));
 
-        limiter.give_back(a);
-        assert!(limiter.take(a, start));
+        quota.give_back(&a);
+        assert!(quota.take(a, start));
 
-        assert!(limiter.take(a, start + HOUR));
-        assert!(!limiter.take(a, start + HOUR), "하루 한도");
-        assert!(limiter.take(a, start + DAY));
-        assert!(!limiter.state.lock().unwrap().counts.contains_key(&b));
+        assert!(quota.take(a, start + HOUR));
+        assert!(!quota.take(a, start + HOUR), "하루 한도");
+        assert!(quota.take(a, start + DAY));
+        assert!(!quota.lock().counts.contains_key(&b), "지난 것은 잊는다");
+    }
+
+    #[test]
+    fn wrong_passwords_are_limited_by_id_and_by_address() {
+        let limiter = LoginLimiter::new(2, 3);
+        let (a, b) = (key("10.0.0.1"), key("10.0.0.2"));
+        let start = Instant::now();
+        let fail = |client, id, at| {
+            let attempt = limiter.begin(client, id, at);
+            attempt.map(LoginAttempt::failed).is_some()
+        };
+        assert!(fail(a, "hero", start));
+        assert!(fail(b, "hero", start));
+        assert!(!fail(b, "hero", start), "주소를 바꿔도 아이디로 막힌다");
+        assert!(fail(b, "other", start));
+        assert!(
+            fail(b, "third", start),
+            "아이디로 막힌 것은 주소에 세지 않는다"
+        );
+        assert!(!fail(b, "fourth", start), "아이디를 바꿔도 주소로 막힌다");
+        assert!(fail(a, "hero", start + LOGIN_WINDOW));
+    }
+
+    #[test]
+    fn right_passwords_are_not_counted_but_unfinished_ones_are() {
+        let limiter = LoginLimiter::new(1, 9);
+        let (client, now) = (key("10.0.0.1"), Instant::now());
+        for _ in 0..5 {
+            assert!(limiter.begin(client, "hero", now).is_some());
+        }
+        let checking = limiter.begin(client, "hero", now);
+        assert!(checking.is_some());
+        assert!(limiter.begin(client, "hero", now).is_none());
     }
 
     #[test]
