@@ -38,7 +38,8 @@ mod tests {
 
     use super::*;
     use crate::config::StoreConfig;
-    use crate::game::{ClientLink, Game};
+    use crate::desk;
+    use crate::game::{ClientLink, Game, Login};
     use crate::store::TokenHash;
     use crate::test_database::Database;
 
@@ -49,28 +50,36 @@ mod tests {
         let config = StoreConfig::Postgres(Box::new(db.options()));
         let store = Store::open(&config).await.unwrap();
         for name in ["접속중", "오래됨"] {
-            let save = CharacterSave::new_guest(name.to_owned(), 0);
-            store.create_guest(TokenHash::of(name), save).await.unwrap();
+            let save = CharacterSave::new_guest(name.to_owned(), 1);
+            let created = store.create(TokenHash::of(name), &save, None).await;
+            created.unwrap();
         }
-        let online = store.find(&TokenHash::of("접속중")).await.unwrap().unwrap();
+        let token = TokenHash::of("접속중");
+        let online = store.find(token).await.unwrap().unwrap();
 
         let map = Map::load(include_bytes!("../../../shared/map.bin")).unwrap();
         let config = Config {
             max_players: 10,
             seed: 1,
+            boss_first_ticks: None,
         };
         let (saves, _requests) = mpsc::unbounded_channel();
         let (game, commands) = mpsc::channel(8);
         let world = World::new(config, map);
-        let _ended = Game::new(world, saves, Arc::default(), 0)
+        let (desk, _inbox) = desk::open();
+        let _ended = Game::new(world, saves, desk, Arc::default(), 0)
             .spawn(commands)
             .unwrap();
         let (packets, _packets) = mpsc::channel(64);
         let (kick, _kick) = mpsc::channel(1);
         let (reply, joined) = oneshot::channel();
         let join = Command::Join {
-            character: online,
-            save: store.load(online).await.unwrap().unwrap(),
+            login: Box::new(Login {
+                character: online,
+                token,
+                save: store.load(token).await.unwrap().unwrap().0,
+                mute: None,
+            }),
             client: ClientLink {
                 datagrams: false,
                 packets,
@@ -84,6 +93,6 @@ mod tests {
         let long_ago = "UPDATE characters SET last_seen_at = now() - interval '1 year'";
         db.connect().await.execute(long_ago).await.unwrap();
         assert_eq!(delete_stale_guests(&store, &game).await.unwrap(), 1);
-        assert!(store.load(online).await.unwrap().is_some());
+        assert!(store.load(token).await.unwrap().is_some());
     }
 }

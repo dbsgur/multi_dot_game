@@ -9,9 +9,10 @@ fn main() -> Result<()> {
         Err(error) if !error.not_found() => return Err(error).context(".env"),
         _ => {}
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    // 받은 메시지를 통째로 적는 단계를 끈다. 첫 메시지에는 토큰이 들어 있다.
+    let filter = filter.add_directive("tungstenite=debug".parse()?);
+    tracing_subscriber::fmt().with_env_filter(filter).init();
     // WebSocket 접속 하나가 파일 하나를 쓴다. 리눅스 기본값(1,024개)으로는 1,000명을 받지 못한다.
     if let Err(error) = rlimit::increase_nofile_limit(u64::MAX) {
         tracing::warn!(%error, "열 수 있는 파일 수를 늘리지 못했습니다");

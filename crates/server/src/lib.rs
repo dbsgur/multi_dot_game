@@ -5,16 +5,21 @@ mod api;
 mod app;
 mod cleanup;
 mod config;
+mod desk;
 mod game;
 mod limits;
 mod link;
 mod metrics;
+mod moderation;
+mod password;
 mod saver;
+mod secret;
 mod session;
 mod store;
 #[cfg(test)]
 #[path = "../tests/live/database.rs"]
 mod test_database;
+mod text;
 mod tls;
 mod wt;
 
@@ -29,10 +34,11 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::timeout;
-use world::{Map, World};
+use world::{Map, TICKS_PER_SEC, World};
 use wtransport::quinn::{Endpoint, VarInt};
 
 pub use config::{Config, TlsFiles};
+pub use secret::Secret;
 
 use accept::Acceptor;
 use app::{App, WebTransportInfo};
@@ -109,11 +115,15 @@ impl Server {
             world::Config {
                 max_players: config.max_players,
                 seed: getrandom::u64()?,
+                boss_first_ticks: config
+                    .boss_first_seconds
+                    .map(|seconds| seconds.saturating_mul(TICKS_PER_SEC)),
             },
             map,
         );
-        let game_ended =
-            Game::new(world, saves, Arc::clone(&metrics), seq_base).spawn(command_rx)?;
+        let (desk, inbox) = desk::open();
+        let game = Game::new(world, saves, desk, Arc::clone(&metrics), seq_base);
+        let game_ended = game.spawn(command_rx)?;
         let saver = Saver::new(Arc::clone(&store), Arc::clone(&metrics));
         let saver = tokio::spawn(saver.run(save_rx, commands.clone()));
         let app = Arc::new(App::new(
@@ -123,7 +133,7 @@ impl Server {
             commands,
             map_hash,
             web_transport,
-        ));
+        )?);
 
         let mut background = JoinSet::new();
         let tls = match app.config.tls {
@@ -139,6 +149,8 @@ impl Server {
             api::router(Arc::clone(&app))?,
         ));
         background.spawn(cleanup::run(Arc::clone(&app)));
+        background.spawn(desk::run(Arc::clone(&app), inbox));
+        background.spawn(stop_if_taken_over(Arc::clone(&app)));
         if let Some(endpoint) = &endpoint {
             background.spawn(wt::accept(Arc::clone(&app), endpoint.clone()));
         }
@@ -188,6 +200,7 @@ impl Server {
         _ = timeout(SESSIONS_TIMEOUT, self.app.sessions.wait()).await;
 
         self.background.shutdown().await;
+        self.app.store.close().await;
         if let Some(endpoint) = self.endpoint {
             endpoint.close(VarInt::from_u32(0), b"");
             _ = timeout(ENDPOINT_TIMEOUT, endpoint.wait_idle()).await;
@@ -200,6 +213,13 @@ impl Server {
             ),
         }
     }
+}
+
+/// 두 서버가 같은 캐릭터를 저장하면 서로의 것을 덮으므로, 늦게 온 쪽에 넘기고 끝낸다.
+async fn stop_if_taken_over(app: Arc<App>) {
+    app.store.taken_over().await;
+    tracing::error!("다른 서버가 이 DB를 쓰기 시작해 서버를 끕니다");
+    app.tell_game(Command::Shutdown).await;
 }
 
 fn listen(addr: SocketAddr) -> std::io::Result<std::net::TcpListener> {

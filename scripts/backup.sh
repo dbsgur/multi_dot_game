@@ -20,7 +20,7 @@ die() {
 [[ $DB_NAME =~ ^[a-z_][a-z0-9_]*$ ]] || die "DB_NAME이 올바르지 않습니다: $DB_NAME"
 [[ $KEEP =~ ^[1-9][0-9]*$ ]] || die "KEEP은 1 이상의 정수여야 합니다: $KEEP"
 
-# 토큰의 해시와 닉네임이 들어 있으므로 다른 사용자가 읽지 못하게 한다.
+# 비밀번호와 토큰의 해시, 신고된 채팅이 들어 있으므로 다른 사용자가 읽지 못하게 한다.
 umask 077
 mkdir -p "$BACKUP_DIR"
 BACKUP_DIR=$(cd "$BACKUP_DIR" && pwd)
