@@ -12,6 +12,8 @@ use protocol::{
 };
 use serde_json::{Value, json};
 use server::{Config, Server};
+use sqlx::ConnectOptions as _;
+use sqlx::postgres::PgConnectOptions;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -38,8 +40,12 @@ pub fn config() -> Config {
     config_storing_in("MEMORY_STORE", "1")
 }
 
-/// 저장할 곳을 정하는 환경 변수만 다르다.
-pub fn config_storing_in(name: &str, value: &str) -> Config {
+/// 이 데이터베이스에 저장하는 설정.
+pub fn config_on(database: &PgConnectOptions) -> Config {
+    config_storing_in("DATABASE_URL", database.to_url_lossy().as_str())
+}
+
+fn config_storing_in(name: &str, value: &str) -> Config {
     let mut config = Config::from_vars(|asked| (asked == name).then(|| value.to_owned())).unwrap();
     config.http_addr = "127.0.0.1:0".parse().unwrap();
     config.wt_addr = Some("127.0.0.1:0".parse().unwrap());
@@ -58,6 +64,11 @@ pub struct Response {
 impl Response {
     pub fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or_else(|_| panic!("JSON이 아님: {}", self.body))
+    }
+
+    pub fn token(&self) -> String {
+        assert_eq!(self.status, 200, "{}", self.body);
+        self.json()["token"].as_str().unwrap().to_owned()
     }
 
     pub fn error(&self) -> (u16, String) {
@@ -106,17 +117,50 @@ pub async fn get(server: &Server, path: &str) -> Response {
     http(server.http_addr(), "GET", path, "", "").await
 }
 
-pub async fn post_guest(server: &Server, body: Value) -> Response {
-    let headers = "Content-Type: application/json\r\n";
+/// `token`이 비어 있지 않으면 `Authorization`에 넣는다.
+pub async fn post(server: &Server, path: &str, token: &str, body: Value) -> Response {
+    let mut headers = "Content-Type: application/json\r\n".to_owned();
+    if !token.is_empty() {
+        headers += &format!("Authorization: Bearer {token}\r\n");
+    }
     let body = body.to_string();
-    http(server.http_addr(), "POST", "/api/guest", headers, &body).await
+    http(server.http_addr(), "POST", path, &headers, &body).await
+}
+
+pub async fn post_guest(server: &Server, body: Value) -> Response {
+    post(server, "/api/guest", "", body).await
+}
+
+/// 이 컴퓨터에서 `/admin`에 보낸다. `body`가 없으면 읽기만 한다. `path`에 한글을 그대로 써도 된다.
+pub async fn admin(server: &Server, path: &str, body: Option<Value>) -> Response {
+    let encode = |b: u8| match b.is_ascii() {
+        true => char::from(b).to_string(),
+        false => format!("%{b:02X}"),
+    };
+    let path: String = path.bytes().map(encode).collect();
+    match body {
+        Some(body) => post(server, &path, "", body).await,
+        None => get(server, &path).await,
+    }
 }
 
 /// 새 캐릭터의 토큰.
 pub async fn guest(server: &Server, nickname: &str) -> String {
-    let response = post_guest(server, json!({ "nickname": nickname, "job": 0 })).await;
-    assert_eq!(response.status, 200, "{}", response.body);
-    response.json()["token"].as_str().unwrap().to_owned()
+    let response = post_guest(server, json!({ "nickname": nickname, "weapon": 2 })).await;
+    response.token()
+}
+
+/// 가입한 새 캐릭터의 토큰. 비밀번호는 [`PASSWORD`].
+pub async fn member(server: &Server, nickname: &str, id: &str) -> String {
+    let body = json!({ "nickname": nickname, "weapon": 2, "id": id, "password": PASSWORD });
+    post(server, "/api/register", "", body).await.token()
+}
+
+pub const PASSWORD: &str = "correct horse";
+
+pub async fn login(server: &Server, id: &str, password: &str) -> Response {
+    let body = json!({ "id": id, "password": password });
+    post(server, "/api/login", "", body).await
 }
 
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -273,6 +317,16 @@ impl Client {
         }
     }
 
+    /// 받아들여질 때까지 기다리며 한 칸 걷고, 도착한 자리를 돌려준다.
+    pub async fn walk(&mut self, seq: u16, dir: u8) -> (u8, u8) {
+        self.step(seq, dir).await;
+        self.expect("StepAck", |msg| match msg {
+            ServerMsg::StepAck { seq: got, x, y, .. } => (*got == seq).then_some((*x, *y)),
+            _ => None,
+        })
+        .await
+    }
+
     pub async fn step(&mut self, seq: u16, dir: u8) {
         self.send(&ClientMsg::Step { seq, dir }).await;
     }
@@ -294,23 +348,44 @@ impl Client {
             .unwrap_or_else(|_| panic!("{what}이 오지 않음"))
     }
 
+    pub async fn say(&mut self, text: &str) {
+        let text = text.to_owned();
+        self.send(&ClientMsg::Chat { text }).await;
+    }
+
+    /// `part`가 들어 있는 채팅을 기다려 (채널, 글)을 돌려준다.
+    pub async fn hear(&mut self, part: &str) -> (u8, String) {
+        self.expect(part, |msg| match msg {
+            ServerMsg::Chat { channel, text, .. } => {
+                text.contains(part).then(|| (*channel, text.clone()))
+            }
+            _ => None,
+        })
+        .await
+    }
+
     /// 끊길 때까지 기다리고, 받았다면 `Kick`의 이유를 돌려준다.
     pub async fn kicked(&mut self) -> Option<u8> {
+        self.farewell().await.map(|(reason, _)| reason)
+    }
+
+    /// 끊길 때까지 기다리고, 받았다면 `Kick`의 이유와 글을 돌려준다.
+    pub async fn farewell(&mut self) -> Option<(u8, String)> {
         let wait = async { while self.receive().await {} };
         timeout(PATIENCE, wait).await.expect("끊기지 않음");
-        let reasons: Vec<u8> = self
+        let kicks: Vec<(u8, String)> = self
             .inbox
             .drain(..)
             .filter_map(|msg| match msg {
                 ServerMsg::Kick { reason, text } => {
                     assert!(!text.is_empty());
-                    Some(reason)
+                    Some((reason, text))
                 }
                 _ => None,
             })
             .collect();
-        assert!(reasons.len() <= 1);
-        reasons.first().copied()
+        assert!(kicks.len() <= 1);
+        kicks.into_iter().next()
     }
 
     /// `duration` 동안 받은 메시지 전부.

@@ -160,13 +160,14 @@ async fn only_known_pages_may_connect() {
     let preflight = |origin: &str| {
         let headers = format!(
             "Origin: {origin}\r\nAccess-Control-Request-Method: POST\r\n\
-             Access-Control-Request-Headers: content-type\r\n"
+             Access-Control-Request-Headers: authorization,content-type\r\n"
         );
         let addr = server.http_addr();
         async move { http(addr, "OPTIONS", "/api/guest", &headers, "").await.head }
     };
-    let allow = "access-control-allow-origin: https://play.example";
-    assert!(preflight("https://play.example").await.contains(allow));
+    let allowed = preflight("https://play.example").await;
+    assert!(allowed.contains("access-control-allow-origin: https://play.example"));
+    assert!(allowed.contains("access-control-allow-headers: content-type,authorization"));
     assert!(
         !preflight("https://evil.example")
             .await
@@ -279,28 +280,33 @@ async fn guest_api() {
 
     for (body, status, code) in [
         (
-            json!({ "nickname": "가", "job": 0 }),
+            json!({ "nickname": "가", "weapon": 1 }),
             400,
             "invalid_nickname",
         ),
         (
-            json!({ "nickname": "a b", "job": 0 }),
+            json!({ "nickname": "a b", "weapon": 1 }),
             400,
             "invalid_nickname",
         ),
         (
-            json!({ "nickname": "병신", "job": 0 }),
+            json!({ "nickname": "병신", "weapon": 1 }),
             400,
             "banned_nickname",
         ),
         (
-            json!({ "nickname": "나그네", "job": 2 }),
+            json!({ "nickname": "나그네", "weapon": 0 }),
             400,
-            "invalid_job",
+            "invalid_weapon",
         ),
         (json!({ "nickname": "나그네" }), 400, "bad_request"),
         (
-            json!({ "nickname": "x".repeat(5000), "job": 0 }),
+            json!({ "nickname": "나그네", "weapon": 10 }),
+            400,
+            "invalid_weapon",
+        ),
+        (
+            json!({ "nickname": "x".repeat(5000), "weapon": 1 }),
             400,
             "bad_request",
         ),
@@ -308,19 +314,23 @@ async fn guest_api() {
         assert_eq!(post(body).await.error(), (status, code.to_owned()));
     }
 
-    let created = post(json!({ "nickname": "Hero", "job": 1 })).await.json();
+    let created = post(json!({ "nickname": "Hero", "weapon": 9 }))
+        .await
+        .json();
     assert_eq!(created["name"], "Hero");
     assert_eq!(created["token"].as_str().unwrap().len(), 43);
     // 만들지 못한 것은 한도에 세지 않는다.
     for _ in 0..3 {
-        let taken = post(json!({ "nickname": "HERO", "job": 0 })).await;
+        let taken = post(json!({ "nickname": "HERO", "weapon": 1 })).await;
         assert_eq!(taken.error(), (409, "nickname_taken".into()));
     }
     assert_eq!(
-        post(json!({ "nickname": "둘이", "job": 0 })).await.status,
+        post(json!({ "nickname": "둘이", "weapon": 1 }))
+            .await
+            .status,
         200
     );
-    let limited = post(json!({ "nickname": "셋이", "job": 0 })).await;
+    let limited = post(json!({ "nickname": "셋이", "weapon": 1 })).await;
     assert_eq!(limited.error(), (429, "guest_limit".into()));
     assert_eq!(
         get(&server, "/none").await.error(),
@@ -341,7 +351,7 @@ async fn info_reflects_the_settings() {
     assert_eq!(info["map_hash"], world::fnv1a(&map));
     assert_eq!(info["signups_open"], false);
     assert!(info["wt"].is_null());
-    let refused = post_guest(&server, json!({ "nickname": "나그네", "job": 0 })).await;
+    let refused = post_guest(&server, json!({ "nickname": "나그네", "weapon": 1 })).await;
     assert_eq!(refused.error(), (403, "signups_closed".into()));
     assert_eq!(get(&server, "/healthz").await.body, "ok");
     server.shutdown().await.unwrap();

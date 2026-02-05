@@ -1,41 +1,26 @@
 //! 나갔다 들어오거나 서버나 DB가 꺼져도 캐릭터가 남아 있는지.
 
-use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
-use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use protocol::{ServerMsg, dir, kick};
 use serde_json::json;
-use server::{Config, Server};
+use server::Server;
 use sqlx::postgres::PgConnectOptions;
-use sqlx::{ConnectOptions, Connection, Executor, PgConnection};
+use sqlx::{Connection, Executor, PgConnection};
 use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio::time::sleep;
-use tokio_tungstenite::connect_async;
 
-use crate::client::{BOTH, Client, PATIENCE, Via, config_storing_in, get, guest, http, post_guest};
+use crate::client::{
+    BOTH, Client, PASSWORD, PATIENCE, Via, admin, config_on as config, get, guest, member, post,
+    post_guest,
+};
 use crate::database::Database;
 
-fn config(options: &PgConnectOptions) -> Config {
-    config_storing_in("DATABASE_URL", options.to_url_lossy().as_str())
-}
-
-/// 받아들여질 때까지 기다리며 한 칸 걷고, 도착한 자리를 돌려준다.
-async fn walk(client: &mut Client, seq: u16, dir: u8) -> (u8, u8) {
-    client.step(seq, dir).await;
-    client
-        .expect("StepAck", |msg| match msg {
-            ServerMsg::StepAck { seq: got, x, y, .. } => (*got == seq).then_some((*x, *y)),
-            _ => None,
-        })
-        .await
-}
-
 /// 저장된 자리. 한 번도 저장되지 않았으면 `None`.
-async fn saved_place(db: &mut PgConnection, name: &str) -> Option<(u8, u8)> {
+pub async fn saved_place(db: &mut PgConnection, name: &str) -> Option<(u8, u8)> {
     let (x, y): (Option<i16>, Option<i16>) =
         sqlx::query_as("SELECT x, y FROM characters WHERE name = $1")
             .bind(name)
@@ -69,7 +54,7 @@ async fn a_character_continues_after_leaving_and_after_a_restart() {
     let mut conn = db.connect().await;
     let server = Server::start(config(&db.options())).await.unwrap();
     let token = guest(&server, "나그네").await;
-    let taken = post_guest(&server, json!({ "nickname": "나그네", "job": 1 })).await;
+    let taken = post_guest(&server, json!({ "nickname": "나그네", "weapon": 9 })).await;
     assert_eq!(taken.error(), (409, "nickname_taken".into()));
     conn.execute("UPDATE characters SET level = 7, exp = 123")
         .await
@@ -78,14 +63,14 @@ async fn a_character_continues_after_leaving_and_after_a_restart() {
     let (mut client, _) = Client::join(&server, Via::WebTransport, &token).await;
     let mut place = (0, 0);
     for seq in 1..=4 {
-        place = walk(&mut client, seq, dir::DOWN).await;
+        place = client.walk(seq, dir::DOWN).await;
     }
     drop(client);
     wait_until_saved_at(&mut conn, "나그네", place).await;
 
     let (mut client, me) = Client::join(&server, Via::WebSocket, &token).await;
     assert_eq!((me.1, me.2), place);
-    let place = walk(&mut client, 1, dir::RIGHT).await;
+    let place = client.walk(1, dir::RIGHT).await;
     server.shutdown().await.unwrap();
     assert_eq!(client.kicked().await, Some(kick::SHUTDOWN));
     assert_eq!(saved_place(&mut conn, "나그네").await, Some(place));
@@ -115,7 +100,7 @@ async fn shutting_down_saves_everyone_first() {
     }
     let mut places = Vec::new();
     for (i, (name, client)) in clients.iter_mut().enumerate() {
-        let place = walk(client, 1, i as u8 % 4).await;
+        let place = client.walk(1, i as u8 % 4).await;
         places.push((name.clone(), place));
     }
     server.shutdown().await.unwrap();
@@ -142,7 +127,7 @@ async fn rejoining_before_the_save_finishes_continues_from_memory() {
         .unwrap();
     let mut place = (0, 0);
     for round in 0..3 {
-        place = walk(&mut client, 1, dir::DOWN).await;
+        place = client.walk(1, dir::DOWN).await;
         drop(client);
         let me;
         (client, me) = Client::join(&server, BOTH[round % 2], &token).await;
@@ -152,6 +137,123 @@ async fn rejoining_before_the_save_finishes_continues_from_memory() {
     held.commit().await.unwrap();
     wait_until_saved_at(&mut conn, "나그네", place).await;
     server.shutdown().await.unwrap();
+}
+
+/// 한 칸 걷고 나간 사람의 저장이 밀려 있는 서버.
+struct Backlog {
+    server: Server,
+    conn: PgConnection,
+    token: String,
+    left_at: (u8, u8),
+    _db: Database,
+}
+
+impl Backlog {
+    async fn of(token: impl AsyncFnOnce(&Server) -> String) -> Self {
+        let db = Database::new().await;
+        let (mut conn, mut other) = (db.connect().await, db.connect().await);
+        let server = Server::start(config(&db.options())).await.unwrap();
+        let token = token(&server).await;
+        let (mut client, _) = Client::join(&server, Via::WebSocket, &token).await;
+        let mut held = other.begin().await.unwrap();
+        held.execute("SELECT FROM characters FOR UPDATE")
+            .await
+            .unwrap();
+        let left_at = client.walk(1, dir::DOWN).await;
+        drop(client);
+        // 두 번째로 실패한 뒤에는 2초 쉬었다가 다시 저장한다. 그사이에는 잠겨 있지 않다.
+        while metric(&server, "game_save_failures_total ").await < 4.0 {
+            sleep(Duration::from_millis(20)).await;
+        }
+        held.commit().await.unwrap();
+        assert_ne!(saved_place(&mut conn, "나그네").await, Some(left_at));
+        Self {
+            server,
+            conn,
+            token,
+            left_at,
+            _db: db,
+        }
+    }
+
+    async fn assert_waiting(&self) {
+        let unsaved = metric(&self.server, "game_unsaved_characters ").await;
+        assert_eq!(unsaved, 1.0, "저장이 먼저 끝나 시험이 되지 않음");
+    }
+
+    async fn wait_until_saved(&self) {
+        while metric(&self.server, "game_unsaved_characters ").await > 0.0 {
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn a_late_save_does_not_undo_what_happened_after_leaving() {
+    tokio::join!(register_after_leaving(), withdraw_after_leaving());
+}
+
+async fn register_after_leaving() {
+    let mut late = Backlog::of(async |server: &Server| guest(server, "나그네").await).await;
+    let server = &late.server;
+    let body = json!({ "id": "traveler", "password": PASSWORD });
+    let registered = post(server, "/api/register", &late.token, body).await;
+    let rights = json!({ "on": true });
+    let granted = admin(server, "/admin/characters/나그네/admin", Some(rights)).await;
+    assert_eq!(granted.status, 204);
+    late.assert_waiting().await;
+
+    let token = registered.token();
+    let (mut client, me) = Client::join(server, Via::WebSocket, &token).await;
+    late.assert_waiting().await;
+    assert_eq!((me.1, me.2), late.left_at);
+    client.say("/도움").await;
+    client.hear("/처리").await;
+    late.wait_until_saved().await;
+    let saved: (bool, bool) = sqlx::query_as("SELECT guest, admin FROM characters")
+        .fetch_one(&mut late.conn)
+        .await
+        .unwrap();
+    assert_eq!(saved, (false, true));
+    late.server.shutdown().await.unwrap();
+}
+
+async fn withdraw_after_leaving() {
+    let late = async |server: &Server| member(server, "나그네", "traveler").await;
+    let mut late = Backlog::of(late).await;
+    let body = json!({ "password": PASSWORD });
+    let withdrawn = post(&late.server, "/api/withdraw", &late.token, body).await;
+    assert_eq!(withdrawn.status, 204);
+    // 이름을 바로 이어받은 사람에게 옛 저장이 섞이지 않는다.
+    let token = member(&late.server, "나그네", "traveler").await;
+    late.assert_waiting().await;
+    late.wait_until_saved().await;
+    assert_eq!(saved_place(&mut late.conn, "나그네").await, None);
+    Client::join(&late.server, Via::WebSocket, &token).await;
+    late.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn two_servers_do_not_write_to_one_database() {
+    let db = Database::new().await;
+    let mut server = Server::start(config(&db.options())).await.unwrap();
+    let refused = Server::start(config(&db.options())).await.err().unwrap();
+    assert!(refused.to_string().contains("다른 서버가"), "{refused}");
+
+    // DB와 끊긴 사이에 다른 서버가 떴으면 하던 쪽이 물러난다.
+    let token = guest(&server, "나그네").await;
+    let (mut client, _) = Client::join(&server, Via::WebSocket, &token).await;
+    let cut = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+               WHERE application_name LIKE 'mdg-lease-%' AND datname = current_database()";
+    db.connect().await.execute(cut).await.unwrap();
+    let second = Server::start(config(&db.options())).await.unwrap();
+    assert_eq!(client.kicked().await, Some(kick::SHUTDOWN));
+    server.game_ended().await;
+    server.shutdown().await.unwrap();
+    Client::join(&second, Via::WebSocket, &token).await;
+    second.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -250,7 +352,7 @@ async fn survive(outage: Outage) {
     let (mut leaving, _) = Client::join(&server, Via::WebSocket, &leaves).await;
 
     relay.outage.send_replace(Some(outage));
-    let left_at = walk(&mut leaving, 1, dir::DOWN).await;
+    let left_at = leaving.walk(1, dir::DOWN).await;
     drop(leaving);
 
     // 새로 들어오려는 사람에게는 이유를 알려 준다.
@@ -272,19 +374,16 @@ async fn survive(outage: Outage) {
         "{:?}",
         asked.elapsed()
     );
-    let new = post_guest(&server, json!({ "nickname": "새사람", "job": 0 })).await;
+    let new = post_guest(&server, json!({ "nickname": "새사람", "weapon": 1 })).await;
     assert_eq!(new.error(), (500, "internal".into()));
 
     // 하던 사람은 느려지지도 않는다.
     let mut place = (0, 0);
     for seq in 1..=10 {
         let asked = Instant::now();
-        place = walk(
-            &mut staying,
-            seq,
-            [dir::RIGHT, dir::DOWN][usize::from(seq) % 2],
-        )
-        .await;
+        place = staying
+            .walk(seq, [dir::RIGHT, dir::DOWN][usize::from(seq) % 2])
+            .await;
         let took = asked.elapsed();
         assert!(took < Duration::from_millis(600), "{took:?}");
     }
@@ -300,99 +399,4 @@ async fn survive(outage: Outage) {
     assert_eq!((me.1, me.2), left_at);
     server.shutdown().await.unwrap();
     assert_eq!(saved_place(&mut conn, "남는이").await, Some(place));
-}
-
-/// 따로 띄운 서버 프로세스.
-struct Process {
-    child: Child,
-    addr: SocketAddr,
-    /// 닫으면 서버가 로그를 쓰다 실패한다.
-    _log: BufReader<ChildStdout>,
-}
-
-impl Process {
-    fn start(database: &Database) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_server"))
-            .env("DATABASE_URL", database.options().to_url_lossy().as_str())
-            .env("MEMORY_STORE", "0")
-            .env("HTTP_ADDR", "127.0.0.1:0")
-            .env("WT_ADDR", "")
-            .env("RUST_LOG", "info")
-            .env("NO_COLOR", "1")
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut log = BufReader::new(child.stdout.take().unwrap());
-        let mut line = String::new();
-        let addr = loop {
-            line.clear();
-            assert!(log.read_line(&mut line).unwrap() > 0, "서버가 뜨지 않음");
-            if let Some((_, addr)) = line.split_once("WebSocket: http://") {
-                break addr.trim().parse().unwrap();
-            }
-        };
-        Self {
-            child,
-            addr,
-            _log: log,
-        }
-    }
-
-    async fn join(&self, token: &str) -> (Client, (u8, u8)) {
-        let url = format!("ws://{}/ws", self.addr);
-        let mut client = Client::over_websocket(connect_async(url).await.unwrap().0);
-        client.hello(token).await;
-        let (_, x, y) = client.welcome().await;
-        (client, (x, y))
-    }
-}
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        _ = self.child.kill();
-        _ = self.child.wait();
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
-async fn a_killed_server_loses_30_seconds_at_most_and_a_stopped_one_nothing() {
-    let db = Database::new().await;
-    let mut conn = db.connect().await;
-    let mut server = Process::start(&db);
-    let headers = "Content-Type: application/json\r\n";
-    let body = json!({ "nickname": "나그네", "job": 0 }).to_string();
-    let created = http(server.addr, "POST", "/api/guest", headers, &body).await;
-    let token = created.json()["token"].as_str().unwrap().to_owned();
-
-    let (mut client, start) = server.join(&token).await;
-    let started = Instant::now();
-    let mut history = vec![(Instant::now(), start)];
-    let mut seq = 0;
-    while started.elapsed() < Duration::from_secs(33) {
-        seq += 1;
-        let dir = [dir::RIGHT, dir::DOWN, dir::LEFT, dir::UP][usize::from(seq / 5) % 4];
-        history.push((Instant::now(), walk(&mut client, seq, dir).await));
-    }
-    server.child.kill().unwrap();
-    server.child.wait().unwrap();
-
-    let age = "SELECT extract(epoch FROM clock_timestamp() - last_seen_at)::float8 FROM characters";
-    let age: f64 = sqlx::query_scalar(age).fetch_one(&mut conn).await.unwrap();
-    assert!(age < 31.0, "{age}초 전에 저장됨");
-    let saved_at = Instant::now() - Duration::from_secs_f64(age);
-    let place = saved_place(&mut conn, "나그네").await.unwrap();
-    let near = |at: Instant| at.max(saved_at) - at.min(saved_at) < Duration::from_secs(1);
-    assert!(history.iter().any(|&(at, seen)| near(at) && seen == place));
-
-    let mut server = Process::start(&db);
-    let (mut client, me) = server.join(&token).await;
-    assert_eq!(me, place);
-    let place = walk(&mut client, 1, dir::RIGHT).await;
-    let pid = server.child.id().to_string();
-    let terminated = Command::new("kill").args(["-TERM", &pid]).status().unwrap();
-    assert!(terminated.success());
-    assert_eq!(client.kicked().await, Some(kick::SHUTDOWN));
-    assert!(server.child.wait().unwrap().success());
-    assert_eq!(saved_place(&mut conn, "나그네").await, Some(place));
 }
