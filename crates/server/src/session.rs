@@ -11,10 +11,11 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{self, MissedTickBehavior, timeout};
 
 use crate::app::App;
-use crate::game::{ClientLink, Command, Packet, SessionKey};
+use crate::game::{ClientLink, Command, Goodbye, Login, Packet, SessionKey};
 use crate::limits::TokenBucket;
 use crate::link::{PING_EVERY, Received, Sink, Source};
 use crate::metrics::Metrics;
+use crate::moderation::ban_goodbye;
 use crate::store::TokenHash;
 
 /// 접속한 뒤 `Hello`를 보내기까지 기다리는 시간.
@@ -53,7 +54,7 @@ pub async fn serve(app: Arc<App>, mut source: Source, sink: Sink) {
             tokio::select! {
                 violation = read_loop(&app, &mut source, session, pong_tx) => {
                     if let Some(reason) = violation {
-                        _ = kick_tx.try_send(reason);
+                        _ = kick_tx.try_send(reason.into());
                         write.await;
                     }
                 }
@@ -61,7 +62,7 @@ pub async fn serve(app: Arc<App>, mut source: Source, sink: Sink) {
             }
             _ = app.game.send(Command::Leave { session }).await;
         }
-        Ok(Err(Refusal::Kick(reason))) => writer.farewell(reason).await,
+        Ok(Err(Refusal::Kick(goodbye))) => writer.farewell(goodbye).await,
         Ok(Err(Refusal::Failed(error))) => {
             tracing::error!(%error, "로그인 처리 실패");
             writer.login_failed().await;
@@ -75,7 +76,7 @@ pub async fn serve(app: Arc<App>, mut source: Source, sink: Sink) {
 }
 
 enum Refusal {
-    Kick(u8),
+    Kick(Goodbye),
     Failed(anyhow::Error),
 }
 
@@ -86,51 +87,59 @@ impl From<anyhow::Error> for Refusal {
 }
 
 async fn login(app: &App, hello: &[u8], client: ClientLink) -> Result<SessionKey, Refusal> {
+    let refuse = |reason: u8| Refusal::Kick(reason.into());
     // 버전이 다르면 나머지 형식도 다를 수 있으므로 버전부터 본다.
     if let &[HELLO_OP, version, ..] = hello
         && version != PROTOCOL_VERSION
     {
-        return Err(Refusal::Kick(kick::VERSION));
+        return Err(refuse(kick::VERSION));
     }
     let Ok(ClientMsg::Hello { token, .. }) = decode_client(hello) else {
-        return Err(Refusal::Kick(kick::BAD_TOKEN));
+        return Err(refuse(kick::BAD_TOKEN));
     };
-    let character = app
-        .store
-        .find(&TokenHash::of(&token))
-        .await?
-        .ok_or(Refusal::Kick(kick::BAD_TOKEN))?;
+    let token = TokenHash::of(&token);
+    let found = app.store.find(token).await?;
+    let character = found.ok_or_else(|| refuse(kick::BAD_TOKEN))?;
 
-    // 같은 캐릭터의 로그인이 겹치면, 한쪽이 저장소에서 읽는 사이에 다른 쪽이
-    // 들어갔다 나와서 옛 상태로 들어가게 될 수 있다. 한 번에 하나씩 처리한다.
-    let _turn = app.login_turn(character).lock().await;
+    // 같은 캐릭터의 접속이 겹치면, 한쪽이 저장소에서 읽는 사이에 다른 쪽이
+    // 들어갔다 나와서 옛 상태로 들어가게 될 수 있다.
+    let _turn = app.turn(character).await;
 
-    let closed = || Refusal::Kick(kick::SHUTDOWN);
+    let closed = || refuse(kick::SHUTDOWN);
     let (reply, unsaved) = oneshot::channel();
     let evict = Command::Evict { character, reply };
     app.game.send(evict).await.map_err(|_| closed())?;
-    let save = match unsaved.await.map_err(|_| closed())? {
-        Some(save) => save,
-        // 오래 들어오지 않아 방금 지워졌으면 토큰도 함께 사라졌다.
-        None => app
-            .store
-            .load(character)
-            .await?
-            .ok_or(Refusal::Kick(kick::BAD_TOKEN))?,
+    let current = match unsaved.await.map_err(|_| closed())? {
+        // 나간 뒤에 가입하거나 권한이 바뀌었을 수 있다.
+        Some(save) => {
+            let standing = app.store.standing(token).await?;
+            standing.map(|standing| (save, standing))
+        }
+        None => app.store.load(token).await?,
     };
+    // 차례를 기다리는 사이에 지워졌거나 토큰이 무효가 되었다.
+    let (mut save, standing) = current.ok_or_else(|| refuse(kick::BAD_TOKEN))?;
+    if let Some(ban) = &standing.ban {
+        return Err(Refusal::Kick(ban_goodbye(ban)));
+    }
+    save.guest = standing.guest;
+    save.admin = standing.admin;
 
     let (reply, joined) = oneshot::channel();
-    let join = Command::Join {
+    let login = Box::new(Login {
         character,
+        token,
         save,
+        mute: standing.mute,
+    });
+    let join = Command::Join {
+        login,
         client,
         reply,
     };
     app.game.send(join).await.map_err(|_| closed())?;
-    joined
-        .await
-        .map_err(|_| closed())?
-        .ok_or(Refusal::Kick(kick::SERVER_FULL))
+    let session = joined.await.map_err(|_| closed())?;
+    session.ok_or_else(|| refuse(kick::SERVER_FULL))
 }
 
 /// 접속이 끝날 때까지 읽는다. 규칙을 어겨서 끊어야 하면 그 이유를 돌려준다.
@@ -189,7 +198,7 @@ impl Writer {
     async fn run(
         &mut self,
         mut packets: mpsc::Receiver<Packet>,
-        mut kicks: mpsc::Receiver<u8>,
+        mut kicks: mpsc::Receiver<Goodbye>,
         mut pongs: mpsc::Receiver<u32>,
     ) {
         let mut ping = time::interval_at(time::Instant::now() + PING_EVERY, PING_EVERY);
@@ -197,7 +206,7 @@ impl Writer {
         loop {
             let job = tokio::select! {
                 biased;
-                Some(reason) = kicks.recv() => return self.farewell(reason).await,
+                Some(goodbye) = kicks.recv() => return self.farewell(goodbye).await,
                 packet = packets.recv() => match packet {
                     Some(packet) => Job::Packet(packet),
                     None => return,
@@ -216,16 +225,16 @@ impl Writer {
                         None
                     }
                     // 쓰다 만 프레임 뒤에는 아무것도 보낼 수 없으므로 마저 쓸 시간을 준다.
-                    Some(reason) = kicks.recv() => {
+                    Some(goodbye) = kicks.recv() => {
                         let Ok(Ok(())) = timeout(FAREWELL_TIMEOUT, write).await else {
                             return;
                         };
-                        Some(reason)
+                        Some(goodbye)
                     }
                 }
             };
-            if let Some(reason) = kicked {
-                return self.farewell(reason).await;
+            if let Some(goodbye) = kicked {
+                return self.farewell(goodbye).await;
             }
         }
     }
@@ -261,36 +270,22 @@ impl Writer {
         self.frame(frame.into()).await
     }
 
-    async fn farewell(&mut self, reason: u8) {
-        self.goodbye(reason, kick_text(reason)).await;
-    }
-
     /// 우리 쪽 문제로 들여보내지 못했다. 따로 정해진 이유가 없어, 잠시 뒤 다시 접속하라는
     /// 뜻이 같은 `SHUTDOWN`에 문구만 바꿔 보낸다.
     async fn login_failed(&mut self) {
-        let text = "지금은 캐릭터를 불러올 수 없습니다. 잠시 뒤 다시 접속해 주세요.";
-        self.goodbye(kick::SHUTDOWN, text).await;
+        self.farewell(Goodbye {
+            reason: kick::SHUTDOWN,
+            text: "지금은 캐릭터를 불러올 수 없습니다. 잠시 뒤 다시 접속해 주세요.".into(),
+        })
+        .await;
     }
 
-    async fn goodbye(&mut self, reason: u8, text: &str) {
+    async fn farewell(&mut self, Goodbye { reason, text }: Goodbye) {
         let goodbye = async {
-            let text = text.to_owned();
+            let text = text.into_owned();
             self.message(&ServerMsg::Kick { reason, text }).await?;
             self.sink.finish().await
         };
         _ = timeout(FAREWELL_TIMEOUT, goodbye).await;
-    }
-}
-
-fn kick_text(reason: u8) -> &'static str {
-    match reason {
-        kick::BAD_TOKEN => "로그인 정보가 올바르지 않습니다. 처음부터 다시 시작해 주세요.",
-        kick::VERSION => "새 버전이 나왔습니다. 새로고침해 주세요.",
-        kick::REPLACED => "다른 곳에서 접속해 이 접속을 끊었습니다.",
-        kick::RATE_LIMIT => "요청을 너무 많이 보내 접속을 끊었습니다.",
-        kick::SERVER_FULL => "서버가 가득 찼습니다. 잠시 뒤 다시 시도해 주세요.",
-        kick::SHUTDOWN => "서버를 다시 시작합니다. 잠시 뒤 다시 접속해 주세요.",
-        kick::SLOW => "네트워크가 느려 접속이 끊어졌습니다.",
-        _ => "접속이 끊어졌습니다.",
     }
 }

@@ -167,7 +167,7 @@ mod tests {
             seq,
             save: CharacterSave {
                 level,
-                ..CharacterSave::new_guest(String::new(), 0)
+                ..CharacterSave::new_guest(String::new(), 1)
             },
             since: Instant::now(),
         }
@@ -185,8 +185,8 @@ mod tests {
         for i in 1..=PEOPLE {
             let name = format!("사람{i}");
             let token = TokenHash::of(&name);
-            let save = CharacterSave::new_guest(name, 0);
-            store.create_guest(token, save).await.unwrap();
+            let save = CharacterSave::new_guest(name, 1);
+            store.create(token, &save, None).await.unwrap();
         }
         let mut other = db.connect().await;
         let mut held = other.begin().await.unwrap();

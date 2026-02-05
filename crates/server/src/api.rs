@@ -1,36 +1,38 @@
 //! HTTP API와 WebSocket 접속.
 
+mod account;
+mod admin;
+mod error;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::Context;
-use axum::extract::rejection::JsonRejection;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ORIGIN};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{Json, Router};
 use futures_util::StreamExt;
 use protocol::{MAX_CLIENT_FRAME, PROTOCOL_VERSION};
-use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 use tower_http::cors::CorsLayer;
-use world::CharacterSave;
 
 use crate::REQUEST_TIMEOUT;
 use crate::app::App;
+use crate::config::is_local_host;
 use crate::limits::ClientKey;
 use crate::link::{Sink, Source};
 use crate::metrics::Transport;
 use crate::session;
-use crate::store::{Created, TokenHash, new_token};
+use error::ApiError;
 
 const MAX_BODY: usize = 1024;
 /// 기본값(128KiB)은 접속마다 미리 잡히므로 작은 메시지에 맞춰 줄인다.
@@ -47,14 +49,19 @@ pub fn router(app: Arc<App>) -> anyhow::Result<Router> {
     let cors = CorsLayer::new()
         .allow_origin(origins)
         .allow_methods([Method::GET, Method::POST])
-        .allow_headers([CONTENT_TYPE])
+        .allow_headers([CONTENT_TYPE, AUTHORIZATION])
         .max_age(Duration::from_secs(3600));
+    let only_operators = middleware::from_fn_with_state(Arc::clone(&app), only_operators);
+    let operators = Router::new()
+        .route("/metrics", get(metrics))
+        .nest("/admin", admin::routes())
+        .layer(only_operators);
 
     Ok(Router::new()
         .route("/api/info", get(info))
-        .route("/api/guest", post(create_guest))
+        .nest("/api", account::routes())
+        .merge(operators)
         .route("/healthz", get(health))
-        .route("/metrics", get(metrics))
         .route("/ws", get(open_websocket))
         .fallback(async || ApiError::NOT_FOUND)
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -63,97 +70,60 @@ pub fn router(app: Arc<App>) -> anyhow::Result<Router> {
         .with_state(app))
 }
 
-#[derive(Debug)]
-struct ApiError {
-    status: StatusCode,
-    code: &'static str,
-    message: &'static str,
-}
-
-impl ApiError {
-    const NOT_FOUND: Self = Self::new(StatusCode::NOT_FOUND, "not_found", "없는 주소입니다.");
-    const BAD_REQUEST: Self = Self::new(
-        StatusCode::BAD_REQUEST,
-        "bad_request",
-        "요청 형식이 올바르지 않습니다.",
-    );
-    const TIMEOUT: Self = Self::new(
-        StatusCode::REQUEST_TIMEOUT,
-        "timeout",
-        "요청이 너무 오래 걸려 끊었습니다.",
-    );
-    const SIGNUPS_CLOSED: Self = Self::new(
-        StatusCode::FORBIDDEN,
-        "signups_closed",
-        "지금은 새 캐릭터를 만들 수 없습니다.",
-    );
-    const INVALID_NICKNAME: Self = Self::new(
-        StatusCode::BAD_REQUEST,
-        "invalid_nickname",
-        "닉네임은 한글, 영문, 숫자로 2~8자여야 합니다.",
-    );
-    const BANNED_NICKNAME: Self = Self::new(
-        StatusCode::BAD_REQUEST,
-        "banned_nickname",
-        "쓸 수 없는 말이 들어 있는 닉네임입니다.",
-    );
-    const NICKNAME_TAKEN: Self = Self::new(
-        StatusCode::CONFLICT,
-        "nickname_taken",
-        "이미 쓰고 있는 닉네임입니다.",
-    );
-    const INVALID_JOB: Self = Self::new(StatusCode::BAD_REQUEST, "invalid_job", "없는 직업입니다.");
-    const GUEST_LIMIT: Self = Self::new(
-        StatusCode::TOO_MANY_REQUESTS,
-        "guest_limit",
-        "캐릭터를 너무 많이 만들었습니다. 나중에 다시 시도해 주세요.",
-    );
-    const CONNECTION_LIMIT: Self = Self::new(
-        StatusCode::TOO_MANY_REQUESTS,
-        "connection_limit",
-        "같은 곳에서 너무 많이 접속했습니다.",
-    );
-    const FORBIDDEN_ORIGIN: Self = Self::new(
-        StatusCode::FORBIDDEN,
-        "forbidden_origin",
-        "허용되지 않은 웹 페이지입니다.",
-    );
-    const UNAUTHORIZED: Self =
-        Self::new(StatusCode::UNAUTHORIZED, "unauthorized", "권한이 없습니다.");
-    const INTERNAL: Self = Self::new(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "internal",
-        "서버에 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.",
-    );
-
-    const fn new(status: StatusCode, code: &'static str, message: &'static str) -> Self {
-        Self {
-            status,
-            code,
-            message,
-        }
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let body = json!({ "error": self.code, "message": self.message });
-        (self.status, Json(body)).into_response()
-    }
-}
-
-impl From<anyhow::Error> for ApiError {
-    fn from(error: anyhow::Error) -> Self {
-        tracing::error!(%error, "API 처리 실패");
-        Self::INTERNAL
-    }
-}
-
 /// 본문을 조금씩 보내며 연결을 붙잡고 있지 못하게 한다.
 async fn limit_time(request: Request, next: Next) -> Result<Response, ApiError> {
     timeout(REQUEST_TIMEOUT, next.run(request))
         .await
         .map_err(|_| ApiError::TIMEOUT)
+}
+
+/// 도중에 요청이 끊겨도 `work`를 끝까지 한다. 저장소만 바꾸고 게임에 알리지 못하면
+/// 탈퇴한 캐릭터가 계속 돌아다니는 일이 생긴다.
+async fn finish<T: Send + 'static, E: Into<ApiError> + Send + 'static>(
+    work: impl Future<Output = Result<T, E>> + Send + 'static,
+) -> Result<T, ApiError> {
+    let done = tokio::spawn(work).await;
+    done.map_err(anyhow::Error::from)?.map_err(Into::into)
+}
+
+/// `Authorization: Bearer` 뒤의 토큰.
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    // `to_str`은 ASCII가 아닌 `ADMIN_TOKEN`을 받지 않는다.
+    let value = std::str::from_utf8(headers.get(AUTHORIZATION)?.as_bytes()).ok()?;
+    value.strip_prefix("Bearer ")
+}
+
+/// 운영자만 볼 수 있는 주소.
+async fn only_operators(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let headers = request.headers();
+    let allowed = match &app.config.admin_token {
+        Some(token) => bearer(headers).is_some_and(|given| {
+            // 해시를 비교하면 걸리는 시간으로 토큰을 알아낼 수 없다.
+            Sha256::digest(given) == Sha256::digest(token.expose())
+        }),
+        None => {
+            // 남에게 연 서버라면 앞에 둔 프록시 때문에 모두가 이 컴퓨터에서 온 것으로 보인다.
+            app.config.is_local()
+                && peer.ip().to_canonical().is_loopback()
+                && !comes_from_a_page(headers)
+        }
+    };
+    if !allowed {
+        return Err(ApiError::UNAUTHORIZED);
+    }
+    Ok(next.run(request).await)
+}
+
+/// 이 컴퓨터의 브라우저에 열린 다른 웹 페이지가 몰래 보낸 요청인지. 도메인을 이 컴퓨터의
+/// 주소로 바꿔치기한 페이지는 `Host`가 다르다.
+fn comes_from_a_page(headers: &HeaderMap) -> bool {
+    let host = headers.get(HOST).and_then(|host| host.to_str().ok());
+    headers.contains_key(ORIGIN) || !host.is_some_and(is_local_host)
 }
 
 #[derive(Serialize)]
@@ -176,73 +146,12 @@ async fn info(State(app): State<Arc<App>>) -> Json<Info> {
         protocol: PROTOCOL_VERSION,
         map_hash: app.map_hash,
         online: app.metrics.online.load(Relaxed),
-        signups_open: app.config.signups_open,
+        signups_open: app.signups_open.load(Relaxed),
         wt: app.web_transport.as_ref().map(|wt| WtInfo {
             url: wt.url.clone(),
             cert_hash: wt.cert_hash(),
         }),
     })
-}
-
-#[derive(Deserialize)]
-struct GuestRequest {
-    nickname: String,
-    job: u8,
-}
-
-#[derive(Serialize)]
-struct Guest {
-    token: String,
-    name: String,
-}
-
-async fn create_guest(
-    State(app): State<Arc<App>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    request: Result<Json<GuestRequest>, JsonRejection>,
-) -> Result<Json<Guest>, ApiError> {
-    let Json(GuestRequest { nickname, job }) = request.map_err(|_| ApiError::BAD_REQUEST)?;
-    if !app.config.signups_open {
-        return Err(ApiError::SIGNUPS_CLOSED);
-    }
-    if !is_valid_nickname(&nickname) {
-        return Err(ApiError::INVALID_NICKNAME);
-    }
-    if app.words.contains(&nickname) {
-        return Err(ApiError::BANNED_NICKNAME);
-    }
-    if job > 1 {
-        return Err(ApiError::INVALID_JOB);
-    }
-
-    let client = ClientKey::from(peer.ip());
-    if !app.guests.take(client, Instant::now()) {
-        return Err(ApiError::GUEST_LIMIT);
-    }
-    let token = new_token()?;
-    let save = CharacterSave::new_guest(nickname.clone(), job);
-    match app.store.create_guest(TokenHash::of(&token), save).await {
-        Ok(Created::Yes) => Ok(Json(Guest {
-            token,
-            name: nickname,
-        })),
-        Ok(Created::NameTaken) => {
-            app.guests.give_back(client);
-            Err(ApiError::NICKNAME_TAKEN)
-        }
-        Err(error) => {
-            app.guests.give_back(client);
-            Err(error.into())
-        }
-    }
-}
-
-/// 한글은 완성된 글자만 받는다.
-fn is_valid_nickname(name: &str) -> bool {
-    (2..=8).contains(&name.chars().count())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || ('가'..='힣').contains(&c))
 }
 
 async fn health(State(app): State<Arc<App>>) -> Result<&'static str, StatusCode> {
@@ -252,24 +161,9 @@ async fn health(State(app): State<Arc<App>>) -> Result<&'static str, StatusCode>
     Ok("ok")
 }
 
-async fn metrics(
-    State(app): State<Arc<App>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
-    let allowed = match &app.config.admin_token {
-        Some(token) => headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
-            // 해시를 비교하면 걸리는 시간으로 토큰을 알아낼 수 없다.
-            .is_some_and(|given| Sha256::digest(given) == Sha256::digest(token)),
-        None => peer.ip().to_canonical().is_loopback(),
-    };
-    if !allowed {
-        return Err(ApiError::UNAUTHORIZED);
-    }
+async fn metrics(State(app): State<Arc<App>>) -> Response {
     let content_type = [(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")];
-    Ok((content_type, app.metrics.render()).into_response())
+    (content_type, app.metrics.render()).into_response()
 }
 
 async fn open_websocket(
@@ -305,29 +199,4 @@ async fn open_websocket(
                 drop((gauge, permit));
             })
         }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nickname_rules() {
-        for ok in ["가나", "검객1", "Hero", "가나다라마바사아", "12"] {
-            assert!(is_valid_nickname(ok), "{ok}");
-        }
-        for bad in [
-            "",
-            "가",
-            "가나다라마바사아자",
-            "가 나",
-            "ㅋㅋ",
-            "가나!",
-            "名前",
-            "가\u{200B}나",
-            "\u{1100}\u{1161}\u{1102}\u{1161}",
-        ] {
-            assert!(!is_valid_nickname(bad), "{bad:?}");
-        }
-    }
 }
