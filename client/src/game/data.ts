@@ -1,45 +1,131 @@
-import jobData from '@shared/data/jobs.json' with { type: 'json' };
+import itemData from '@shared/data/items.json' with { type: 'json' };
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
+import shopData from '@shared/data/shop.json' with { type: 'json' };
 import skillData from '@shared/data/skills.json' with { type: 'json' };
+import weaponData from '@shared/data/weapons.json' with { type: 'json' };
 
-export type Job = (typeof jobData.jobs)[number];
+/** 무기의 종류. 손에 든 무기의 종류가 능력치와 스킬을 정한다. */
+export type Weapon = (typeof weaponData.weapons)[number];
+
+export interface SkillEffect {
+  kind: string;
+  /** `target`은 맞은 적이나 고른 사람, `self`는 나, `allies`는 범위 안의 모든 유저. */
+  to: string;
+  value: number;
+  ms: number;
+}
 
 export interface Skill {
   id: number;
   key: string;
   name: string;
-  job: number;
-  slot: number;
-  /** 이 레벨부터 쓸 수 있다. */
-  level: number;
+  weapon: number;
+  order: number;
+  unlock: string;
   mp: number;
-  /** `enemy`면 대상을 골라야 하고, `self`면 내 자리에서 쓴다. */
+  cooldown_ms: number;
   target: string;
   range: number;
-  radius: number;
+  shape: string;
+  size: number;
+  hits: number;
   power: number;
-  cooldown_ms: number;
-  heal?: number | undefined;
-  duration_ms?: number | undefined;
+  effects: SkillEffect[];
   desc: string;
 }
 
-export const MAX_LEVEL = 30;
+export interface Item {
+  id: number;
+  key: string;
+  name: string;
+  tier: number;
+  /** `GRADES`의 순서. */
+  grade: number;
+  slot: string;
+  /** 무기가 아니면 null. */
+  weapon: number | null;
+  level: number;
+  atk: number;
+  def: number;
+  hp: number;
+  mp: number;
+  sell_price: number;
+}
 
-const JOBS = new Map(jobData.jobs.map((job) => [job.id, job]));
-const DEFAULT_JOB = jobData.jobs[0]!;
+/** 스킬이 열리는 조건. `level`은 그 레벨, `focus`는 그 무기에 쌓인 전념의 수. */
+export type Unlock = { by: 'start' } | { by: 'level'; level: number } | { by: 'focus'; count: number };
+
+export const MAX_LEVEL = 30;
+export const SKILL_REST_MS = weaponData.skill_rest_ms;
+export const SWAP_COOLDOWN_MS = weaponData.swap_cooldown_ms;
+export const FOCUS = weaponData.focus;
+export const ROLES: Readonly<Record<string, string>> = weaponData.roles;
+export const WEAPONS: readonly Weapon[] = weaponData.weapons;
+export const GRADES: readonly string[] = itemData.grades;
+export const BAG = {
+  size: itemData.inventory_size,
+  warnAt: itemData.inventory_warn_at,
+  autoSellRatio: itemData.auto_sell_ratio,
+};
+export const SHOP = shopData;
+export const BOSS = monsterData.boss;
 
 export const MONSTERS = new Map(
   [...monsterData.monsters, monsterData.boss].map((monster) => [monster.id, monster]),
 );
-
+export const ITEMS = new Map(itemData.items.map((item): [number, Item] => [item.id, item]));
 export const SKILLS = new Map(skillData.skills.map((skill): [number, Skill] => [skill.id, skill]));
 
-export function jobOf(id: number): Job {
-  return JOBS.get(id) ?? DEFAULT_JOB;
+/** 숫자 키의 순서대로 늘어놓은 무기마다의 스킬. */
+const SKILLS_BY_WEAPON = new Map(
+  WEAPONS.map(({ id }) => {
+    const mine = [...SKILLS.values()].filter(({ weapon }) => weapon === id);
+    return [id, skillData.key_order.map((order) => mine.find((skill) => skill.order === order)!)];
+  }),
+);
+
+/** `kind`는 무기의 종류 1~9. */
+export function weaponOf(kind: number): Weapon {
+  return WEAPONS[kind - 1] ?? WEAPONS[0]!;
 }
 
-/** 단추 순서대로. */
-export function skillsOf(job: number): Skill[] {
-  return [...SKILLS.values()].filter((skill) => skill.job === job).sort((a, b) => a.slot - b.slot);
+/** 무기 item의 종류. 무기가 아니거나 모르는 item이면 첫째 종류로 본다. */
+export function kindOf(item: number): number {
+  return ITEMS.get(item)?.weapon ?? 1;
+}
+
+/** 숫자 키 1~8의 순서대로. */
+export function skillsOf(kind: number): readonly Skill[] {
+  return SKILLS_BY_WEAPON.get(weaponOf(kind).id)!;
+}
+
+export function unlockOf({ unlock }: Skill): Unlock {
+  const step = Number(unlock.at(-1));
+  if (unlock.startsWith('level')) return { by: 'level', level: step * FOCUS.levels_per_band };
+  if (unlock.startsWith('focus')) return { by: 'focus', count: step };
+  return { by: 'start' };
+}
+
+/** `focus`는 이 스킬의 무기에 쌓인 전념의 수. */
+export function isUnlocked(skill: Skill, level: number, focus: number): boolean {
+  const unlock = unlockOf(skill);
+  if (unlock.by === 'level') return level >= unlock.level;
+  return unlock.by === 'start' || focus >= unlock.count;
+}
+
+/** 강화한 만큼 더한 능력치. `docs/weapons.md`의 "강화"와 같은 정수 계산이다. */
+export function powerOf(item: Item, plus: number): Pick<Item, 'atk' | 'def' | 'hp' | 'mp'> {
+  const { bonus_per_plus, main_min_per_plus } = SHOP.enhance;
+  const percent = Math.round(bonus_per_plus * 100);
+  const grow = (base: number, main: boolean) => {
+    if (base === 0) return 0;
+    const step = main ? Math.max(base * percent, main_min_per_plus * 100) : base * percent;
+    return base + Math.ceil((step * plus) / 100);
+  };
+  return {
+    atk: grow(item.atk, item.slot === 'weapon'),
+    def: grow(item.def, item.slot === 'armor'),
+    hp: grow(item.hp, false),
+    mp: grow(item.mp, false),
+  };
 }
