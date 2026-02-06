@@ -25,11 +25,40 @@
 
 1. `GET /api/info` → `{ protocol, map_hash, online, signups_open, wt: { url, cert_hash } | null }`.
    `cert_hash`는 개발용 자체 서명 인증서일 때만 들어 있는 SHA-256의 base64이고, 브라우저의 `serverCertificateHashes`에 넣는다.
-2. `POST /api/guest` `{ nickname, job }` → `{ token, name }`. 이미 토큰이 있으면 건너뛴다.
+2. `POST /api/guest` `{ nickname, weapon }` → `{ token, name }`. 이미 토큰이 있으면 건너뛰고, 가입한 사람은 로그인해서 받는다.
 3. WebTransport로 접속하고 3초 안에 안 되면 WebSocket(`/ws`)으로 넘어간다.
 4. 첫 메시지로 `Hello { version, token }`. 5초 안에 안 오면 끊는다. 성공하면 `Welcome`, 실패하면 `Kick` 후 종료.
 
-오류 응답은 `{ "error": "<code>", "message": "<한국어>" }` 형식이다.
+### HTTP API
+
+토큰은 `Authorization: Bearer <토큰>`으로 보낸다. 오류 응답은 `{ "error": "<code>", "message": "<한국어>" }` 형식이고, `message`는 그대로 화면에 보여 줄 수 있다.
+
+| 요청 | 본문 | 답 |
+|---|---|---|
+| `POST /api/guest` | `{ nickname, weapon }` | `{ token, name }` |
+| `POST /api/register` | `{ id, password }`와 게스트의 토큰 → 하던 캐릭터로 가입. 옛 토큰은 무효 | `{ token, name }` |
+| `POST /api/register` | `{ id, password, nickname, weapon }`, 토큰 없이 → 새 캐릭터 | `{ token, name }` |
+| `POST /api/login` | `{ id, password }` | `{ token, name }` |
+| `POST /api/logout` | 토큰 | 204. 그 토큰만 무효 |
+| `POST /api/password` | `{ old, new }`와 토큰 | `{ token }`. 나머지 토큰은 무효 |
+| `POST /api/withdraw` | `{ password }`와 토큰 | 204 |
+
+운영 API는 `ADMIN_TOKEN`을 토큰으로 보낸다. `/metrics`도 같다. `ADMIN_TOKEN`을 정하지 않으면 개발할 때, 곧 `ALLOWED_ORIGINS`가 모두 이 컴퓨터의 주소일 때 이 컴퓨터에서 브라우저 없이 보낸 것만 받는다.
+
+| 요청 | 본문 | 답 |
+|---|---|---|
+| `GET /admin/reports` | | `{ total, reports }`. 처리하지 않은 것을 오래된 것부터 100개 |
+| `POST /admin/reports/{번호}/close` | | 204 |
+| `GET /admin/characters/{이름}` | | 레벨, 아이디, 접속 여부, 정지와 채금 등 |
+| `POST /admin/characters/{이름}/kick` | `{ reason }` | 204 |
+| `POST /admin/characters/{이름}/ban`, `…/mute` | `{ minutes, reason }`. 0분이면 푼다 | 204 |
+| `POST /admin/characters/{이름}/admin` | `{ on }` | 204 |
+| `POST /admin/characters/{이름}/password` | | `{ password }`. 임시 비밀번호 |
+| `POST /admin/notice` | `{ text }` | 204 |
+| `POST /admin/signups` | `{ open }`. 서버를 다시 켜면 `SIGNUPS_OPEN`으로 돌아간다 | 204 |
+| `GET /admin/log` | | 운영자가 한 일을 최근 것부터 200개 |
+
+`reason`은 비워도 된다. 주소의 이름은 한글 그대로 적거나 `%EB%82%98`처럼 바꿔 적는다.
 
 ### 한도
 
@@ -38,8 +67,10 @@
 - 게임 접속은 IP마다 `MAX_CONNECTIONS_PER_IP`개. WebTransport는 `Hello`가 오기 전, QUIC 연결이 맺어질 때부터 센다.
 - HTTP 연결은 IP마다 그 4배까지. WebSocket으로 바뀐 연결은 게임 접속으로만 센다.
 - HTTP 요청은 10초 안에 끝나지 않으면 끊는다. 본문을 받던 중이면 408로 답한다.
+- 비밀번호를 틀리면 아이디마다(`LOGIN_FAILURES_PER_ID`), IP마다(`LOGIN_FAILURES_PER_IP`) 15분 동안 센다. 없는 아이디도 똑같이 센다. 토큰이 있는 사람의 접속은 막지 않는다.
+- 비밀번호 해시는 동시에 2개, 기다리는 것은 30개, IP 하나에서 함께 4개까지만 받는다. 넘으면 `busy`로 답한다.
 - 접속마다 받는 메시지 수를 제한한다(`MESSAGES_PER_SEC`). WebSocket ping과 pong도 센다.
-- 채팅과 걷기의 제한, 공격과 스킬의 대기 시간, 맞은 뒤 회복을 기다리는 시간은 캐릭터가 나간 뒤에도 30초 동안 기억한다. 다시 접속해도 풀리지 않는다.
+- 채팅과 걷기의 제한, 공격과 스킬의 대기 시간, 맞은 뒤 회복을 기다리는 시간은 캐릭터가 나간 뒤에도 1분 동안 기억한다. 다시 접속해도 풀리지 않는다.
 
 ## 전송 형식
 
@@ -78,15 +109,20 @@
 - 게임 루프는 전용 OS 스레드에서 100ms 고정 간격으로 돈다. 밀리면 최대 5틱까지만 따라잡고 나머지는 버린다.
 - 접속 작업 → 루프: 하나의 채널로 명령(접속, 메시지, 종료, 운영자 명령)을 보낸다.
 - 루프 → 접속 작업: 사람마다 크기가 정해진 채널에 `try_send`. 가득 차면 `SLOW`로 끊는다. 루프는 절대 기다리지 않는다.
+- 신고와 운영자의 `/` 명령은 저장소를 기다려야 하므로 루프 밖의 창구(`desk.rs`)에 맡기고, 결과는 명령으로 돌려받아 본인에게만 알린다. 줄이 가득 차면 바로 거절한다.
+- 한 캐릭터의 접속, 가입, 비밀번호 변경, 탈퇴, 정지는 한 번에 하나씩 한다(`App::turn`). 저장소를 바꾸고 루프에 알릴 때까지 차례를 쥐고 있어서, 그사이에 접속한 쪽이 옛 상태로 들어가지 않는다.
 - 저장은 채널로 넘기고, 저장이 끝났다는 답을 받을 때까지 나간 캐릭터를 메모리에 들고 있는다.
   다시 접속하면 DB가 아니라 이 메모리 값을 쓴다(저장 전에 재접속해 옛 상태로 돌아가는 것을 막음).
+  다만 게스트·운영자 여부와 정지·채금은 언제나 DB의 것을 쓴다. 저장은 이 값들을 건드리지 않고, 지워진 캐릭터를 되살리지도 않는다.
 
 ## 켜고 끄기
 
 - SIGTERM이나 SIGINT를 받으면 모두 내보내고 남은 것을 저장한 뒤 끝난다. DB가 답하지 않으면 20초까지 다시 시도하고, 그래도 안 되면 종료 코드 1로 끝난다.
   그래서 25초는 기다려야 한다. `docker stop`은 기본이 10초이므로 `-t 30`을 준다.
 - 강제로 끄거나 죽으면 마지막 저장 뒤의 것, 최대 30초치를 잃는다.
-- 서버 두 대가 같은 DB를 쓰는 것은 막지 않는다. 이전 서버가 완전히 끝난 뒤 새 서버를 켠다.
+- DB 하나는 서버 하나만 쓴다. 켤 때 advisory lock을 잡고, 다른 서버가 쓰고 있으면 5초 기다렸다가 이유를 적고 끝난다.
+  컴퓨터째 사라진 서버의 잠금은 25초쯤 뒤에 풀린다. DB와 끊긴 사이에 다른 서버가 잠금을 잡았으면, 먼저 있던 서버가 모두 내보내고 끝난다.
+- `CERT_FILE` 없이 루프백이 아닌 `HTTP_ADDR`로는 시작하지 않는다. 앞에서 TLS를 풀어 주는 서버가 있을 때만 `ALLOW_INSECURE=1`로 연다.
 
 ## 설정
 
