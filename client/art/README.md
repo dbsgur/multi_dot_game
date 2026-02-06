@@ -12,7 +12,7 @@ node client/art/build.mjs
 | `client/art/preview.png` | 전체 그림을 4배로 늘리고 이름을 붙인 검토용 |
 | `client/art/scene.png` | 실제 화면처럼 배치해 본 검토용. 게임에는 쓰지 않는다 |
 
-`shared/data`의 타일, 몬스터, 아이템, 스킬, 직업이나 무기, 지속 효과 중 그림이 없는 것이 있으면 오류로 끝난다.
+`shared/data`의 타일, 몬스터, 아이템, 스킬, 무기, 지속 효과 중 그림이 없는 것이 있으면 오류로 끝난다.
 아직 `shared/data`에 넣지 않은 데이터는 폴더를 `ART_DATA`로 넘기면 함께 검사한다. 예: `ART_DATA=/tmp/next/data node client/art/build.mjs`
 
 ## 불러오기
@@ -57,7 +57,6 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 - `player/<무기>/attack/<down|up|side>`: 한 장. 높이는 24 그대로이고 무기가 나간 만큼 옆으로 넓다(16~32). 몸이 제자리에 오도록 `anchor.x`가 0.5가 아닌 것이 많으니 꼭 `anchor`대로 놓는다. 뒤집을 때도 그 기준점으로 뒤집으면 맞는다.
 - `player/dead`: 무기에 상관없이 같다. 떠오르는 혼불이다.
 - `side`는 왼쪽을 본다. 오른쪽은 `scale.x = -1`.
-- `player/swordsman`, `player/mage`는 직업이 있던 때의 그림이다. 무기로 바꾼 뒤에는 `sprites/players.mjs`에서 지운다.
 
 얼굴, 피부색, 몸 비율은 무기가 바뀌어도 같고 머리와 옷과 무기만 바뀐다. 1배에서는 머리 모양과 옷 색으로 알아보게 했다.
 

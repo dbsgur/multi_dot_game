@@ -1,6 +1,6 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 import { lambert, tone } from '../lib/shading.mjs';
-import { staffs } from './items.mjs';
+import { staffs } from './staff-icons.mjs';
 
 /**
  * 무기 아이콘 54개. 무기마다 모양 하나를 그리고 재료로 색을, 단계로 장식을 바꾼다.

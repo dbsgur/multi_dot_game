@@ -1,12 +1,11 @@
 import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
+import { deadPlayer } from './heroes/dead.mjs';
 import { heroes } from './heroes/index.mjs';
 import { consumables, itemIcon } from './items.mjs';
 import { monsters } from './monsters.mjs';
-import { deadPlayer, players } from './players.mjs';
 import { props } from './props.mjs';
 import { GROUNDED, skillEffects } from './skill-fx.mjs';
-import { skillIcons } from './skills.mjs';
 import { statusIcons } from './status.mjs';
 import { tiles } from './tiles.mjs';
 import { ui } from './ui.mjs';
@@ -30,10 +29,6 @@ export function collectFrames(items) {
   for (const [key, list] of Object.entries(tiles)) list.forEach((c, i) => add(variantName(`tile/${key}`, i), c, TOP_LEFT));
   for (const [key, list] of Object.entries(props)) list.forEach((c, i) => add(variantName(`prop/${key}`, i), c, FEET));
 
-  for (const [job, { attack, ...walks }] of Object.entries(players)) {
-    for (const [facing, list] of Object.entries(walks)) list.forEach((c, i) => add(`player/${job}/${facing}/${i}`, c, FEET));
-    for (const [facing, canvas] of Object.entries(attack)) add(`player/${job}/attack/${facing}`, canvas, FEET);
-  }
   add('player/dead', deadPlayer, FEET);
   for (const [weapon, { attack, ...walks }] of Object.entries(heroes)) {
     for (const [facing, list] of Object.entries(walks)) list.forEach((c, i) => add(`player/${weapon}/${facing}/${i}`, c, FEET));
@@ -49,7 +44,7 @@ export function collectFrames(items) {
   }
   for (const [key, canvas] of Object.entries(weaponIcons)) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(consumables)) add(`item/${key}`, canvas, TOP_LEFT);
-  for (const [key, canvas] of Object.entries({ ...skillIcons, ...weaponSkillIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries(weaponSkillIcons)) add(`skill/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(statusIcons)) add(`status/${key}`, canvas, TOP_LEFT);
 
   for (const [key, list] of Object.entries({ ...effects, ...skillEffects })) {

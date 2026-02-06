@@ -33,8 +33,7 @@ function readData(directory) {
   };
   return {
     tiles: read('tiles').tiles ?? [],
-    // 직업에서 무기로 바뀌는 동안에는 둘 중 있는 쪽을 검사한다.
-    looks: [...(read('jobs').jobs ?? []), ...(read('weapons').weapons ?? [])],
+    looks: read('weapons').weapons ?? [],
     boss: read('monsters').boss,
     monsters: read('monsters').monsters ?? [],
     items: read('items').items ?? [],
