@@ -1,15 +1,15 @@
 import { type Container, Sprite } from 'pixi.js';
-import type { Effect, EffectKind } from '../game/effects';
+import type { Effect } from '../game/effects';
+import { FX, type FxArt, type FxKind, frameAt } from '../game/fx';
 import type { Character, World } from '../game/world';
-import { FX_FRAMES, fxName } from './sheet';
+import { fxName } from './sheet';
 import type { SheetTextures } from './textures';
 import { type Camera, TILE_PX } from './viewport';
 
-/** 얼음은 앞 두 장으로 퍼지고, 세 번째 장으로 머물다 마지막 장으로 끝난다. */
-const ICE_SPREAD_MS = 80;
-const ICE_MELT_MS = 250;
 /** 캐릭터를 따라다니는 이펙트를 몸 가운데에 맞추는 높이. */
 const BODY_LIFT_PX = 10;
+/** 나와 상관없는 싸움은 이만큼 옅게 그린다. */
+const FAINT_ALPHA = 0.55;
 
 /** 잠깐 보이는 이펙트들. 스프라이트는 만들어 둔 것을 돌려 쓴다. */
 export class EffectLayer {
@@ -26,10 +26,13 @@ export class EffectLayer {
     this.floor.begin();
     this.air.begin();
     for (const effect of world?.effects.list ?? []) {
-      if (now < effect.start || now >= effect.end) continue;
-      const pool = effect.kind === 'ice' ? this.floor : this.air;
-      const sprite = pool.take(frameOf(effect, now));
-      sprite.rotation = effect.angle;
+      const { kind, start, end } = effect;
+      if (now < start || now >= end) continue;
+      const pool = artOf(kind).floor ? this.floor : this.air;
+      const sprite = pool.take(fxName(kind, frameAt(kind, now - start, end - start)));
+      sprite.rotation = effect.turn;
+      sprite.scale.set(effect.flipX ? -1 : 1, effect.flipY ? -1 : 1);
+      sprite.alpha = effect.faint ? FAINT_ALPHA : 1;
       place(sprite, effect, world!, camera, now);
     }
     this.floor.end();
@@ -37,17 +40,9 @@ export class EffectLayer {
   }
 }
 
-function frameOf(effect: Effect<Character>, now: number): string {
-  const { kind, start, end } = effect;
-  if (kind === 'spark') return fxName('hit', 0);
-  if (kind === 'ice') {
-    if (now >= end - ICE_MELT_MS) return fxName('ice', 3);
-    return fxName('ice', Math.min(2, Math.floor((now - start) / ICE_SPREAD_MS)));
-  }
-  return fxName(kind, Math.floor(((now - start) / (end - start)) * FX_FRAMES[kind]));
+function artOf(kind: FxKind): FxArt {
+  return FX[kind];
 }
-
-const LIFT: Readonly<Partial<Record<EffectKind, number>>> = { heal: BODY_LIFT_PX, levelup: 0 };
 
 function place(
   sprite: Sprite,
@@ -56,18 +51,19 @@ function place(
   camera: Camera,
   now: number,
 ): void {
+  const { stands } = artOf(kind);
   if (owner) {
     const pose = world.poseOf(owner, now);
     sprite.position.set(
       camera.footX(pose.x) / camera.zoom,
-      camera.footY(pose.y) / camera.zoom - (LIFT[kind] ?? 0),
+      camera.footY(pose.y) / camera.zoom - (stands ? 0 : BODY_LIFT_PX),
     );
     return;
   }
   const t = (now - start) / (end - start);
   sprite.position.set(
     Math.round((x + dx * t + 0.5) * TILE_PX),
-    Math.round((y + dy * t + 0.5) * TILE_PX),
+    Math.round((y + dy * t + (stands ? 1 : 0.5)) * TILE_PX),
   );
 }
 

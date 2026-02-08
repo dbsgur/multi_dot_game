@@ -1,9 +1,9 @@
-import itemData from '@shared/data/items.json' with { type: 'json' };
-import jobData from '@shared/data/jobs.json' with { type: 'json' };
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
-import { SKILLS, jobOf } from '../game/data';
-import { Dir } from '../net/protocol';
+import { ITEMS, SKILLS, WEAPONS, weaponOf } from '../game/data';
+import { FX, type FxArt, type FxKind } from '../game/fx';
+import { describeStatus } from '../game/status';
+import { Dir, StatusKind } from '../net/protocol';
 import { TILE_COLORS } from './tile-colors';
 
 /** 그림 이름은 모두 여기서 만든다. 이름 규칙은 `client/art/README.md`에 있다. */
@@ -39,22 +39,20 @@ export const SHADOW = 'ui/shadow';
 export const TARGET = 'ui/target';
 export const GHOST = 'player/dead';
 
-export function playerName(job: number, dir: number, frame: number): string {
-  return `player/${jobOf(job).key}/${FACING[dir]}/${frame}`;
+/** `kind`는 무기의 종류 1~9. */
+export function playerName(kind: number, dir: number, frame: number): string {
+  return `player/${weaponOf(kind).key}/${FACING[dir]}/${frame}`;
 }
 
-export function attackName(job: number, dir: number): string {
-  return `player/${jobOf(job).key}/attack/${FACING[dir]}`;
+export function attackName(kind: number, dir: number): string {
+  return `player/${weaponOf(kind).key}/attack/${FACING[dir]}`;
 }
 
 export function monsterName(key: string, frame: number): string {
   return `${key === monsterData.boss.key ? 'boss' : 'monster'}/${key}/${frame}`;
 }
 
-/** 이펙트마다 그림이 몇 장인지. */
-export const FX_FRAMES = { slash: 4, hit: 3, fire: 5, ice: 4, heal: 4, guard: 3, levelup: 4 } as const;
-
-export function fxName(kind: keyof typeof FX_FRAMES, frame: number): string {
+export function fxName(kind: FxKind, frame: number): string {
   return `fx/${kind}/${frame}`;
 }
 
@@ -62,9 +60,21 @@ export function skillIcon(key: string): string {
   return `skill/${key}`;
 }
 
-/** 기본 공격 단추에는 그 직업이 처음 쓰는 무기를 그린다. */
-export function weaponIcon(job: number): string {
-  return `item/${itemData.items.find((item) => item.slot === 'weapon' && item.job === job)!.key}`;
+/** `key`는 `items.json`의 이름이나 `hp_potion`, `mp_potion`, `gold`. */
+export function itemIcon(key: string): string {
+  return `item/${key}`;
+}
+
+export type UiIcon = 'bag' | 'swap' | 'shop' | 'anvil' | 'report' | 'lock' | 'focus';
+
+export function uiIcon(name: UiIcon): string {
+  return `ui/${name}`;
+}
+
+/** `kind`는 `StatusKind`의 값. 모르는 번호면 null. */
+export function statusIcon(kind: number): string | null {
+  const status = describeStatus(kind);
+  return status && `status/${status.key}`;
 }
 
 /** 옆모습은 왼쪽만 그려져 있다. */
@@ -139,23 +149,28 @@ async function loadAtlas(baseUrl: string): Promise<{ json: AtlasJson; image: Ima
 }
 
 function requiredNames(): string[] {
-  const jobs = jobData.jobs.flatMap(({ id }) => [
-    weaponIcon(id),
-    ...[Dir.Down, Dir.Up, Dir.Left].flatMap((dir) => [
+  const people = WEAPONS.flatMap(({ id }) =>
+    [Dir.Down, Dir.Up, Dir.Left].flatMap((dir) => [
       attackName(id, dir),
       ...[0, 1, 2].map((n) => playerName(id, dir, n)),
     ]),
-  ]);
+  );
   const monsters = [...monsterData.monsters, monsterData.boss].flatMap(({ key }) =>
     [0, 1].map((n) => monsterName(key, n)),
   );
-  const effects = Object.entries(FX_FRAMES).flatMap(([kind, count]) =>
-    Array.from({ length: count }, (_, n) => fxName(kind as keyof typeof FX_FRAMES, n)),
+  const effects = (Object.keys(FX) as FxKind[]).flatMap((kind) =>
+    Array.from({ length: FX[kind].frames }, (_, n) => fxName(kind, n)),
   );
-  const skills = [...SKILLS.values()].map(({ key }) => skillIcon(key));
+  const icons = [
+    ...[...ITEMS.values()].map(({ key }) => itemIcon(key)),
+    ...['hp_potion', 'mp_potion', 'gold'].map(itemIcon),
+    ...[...SKILLS.values()].map(({ key }) => skillIcon(key)),
+    ...Object.values(StatusKind).map((kind) => statusIcon(kind)!),
+    ...(['bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'] as const).map(uiIcon),
+  ];
   return [
     ...tileData.tiles.map(({ name }) => `tile/${name}`),
-    ...jobs, ...monsters, ...effects, ...skills, SHADOW, TARGET, GHOST,
+    ...people, ...monsters, ...effects, ...icons, SHADOW, TARGET, GHOST,
   ];
 }
 
@@ -191,7 +206,12 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   }
   if (group === 'fx') {
     rect('#f9e294', 4, 4, 8, 8);
-    return { x, y, w: 16, h: 16, anchorX: 0.5, anchorY: key === 'levelup' ? 1 : 0.5 };
+    const { stands }: FxArt = FX[key as FxKind];
+    return { x, y, w: 16, h: 16, anchorX: 0.5, anchorY: stands ? 1 : 0.5 };
+  }
+  if (group === 'item' || group === 'skill' || group === 'status' || (group === 'ui' && !isGroundMark(name))) {
+    rect('#7d6498', 1, 1, 14, 14);
+    return { x, y, w: 16, h: 16, anchorX: 0, anchorY: 0 };
   }
   if (name === GHOST) {
     rect('#fbf5e3', 4, 6, 8, 12);
@@ -200,12 +220,12 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   if (group === 'player') {
     rect('#312c3d', 4, 1, 8, 8);
     if (facing !== 'up') rect('#f3cea6', facing === 'down' ? 5 : 4, 4, facing === 'down' ? 6 : 5, 4);
-    rect(key === jobData.jobs[0]!.key ? '#8c3739' : '#394868', 3, 9, 10, 9);
+    rect('#394868', 3, 9, 10, 9);
     rect('#1d1a26', 4, 18, 3, index === '1' ? 4 : 6);
     rect('#1d1a26', 9, 18, 3, index === '2' ? 4 : 6);
     return { x, y, w: 16, h: 24, ...standing };
   }
-  if (name === SHADOW || name === TARGET) {
+  if (isGroundMark(name)) {
     rect(name === TARGET ? '#e08d64' : 'rgb(29 26 38 / 35%)', 2, 2, 12, 4);
     return { x, y, w: 16, h: 8, anchorX: 0.5, anchorY: 0.5 };
   }
@@ -214,4 +234,8 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   rect('#533f69', 1, 4 + squash, size - 2, size - 4 - squash);
   rect('#fbf5e3', 4, 7 + squash, 2, 2);
   return { x, y, w: size, h: size, ...standing };
+}
+
+function isGroundMark(name: string): boolean {
+  return name === SHADOW || name === TARGET;
 }

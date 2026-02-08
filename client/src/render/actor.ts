@@ -1,4 +1,5 @@
 import { type Container, Sprite, type Text } from 'pixi.js';
+import { kindOf } from '../game/data';
 import { DELTA, type Pose } from '../game/motion';
 import { type Character, FALL_MS } from '../game/world';
 import { Dir } from '../net/protocol';
@@ -9,11 +10,11 @@ import {
   GHOST,
   SHADOW,
   attackName,
-  fxName,
   isMirrored,
   monsterName,
   playerName,
 } from './sheet';
+import { StatusMarks } from './status-marks';
 import type { SheetTextures } from './textures';
 import { type Camera, TILE_PX } from './viewport';
 
@@ -22,9 +23,6 @@ const ATTACK_POSE_MS = 260;
 const LUNGE_MS = 180;
 const LUNGE_PX = 4;
 const FLASH_MS = 90;
-const GUARD_FRAME_MS = 300;
-/** 방패를 캐릭터 가운데에 겹치는 높이. */
-const GUARD_LIFT_PX = 11;
 const FROZEN_TINT = 0x86b8e8;
 const NAME_GAP = 2;
 /** 마지막으로 때리거나 맞은 뒤 이만큼은 싸우는 중으로 본다. */
@@ -51,7 +49,7 @@ export class Actor {
   private readonly shadow: Sprite;
   private readonly name: Text;
   private readonly bar: HealthBar;
-  private guard: Sprite | null = null;
+  private readonly marks: StatusMarks;
   private bubble: { view: Container; until: number } | null = null;
   private shownFrame = '';
   private wasLit = false;
@@ -70,6 +68,7 @@ export class Actor {
     // 사람이 몰려도 내 이름은 가려지지 않는다.
     this.name.zIndex = character.kind === 'self' ? 1 : 0;
     this.bar = new HealthBar(character.kind === 'monster' ? MONSTER_BAR : PLAYER_BAR);
+    this.marks = new StatusMarks(textures, layers.air, layers.bars);
     layers.shadows.addChild(this.shadow);
     layers.sorted.addChild(this.body);
     layers.bars.addChild(this.bar.view);
@@ -96,7 +95,7 @@ export class Actor {
     );
     this.body.zIndex = pose.y * TILE_PX + TILE_PX + 0.5;
     this.shadow.position.set(footX / camera.zoom, footY / camera.zoom - 2);
-    this.drawGuard(footX / camera.zoom, footY / camera.zoom - GUARD_LIFT_PX, now);
+    this.marks.update(character, footX / camera.zoom, footY / camera.zoom, this.body.height, now);
 
     const headX = camera.originX + footX;
     let top = camera.originY + footY - this.body.height * camera.zoom;
@@ -116,6 +115,8 @@ export class Actor {
     this.name.visible =
       character.kind !== 'self' ||
       now - Math.max(character.attackAt, character.hurtAt) >= FIGHT_MS;
+    const scale = camera.zoom / pixelRatio;
+    top -= this.marks.placeIcons(character, headX / pixelRatio, top / pixelRatio, scale, now) * pixelRatio;
     if (this.bubble && now >= this.bubble.until) this.clearBubble();
     this.bubble?.view.position.set(
       Math.round(headX) / pixelRatio,
@@ -147,13 +148,13 @@ export class Actor {
     this.shadow.destroy();
     this.name.destroy();
     this.bar.view.destroy({ children: true });
-    this.guard?.destroy();
+    this.marks.destroy();
   }
 
   private draw(pose: Pose, now: number): void {
     const { character, body } = this;
     const attacking = now - character.attackAt < ATTACK_POSE_MS;
-    const frozen = now < character.frozenUntil;
+    const frozen = character.statuses.has('freeze', now);
     const dir = attacking ? character.attackDir : pose.dir;
     let frame: string;
     if (character.kind === 'monster') {
@@ -166,8 +167,8 @@ export class Actor {
     } else {
       this.mirrored = isMirrored(dir);
       frame = attacking
-        ? attackName(character.job, dir)
-        : playerName(character.job, dir, pose.frame);
+        ? attackName(kindOf(character.weapon), dir)
+        : playerName(kindOf(character.weapon), dir, pose.frame);
     }
     const lit = now >= character.hurtAt && now - character.hurtAt < FLASH_MS && !reducesMotion();
     if (frame !== this.shownFrame || lit !== this.wasLit) {
@@ -184,20 +185,6 @@ export class Actor {
     const t = (now - this.character.attackAt) / LUNGE_MS;
     if (t < 0 || t >= 1 || reducesMotion()) return 0;
     return Math.round(Math.sin(t * Math.PI) * LUNGE_PX);
-  }
-
-  private drawGuard(x: number, y: number, now: number): void {
-    if (now >= this.character.guardUntil || this.character.dead) {
-      this.guard?.destroy();
-      this.guard = null;
-      return;
-    }
-    if (!this.guard) {
-      this.guard = new Sprite();
-      this.layers.air.addChild(this.guard);
-    }
-    this.textures.apply(this.guard, fxName('guard', 1 + (Math.floor(now / GUARD_FRAME_MS) % 2)));
-    this.guard.position.set(x, y);
   }
 
   private clearBubble(): void {
