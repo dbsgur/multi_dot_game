@@ -1,5 +1,6 @@
-import { STEP_MS } from './motion';
 import { Dir } from '../net/protocol';
+import { SKILL_REST_MS } from './data';
+import { STEP_MS } from './motion';
 
 // 한글 입력 상태에서는 `key`가 달라지므로 자판 위치인 `code`로 본다.
 const DIR_BY_CODE: Readonly<Record<string, number>> = {
@@ -51,8 +52,8 @@ export class HeldKeys {
   }
 }
 
-/** 짧게 누른 공격을 기억하는 시간. 스킬을 쓰고 쉬는 동안 누른 것도 빠지지 않아야 한다. */
-const ATTACK_TAP_MS = 500;
+/** 짧게 누른 공격을 기억하는 시간. 스킬을 쓰고 바로 누른 것도 빠지지 않아야 한다. */
+const ATTACK_TAP_MS = SKILL_REST_MS;
 
 /** 공격 단추. 누르고 있으면 계속, 짧게 누르면 한 번 때린다. */
 export class HeldAttack {

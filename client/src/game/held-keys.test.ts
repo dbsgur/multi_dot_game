@@ -53,12 +53,12 @@ describe('HeldAttack', () => {
     expect(attack.wants(9000)).toBe(false);
   });
 
-  it('짧게 누르면 조금 뒤까지 한 번을 기억한다', () => {
+  it('짧게 누르면 스킬 뒤에 쉬는 시간만큼 한 번을 기억한다', () => {
     const attack = new HeldAttack();
     attack.press('Space', 1000);
     attack.release('Space');
-    expect(attack.wants(1490)).toBe(true);
-    expect(attack.wants(1510)).toBe(false);
+    expect(attack.wants(1690)).toBe(true);
+    expect(attack.wants(1710)).toBe(false);
     attack.press('Space', 2000);
     attack.release('Space');
     attack.consumeTap();
