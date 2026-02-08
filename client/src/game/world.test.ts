@@ -1,17 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
-import { Dir, PlayerFlag, type ServerMsg } from '../net/protocol';
+import { CooldownKey, Dir, PlayerFlag, type ServerMsg, Slot } from '../net/protocol';
 import { MAP_SIZE, WorldMap, fnv1a } from './map';
+import { Weapon, focus, holding, spare, weaponItem, welcome } from './testing';
 import { World } from './world';
 import { ZONES, isDangerous, zoneIndexAt } from './zones';
 
 const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
-const welcome: ServerMsg = {
-  type: 'Welcome', version: 1, self_id: 7, map_hash: 1, x: 128, y: 127, dir: Dir.Down, job: 1,
-  guest: true, admin: false, name: '나그네',
-};
+const here = welcome({ x: 128, y: 127 });
 const enter = (id: number, x = 130, y = 127): ServerMsg => ({
-  type: 'EnterPlayer', id, x, y, dir: Dir.Left, job: 0, level: 3, hp_pct: 100, weapon: 1,
+  type: 'EnterPlayer', id, x, y, dir: Dir.Left, level: 3, hp_pct: 100, weapon: 1,
   flags: PlayerFlag.Admin, name: `손님${id}`,
 });
 
@@ -21,14 +19,37 @@ describe('World', () => {
     const cells = new Uint8Array(MAP_SIZE * MAP_SIZE);
     cells[127 * MAP_SIZE + 129] = WATER;
     world = new World(new WorldMap(cells));
-    world.apply({ tick: 100, msgs: [welcome, enter(7), enter(8)] }, 1000);
+    world.apply({ tick: 100, msgs: [here, enter(7), enter(8)] }, 1000);
   });
 
   it('나와 주변 사람을 따로 담는다', () => {
-    expect(world.self).toMatchObject({ id: 7, name: '나그네', job: 1, admin: false });
+    expect(world.self).toMatchObject({ id: 7, name: '나그네', admin: false });
     expect(world.me.pose(1000)).toMatchObject({ x: 128, y: 127 });
     expect([...world.entities.keys()]).toEqual([8]);
-    expect(world.entities.get(8)).toMatchObject({ kind: 'player', name: '손님8', admin: true });
+    expect(world.entities.get(8)).toMatchObject({
+      kind: 'player', name: '손님8', admin: true, level: 3, weapon: 1,
+    });
+  });
+
+  it('손에 든 무기는 가방의 손 칸에서 안다', () => {
+    const { Orb, Bow } = Weapon;
+    world.apply({ tick: 101, msgs: [holding(Orb, spare(Bow))] }, 1100);
+    expect(world.self!.weapon).toBe(weaponItem(Orb));
+    expect(world.worn(Slot.Spare)?.item).toBe(weaponItem(Bow));
+    expect(world.worn(Slot.Armor)).toBeUndefined();
+  });
+
+  it('전념, 차단, 재사용 대기를 서버가 알려 준 대로 갖는다', () => {
+    const msgs: ServerMsg[] = [
+      focus(Weapon.Bow, { [Weapon.Bow]: 2 }), { type: 'Blocked', names: ['심술'] },
+      { type: 'Cooldown', skill: 9, ms: 3000 }, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 },
+    ];
+    world.apply({ tick: 101, msgs }, 1100);
+    expect(world.focus).toMatchObject({ band: Weapon.Bow, counts: [0, 0, 0, 0, 0, 0, 2, 0, 0] });
+    expect(world.blocked).toEqual(['심술']);
+    expect([...world.cooldowns]).toEqual([
+      [9, { start: 1100, ms: 3000 }], [CooldownKey.Swap, { start: 1100, ms: 1500 }],
+    ]);
   });
 
   it('맵의 벽과 물로는 걷지 않는다', () => {
@@ -81,7 +102,7 @@ describe('World', () => {
   });
 
   it('서버가 다시 떠서 틱이 0부터 시작해도 움직임을 따라간다', () => {
-    world.apply({ tick: 1, msgs: [welcome, enter(8)] }, 60_000);
+    world.apply({ tick: 1, msgs: [here, enter(8)] }, 60_000);
     const moves = [{ id: 8, x: 131, y: 127, dir: Dir.Right }];
     world.apply({ tick: 4, msgs: [{ type: 'Moves', moves }] }, 60_300);
     expect(world.entities.get(8)!.motion.sample(60_301).x).toBe(130);

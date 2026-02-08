@@ -1,24 +1,26 @@
 import {
-  HitKind,
-  PlayerFlag,
+  BossState,
   type ServerFrame,
   type ServerMsg,
   type ServerMsgOf,
+  PlayerFlag,
+  Slot,
   StatusKind,
 } from '../net/protocol';
-import { MONSTERS, SKILLS, jobOf } from './data';
-import { Effects, type NumberTone } from './effects';
+import { BattleShow } from './battle-show';
+import { BOSS, MONSTERS } from './data';
+import { Effects } from './effects';
+import { type Focus, NO_FOCUS } from './focus';
 import type { WorldMap } from './map';
-import { type Pose, STEP_MS, TICK_MS, angleOf, facing } from './motion';
+import { type Pose, STEP_MS, TICK_MS } from './motion';
 import { Predictor } from './predictor';
 import { type Gait, RemoteMotion } from './remote-motion';
+import { Statuses, describeStatus } from './status';
 import { TickClock } from './tick-clock';
 
 const PLAYER_GAIT: Gait = { stepMs: STEP_MS, slackMs: TICK_MS };
 /** 쓰러진 몬스터가 사라지는 데 걸리는 시간. */
 export const FALL_MS = 400;
-/** 멀리서 때리면 불티가 날아가 닿을 때 맞은 것으로 보여 준다. */
-const SPARK_MS = 110;
 
 /** 전투 중에 바뀌는 겉모습. 시각은 모두 `performance.now()` 기준이다. */
 interface Fighter {
@@ -30,19 +32,20 @@ interface Fighter {
   attackAt: number;
   attackDir: number;
   hurtAt: number;
-  frozenUntil: number;
-  guardUntil: number;
+  readonly statuses: Statuses;
 }
 
 export interface Self extends Fighter {
   kind: 'self';
-  job: number;
+  /** 손에 든 무기의 item id. */
+  weapon: number;
   admin: boolean;
 }
 
 export interface Player extends Fighter {
   kind: 'player';
-  job: number;
+  weapon: number;
+  level: number;
   admin: boolean;
   motion: RemoteMotion;
 }
@@ -52,18 +55,46 @@ export interface Monster extends Fighter {
   key: string;
   level: number;
   motion: RemoteMotion;
+  /** 느려지지 않았을 때 한 칸 가는 틱. */
+  moveTicks: number;
   /** 자기 자리로 돌아가느라 때릴 수 없다고 서버가 답했다. */
   evadingUntil: number;
 }
 
 export type Entity = Player | Monster;
+export type Person = Self | Player;
 export type Character = Self | Entity;
 export type Stats = ServerMsgOf<'Stats'>;
+export type ItemStack = ServerMsgOf<'Inventory'>['items'][number];
 
 export interface Death {
   at: number;
   /** 잃은 경험치. 바로 뒤에 오는 `Stats`를 받기 전에는 null. */
   lostExp: number | null;
+}
+
+export interface Cooldown {
+  start: number;
+  ms: number;
+}
+
+/** 보스가 없으면 `id`는 0이고 `returnsAt`에 나타난다. */
+export interface Boss {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  returnsAt: number;
+}
+
+/** 보스가 곧 내려칠 자리. */
+export interface Slam {
+  x: number;
+  y: number;
+  radius: number;
+  start: number;
+  end: number;
 }
 
 /** 서버가 알려 준 것만으로 만든 화면 상태. 그리는 쪽은 이것을 읽기만 한다. */
@@ -76,25 +107,45 @@ export class World {
   readonly entities = new Map<number, Entity>();
   /** 쓰러져 사라지는 중인 몬스터. 번호는 이미 끝난 것이라 `entities`에 없다. */
   fallen: { monster: Monster; at: number }[] = [];
+  /** 가진 장비 전부. 낀 것도 들어 있다. */
+  inventory: readonly ItemStack[] = [];
+  focus: Focus = NO_FOCUS;
+  /** 차단한 사람들의 이름. */
+  blocked: readonly string[] = [];
+  /** 마지막으로 시작된 재사용 대기. 열쇠는 스킬 id나 `CooldownKey`. */
+  readonly cooldowns = new Map<number, Cooldown>();
+  boss: Boss | null = null;
+  /** 보스와 함께 싸운 점수. 이번 보스에서 아직 얻지 않았으면 null. */
+  bossPoints: { points: number; need: number } | null = null;
+  slams: readonly Slam[] = [];
   readonly effects = new Effects<Character>();
+  private readonly show = new BattleShow(this);
   private readonly clock = new TickClock();
   /** 죽기 직전까지 쌓은 경험치. */
   private expAtDeath = 0;
-  /** 이번 프레임에 치유 스킬을 쓴 사람들. */
-  private readonly healers = new Set<Character>();
 
   constructor(map: WorldMap) {
     this.me = new Predictor((x, y) => map.isWalkable(x, y));
   }
 
   apply({ tick, msgs }: ServerFrame, now: number): void {
-    this.healers.clear();
+    this.show.begin();
     this.effects.prune(now);
     for (const msg of msgs) this.applyMsg(tick, msg, now);
   }
 
   poseOf(character: Character, now: number): Pose {
     return character.kind === 'self' ? this.me.pose(now) : character.motion.sample(now);
+  }
+
+  /** 서버가 알고 있는 칸. */
+  placeOf(character: Character): { x: number; y: number } {
+    return character.kind === 'self' ? this.me : character.motion;
+  }
+
+  /** 낀 장비. 비어 있으면 undefined. */
+  worn(slot: number): ItemStack | undefined {
+    return this.inventory.find((stack) => stack.slot === slot);
   }
 
   /** 때리는 자세를 하고 그쪽을 본다. */
@@ -113,7 +164,7 @@ export class World {
       case 'Welcome':
         this.self = {
           kind: 'self',
-          job: msg.job,
+          weapon: 0,
           admin: msg.admin,
           ...fighter(msg.self_id, msg.name, 100),
         };
@@ -122,13 +173,21 @@ export class World {
         this.death = null;
         this.entities.clear();
         this.fallen = [];
+        this.inventory = [];
+        this.focus = NO_FOCUS;
+        this.blocked = [];
+        this.cooldowns.clear();
+        this.boss = null;
+        this.bossPoints = null;
+        this.slams = [];
         this.effects.clear();
         break;
       case 'EnterPlayer':
         if (msg.id === this.self?.id) break;
         this.entities.set(msg.id, {
           kind: 'player',
-          job: msg.job,
+          weapon: msg.weapon,
+          level: msg.level,
           admin: (msg.flags & PlayerFlag.Admin) !== 0,
           motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, PLAYER_GAIT),
           ...fighter(msg.id, msg.name, msg.hp_pct),
@@ -142,6 +201,7 @@ export class World {
           kind: 'monster',
           key: monster.key,
           level: monster.level,
+          moveTicks: monster.move_ticks,
           evadingUntil: 0,
           // 몬스터는 서버가 정확한 간격으로 움직인다.
           motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, {
@@ -160,51 +220,78 @@ export class World {
         this.clock.observe(tick, now);
         const at = this.clock.timeOf(tick);
         for (const { id, x, y, dir } of msg.moves) {
-          this.entities.get(id)?.motion.push(tick, x, y, dir, at, now);
+          const entity = this.entities.get(id);
+          if (entity?.kind === 'monster') entity.motion.pace(stepMsOf(entity, now));
+          entity?.motion.push(tick, x, y, dir, at, now);
         }
         break;
       }
-      case 'Teleport': {
-        const character = this.find(msg.id);
-        if (!character) break;
-        if (character.kind === 'self') {
-          this.me.teleport(msg.x, msg.y);
-          this.death = null;
-        } else character.motion.teleport(tick, msg.x, msg.y);
-        if (character.dead) {
-          character.dead = false;
-          character.hpPct = 100;
-        }
+      case 'Teleport':
+        this.teleport(tick, msg, now);
         break;
-      }
       case 'StepAck':
         this.me.ack(msg.seq, msg.x, msg.y, msg.ok, now);
         break;
       case 'SkillFx':
-        this.showSkill(msg, now);
+        this.show.skill(msg, now);
         break;
-      case 'Hit':
-        this.hit(msg, now);
-        break;
-      case 'Status': {
-        const character = this.find(msg.id);
-        if (!character) break;
-        if (msg.status === StatusKind.Frozen) character.frozenUntil = now + msg.ms;
-        else if (msg.status === StatusKind.Guard) character.guardUntil = now + msg.ms;
+      case 'Hit': {
+        const victim = this.find(msg.dst);
+        if (victim) victim.hpPct = msg.hp_pct;
+        this.show.hit(msg, now);
         break;
       }
+      case 'Status':
+        this.setStatus(msg, now);
+        break;
+      case 'Weapon': {
+        const character = this.find(msg.id);
+        if (character && character.kind !== 'monster') character.weapon = msg.item;
+        break;
+      }
+      case 'Inventory': {
+        this.inventory = msg.items;
+        const held = this.worn(Slot.Main);
+        if (this.self && held) this.self.weapon = held.item;
+        break;
+      }
+      case 'Focus':
+        this.focus = { counts: msg.counts, band: msg.band };
+        break;
+      case 'Blocked':
+        this.blocked = msg.names;
+        break;
+      case 'Cooldown':
+        this.cooldowns.set(msg.skill, { start: now, ms: msg.ms });
+        break;
+      case 'Boss':
+        this.setBoss(msg, now);
+        break;
+      case 'BossPoints':
+        this.bossPoints = { points: msg.points, need: msg.need };
+        break;
+      case 'Slam':
+        this.warnSlam(msg, now);
+        break;
       case 'Death':
         this.die(msg.id, now);
         break;
-      case 'Reward':
-        if (msg.exp === 0) break;
+      case 'Reward': {
         // 같은 틱에 쓰러지면서 얻은 경험치는 잃은 양에서 빠지지 않게 한다.
         this.expAtDeath += msg.exp;
-        this.write(this.self, `+${msg.exp} 경험치`, 'gained', now);
+        const gains = [
+          ...(msg.exp > 0 ? [`+${msg.exp} 경험치`] : []),
+          ...(msg.gold > 0 ? [`+${msg.gold} 골드`] : []),
+          ...(msg.help ? ['도움'] : []),
+        ];
+        if (this.self && gains.length > 0) this.show.write(this.self, gains.join(' '), 'gained', now);
         break;
+      }
       case 'LevelUp': {
         const character = this.find(msg.id);
-        if (character) this.effects.add('levelup', now, { owner: character });
+        if (!character) break;
+        if (character.kind === 'player') character.level = msg.level;
+        this.effects.add('levelup', now, { owner: character });
         break;
       }
       case 'Stats':
@@ -219,118 +306,86 @@ export class World {
     }
   }
 
+  private teleport(tick: number, { id, x, y }: ServerMsgOf<'Teleport'>, now: number): void {
+    const character = this.find(id);
+    if (!character) return;
+    const slideMs = character.dead ? null : this.show.dash(character, { x, y }, now);
+    if (character.kind === 'self') {
+      if (slideMs === null) this.me.teleport(x, y);
+      else this.me.slide(x, y, slideMs, now);
+      this.death = null;
+    } else if (slideMs === null) character.motion.teleport(tick, x, y);
+    else character.motion.slide(tick, x, y, slideMs, now);
+    if (!character.dead) return;
+    character.dead = false;
+    character.hpPct = 100;
+    this.effects.add('revive', now, { x, y });
+  }
+
+  private setStatus({ id, status, value, ms, src }: ServerMsgOf<'Status'>, now: number): void {
+    const target = this.find(id);
+    const info = describeStatus(status);
+    if (!target || !info) return;
+    const by = src === id ? undefined : this.find(src);
+    target.statuses.set(status, value, ms, by && by.kind !== 'self' ? by.name : null, now);
+    if (target.kind === 'monster' && status === StatusKind.slow) target.motion.pace(stepMsOf(target, now));
+    if (ms > 0) this.show.status(target, this.find(src), info.good, now);
+  }
+
+  private setBoss({ state, next_in, id, x, y, hp, max_hp }: ServerMsgOf<'Boss'>, now: number): void {
+    if (state === BossState.Alive) {
+      this.boss = { id, x, y, hp, maxHp: max_hp, returnsAt: now };
+      return;
+    }
+    this.bossPoints = null;
+    this.cancelSlams(now);
+    const { x: altarX, y: altarY } = BOSS;
+    this.boss = { id: 0, x: altarX, y: altarY, hp: 0, maxHp: 0, returnsAt: now + next_in * 1000 };
+  }
+
+  private warnSlam({ x, y, radius, ms }: ServerMsgOf<'Slam'>, now: number): void {
+    const slam = { x, y, radius, start: now, end: now + ms };
+    this.slams = [...this.slams.filter(({ end }) => end > now), slam];
+    // 범위에 맞는 크기의 그림을 쓴다.
+    this.effects.add(radius >= 3 ? 'slam' : 'quake', slam.end, { x, y });
+  }
+
   private die(id: number, now: number): void {
     const character = this.find(id);
     if (!character) return;
     character.dead = true;
     character.hpPct = 0;
+    character.statuses.clear();
     if (character.kind === 'self') {
       this.death = { at: now, lostExp: null };
       this.expAtDeath = this.stats?.exp ?? 0;
     } else if (character.kind === 'monster') {
       this.entities.delete(id);
+      // 사라졌다는 소식은 다음 틱에 온다.
+      if (character.key === BOSS.key) this.cancelSlams(now);
       this.fallen = this.fallen.filter(({ at }) => now - at < FALL_MS);
       // 날아가던 불티가 닿은 뒤에 쓰러진다.
       this.fallen.push({ monster: character, at: Math.max(now, character.hurtAt) });
     }
   }
 
-  private hit({ src, dst, amount, kind, hp_pct }: ServerMsgOf<'Hit'>, now: number): void {
-    const attacker = this.find(src);
-    const victim = this.find(dst);
-    if (victim) victim.hpPct = hp_pct;
-    if (kind === HitKind.Heal) {
-      if (!victim || victim.kind === 'monster') return;
-      // 저절로 회복한 것도 이렇게 온다. 1초마다 오므로 막대만 채운다.
-      if (!attacker || !this.healers.has(attacker)) return;
-      // 시전자의 바람은 `SkillFx`에서 이미 그렸다.
-      if (attacker !== victim) this.effects.add('heal', now, { owner: victim });
-      if (attacker.kind === 'self' || victim.kind === 'self') {
-        this.write(victim, `+${amount}`, 'healed', now);
-      }
-      return;
-    }
-
-    let landsAt = now;
-    if (attacker && victim) {
-      const from = this.poseOf(attacker, now);
-      const to = this.poseOf(victim, now);
-      const dir = facing(to.x - from.x, to.y - from.y, from.dir);
-      // 내 자세는 때리겠다고 보낸 순간에 이미 했다.
-      if (attacker.kind !== 'self') this.swing(attacker, dir, now);
-      if (kind === HitKind.Normal) landsAt = this.showBlow(attacker, from, to, dir, now);
-    }
-    if (!victim) return;
-    victim.hurtAt = landsAt;
-    if (victim.kind === 'self') this.write(victim, `-${amount}`, 'taken', landsAt);
-    else if (attacker?.kind === 'self') {
-      if (kind === HitKind.Skill) this.write(victim, `${amount}!`, 'strong', landsAt);
-      else this.write(victim, `${amount}`, 'dealt', landsAt);
-    }
-  }
-
-  /** 기본 공격을 그리고, 맞은 것으로 보일 때를 돌려준다. */
-  private showBlow(attacker: Character, from: Pose, to: Pose, dir: number, now: number): number {
-    const { x, y } = to;
-    if (attacker.kind === 'monster') {
-      this.effects.add('hit', now, { x, y });
-      return now;
-    }
-    if (jobOf(attacker.job).range === 1) {
-      this.effects.add('slash', now, { x, y, angle: angleOf(dir) });
-      return now;
-    }
-    const landsAt = now + SPARK_MS;
-    this.effects.add('spark', now, { x: from.x, y: from.y, dx: x - from.x, dy: y - from.y }, SPARK_MS);
-    this.effects.add('hit', landsAt, { x, y });
-    return landsAt;
-  }
-
-  private showSkill({ src, skill: id, x, y }: ServerMsgOf<'SkillFx'>, now: number): void {
-    const skill = SKILLS.get(id);
-    if (!skill) return;
-    const caster = this.find(src);
-    const from = caster && this.poseOf(caster, now);
-    const dir = from ? facing(x - from.x, y - from.y, from.dir) : 0;
-    if (caster && caster.kind !== 'self') this.swing(caster, dir, now);
-    const { effects } = this;
-    switch (skill.key) {
-      case 'heavy_strike':
-        effects.add('slash', now, { x, y, angle: angleOf(dir) + Math.PI / 4 });
-        effects.add('slash', now + 70, { x, y, angle: angleOf(dir) - Math.PI / 4 });
-        effects.add('hit', now + 70, { x, y });
-        break;
-      case 'whirl':
-        for (let turn = 0; turn < 4; turn++) {
-          const angle = angleOf(dir) + (turn * Math.PI) / 2;
-          const [dx, dy] = [-Math.cos(angle), -Math.sin(angle)];
-          effects.add('slash', now + turn * 50, { x: x + dx * 0.7, y: y + dy * 0.7, angle });
-        }
-        break;
-      case 'fireball':
-        effects.add('fire', now, { x, y });
-        break;
-      case 'frost_field':
-        effects.add('ice', now, { x, y }, skill.duration_ms);
-        break;
-      case 'healing_breeze':
-        if (!caster) break;
-        this.healers.add(caster);
-        effects.add('heal', now, { owner: caster });
-        break;
-    }
-  }
-
-  private write(over: Character | null, text: string, tone: NumberTone, now: number): void {
-    if (!over) return;
-    const { x, y } = this.poseOf(over, now);
-    this.effects.write(text, tone, x, y, now);
+  /** 보스가 없어지면 예고한 내려치기도 일어나지 않는다. */
+  private cancelSlams(now: number): void {
+    this.slams = [];
+    this.effects.cancel('slam', now);
+    this.effects.cancel('quake', now);
   }
 }
 
 function fighter(id: number, name: string, hpPct: number): Fighter {
   return {
-    id, name, hpPct, dead: false, attackAt: -Infinity, attackDir: 0, hurtAt: -Infinity, frozenUntil: 0,
-    guardUntil: 0,
+    id, name, hpPct, dead: false, attackAt: -Infinity, attackDir: 0, hurtAt: -Infinity,
+    statuses: new Statuses(),
   };
+}
+
+/** 느려진 만큼 늘어난 걸음 시간. */
+function stepMsOf({ moveTicks, statuses }: Monster, now: number): number {
+  const slow = statuses.valueOf('slow', now) ?? 0;
+  return Math.ceil(moveTicks / (1 - slow / 100)) * TICK_MS;
 }
