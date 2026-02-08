@@ -58,6 +58,14 @@ export class Predictor {
     this.tween.jumpTo(x, y);
   }
 
+  /** 한순간에 옮겨 간 것을 `ms` 동안 미끄러지듯 보여 준다. */
+  slide(x: number, y: number, ms: number, now: number): void {
+    const { x: fromX, y: fromY } = this.tween.at(now);
+    this.teleport(x, y);
+    this.tween.jumpTo(fromX, fromY);
+    this.tween.moveTo(x, y, now, ms);
+  }
+
   /** 지금 `dir`로 걸을 수 있으면 화면에서 먼저 움직이고, 서버에 보낼 요청을 돌려준다. */
   step(dir: number, now: number): StepRequest | null {
     const busy = this.settling || this.unacked.length >= MAX_UNACKED || now < this.tween.end;

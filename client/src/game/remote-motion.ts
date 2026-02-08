@@ -26,6 +26,7 @@ interface Waypoint {
 export class RemoteMotion {
   /** 마지막으로 다른 칸에 간 것을 안 때. */
   movedAt = -Infinity;
+  private readonly gait: Gait;
   private readonly tween: Tween;
   private readonly queue: Waypoint[] = [];
   private lastTick: number;
@@ -39,8 +40,9 @@ export class RemoteMotion {
     x: number,
     y: number,
     private dir: number,
-    private readonly gait: Gait,
+    gait: Gait,
   ) {
+    this.gait = { ...gait };
     // 서버는 나타난 칸을 먼저 쓰고 같은 틱에 걸은 걸음을 이어서 쓴다.
     this.lastTick = tick - 1;
     this.tween = new Tween(x, y);
@@ -82,6 +84,19 @@ export class RemoteMotion {
   teleport(tick: number, x: number, y: number): void {
     this.lastTick = Math.max(this.lastTick, tick);
     this.jump(x, y);
+  }
+
+  /** 한순간에 옮겨 간 것을 `ms` 동안 미끄러지듯 보여 준다. */
+  slide(tick: number, x: number, y: number, ms: number, now: number): void {
+    const { x: fromX, y: fromY } = this.sample(now);
+    this.teleport(tick, x, y);
+    this.tween.jumpTo(fromX, fromY);
+    this.tween.moveTo(x, y, now, ms);
+  }
+
+  /** 느려지거나 풀려 한 칸 가는 시간이 바뀐다. */
+  pace(stepMs: number): void {
+    this.gait.stepMs = stepMs;
   }
 
   sample(now: number): Pose {

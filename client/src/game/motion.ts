@@ -29,10 +29,21 @@ export function facing(dx: number, dy: number, fallback: number): number {
   return dy < 0 ? Dir.Up : Dir.Down;
 }
 
-/** 왼쪽을 보는 그림을 `dir` 쪽으로 돌리는 각도. */
-export function angleOf(dir: number): number {
+/** 그림이 거꾸로 서지 않게, 반대쪽은 돌리지 않고 뒤집는다. */
+export interface Turn {
+  turn: number;
+  flipX: boolean;
+}
+
+/** 왼쪽을 보는 그림을 `dir` 쪽으로 돌린다. */
+export function turnFromLeft(dir: number): Turn {
   const [dx, dy] = DELTA[dir]!;
-  return Math.atan2(dy, dx) - Math.PI;
+  return { turn: (-dy * Math.PI) / 2, flipX: dx > 0 };
+}
+
+/** 오른쪽을 보는 그림을 (`dx`, `dy`) 쪽으로 돌린다. */
+export function turnFromRight(dx: number, dy: number): Turn {
+  return dx < 0 ? { turn: Math.atan2(-dy, -dx), flipX: true } : { turn: Math.atan2(dy, dx), flipX: false };
 }
 
 interface Leg {
