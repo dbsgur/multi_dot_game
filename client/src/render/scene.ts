@@ -1,19 +1,35 @@
-import { Container, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
+import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
 import { SKILLS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
 import type { Pose } from '../game/motion';
-import { type Character, FALL_MS, type Monster, World } from '../game/world';
+import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type Layers } from './actor';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
 import { type Sheet, TARGET } from './sheet';
+import { Signs } from './signs';
+import { SlamMarks } from './slam-marks';
 import { Terrain } from './terrain';
 import { SheetTextures } from './textures';
-import { Camera } from './viewport';
+import { Camera, TILE_PX } from './viewport';
 
 const BACKGROUND = 0x1d1a26;
-const HEALING_BREEZE = [...SKILLS.values()].find(({ key }) => key === 'healing_breeze')!.id;
+const ALLY_TINT = 0x92cfad;
+const REACH_COLOR = 0xf9e294;
+const HEALING_TOUCH = [...SKILLS.values()].find(({ key }) => key === 'beads_touch')!.id;
+
+/** 싸움에 관해 화면에 더 그릴 것. */
+export interface Marks {
+  /** 때릴 몬스터. */
+  readonly target: Monster | null;
+  /** 치유하려고 고른 사람. */
+  readonly ally: Person | null;
+  /** 이 거리까지의 칸을 두른다. */
+  readonly reach?: number | null;
+}
+
+const NO_MARKS: Marks = { target: null, ally: null };
 
 /** 게임 화면. 상태를 갖지 않고 `World`를 매 프레임 그대로 옮겨 그린다. */
 export class Scene {
@@ -28,6 +44,11 @@ export class Scene {
   private readonly effects: EffectLayer;
   private readonly texts: FloatingTexts;
   private readonly targetMark: Sprite;
+  private readonly allyMark: Sprite;
+  private readonly reachMark = new Graphics();
+  private shownReach = 0;
+  private readonly slams = new SlamMarks();
+  private readonly signs: Signs;
   private readonly camera = new Camera();
   /** 번호는 다시 쓰이므로 캐릭터 자체를 열쇠로 쓴다. */
   private readonly actors = new Map<Character, Actor>();
@@ -67,10 +88,16 @@ export class Scene {
     const floor = new Container();
     const texts = new Container();
     this.targetMark = this.textures.sprite(TARGET);
+    this.allyMark = this.textures.sprite(TARGET);
+    this.allyMark.tint = ALLY_TINT;
     this.effects = new EffectLayer(this.textures, floor, this.layers.air);
     this.texts = new FloatingTexts(texts);
+    this.signs = new Signs(map, this.layers.names);
     const { shadows, sorted, air, bars, names, bubbles } = this.layers;
-    this.field.addChild(this.terrain.ground, floor, shadows, this.targetMark, sorted, air);
+    this.field.addChild(
+      this.terrain.ground, this.slams.view, floor, this.reachMark, shadows, this.allyMark,
+      this.targetMark, sorted, air,
+    );
     this.overlay.addChild(bars, names, texts, bubbles);
     this.stage.addChild(this.field, this.overlay);
     this.resize();
@@ -85,45 +112,54 @@ export class Scene {
     const world = new World(map);
     const at = { x: 0, y: 0, dir: Dir.Down };
     const damage = { src: 1, dst: 2, amount: 1, hp_pct: 50 };
+    const lasting = { value: 1, ms: 9, src: 1 };
     world.apply(
       {
         tick: 1,
         msgs: [
           {
-            type: 'Welcome', version: 0, self_id: 1, map_hash: 0, ...at, job: 0, guest: true,
-            admin: false, name: '가',
+            type: 'Welcome', version: 0, self_id: 1, map_hash: 0, ...at, guest: true, admin: false,
+            name: '가',
           },
           { type: 'EnterMonster', id: 2, kind: 1, ...at, hp_pct: 100 },
+          { type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, name: '나' },
           { type: 'Hit', ...damage, kind: HitKind.Normal },
           { type: 'Hit', ...damage, kind: HitKind.Skill },
+          { type: 'Hit', ...damage, kind: HitKind.OverTime },
           { type: 'Hit', ...damage, src: 2, dst: 1, kind: HitKind.Normal },
-          { type: 'SkillFx', src: 1, skill: HEALING_BREEZE, x: 0, y: 0 },
-          { type: 'Hit', ...damage, src: 1, dst: 1, kind: HitKind.Heal },
-          { type: 'Reward', exp: 1, gold: 0 },
-          { type: 'Status', id: 1, status: StatusKind.Guard, ms: 1 },
+          { type: 'Hit', ...damage, src: 2, dst: 1, kind: HitKind.Blocked },
+          { type: 'SkillFx', src: 3, skill: HEALING_TOUCH, x: 0, y: 0 },
+          { type: 'Hit', ...damage, src: 3, dst: 1, kind: HitKind.Heal },
+          { type: 'Reward', exp: 1, gold: 1, help: true },
+          { type: 'Status', id: 1, status: StatusKind.shield, ...lasting },
+          { type: 'Status', id: 2, status: StatusKind.taunt, ...lasting },
+          { type: 'Slam', x: 0, y: 0, radius: 2, ms: 9 },
         ],
       },
       0,
     );
     const middle = { x: MAP_SIZE / 2, y: MAP_SIZE / 2 };
-    const target = world.entities.get(2) as Monster;
-    this.draw(middle, world, target, 0);
+    const marks = { target: world.entities.get(2) as Monster, ally: world.self, reach: 1 };
+    this.draw(middle, world, marks, 0);
     this.say(world.self!, '가', 0);
-    this.draw(middle, world, target, 0);
+    this.draw(middle, world, marks, 0);
   }
 
   /** `world`가 없으면 `focus`가 비추는 마을만 그린다. */
   draw(
     focus: Pick<Pose, 'x' | 'y'>,
     world: World | null,
-    target: Monster | null,
+    marks: Marks | null,
     now: number,
   ): void {
     const { camera } = this;
     camera.follow(focus);
     this.field.position.set(camera.originX, camera.originY);
     this.terrain.update(camera);
-    this.drawActors(world, target, now);
+    this.signs.draw(camera, this.pixelRatio);
+    this.drawActors(world, marks ?? NO_MARKS, now);
+    this.drawReach(focus, marks?.reach ?? 0);
+    this.slams.draw(world?.slams ?? [], now);
     this.effects.draw(world, camera, now);
     this.texts.draw(world, camera, now);
     this.renderer.render(this.stage);
@@ -133,18 +169,30 @@ export class Scene {
     this.actors.get(character)?.say(message, now);
   }
 
-  /** 창 안의 좌표에 있는 몬스터. 겹쳐 있으면 가운데가 더 가까운 쪽. */
-  monsterAt(clientX: number, clientY: number): Monster | null {
-    let best: Monster | null = null;
+  /** 창 안의 좌표에 있는 캐릭터. 겹쳐 있으면 몬스터가 먼저고, 그다음은 가운데가 더 가까운 쪽. */
+  characterAt(clientX: number, clientY: number): Character | null {
+    let best: Character | null = null;
     let shortest = Infinity;
     for (const [character, actor] of this.actors) {
-      if (character.kind !== 'monster' || character.dead) continue;
+      if (character.dead) continue;
       const far = actor.hitTest(clientX * this.pixelRatio, clientY * this.pixelRatio, this.camera);
-      if (far === null || far >= shortest) continue;
+      if (far === null) continue;
+      const rank = far + (character.kind === 'monster' ? 0 : 1e6);
+      if (rank >= shortest) continue;
       best = character;
-      shortest = far;
+      shortest = rank;
     }
     return best;
+  }
+
+  /** 창 안의 좌표가 가리키는 맵 위의 점. 칸 좌표를 소수까지 센다. */
+  tileAt(clientX: number, clientY: number): { x: number; y: number } {
+    const { originX, originY, zoom } = this.camera;
+    const size = TILE_PX * zoom;
+    return {
+      x: (clientX * this.pixelRatio - originX) / size,
+      y: (clientY * this.pixelRatio - originY) / size,
+    };
   }
 
   isOnScreen({ x, y }: { x: number; y: number }): boolean {
@@ -152,20 +200,18 @@ export class Scene {
     return x >= left && x <= right && y >= top && y <= bottom;
   }
 
-  private drawActors(world: World | null, target: Monster | null, now: number): void {
+  private drawActors(world: World | null, { target, ally }: Marks, now: number): void {
     this.frame += 1;
     this.targetMark.visible = target !== null;
+    this.allyMark.visible = ally !== null;
     if (world?.self) {
       this.drawActor(world.self, world.me.pose(now), false, now);
+      if (ally?.kind === 'self') this.mark(this.allyMark, world.me.pose(now));
       for (const entity of world.entities.values()) {
         const pose = entity.motion.sample(now);
-        this.drawActor(entity, pose, entity === target, now);
-        if (entity === target) {
-          this.targetMark.position.set(
-            this.camera.footX(pose.x) / this.camera.zoom,
-            this.camera.footY(pose.y) / this.camera.zoom - 2,
-          );
-        }
+        this.drawActor(entity, pose, entity === target || entity === ally, now);
+        if (entity === target) this.mark(this.targetMark, pose);
+        if (entity === ally) this.mark(this.allyMark, pose);
       }
       for (const { monster, at } of world.fallen) {
         const age = Math.max(0, now - at);
@@ -178,6 +224,27 @@ export class Scene {
       actor.destroy();
       this.actors.delete(character);
     }
+  }
+
+  private mark(sprite: Sprite, { x, y }: Pose): void {
+    const { zoom } = this.camera;
+    sprite.position.set(this.camera.footX(x) / zoom, this.camera.footY(y) / zoom - 2);
+  }
+
+  /** 사거리를 네모로 두른다. 0이면 지운다. */
+  private drawReach({ x, y }: Pick<Pose, 'x' | 'y'>, reach: number): void {
+    if (reach !== this.shownReach) {
+      this.shownReach = reach;
+      const size = (reach * 2 + 1) * TILE_PX;
+      this.reachMark.clear();
+      if (reach > 0) {
+        this.reachMark
+          .rect(-size / 2, -size / 2, size, size)
+          .fill({ color: REACH_COLOR, alpha: 0.08 })
+          .stroke({ color: REACH_COLOR, alpha: 0.7, width: 1, alignment: 1 });
+      }
+    }
+    this.reachMark.position.set(Math.round((x + 0.5) * TILE_PX), Math.round((y + 0.5) * TILE_PX));
   }
 
   private drawActor(character: Character, pose: Pose, targeted: boolean, now: number): void {
@@ -210,6 +277,7 @@ export class Scene {
       // 글자를 새 비율로 다시 굽도록 모두 새로 만든다.
       for (const actor of this.actors.values()) actor.destroy();
       this.actors.clear();
+      this.signs.bake(ratio);
       this.texts.bake(ratio);
     }
   }

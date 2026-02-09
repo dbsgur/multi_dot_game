@@ -6,7 +6,7 @@ const FONT_SIZE = 12;
 const INK = 0x1d1a26;
 const PAPER = 0xfbf5e3;
 
-export type NameTone = 'self' | 'player' | 'admin' | 'monster';
+export type NameTone = 'self' | 'player' | 'admin' | 'npc' | 'monster';
 
 const nameStyle = (fill: number) =>
   new TextStyle({
@@ -21,6 +21,7 @@ const NAME_STYLES: Record<NameTone, TextStyle> = {
   self: nameStyle(0xf9e294),
   player: nameStyle(PAPER),
   admin: nameStyle(0x92cfad),
+  npc: nameStyle(0xe8b650),
   monster: nameStyle(0xf3b795),
 };
 
