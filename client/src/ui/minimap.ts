@@ -1,9 +1,12 @@
+import { BOSS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
 import type { World } from '../game/world';
 import { ZONES, zoneIndexAt } from '../game/zones';
 import { TILE_COLORS } from '../render/tile-colors';
 import { h, setText } from './dom';
 
+/** 지도에서 보스 자리를 나타내는 마름모의 반지름. */
+const BOSS_MARK = 9;
 const ZONE_LINES = ['#fbf5e3', '#b5bd86', '#e8b650', '#e08d64'];
 
 export class Minimap {
@@ -28,7 +31,7 @@ export class Minimap {
     );
   }
 
-  update({ me, entities }: World): void {
+  update({ me, entities, boss }: World): void {
     const zone = ZONES[zoneIndexAt(me.x, me.y)]!;
     setText(this.zoneName, zone.name);
     setText(this.detail, zone.detail);
@@ -51,8 +54,24 @@ export class Minimap {
     for (const { kind, motion } of entities.values()) {
       if (kind === 'player') dot(motion.x, motion.y, 4, '#fbf5e3');
     }
+    // 나타나기 전에는 제단 자리를 빈 마름모로 둔다.
+    const alive = boss !== null && boss.id !== 0;
+    const { x, y } = alive ? boss : BOSS;
+    diamond(ctx, x, y, BOSS_MARK + 2, '#1d1a26');
+    diamond(ctx, x, y, BOSS_MARK, '#e08d64');
+    if (!alive) diamond(ctx, x, y, BOSS_MARK - 4, '#1d1a26');
     dot(me.x, me.y, 8, '#f9e294');
   }
+}
+
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x + radius, y);
+  ctx.lineTo(x, y + radius);
+  ctx.lineTo(x - radius, y);
+  ctx.fill();
 }
 
 function paintMap(map: WorldMap): HTMLCanvasElement {
