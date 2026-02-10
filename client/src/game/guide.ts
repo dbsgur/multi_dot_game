@@ -1,29 +1,185 @@
-import type { World } from './world';
+import { Slot } from '../net/protocol';
+import { ITEMS, SHOP, kindOf, powerOf } from './data';
+import type { ItemStack, Stats, World } from './world';
 import { isInTown } from './zones';
 
-export type Lesson = 'walk' | 'leave_town' | 'attack';
+/** 화면에 띄울 안내 한 줄. */
+export interface Hint {
+  id: string;
+  title: string;
+  /** 백틱으로 감싼 말은 키 이름이다. */
+  text: string;
+}
 
 const WALK_TILES = 3;
+/** 첫 전념 구간이 시작되는 레벨. 그 전에는 무엇을 써도 된다. */
+const FREE_UNTIL = 5;
+const POTION_HINT_UNTIL = 10;
+const CHEAPEST_GEAR = Math.min(
+  ...SHOP.entries.filter(({ type }) => type === 'item').map(({ price }) => price),
+);
+/** 1단계 장비를 +3까지 올리는 데 드는 골드. */
+const ENHANCE_GOLD = 180;
+const HEAL_PERCENT = Math.round(SHOP.potion.heal_ratio * 100);
 
-/** 처음 온 사람에게 할 일을 하나씩 알려 준다. 1레벨에 경험치가 없을 때만 시작한다. */
+/** 안내의 조건이 보는 것. */
+interface Situation {
+  stats: Stats;
+  /** 처음부터 몇 칸 걸었는지. */
+  walked: number;
+  inTown: boolean;
+  main: ItemStack | undefined;
+  spare: ItemStack | undefined;
+  armor: ItemStack | undefined;
+  items: readonly ItemStack[];
+}
+
+interface Lesson {
+  id: string;
+  title: string;
+  text(now: Situation): string;
+  /** 때가 됐고 아직 할 일을 하지 않았으면 참. */
+  wants(now: Situation): boolean;
+}
+
+const untouched = ({ stats }: Situation) => stats.level === 1 && stats.exp === 0;
+const slotOf = ({ item }: ItemStack) => ITEMS.get(item)?.slot;
+const tierOf = (stack: ItemStack | undefined) => (stack && ITEMS.get(stack.item)?.tier) ?? 0;
+const kindsOf = (items: readonly ItemStack[]) =>
+  new Set(items.filter((stack) => slotOf(stack) === 'weapon').map(({ item }) => kindOf(item)));
+const attackOf = ({ item, plus }: ItemStack) => powerOf(ITEMS.get(item)!, plus).atk;
+
+/** 위에 있을수록 먼저 보여 준다. `docs/accounts.md`의 "첫 안내" 표와 순서가 같다. */
+const LESSONS: readonly Lesson[] = [
+  {
+    id: 'potion',
+    title: '물약',
+    text: ({ stats }) =>
+      `\`E\`를 누르면 물약으로 체력이 ${HEAL_PERCENT}% 찹니다 (${stats.hp_potion}개 있음)`,
+    wants: ({ stats }) =>
+      stats.level <= POTION_HINT_UNTIL &&
+      stats.hp_potion > 0 &&
+      stats.hp > 0 &&
+      stats.hp < stats.max_hp / 2,
+  },
+  {
+    id: 'walk',
+    title: '걷기',
+    text: () => '방향키나 `W` `A` `S` `D`를 누르고 있으면 걷습니다.',
+    wants: (now) => untouched(now) && now.walked < WALK_TILES,
+  },
+  {
+    id: 'leave_town',
+    title: '사냥터로',
+    text: () =>
+      '마을에서는 싸울 수 없습니다. 네 방향의 문 중 어디로 나가도 약한 몬스터가 있습니다.',
+    wants: (now) => untouched(now) && now.inTown,
+  },
+  {
+    id: 'attack',
+    title: '싸우기',
+    text: () =>
+      '몬스터 가까이에서 `Space`를 누르고 있으면 공격합니다. 누른 채 `1`, `2` 스킬도 눌러 보세요.',
+    wants: untouched,
+  },
+  {
+    id: 'armor',
+    title: '옷 사기',
+    text: () => `마을 상점에서 먼저 옷을 사세요 (${CHEAPEST_GEAR}골드)`,
+    wants: ({ stats, items }) =>
+      stats.level < FREE_UNTIL &&
+      stats.gold >= CHEAPEST_GEAR &&
+      !items.some((stack) => slotOf(stack) === 'armor'),
+  },
+  {
+    id: 'second_weapon',
+    title: '다른 무기',
+    text: () =>
+      `${FREE_UNTIL}레벨 전에는 무엇을 써도 됩니다. 상점에서 다른 무기도 써 보세요 (${CHEAPEST_GEAR}골드)`,
+    wants: ({ stats, items, armor }) =>
+      stats.level < FREE_UNTIL &&
+      stats.gold >= CHEAPEST_GEAR &&
+      armor !== undefined &&
+      kindsOf(items).size === 1,
+  },
+  {
+    id: 'spare',
+    title: '예비 무기',
+    text: () => '가방(`I`)에서 새 무기를 예비 칸에 끼우고 `Q`로 바꿉니다.',
+    wants: ({ stats, items, spare }) =>
+      stats.level < FREE_UNTIL && spare === undefined && kindsOf(items).size > 1,
+  },
+  {
+    id: 'better_weapon',
+    title: '더 좋은 무기',
+    text: () => '더 좋은 무기입니다. 가방(`I`)에서 바꿔 끼우세요.',
+    wants: ({ stats, items, main }) =>
+      stats.level < FREE_UNTIL &&
+      main !== undefined &&
+      items.some(
+        (stack) =>
+          stack.slot === Slot.Bag &&
+          slotOf(stack) === 'weapon' &&
+          kindOf(stack.item) === kindOf(main.item) &&
+          ITEMS.get(stack.item)!.level <= stats.level &&
+          attackOf(stack) > attackOf(main),
+      ),
+  },
+  {
+    id: 'enhance',
+    title: '강화',
+    text: () => '대장간 강화는 +3까지 꼭 성공합니다.',
+    wants: ({ stats, main }) =>
+      stats.gold >= ENHANCE_GOLD &&
+      stats.level >= FREE_UNTIL &&
+      stats.level <= POTION_HINT_UNTIL &&
+      tierOf(main) === 1 &&
+      main!.plus === 0,
+  },
+  {
+    id: 'second_tier',
+    title: '새 장비',
+    text: () =>
+      '마을 상점에 새 무기와 갑옷이 있습니다. 지금 장비로 중급 구역은 위험합니다.',
+    wants: ({ stats, main, armor }) => stats.level >= 11 && (tierOf(main) <= 1 || tierOf(armor) <= 1),
+  },
+];
+
+/** 한 번에 한 줄씩 할 일을 알려 준다. 하고 나면 사라지고, 같은 말은 접속마다 한 번만 한다. */
 export class Guide {
-  lesson: Lesson | null = null;
-  private started = false;
-  private from = { x: 0, y: 0 };
+  hint: Hint | null = null;
+  private from: { x: number; y: number } | null = null;
+  private readonly begun = new Set<string>();
+  private readonly finished = new Set<string>();
 
-  update({ me, stats }: World): void {
-    if (!stats) return;
-    const untouched = stats.level === 1 && stats.exp === 0;
-    if (!this.started) {
-      this.started = true;
-      this.from = { x: me.x, y: me.y };
-      if (untouched) this.lesson = 'walk';
+  update(world: World): void {
+    const { me, stats, inventory: items } = world;
+    if (!stats || items.length === 0) return;
+    this.from ??= { x: me.x, y: me.y };
+    const now: Situation = {
+      stats,
+      walked: Math.abs(me.x - this.from.x) + Math.abs(me.y - this.from.y),
+      inTown: isInTown(me.x, me.y),
+      main: world.worn(Slot.Main),
+      spare: world.worn(Slot.Spare),
+      armor: world.worn(Slot.Armor),
+      items,
+    };
+    let shown: Lesson | null = null;
+    for (const lesson of LESSONS) {
+      if (this.finished.has(lesson.id)) continue;
+      const wanted = lesson.wants(now);
+      if (wanted) shown ??= lesson;
+      // 싸우다 쓰러져 마을에서 깨어나면 다시 나가는 길부터 알려 준다.
+      else if (this.begun.has(lesson.id) && lesson.id !== 'leave_town') this.finished.add(lesson.id);
     }
-    if (!untouched) this.lesson = null;
-    const walked = Math.abs(me.x - this.from.x) + Math.abs(me.y - this.from.y);
-    if (this.lesson === 'walk' && walked >= WALK_TILES) this.lesson = 'leave_town';
-    if (this.lesson === 'leave_town' && !isInTown(me.x, me.y)) this.lesson = 'attack';
-    // 싸우다 쓰러져 마을에서 깨어나면 다시 나가는 길부터 알려 준다.
-    else if (this.lesson === 'attack' && isInTown(me.x, me.y)) this.lesson = 'leave_town';
+    if (shown) this.begun.add(shown.id);
+    this.hint = shown && { id: shown.id, title: shown.title, text: shown.text(now) };
+  }
+
+  /** 읽었으니 이번 접속에서는 다시 띄우지 않는다. */
+  dismiss(): void {
+    if (this.hint) this.finished.add(this.hint.id);
+    this.hint = null;
   }
 }
