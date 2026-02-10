@@ -1,14 +1,12 @@
-import jobData from '@shared/data/jobs.json' with { type: 'json' };
-import { jobOf } from '../game/data';
-import { type Guest, type ServerInfo, createGuest } from '../net/api';
+import type { ServerInfo } from '../net/api';
 import { Dir } from '../net/protocol';
 import { type Sheet, playerName } from '../render/sheet';
 import type { SavedCharacter } from '../saved-character';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
-
-const MAX_NICKNAME = 8;
-const PREVIEW_ZOOM = 3;
+import { loginForm } from './title-login';
+import { type TitlePart, startForm } from './title-start';
+import { isTouchOnly, touchNotice } from './title-touch';
 
 interface TitleOptions {
   sheet: Sheet;
@@ -21,9 +19,9 @@ interface TitleOptions {
 /** 시작할 캐릭터가 정해지면 화면을 치우고 돌려준다. */
 export function showTitle(root: HTMLElement, options: TitleOptions): Promise<SavedCharacter> {
   return new Promise((resolve) => {
+    const { sheet, saved, info, notice } = options;
     const status = h('p', { className: 'title-status' });
-    const error = h('p', { className: 'title-error', attrs: { role: 'alert' } });
-    if (options.notice) error.textContent = options.notice;
+    const error = h('p', { className: 'title-error', attrs: { role: 'alert' } }, notice ?? '');
     const panel = h('div', { className: 'title-panel' });
     const screen = h(
       'main',
@@ -37,119 +35,86 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
       screen.remove();
       resolve(character);
     };
+    const say = (message: string) => setText(error, message);
 
-    const showForm = (replacing: SavedCharacter | null) => {
-      const form = createForm(options, error, replacing, finish);
-      panel.replaceChildren(form.element);
-      form.focus();
+    const show = ({ element, focus }: TitlePart, ...links: Link[]) => {
+      panel.replaceChildren(
+        ...(saved ? [h('p', { className: 'title-note' }, leavingText(saved))] : []),
+        element,
+        linkRow(links),
+      );
+      focus();
     };
-
-    const { saved } = options;
-    root.append(screen);
-    if (saved) {
+    const back: Link[] = saved ? [[`${saved.name} 이어하기`, () => showResume(saved)]] : [];
+    const showStart = () =>
+      show(startForm(sheet, error, finish), ['이미 아이디가 있어요', () => clear(showLogin)], ...back);
+    const showLogin = () =>
+      show(loginForm(error, finish), ['처음이에요', () => clear(showStart)], ...back);
+    const showResume = (character: SavedCharacter) => {
       const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
-      resume.onclick = () => finish(saved);
-      const restart = h('button', { className: 'button quiet', type: 'button' }, '새로 시작');
-      restart.onclick = () => {
-        error.textContent = '';
-        showForm(saved);
-      };
-      panel.append(
-        h(
-          'div',
-          { className: 'resume' },
-          preview(options.sheet, saved.job),
-          h('div', {}, h('strong', {}, saved.name), h('span', {}, jobOf(saved.job).name)),
-        ),
-        resume,
-        restart,
+      resume.onclick = () => finish(character);
+      panel.replaceChildren(
+        card(sheet, character),
         error,
+        resume,
+        linkRow([
+          ['다른 아이디로 로그인', () => clear(showLogin)],
+          ['새로 시작', () => clear(showStart)],
+        ]),
       );
       resume.focus();
-    } else {
-      showForm(null);
-    }
+    };
+    const clear = (next: () => void) => {
+      say('');
+      next();
+    };
 
-    options.info.then(
+    root.append(screen);
+    if (saved) showResume(saved);
+    else if (isTouchOnly()) panel.replaceChildren(touchNotice(showStart));
+    else showStart();
+
+    info.then(
       ({ online, signups_open }) => {
         if (online > 0) setText(status, `지금 ${online.toLocaleString('ko-KR')}명이 접속해 있습니다`);
-        if (!signups_open) setText(error, '지금은 새 캐릭터를 만들 수 없습니다.');
+        if (!signups_open) say('지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.');
       },
-      (reason: Error) => setText(error, reason.message),
+      (reason: Error) => say(reason.message),
     );
   });
 }
 
-function createForm(
-  { sheet }: TitleOptions,
-  error: HTMLElement,
-  replacing: SavedCharacter | null,
-  finish: (character: SavedCharacter) => void,
-): { element: HTMLFormElement; focus(): void } {
-  const nickname = h('input', {
-    id: 'nickname',
-    name: 'nickname',
-    type: 'text',
-    maxLength: MAX_NICKNAME,
-    placeholder: '한글, 영문, 숫자 2~8자',
-    required: true,
-    autocomplete: 'off',
-    spellcheck: false,
-  });
-  const jobs = jobData.jobs.map(({ id, name, desc }, index) =>
-    h(
-      'label',
-      { className: 'job' },
-      h('input', { type: 'radio', name: 'job', value: String(id), defaultChecked: index === 0 }),
-      preview(sheet, id),
-      h('span', { className: 'job-name' }, name),
-      h('span', { className: 'job-desc' }, desc),
-    ),
-  );
-  const start = h('button', { className: 'button primary', type: 'submit' }, '시작');
-  const form = h(
-    'form',
-    { noValidate: true },
-    h('label', { className: 'field-label', htmlFor: 'nickname' }, '닉네임'),
-    nickname,
-    h(
-      'fieldset',
-      { className: 'jobs' },
-      h('legend', { className: 'field-label' }, '직업'),
-      ...jobs,
-    ),
-    ...(replacing
-      ? [h('p', { className: 'title-warning' }, `시작하면 ${replacing.name} 캐릭터로는 돌아갈 수 없습니다.`)]
-      : []),
-    start,
-    error,
-  );
+type Link = readonly [text: string, run: () => void];
 
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const name = nickname.value.trim();
-    if (name === '') {
-      setText(error, '닉네임을 입력해 주세요.');
-      nickname.focus();
-      return;
-    }
-    const job = Number(new FormData(form).get('job'));
-    error.textContent = '';
-    start.disabled = true;
-    let guest: Guest;
-    try {
-      guest = await createGuest(name, job);
-    } catch (reason) {
-      setText(error, (reason as Error).message);
-      start.disabled = false;
-      nickname.focus();
-      return;
-    }
-    finish({ token: guest.token, name: guest.name, job });
-  };
-  return { element: form, focus: () => nickname.focus() };
+function linkRow(links: readonly Link[]): HTMLElement {
+  return h(
+    'div',
+    { className: 'title-links' },
+    ...links.map(([text, run]) => {
+      const button = h('button', { className: 'button quiet', type: 'button' }, text);
+      button.onclick = run;
+      return button;
+    }),
+  );
 }
 
-function preview(sheet: Sheet, job: number): HTMLCanvasElement {
-  return drawIcon(sheet, playerName(job, Dir.Down, 0), PREVIEW_ZOOM, 'preview');
+function card(sheet: Sheet, { name, weapon, account }: SavedCharacter): HTMLElement {
+  return h(
+    'div',
+    { className: 'resume' },
+    ...(weapon === null ? [] : [drawIcon(sheet, playerName(weapon, Dir.Down, 0), 3, 'preview')]),
+    h(
+      'div',
+      {},
+      h('strong', {}, name),
+      h('span', {}, account === null ? '게스트. 이 브라우저에서만 이어집니다' : `아이디 ${account}`),
+    ),
+  );
+}
+
+/** 다른 캐릭터로 들어가면 지금 저장된 토큰을 잃는다. */
+function leavingText({ name, account }: SavedCharacter): string {
+  return account === null
+    ? `게스트 ${name} 캐릭터로는 다시 돌아올 수 없습니다. 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`
+    : `${name} 캐릭터는 아이디 ${account}로 다시 로그인하면 이어집니다.`;
 }
