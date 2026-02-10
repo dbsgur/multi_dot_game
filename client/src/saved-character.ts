@@ -3,13 +3,15 @@ const KEY = 'character';
 export interface SavedCharacter {
   token: string;
   name: string;
-  job: number;
+  /** 마지막으로 손에 든 무기의 종류. 로그인한 직후처럼 아직 모르면 null. */
+  weapon: number | null;
+  /** 가입한 아이디. 게스트면 null. */
+  account: string | null;
 }
 
 export function loadCharacter(): SavedCharacter | null {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return isCharacter(saved) ? saved : null;
+    return parse(localStorage.getItem(KEY));
   } catch {
     return null;
   }
@@ -24,6 +26,11 @@ export function saveCharacter(character: SavedCharacter): void {
   }
 }
 
+/** 그사이 다른 탭에서 만든 캐릭터는 덮어쓰지 않는다. `token`은 지금까지 쓰던 것. */
+export function updateCharacter(token: string, character: SavedCharacter): void {
+  if (loadCharacter()?.token === token) saveCharacter(character);
+}
+
 /** 그사이 다른 탭에서 만든 캐릭터는 지우지 않는다. 토큰을 잃으면 되찾을 수 없다. */
 export function forgetCharacter(token: string): void {
   if (loadCharacter()?.token !== token) return;
@@ -34,8 +41,40 @@ export function forgetCharacter(token: string): void {
   }
 }
 
-function isCharacter(value: unknown): value is SavedCharacter {
-  if (typeof value !== 'object' || value === null) return false;
-  const { token, name, job } = value as Partial<SavedCharacter>;
-  return typeof token === 'string' && typeof name === 'string' && typeof job === 'number';
+/** 토큰과 이름만 있으면 이어할 수 있다. 나머지는 없거나 이상해도 버리지 않는다. */
+export function parse(text: string | null): SavedCharacter | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text ?? 'null');
+  } catch {
+    return null;
+  }
+  if (typeof value !== 'object' || value === null) return null;
+  const { token, name, weapon, account } = value as Partial<Record<keyof SavedCharacter, unknown>>;
+  if (typeof token !== 'string' || typeof name !== 'string') return null;
+  return {
+    token,
+    name,
+    weapon: typeof weapon === 'number' ? weapon : null,
+    account: typeof account === 'string' ? account : null,
+  };
+}
+
+const NUDGED_KEY = 'signup-asked';
+
+/** 이 캐릭터에게 가입을 이미 권했는지. 새로고침해도 다시 권하지 않는다. */
+export function wasNudged(name: string): boolean {
+  try {
+    return localStorage.getItem(NUDGED_KEY) === name;
+  } catch {
+    return false;
+  }
+}
+
+export function markNudged(name: string): void {
+  try {
+    localStorage.setItem(NUDGED_KEY, name);
+  } catch {
+    // 저장하지 못하면 다음에 한 번 더 권할 뿐이다.
+  }
 }

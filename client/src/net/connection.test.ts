@@ -3,6 +3,7 @@ import { Connection, type ConnectionState } from './connection';
 import {
   type ClientMsg,
   KickReason,
+  PROTOCOL_VERSION,
   type ServerFrame,
   type ServerMsg,
   decodeClient,
@@ -12,7 +13,7 @@ import type { TransportHandlers } from './transport';
 
 const MAP_HASH = 0xdeadbeef;
 const welcome: ServerMsg = {
-  type: 'Welcome', version: 1, self_id: 7, map_hash: MAP_HASH, x: 1, y: 2, dir: 0, job: 0,
+  type: 'Welcome', version: PROTOCOL_VERSION, self_id: 7, map_hash: MAP_HASH, x: 1, y: 2, dir: 0,
   guest: true, admin: false, name: '나그네',
 };
 
@@ -35,7 +36,7 @@ class Peer {
   }
 }
 
-function setup(info = { protocol: 1, map_hash: MAP_HASH }) {
+function setup(info = { protocol: PROTOCOL_VERSION, map_hash: MAP_HASH }) {
   const peers: Peer[] = [];
   const states: ConnectionState[] = [];
   const frames: ServerFrame[] = [];
@@ -77,7 +78,7 @@ describe('Connection', () => {
     const { connection, peers, states, frames } = setup();
     connection.start();
     await flush();
-    expect(peers[0]!.received).toEqual([{ type: 'Hello', version: 1, token: 'token' }]);
+    expect(peers[0]!.received).toEqual([{ type: 'Hello', version: PROTOCOL_VERSION, token: 'token' }]);
     expect(connection.send({ type: 'Step', seq: 1, dir: 0 })).toBe(false);
 
     peers[0]!.push(welcome);
@@ -117,12 +118,25 @@ describe('Connection', () => {
     expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: null });
   });
 
+  it('토큰을 바꿔도 접속은 그대로이고, 다시 접속할 때 새 토큰을 쓴다', async () => {
+    const { connection, peers } = setup();
+    connection.start();
+    await flush();
+    peers[0]!.push(welcome);
+    connection.token = 'new';
+    expect(connection.kind).toBe('websocket');
+    peers[0]!.hangUp();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peers[1]!.received).toEqual([{ type: 'Hello', version: PROTOCOL_VERSION, token: 'new' }]);
+  });
+
   it.each([
     [KickReason.BadToken, 'bad_token'],
     [KickReason.Version, 'outdated'],
     [KickReason.Replaced, 'replaced'],
     [KickReason.Banned, 'banned'],
     [KickReason.Admin, 'kicked'],
+    [KickReason.Deleted, 'deleted'],
   ])('%i번 사유로 끊기면 다시 접속하지 않는다', async (code, reason) => {
     const { connection, peers, states } = setup();
     connection.start();
@@ -152,7 +166,10 @@ describe('Connection', () => {
     expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 3, text: null });
   });
 
-  it.each([{ protocol: 2, map_hash: MAP_HASH }, { protocol: 1, map_hash: 1 }])(
+  it.each([
+    { protocol: PROTOCOL_VERSION + 1, map_hash: MAP_HASH },
+    { protocol: PROTOCOL_VERSION, map_hash: 1 },
+  ])(
     '버전이나 맵이 다르면 접속하지 않고 새로고침을 안내한다',
     async (info) => {
       const { connection, peers, states } = setup(info);

@@ -17,7 +17,7 @@ const RETRY_MAX_MS = 15_000;
 /** 이만큼은 붙어 있어야 재시도 간격을 처음으로 되돌린다. */
 const STABLE_MS = 5000;
 
-export type EndReason = 'outdated' | 'bad_token' | 'replaced' | 'banned' | 'kicked';
+export type EndReason = 'outdated' | 'bad_token' | 'replaced' | 'banned' | 'kicked' | 'deleted';
 
 export type ConnectionState =
   | { phase: 'connecting' }
@@ -33,6 +33,7 @@ const FINAL_KICKS: Partial<Record<number, EndReason>> = {
   [KickReason.Replaced]: 'replaced',
   [KickReason.Admin]: 'kicked',
   [KickReason.Banned]: 'banned',
+  [KickReason.Deleted]: 'deleted',
 };
 
 const OUTDATED_TEXT = '게임이 업데이트되었습니다. 새로고침해 주세요.';
@@ -49,6 +50,8 @@ export interface ConnectionOptions {
 
 export class Connection {
   rtt: number | null = null;
+  /** 다음에 접속할 때 쓴다. 가입하면 접속은 그대로인 채 바뀐다. */
+  token: string;
 
   /** 예전 연결에서 뒤늦게 오는 콜백을 걸러 낸다. */
   private session = 0;
@@ -60,7 +63,9 @@ export class Connection {
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly options: ConnectionOptions) {}
+  constructor(private readonly options: ConnectionOptions) {
+    this.token = options.token;
+  }
 
   get kind(): TransportKind | null {
     return this.online ? (this.transport?.kind ?? null) : null;
@@ -83,7 +88,7 @@ export class Connection {
   }
 
   private async open(): Promise<void> {
-    const { loadInfo, dial, token, mapHash, webSocketUrl, onState } = this.options;
+    const { loadInfo, dial, mapHash, webSocketUrl, onState } = this.options;
     const session = this.session;
     const current = () => session === this.session;
     onState({ phase: 'connecting' });
@@ -108,7 +113,7 @@ export class Connection {
       this.transport = transport;
       this.waitingReplySince = performance.now();
       this.pingTimer = setInterval(() => this.heartbeat(), PING_EVERY_MS);
-      transport.send(encodeClient({ type: 'Hello', version: PROTOCOL_VERSION, token }));
+      transport.send(encodeClient({ type: 'Hello', version: PROTOCOL_VERSION, token: this.token }));
     } catch {
       if (current()) this.retry();
     }
