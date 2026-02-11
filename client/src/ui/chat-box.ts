@@ -1,16 +1,24 @@
 import { MAX_CHAT_CHARS } from '../net/protocol';
 import { h } from './dom';
+import { keepFocusOnClick } from './menu-window';
 
 const MAX_LINES = 100;
 
 export type ChatTone = 'say' | 'mine' | 'system' | 'notice';
+
+export interface ChatActions {
+  /** 보내지 못했으면 false. */
+  send(text: string): boolean;
+  /** 남의 이름을 눌렀다. */
+  openName(name: string, anchor: HTMLElement, byKeyboard: boolean): void;
+}
 
 export class ChatBox {
   readonly element: HTMLElement;
   private readonly log = h('ol', {
     className: 'chat-log',
     tabIndex: 0,
-    attrs: { role: 'log', 'aria-label': '대화' },
+    attrs: { role: 'log', 'aria-label': '대화. 위아래 화살표로 이름을 고릅니다' },
   });
   private readonly input = h('input', {
     className: 'chat-input',
@@ -24,9 +32,10 @@ export class ChatBox {
 
   private lastSent = '';
 
-  /** `onSend`는 보내지 못했으면 false를 돌려준다. */
-  constructor(onSend: (text: string) => boolean) {
+  constructor(private readonly actions: ChatActions) {
     this.element = h('section', { className: 'chat', attrs: { 'aria-label': '채팅' } }, this.log, this.input);
+    keepFocusOnClick(this.log);
+    this.log.addEventListener('keydown', (event) => this.pickName(event));
     this.input.addEventListener('keydown', (event) => {
       // 한글 조합을 끝내는 Enter는 보내기가 아니다. Safari는 이때 isComposing 없이 229만 준다.
       if (event.isComposing || event.keyCode === 229) return;
@@ -36,7 +45,7 @@ export class ChatBox {
       const text = this.input.value.trim();
       if (text !== '') {
         // 못 보낸 말은 다시 쓰지 않아도 되게 그대로 둔다.
-        if (!onSend(text)) return;
+        if (!actions.send(text)) return;
         this.lastSent = text;
       }
       this.input.value = '';
@@ -58,10 +67,50 @@ export class ChatBox {
     const { log } = this;
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 4;
     const line = h('li', { className: `chat-${tone}` });
-    if (name !== undefined) line.append(h('b', {}, name), ' ');
+    if (name !== undefined) line.append(tone === 'say' ? this.nameButton(name) : h('b', {}, name), ' ');
     line.append(text);
     log.append(line);
     if (log.childElementCount > MAX_LINES) log.firstElementChild!.remove();
     if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  /** 차단한 사람이 이미 한 말도 지운다. */
+  drop(names: readonly string[]): void {
+    for (const button of this.nameButtons()) {
+      if (names.includes(button.textContent!)) button.closest('li')!.remove();
+    }
+  }
+
+  private nameButton(name: string): HTMLButtonElement {
+    const button = h(
+      'button',
+      {
+        className: 'chat-name',
+        type: 'button',
+        // 말이 쌓일수록 Tab을 여러 번 눌러야 하지 않게 화살표로만 간다.
+        tabIndex: -1,
+        title: '차단, 신고',
+        attrs: { 'aria-haspopup': 'menu' },
+      },
+      name,
+    );
+    button.onclick = ({ detail }) => this.actions.openName(name, button, detail === 0);
+    return button;
+  }
+
+  private nameButtons(): HTMLButtonElement[] {
+    return [...this.log.querySelectorAll<HTMLButtonElement>('.chat-name')];
+  }
+
+  private pickName(event: KeyboardEvent): void {
+    const { code } = event;
+    if (code !== 'ArrowUp' && code !== 'ArrowDown') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const names = this.nameButtons();
+    const at = names.indexOf(document.activeElement as HTMLButtonElement);
+    // 처음에는 가장 최근에 말한 사람부터 고른다.
+    const next = at < 0 ? names.length - 1 : at + (code === 'ArrowUp' ? -1 : 1);
+    names[Math.max(0, Math.min(names.length - 1, next))]?.focus();
   }
 }
