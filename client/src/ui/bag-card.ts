@@ -1,0 +1,141 @@
+import { GRADES, type Item, weaponOf } from '../game/data';
+import { itemOf, percentText, rivalOf, statLines, titleOf, type StatLine } from '../game/gear';
+import { goldText } from '../game/trade';
+import type { ItemStack, World } from '../game/world';
+import { Slot } from '../net/protocol';
+import { type Sheet, itemIcon } from '../render/sheet';
+import { h } from './dom';
+import { drawIcon } from './icon';
+import { josa } from './josa';
+
+const ICON_ZOOM = 2;
+
+/** 지금 어디에 끼고 있는지. 가방에 있으면 빈 글자. */
+const WORN_TEXT: Readonly<Record<number, string>> = {
+  [Slot.Main]: '손에 든 무기',
+  [Slot.Spare]: '예비 무기',
+  [Slot.Armor]: '입은 갑옷',
+  [Slot.Accessory]: '낀 장신구',
+};
+
+const SLOT_BADGES: Readonly<Record<number, string>> = {
+  [Slot.Main]: '손',
+  [Slot.Spare]: '예비',
+  [Slot.Armor]: '입음',
+  [Slot.Accessory]: '낌',
+};
+
+export function gradeClass({ grade }: Item): string {
+  return `grade-${grade}`;
+}
+
+/** 장비 그림 한 칸. 낀 표시와 강화 수치가 함께 보인다. */
+export function gearSlot(
+  sheet: Sheet,
+  world: World,
+  stack: ItemStack,
+  options: { selected?: boolean; fresh?: boolean; showWorn?: boolean } = {},
+): HTMLButtonElement {
+  const item = itemOf(stack)!;
+  const { selected = false, fresh = false, showWorn = false } = options;
+  const tooHigh = isTooHigh(item, world);
+  const badge = showWorn ? SLOT_BADGES[stack.slot] : undefined;
+  return h(
+    'button',
+    {
+      className: `gear ${gradeClass(item)}${tooHigh ? ' too-high' : ''}`,
+      type: 'button',
+      attrs: {
+        'data-key': `item-${stack.uid}`,
+        'data-uid': String(stack.uid),
+        'aria-label': gearLabel(world, stack, fresh),
+        'aria-pressed': String(selected),
+      },
+    },
+    drawIcon(sheet, itemIcon(item.key), ICON_ZOOM, 'gear-icon'),
+    ...(badge ? [h('span', { className: 'gear-badge' }, badge)] : []),
+    ...(fresh ? [h('span', { className: 'gear-fresh' })] : []),
+    ...(stack.plus > 0 ? [h('span', { className: 'gear-plus' }, `+${stack.plus}`)] : []),
+  );
+}
+
+/** 그림을 볼 수 없는 사람에게 한 줄로 읽어 줄 설명. */
+function gearLabel(world: World, stack: ItemStack, fresh: boolean): string {
+  const item = itemOf(stack)!;
+  const stats = lines(world, stack).map(({ label, value, diff, unit }) => {
+    const text = `${label} ${valueText(value, unit)}`;
+    return diff ? `${text}(낀 것보다 ${valueText(Math.abs(diff), unit)} ${diff > 0 ? '높음' : '낮음'})` : text;
+  });
+  return [
+    titleOf(stack),
+    ...(fresh ? ['새로 얻음'] : []),
+    ...(stack.slot === Slot.Bag ? [] : [WORN_TEXT[stack.slot]!]),
+    GRADES[item.grade]!,
+    ...stats,
+    ...(isTooHigh(item, world) ? [`${item.level}레벨부터`] : []),
+  ].join(', ');
+}
+
+/** 이름, 등급, 능력치와 지금 낀 것과의 차이. 창 안의 설명 칸과 말풍선이 같이 쓴다. */
+export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElement {
+  const item = itemOf(stack)!;
+  const rival = rivalOf(world.inventory, stack);
+  const level = world.stats?.level ?? 1;
+  return h(
+    'div',
+    { className: 'gear-card' },
+    h(
+      'div',
+      { className: 'gear-card-head' },
+      drawIcon(sheet, itemIcon(item.key), ICON_ZOOM, 'gear-icon'),
+      h(
+        'p',
+        {},
+        h('strong', { className: gradeClass(item) }, titleOf(stack)),
+        h('span', {}, [GRADES[item.grade]!, typeText(item), WORN_TEXT[stack.slot]].filter(Boolean).join(' · ')),
+      ),
+    ),
+    h('dl', { className: 'stats' }, ...lines(world, stack).flatMap(statRow)),
+    ...(rival
+      ? [h('p', { className: 'dim' }, `${josa(titleOf(rival), '과', '와')} 비교한 숫자입니다.`)]
+      : []),
+    h(
+      'p',
+      { className: isTooHigh(item, world) ? 'bad' : 'dim' },
+      isTooHigh(item, world)
+        ? `${item.level}레벨부터 낄 수 있습니다. 지금 ${level}레벨입니다.`
+        : `${item.level}레벨부터 · 팔면 ${goldText(item.sell_price)}`,
+    ),
+  );
+}
+
+export function isTooHigh({ level }: Item, { stats }: World): boolean {
+  return stats !== null && stats.level < level;
+}
+
+function lines(world: World, stack: ItemStack): StatLine[] {
+  return statLines(world.inventory, stack, world.focus.counts);
+}
+
+function statRow({ label, value, diff, unit }: StatLine): HTMLElement[] {
+  const change =
+    diff === null || diff === 0
+      ? []
+      : [
+          h(
+            'span',
+            { className: diff > 0 ? 'good' : 'bad' },
+            `${diff > 0 ? '▲' : '▼'}${valueText(Math.abs(diff), unit)}`,
+          ),
+        ];
+  return [h('dt', {}, label), h('dd', {}, valueText(value, unit), ...change)];
+}
+
+function valueText(value: number, unit: StatLine['unit']): string {
+  return unit === '%' ? percentText(value) : String(value);
+}
+
+function typeText({ slot, weapon }: Item): string {
+  if (weapon !== null) return weaponOf(weapon).name;
+  return slot === 'armor' ? '갑옷' : '장신구';
+}

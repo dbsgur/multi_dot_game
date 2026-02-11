@@ -1,0 +1,377 @@
+/* 장비 칸 */
+
+.gear-icon {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.gear {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  border: 2px solid var(--ink-line);
+  cursor: pointer;
+  text-shadow:
+    1px 0 var(--ink),
+    -1px 0 var(--ink),
+    0 1px var(--ink),
+    0 -1px var(--ink);
+}
+
+.gear.grade-1 {
+  border-color: #4f7d68;
+}
+
+.gear.grade-2 {
+  border-color: #a5803a;
+}
+
+.gear:hover {
+  border-color: var(--paper-dim);
+}
+
+.gear[aria-pressed='true'] {
+  background: #3f3a2f;
+  border-color: var(--gold-light);
+}
+
+.gear.empty {
+  cursor: default;
+  background: rgb(29 26 38 / 60%);
+  border-color: var(--ink-soft);
+}
+
+.gear.too-high .gear-icon,
+.goods.too-high .gear-icon {
+  opacity: 0.4;
+}
+
+.gear:disabled {
+  cursor: default;
+}
+
+.gear-plus,
+.gear-badge,
+.gear-fresh {
+  position: absolute;
+}
+
+.gear-plus {
+  right: 1px;
+  bottom: -1px;
+  line-height: 14px;
+  color: var(--gold-light);
+}
+
+.gear-badge {
+  top: -1px;
+  left: 1px;
+  line-height: 14px;
+  color: var(--paper);
+}
+
+.gear-fresh {
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  background: var(--gold-light);
+}
+
+.gear-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 42px);
+  justify-content: space-between;
+  gap: 6px 0;
+}
+
+.worn {
+  display: flex;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.worn > div {
+  display: grid;
+  gap: 2px;
+}
+
+.gear-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gear-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gear-card-head strong,
+.gear-card-head span {
+  display: block;
+}
+
+.gear-card-head span {
+  color: var(--paper-dim);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 12px;
+  align-content: center;
+}
+
+.stats dt {
+  color: var(--paper-dim);
+  text-align: left;
+}
+
+.stats dd {
+  text-align: left;
+}
+
+.stats dd span {
+  margin-left: 6px;
+}
+
+.purse {
+  display: flex;
+  gap: 16px;
+}
+
+.purse li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purse li:last-child {
+  margin-left: auto;
+}
+
+.purse-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--gold-light);
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: 232px;
+  padding: 10px;
+  word-break: keep-all;
+  background: rgb(29 26 38 / 97%);
+  pointer-events: none;
+}
+
+/* 상점 */
+
+/* 화면이 낮으면 물건만 밀리고, 가진 골드와 사는 단추는 늘 보인다. */
+.shop .window-body {
+  padding-block: 0;
+  scroll-padding: 50px 0 210px;
+}
+
+.shop .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -2px -2px;
+  padding: 10px 2px 8px;
+  background: var(--ink);
+}
+
+.shop .detail {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -2px 12px;
+  box-shadow: 0 12px 0 var(--ink);
+}
+
+.tab {
+  min-width: 64px;
+  height: 30px;
+  color: var(--paper-dim);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--ink-line);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--paper);
+}
+
+.tab[aria-pressed='true'] {
+  color: var(--gold-light);
+  border-color: var(--gold);
+}
+
+.shelf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.goods {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  text-align: left;
+  background: var(--ink);
+  border: 2px solid var(--ink-soft);
+  cursor: pointer;
+}
+
+.goods span {
+  display: block;
+  line-height: 16px;
+}
+
+.goods:hover {
+  border-color: var(--paper-dim);
+}
+
+.goods[aria-pressed='true'] {
+  background: #3f3a2f;
+  border-color: var(--gold-light);
+}
+
+.price {
+  color: var(--gold);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper output {
+  flex: 1;
+  text-align: center;
+}
+
+.stepper .button {
+  min-width: 36px;
+  min-height: 30px;
+  padding: 0 8px;
+}
+
+.names {
+  max-height: 108px;
+  overflow-y: auto;
+}
+
+/* 대장간 */
+
+.forge {
+  align-items: center;
+  text-align: center;
+}
+
+.forge .window-actions {
+  align-self: stretch;
+}
+
+.anvil {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  background: var(--ink-soft);
+}
+
+.anvil i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: var(--gold-light);
+  opacity: 0;
+}
+
+.succeeded .anvil {
+  background: #6b5a2c;
+}
+
+.succeeded strong,
+.succeeded .good {
+  color: var(--gold-light);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .working .anvil .gear-icon {
+    animation: hammer 0.25s steps(2, jump-none) infinite;
+  }
+
+  .succeeded .anvil .gear-icon {
+    animation: pop 0.4s ease-out;
+  }
+
+  .succeeded .anvil i {
+    animation: spark 0.6s ease-out;
+  }
+
+  .failed .anvil .gear-icon {
+    animation: shake 0.35s steps(4, jump-none);
+  }
+}
+
+@keyframes hammer {
+  from {
+    transform: translateY(-3px);
+  }
+
+  to {
+    transform: translateY(2px);
+    filter: brightness(1.6);
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.7);
+    filter: brightness(3);
+  }
+}
+
+@keyframes spark {
+  from {
+    opacity: 1;
+    transform: rotate(var(--turn)) translateX(16px);
+  }
+
+  to {
+    opacity: 0;
+    transform: rotate(var(--turn)) translateX(64px);
+  }
+}
+
+@keyframes shake {
+  0%,
+  50% {
+    transform: translateX(-5px);
+    filter: grayscale(1);
+  }
+
+  25%,
+  75% {
+    transform: translateX(5px);
+    filter: grayscale(1);
+  }
+}
