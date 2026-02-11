@@ -1,0 +1,442 @@
+/* 처음 화면과 게임 위에 뜨는 창이 함께 쓰는 것. 색과 글꼴은 `styles.css`에서 정한다. */
+
+h2,
+h3,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+strong {
+  font-weight: 400;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  font: inherit;
+  line-height: 16px;
+  text-align: center;
+  color: var(--paper);
+  background: var(--ink-soft);
+  box-shadow: 0 2px 0 var(--ink-line);
+}
+
+.dim {
+  color: var(--paper-dim);
+}
+
+.good {
+  color: var(--jade);
+}
+
+.bad {
+  color: var(--ember);
+}
+
+.grade-1 {
+  color: var(--jade);
+}
+
+.grade-2 {
+  color: var(--gold-light);
+}
+
+.button.plain {
+  color: var(--paper);
+  background: var(--ink-line);
+  box-shadow: inset 0 -4px 0 #35303f;
+}
+
+.button.plain:hover {
+  background: #5d566b;
+}
+
+.button.plain:active {
+  box-shadow: inset 0 4px 0 #35303f;
+}
+
+.button.danger {
+  color: var(--paper);
+  background: #a5423f;
+  box-shadow: inset 0 -4px 0 #6d2a2f;
+}
+
+.button.danger:hover {
+  background: #bd544c;
+}
+
+.button.danger:active {
+  box-shadow: inset 0 4px 0 #6d2a2f;
+}
+
+.button.plain:disabled,
+.button.danger:disabled {
+  color: var(--paper-dim);
+  background: var(--ink-soft);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* 접었다 펴는 줄 */
+.fold {
+  min-height: 30px;
+  padding: 0;
+  color: var(--paper-dim);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.fold::before {
+  content: '▶ ';
+}
+
+.fold[aria-expanded='true']::before {
+  content: '▼ ';
+}
+
+.fold:hover {
+  color: var(--paper);
+}
+
+/* 입력칸 */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  display: block;
+  padding: 0;
+  color: var(--paper);
+}
+
+.field-input,
+.window textarea {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-bottom: 4px solid var(--paper-dim);
+}
+
+.window textarea {
+  height: auto;
+  padding: 8px 12px;
+  resize: none;
+}
+
+.field-input::placeholder,
+.window textarea::placeholder {
+  color: #686270;
+  opacity: 1;
+}
+
+.field-hint {
+  color: var(--paper-dim);
+  word-break: keep-all;
+}
+
+/* 게임 위에 뜨는 창 */
+
+.corner {
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.menu-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.menu-button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  cursor: pointer;
+}
+
+.menu-button:hover {
+  background: var(--ink-soft);
+}
+
+.menu-button > * {
+  position: absolute;
+}
+
+.menu-button .gear-icon {
+  top: 2px;
+  left: 4px;
+}
+
+/* 캐릭터 그림에서 머리만 보인다. */
+.menu-face {
+  inset: 0;
+}
+
+.menu-face .gear-icon {
+  position: absolute;
+  top: 3px;
+}
+
+.menu-mark {
+  inset: 6px 0 auto;
+  font-size: 24px;
+  line-height: 24px;
+  color: var(--gold-light);
+}
+
+.menu-button kbd {
+  right: 0;
+  bottom: 0;
+  min-width: 14px;
+  padding: 0 2px;
+  line-height: 14px;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.menu-count {
+  top: 0;
+  right: 2px;
+  line-height: 14px;
+  color: var(--ember);
+}
+
+.menu-button.fresh::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 3px;
+  width: 6px;
+  height: 6px;
+  background: var(--gold-light);
+}
+
+.window {
+  pointer-events: auto;
+  top: 0;
+  right: 152px;
+  width: 316px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: rgb(29 26 38 / 94%);
+  outline: none;
+}
+
+.window-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 12px;
+  background: var(--ink-soft);
+}
+
+.window-head h2 {
+  color: var(--gold-light);
+}
+
+.window-close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--paper-dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.window-close:hover {
+  color: var(--paper);
+  background: var(--ink-line);
+}
+
+.window-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  word-break: keep-all;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-line) transparent;
+}
+
+.window-body > * {
+  flex: none;
+}
+
+.window-message {
+  padding: 0 12px 10px;
+  color: var(--paper-dim);
+  word-break: keep-all;
+}
+
+.window-message:empty {
+  display: none;
+}
+
+.window-message[data-tone='good'] {
+  color: var(--jade);
+}
+
+.window-message[data-tone='bad'] {
+  color: var(--ember);
+}
+
+.window-line,
+.tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.window-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.window-actions .button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 60px;
+  padding: 10px;
+  background: var(--ink);
+  border: 2px solid var(--ink-soft);
+}
+
+/* 계정, 신고, 차단, 도움말 */
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fold + .account-form {
+  padding: 8px 0 8px 12px;
+  border-left: 2px solid var(--ink-line);
+}
+
+.account > .window-body strong,
+.report > .window-body strong {
+  color: var(--gold-light);
+}
+
+.window-actions.spread {
+  padding-top: 10px;
+  border-top: 2px solid var(--ink-soft);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choices legend {
+  margin-bottom: 6px;
+}
+
+.choices label {
+  position: relative;
+  padding: 6px 12px;
+  background: var(--ink-soft);
+  border: 2px solid var(--ink-line);
+}
+
+.choices label:has(:checked) {
+  background: #3f3a2f;
+  border-color: var(--gold);
+}
+
+.choices label:has(:focus-visible) {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 2px;
+}
+
+.choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.people .button {
+  min-height: 30px;
+  padding: 0 12px;
+}
+
+.help h3 {
+  color: var(--gold-light);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+
+.keys dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .window {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+}

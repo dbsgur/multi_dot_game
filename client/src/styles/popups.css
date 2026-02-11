@@ -1,0 +1,124 @@
+/* 대화창의 이름과 그 메뉴 */
+
+.chat-name {
+  padding: 0;
+  color: var(--paper-dim);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.chat-name:hover {
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.name-menu {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  min-width: 112px;
+  padding: 4px;
+}
+
+.name-menu p {
+  padding: 4px 8px;
+  color: var(--gold-light);
+}
+
+.name-menu button {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.name-menu button:hover,
+.name-menu button:focus-visible {
+  background: var(--ink-line);
+}
+
+/* 알림 */
+
+.npc-prompt {
+  top: calc(50% + 36px);
+  left: 50%;
+  min-height: 30px;
+  padding: 0 12px;
+  transform: translateX(-50%);
+  border: 0;
+  cursor: pointer;
+}
+
+.npc-prompt:hover {
+  background: var(--ink-soft);
+}
+
+.toasts {
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.toasts > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  padding: 6px 10px;
+  word-break: keep-all;
+}
+
+.toast-rare {
+  box-shadow:
+    0 -2px 0 var(--gold),
+    0 2px 0 var(--gold),
+    -2px 0 0 var(--gold),
+    2px 0 0 var(--gold);
+}
+
+.toast-warning {
+  color: var(--ember);
+}
+
+.toasts > .toast-ask {
+  pointer-events: auto;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 12px;
+}
+
+/* 창이 열려 있으면 지도 아래 폭에 맞춰 창을 가리지 않는다. */
+.toasts:has(~ .window:not([hidden])) > li {
+  max-width: 140px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toasts > li {
+    animation: arrive 0.2s ease-out;
+  }
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+/* 창이 화면 폭을 다 쓰는 너비에서는 창 뒤로 간다. */
+@media (max-width: 640px) {
+  .toasts {
+    z-index: 0;
+  }
+}
