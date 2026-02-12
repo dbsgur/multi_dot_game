@@ -1,0 +1,137 @@
+import type { WebSocketRoute } from '@playwright/test';
+import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
+import { BOSS, ITEMS, MONSTERS, kindOf, powerOf, weaponOf } from '../../src/game/data';
+import type { ItemStack } from '../../src/game/world';
+import { PlayerFlag, type ServerMsg, Slot, StatusKind } from '../../src/net/protocol';
+
+/** 걸려 있는 효과 하나. `value`는 0~1. */
+export interface Lasting {
+  value: number;
+  /** 끝나는 틱. */
+  until: number;
+  src: number;
+}
+
+export interface Member {
+  id: number;
+  name: string;
+  level: number;
+  exp: number;
+  hp: number;
+  mp: number;
+  gold: number;
+  hpPotion: number;
+  mpPotion: number;
+  items: ItemStack[];
+  nextUid: number;
+  focus: { counts: number[]; band: number };
+  blocked: string[];
+  admin: boolean;
+  guest: boolean;
+  /** 살아나는 틱. 살아 있으면 null. */
+  revivesAt: number | null;
+  x: number;
+  y: number;
+  dir: number;
+  steps: { seq: number; dir: number }[];
+  readyAt: number;
+  /** 다시 쓸 수 있는 틱. 열쇠는 `Cooldown.skill`과 같다. */
+  cooldowns: Map<number, number>;
+  statuses: Map<number, Lasting>;
+  /** 스스로 돌아다니는지. */
+  wanders: boolean;
+  outbox: ServerMsg[];
+  socket: WebSocketRoute | null;
+}
+
+export interface Foe {
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  /** 반격할 상대. */
+  anger: Member | null;
+  statuses: Map<number, Lasting>;
+}
+
+/** 가짜 서버의 부분들이 함께 쓰는 것. */
+export interface Room {
+  tick: number;
+  readonly members: Map<number, Member>;
+  readonly foes: Map<number, Foe>;
+  broadcast(msg: ServerMsg): void;
+}
+
+export function heldBy({ items }: Member, slot: number): ItemStack | undefined {
+  return items.find((stack) => stack.slot === slot);
+}
+
+/** 손에 든 무기의 item id. */
+export function weaponItem(member: Member): number {
+  return heldBy(member, Slot.Main)!.item;
+}
+
+export function weaponKind(member: Member): number {
+  return kindOf(weaponItem(member));
+}
+
+/** 레벨, 무기, 장비로 정해지는 능력치. */
+export function fullOf(member: Member): { hp: number; mp: number; atk: number; def: number } {
+  const weapon = weaponOf(weaponKind(member));
+  const total = { hp: 0, mp: 0, atk: 0, def: 0 };
+  for (const key of ['hp', 'mp', 'atk', 'def'] as const) {
+    const [base, perLevel] = weaponData.base[key] as [number, number];
+    total[key] = Math.floor((base + perLevel * member.level) * weapon[key]);
+    for (const slot of [Slot.Main, Slot.Armor, Slot.Accessory]) {
+      const stack = heldBy(member, slot);
+      if (stack) total[key] += powerOf(ITEMS.get(stack.item)!, stack.plus)[key];
+    }
+  }
+  return total;
+}
+
+export function needOf(level: number): number {
+  return 20 * level ** 2;
+}
+
+export function percentOf(now: number, max: number): number {
+  return Math.ceil((now / max) * 100);
+}
+
+export function statsOf(member: Member): ServerMsg {
+  const { level, exp, hp, mp, gold, hpPotion, mpPotion } = member;
+  const full = fullOf(member);
+  return {
+    type: 'Stats', level, exp, exp_need: needOf(level), hp, max_hp: full.hp, mp, max_mp: full.mp,
+    atk: full.atk, def: full.def, gold, hp_potion: hpPotion, mp_potion: mpPotion,
+  };
+}
+
+export function enterPlayer(member: Member): ServerMsg {
+  const { id, x, y, dir, level, name, hp, admin, revivesAt } = member;
+  return {
+    type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), name,
+    hp_pct: percentOf(hp, fullOf(member).hp),
+    flags: (revivesAt === null ? 0 : PlayerFlag.Dead) | (admin ? PlayerFlag.Admin : 0),
+  };
+}
+
+export function enterMonster({ id, kind, x, y, hp, maxHp }: Foe): ServerMsg {
+  return { type: 'EnterMonster', id, kind, x, y, dir: 2, hp_pct: percentOf(hp, maxHp) };
+}
+
+export function isBoss({ kind }: Foe): boolean {
+  return kind === BOSS.id;
+}
+
+export function healthOf(kind: number): number {
+  const monster = MONSTERS.get(kind)!;
+  return 'hp' in monster ? monster.hp : BOSS.hp_base;
+}
+
+/** 걸린 효과의 세기. 없으면 0. */
+export function strengthOf({ statuses }: Member | Foe, kind: keyof typeof StatusKind): number {
+  return statuses.get(StatusKind[kind])?.value ?? 0;
+}

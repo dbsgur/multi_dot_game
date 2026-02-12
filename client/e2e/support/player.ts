@@ -5,16 +5,21 @@ export async function join(
   browser: Browser,
   nickname: string,
   query = '',
-  job = '검사',
+  weapon?: string,
 ): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 960, height: 640 } });
   const page = await context.newPage();
   await page.goto(`/?debug${query}`);
-  await page.getByLabel('닉네임').fill(nickname);
-  await page.getByRole('radio', { name: new RegExp(job) }).check();
-  await page.getByRole('button', { name: '시작' }).click();
-  await waitOnline(page);
+  await start(page, nickname, weapon);
   return page;
+}
+
+/** 처음 화면에서 새 캐릭터로 시작한다. `weapon`은 화면에 보이는 무기 이름. */
+export async function start(page: Page, nickname: string, weapon = '카타나'): Promise<void> {
+  await page.getByLabel('닉네임').fill(nickname);
+  await page.getByRole('radio', { name: new RegExp(`^${weapon}`) }).check();
+  await page.getByRole('button', { name: '시작', exact: true }).click();
+  await waitOnline(page);
 }
 
 export async function waitOnline(page: Page): Promise<void> {
