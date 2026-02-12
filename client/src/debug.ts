@@ -1,5 +1,7 @@
 import type { Game } from './game';
-import type { Stats } from './game/world';
+import { type Focus, NO_FOCUS } from './game/focus';
+import { describeStatus } from './game/status';
+import type { Character, ItemStack, Stats } from './game/world';
 
 export interface DebugEntity {
   id: number;
@@ -13,6 +15,10 @@ export interface DebugEntity {
   shownY: number;
   hpPct: number;
   dead: boolean;
+  /** 손에 든 무기의 item id. 몬스터는 0. */
+  weapon: number;
+  /** 걸려 있는 효과의 이름. */
+  statuses: string[];
 }
 
 export interface GameDebug {
@@ -23,10 +29,29 @@ export interface GameDebug {
     y: number;
     dir: number;
     dead: boolean;
+    weapon: number;
+    statuses: string[];
   } | null;
   readonly stats: Stats | null;
+  /** 가진 장비 전부. 낀 것도 들어 있다. */
+  readonly bag: readonly ItemStack[];
+  readonly focus: Focus;
+  /** 재사용 대기가 끝나지 않은 것과 남은 시간. 열쇠는 스킬 id나 `CooldownKey`. */
+  readonly cooldowns: Record<number, number>;
+  /** 보스가 없으면 `id`는 0이고 `returnsIn`에 나타난다. */
+  readonly boss: {
+    id: number;
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    returnsIn: number;
+    points: number;
+  } | null;
   /** 고른 몬스터의 번호. */
   readonly target: number | null;
+  /** 치유하려고 고른 사람의 번호. */
+  readonly ally: number | null;
   readonly entities: DebugEntity[];
   readonly transport: string | null;
   readonly rtt: number | null;
@@ -54,20 +79,49 @@ export function exposeDebug(current: () => Game | null): void {
       const world = current()?.world;
       if (!world?.self) return null;
       const { self, me } = world;
-      return { id: self.id, name: self.name, x: me.x, y: me.y, dir: me.dir, dead: self.dead };
+      const { id, name, dead, weapon } = self;
+      return { id, name, x: me.x, y: me.y, dir: me.dir, dead, weapon, statuses: statusesOf(self) };
     },
     get stats() {
       return current()?.world.stats ?? null;
     },
+    get bag() {
+      return current()?.world.inventory ?? [];
+    },
+    get focus() {
+      return current()?.world.focus ?? NO_FOCUS;
+    },
+    get cooldowns() {
+      const now = performance.now();
+      const all = [...(current()?.world.cooldowns ?? [])].map(([key, { start, ms }]) => [
+        key,
+        start + ms - now,
+      ]);
+      return Object.fromEntries(all.filter(([, left]) => left! > 0));
+    },
+    get boss() {
+      const world = current()?.world;
+      if (!world?.boss) return null;
+      const { returnsAt, ...boss } = world.boss;
+      const returnsIn = Math.max(0, returnsAt - performance.now());
+      return { ...boss, returnsIn, points: world.bossPoints?.points ?? 0 };
+    },
     get target() {
       return current()?.combat.target?.id ?? null;
+    },
+    get ally() {
+      return current()?.combat.ally?.id ?? null;
     },
     get entities() {
       const now = performance.now();
       return [...(current()?.world.entities.values() ?? [])].map((entity) => {
         const { id, name, kind, hpPct, dead, motion } = entity;
         const { x: shownX, y: shownY } = motion.sample(now);
-        return { id, name, kind, x: motion.x, y: motion.y, shownX, shownY, hpPct, dead };
+        return {
+          id, name, kind, x: motion.x, y: motion.y, shownX, shownY, hpPct, dead,
+          weapon: entity.kind === 'player' ? entity.weapon : 0,
+          statuses: statusesOf(entity),
+        };
       });
     },
     get transport() {
@@ -80,4 +134,8 @@ export function exposeDebug(current: () => Game | null): void {
       return frames.length;
     },
   };
+}
+
+function statusesOf({ statuses }: Character): string[] {
+  return statuses.active(performance.now()).map(({ kind }) => describeStatus(kind)!.key);
 }

@@ -117,171 +117,6 @@ input {
   color: var(--paper);
 }
 
-/* 처음 화면 */
-
-.title {
-  pointer-events: auto;
-  height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 16px;
-  background: radial-gradient(ellipse at center, rgb(29 26 38 / 45%), rgb(29 26 38 / 88%));
-}
-
-/* 화면이 낮아도 위쪽이 잘리지 않으면서 가운데에 놓인다. */
-.title::before,
-.title::after {
-  content: '';
-  margin: auto;
-}
-
-.title h1 {
-  font-size: 36px;
-  line-height: 48px;
-  font-weight: 400;
-  text-align: center;
-  color: var(--gold-light);
-  text-shadow:
-    3px 0 var(--ink),
-    -3px 0 var(--ink),
-    0 3px var(--ink),
-    0 -3px var(--ink),
-    0 6px #58242f;
-}
-
-.title-lead {
-  margin: 12px 0 24px;
-  text-align: center;
-  text-shadow: 0 1px var(--ink);
-}
-
-.title-panel {
-  width: min(360px, 100%);
-}
-
-.title-panel,
-.title-panel form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.field-label {
-  display: block;
-  padding: 0;
-  color: var(--paper);
-}
-
-.title input[type='text'] {
-  height: 42px;
-  padding: 0 12px;
-  font-size: 12px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 0;
-  border-bottom: 4px solid #b1a89f;
-}
-
-.title input[type='text']::placeholder {
-  color: #686270;
-  opacity: 1;
-}
-
-.jobs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.jobs legend {
-  margin-bottom: 6px;
-}
-
-.job {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 16px 8px 12px;
-  text-align: center;
-  cursor: pointer;
-  background: rgb(49 44 61 / 88%);
-  border: 2px solid var(--ink-line);
-}
-
-.job:hover {
-  border-color: var(--paper-dim);
-}
-
-.job:has(:checked) {
-  background: #3f3a2f;
-  border-color: var(--gold);
-}
-
-.job:has(:focus-visible) {
-  outline: 2px solid var(--gold-light);
-  outline-offset: 2px;
-}
-
-.job input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.job-desc {
-  color: var(--paper-dim);
-  word-break: keep-all;
-}
-
-.preview {
-  image-rendering: pixelated;
-}
-
-.resume {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 16px;
-  background: rgb(49 44 61 / 88%);
-  border: 2px solid var(--ink-line);
-}
-
-.resume strong,
-.resume span {
-  display: block;
-  font-weight: 400;
-}
-
-.resume span {
-  color: var(--paper-dim);
-}
-
-.title-error {
-  min-height: 18px;
-  text-align: center;
-  color: var(--ember);
-  word-break: keep-all;
-}
-
-.title-warning {
-  color: var(--paper-dim);
-  text-align: center;
-  word-break: keep-all;
-}
-
-.title-status {
-  min-height: 18px;
-  margin-top: 12px;
-  color: var(--jade);
-}
-
 .loading {
   position: absolute;
   inset: auto 0 48px;
@@ -323,20 +158,17 @@ input {
 
 .me strong,
 .minimap strong,
-.target strong,
 .guide strong {
   font-weight: 400;
   color: var(--gold-light);
 }
 
 .me p span,
-.minimap span,
-.target p span {
+.minimap span {
   color: var(--paper-dim);
 }
 
-.me p,
-.target p {
+.me p {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -416,7 +248,6 @@ input {
 .chat {
   left: 0;
   bottom: 0;
-  width: min(380px, 100%);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -495,17 +326,7 @@ input {
   }
 }
 
-.target {
-  top: 0;
-  left: 50%;
-  width: 200px;
-  transform: translateX(-50%);
-  padding: 6px 8px 8px;
-}
-
-/* 대상 칸이 나타나거나 사라져도 밀리지 않게 그 아래에 둔다. */
 .banner {
-  top: 66px;
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
@@ -552,116 +373,6 @@ input {
 .banner-danger strong,
 .banner-danger p:last-child {
   color: var(--ember);
-}
-
-.skills {
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
-}
-
-.skill {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  overflow: hidden;
-  background: var(--ink);
-  border: 2px solid var(--ink-line);
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  text-shadow:
-    1px 0 var(--ink),
-    -1px 0 var(--ink),
-    0 1px var(--ink),
-    0 -1px var(--ink),
-    1px 1px var(--ink),
-    -1px -1px var(--ink);
-}
-
-.skill:hover {
-  border-color: var(--paper-dim);
-}
-
-.skill:active {
-  border-color: var(--gold);
-}
-
-.skill > * {
-  position: absolute;
-}
-
-.skill-icon {
-  inset: 4px;
-  image-rendering: pixelated;
-}
-
-.skill-key,
-.skill-cost {
-  line-height: 14px;
-}
-
-.skill-key {
-  left: 2px;
-  top: 0;
-}
-
-.skill-cost {
-  right: 2px;
-  bottom: 0;
-  color: #aecdd1;
-}
-
-.skill-cover {
-  inset: 0;
-  background: rgb(29 26 38 / 72%);
-  transform: scaleY(0);
-  transform-origin: bottom;
-}
-
-.skill-seconds,
-.skill-lock {
-  inset: 12px 0 auto;
-  text-align: center;
-  color: var(--gold-light);
-}
-
-.skill-lock,
-.skill.locked .skill-cost {
-  display: none;
-}
-
-.skill.locked .skill-lock {
-  display: block;
-  inset: auto 0 0;
-  line-height: 16px;
-}
-
-.skill.locked .skill-icon,
-.skill.poor .skill-icon {
-  opacity: 0.35;
-}
-
-.skill.poor .skill-cost {
-  color: var(--ember);
-}
-
-.notice {
-  bottom: 56px;
-  left: 50%;
-  max-width: 100%;
-  padding: 4px 10px;
-  transform: translateX(-50%);
-  text-align: center;
-  word-break: keep-all;
-  background: rgb(29 26 38 / 75%);
-}
-
-.notice:empty {
-  display: none;
 }
 
 .low-hp-edge {
@@ -744,15 +455,6 @@ input {
   margin-top: 18px;
 }
 
-/* 채팅창과 스킬 단추가 겹치기 시작하는 너비 */
-@media (max-width: 1010px) {
-  .skills {
-    left: auto;
-    right: 0;
-    transform: none;
-  }
-}
-
 @media (max-width: 640px) {
   .hud {
     inset: 8px;
@@ -772,14 +474,6 @@ input {
     height: 96px;
   }
 
-  .target {
-    top: 172px;
-  }
-
-  .side:has(.guide:not([hidden])) ~ .target {
-    top: 224px;
-  }
-
   /* 위쪽은 이미 차 있으므로 캐릭터 발밑에 띄운다. */
   .banner {
     top: calc(50% + 32px);
@@ -787,24 +481,5 @@ input {
 
   .banner strong {
     line-height: 26px;
-  }
-
-  .skills {
-    right: auto;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  .chat {
-    bottom: 52px;
-  }
-
-  .chat-log {
-    max-height: 90px;
-  }
-
-  .notice {
-    bottom: 188px;
-    width: max-content;
   }
 }

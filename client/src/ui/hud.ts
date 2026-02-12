@@ -1,13 +1,18 @@
 import type { Combat } from '../game/combat';
-import { skillsOf } from '../game/data';
+import { BOSS, isUnlocked, kindOf, skillsOf } from '../game/data';
+import { directionTo } from '../game/direction';
+import { type Focus, focusOf } from '../game/focus';
 import type { WorldMap } from '../game/map';
+import { distance } from '../game/targeting';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
 import { Banner } from './banner';
-import { ChatBox } from './chat-box';
+import { BossClock, BossPanel } from './boss-panel';
+import { type ChatActions, ChatBox } from './chat-box';
 import { DeathPanel } from './death-panel';
 import { h } from './dom';
 import { GuidePanel } from './guide-panel';
+import type { Menu } from './menu';
 import { Minimap } from './minimap';
 import { Notice } from './notice';
 import { SkillBar, type SkillBarActions } from './skill-bar';
@@ -17,14 +22,16 @@ import { ZoneWatch } from './zone-watch';
 
 /** 체력이 이 비율 아래면 화면 가장자리로 알린다. */
 const LOW_HP = 0.3;
+/** 전념 안내는 읽고 정할 시간이 있어야 한다. */
+const ADVICE_MS = 8000;
 
 interface HudOptions {
   root: HTMLElement;
   map: WorldMap;
   sheet: Sheet;
-  job: number;
-  /** 보내지 못했으면 false. */
-  onSend(text: string): boolean;
+  chat: ChatActions;
+  /** 지도 아래의 단추와, 게임 위에 뜨는 창들. */
+  menu: Pick<Menu, 'bar' | 'layers'>;
   actions: SkillBarActions;
 }
 
@@ -32,9 +39,11 @@ interface HudOptions {
 export class Hud {
   readonly chat: ChatBox;
   readonly notice = new Notice();
-  private readonly job: number;
-  private readonly status = new StatusPanel();
-  private readonly target = new TargetPanel();
+  private readonly advice = new Notice('advice panel', ADVICE_MS);
+  private readonly status: StatusPanel;
+  private readonly target: TargetPanel;
+  private readonly boss: BossPanel;
+  private readonly bossClock = new BossClock();
   private readonly banner = new Banner();
   private readonly zones = new ZoneWatch(this.banner);
   private readonly guide = new GuidePanel();
@@ -43,11 +52,14 @@ export class Hud {
   private readonly skills: SkillBar;
   private readonly element: HTMLElement;
 
-  constructor({ root, map, sheet, job, onSend, actions }: HudOptions) {
-    this.job = job;
-    this.chat = new ChatBox(onSend);
+  constructor({ root, map, sheet, chat, menu, actions }: HudOptions) {
+    this.chat = new ChatBox(chat);
+    this.status = new StatusPanel(sheet);
+    this.target = new TargetPanel(sheet);
+    this.boss = new BossPanel(sheet);
     this.minimap = new Minimap(map);
-    this.skills = new SkillBar(sheet, job, actions);
+    this.minimap.element.append(this.bossClock.element);
+    this.skills = new SkillBar(sheet, actions);
     this.element = h(
       'div',
       { className: 'hud' },
@@ -59,22 +71,34 @@ export class Hud {
         this.guide.element,
         h('p', { className: 'touch-hint' }, '키보드가 있어야 걸을 수 있습니다.'),
       ),
-      this.minimap.element,
-      this.target.element,
+      h('div', { className: 'corner' }, this.minimap.element, menu.bar.element),
+      h('div', { className: 'foes' }, this.boss.element, this.target.element),
       this.banner.element,
       this.chat.element,
-      this.notice.element,
-      this.skills.element,
+      h(
+        'div',
+        { className: 'deck' },
+        h('div', { className: 'deck-notes' }, this.advice.element, this.notice.element),
+        this.skills.element,
+      ),
       this.death.element,
+      ...menu.layers,
     );
     root.append(this.element);
+  }
+
+  /** 가리키고 있는 칸의 사거리. 없으면 0. */
+  get reach(): number {
+    return this.skills.reach;
   }
 
   update(world: World, combat: Combat, rtt: number | null, now: number): void {
     const { self, stats } = world;
     if (!self) return;
-    this.status.update(world, rtt);
-    this.target.update(combat.target);
+    this.status.update(world, rtt, now);
+    this.target.update(world, combat, now);
+    this.boss.update(world, now);
+    this.bossClock.update(world, now);
     this.minimap.update(world);
     this.skills.update(world, combat, now);
     this.zones.update(world, now);
@@ -82,19 +106,40 @@ export class Hud {
     this.death.update(world.death, now);
     const low = stats !== null && !self.dead && stats.hp / stats.max_hp < LOW_HP;
     if (low && !this.element.classList.contains('low-hp')) {
-      this.notice.show('체력이 낮습니다. 마을에서는 빨리 회복됩니다.', now);
+      const { hp_potion } = stats;
+      const way = hp_potion > 0 ? `\`E\` 물약 ${hp_potion}개` : '마을에서는 빨리 회복됩니다.';
+      this.notice.show(`체력이 낮습니다. ${way}`, now);
     }
     this.element.classList.toggle('low-hp', low);
   }
 
-  levelUp(level: number): void {
-    const learned = skillsOf(this.job).find((skill) => skill.level === level);
+  /** `before`는 레벨이 오르기 전의 레벨과 전념. 그사이 열린 스킬을 알린다. */
+  levelUp({ self, stats, focus }: World, before: { level: number; focus: Focus }): void {
+    if (!self || !stats) return;
+    const kind = kindOf(self.weapon);
+    const learned = skillsOf(kind).flatMap((skill, i) => {
+      const was = isUnlocked(skill, before.level, focusOf(before.focus, kind));
+      const is = isUnlocked(skill, stats.level, focusOf(focus, kind));
+      return is && !was ? [`${skill.name} (${i + 1}번)`] : [];
+    });
     this.banner.show(
       'levelup',
-      `레벨 ${level}`,
-      learned
-        ? `새 스킬 ${learned.name} (${learned.slot + 1}번)`
-        : '체력과 마력이 모두 찼습니다.',
+      `레벨 ${stats.level}`,
+      learned.length > 0 ? `새 스킬 ${learned.join(', ')}` : '체력과 마력이 모두 찼습니다.',
+    );
+  }
+
+  /** 싸우기 전에 알아야 할 전념 안내. */
+  advise(text: string, now: number): void {
+    this.advice.show(text, now);
+  }
+
+  bossAppeared({ me }: World): void {
+    this.banner.show(
+      'danger',
+      `${BOSS.name} 등장`,
+      `제단은 ${directionTo(me, BOSS)}으로 ${distance(me, BOSS)}칸`,
+      '20레벨 이상 추천',
     );
   }
 

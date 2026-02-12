@@ -1,4 +1,7 @@
+import { Account } from './account';
 import { Combat, type Order, Refusal } from './game/combat';
+import { kindOf, skillsOf, weaponOf } from './game/data';
+import { FocusWatch } from './game/focus-watch';
 import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
 import { World } from './game/world';
@@ -9,22 +12,24 @@ import type { Dial } from './net/transport';
 import { REJECT_TEXT } from './reject-text';
 import type { Scene } from './render/scene';
 import type { Sheet } from './render/sheet';
-import { type SavedCharacter, forgetCharacter } from './saved-character';
+import type { SavedCharacter } from './saved-character';
 import { ConnectionOverlay } from './ui/connection-overlay';
 import { Hud } from './ui/hud';
+import { Menu, WITHDRAWN_TEXT } from './ui/menu';
 
 const HUD_EVERY_MS = 200;
 const ONLINE_EVERY_MS = 30_000;
 
-/** 스킬 단추의 순서대로. */
-const SKILL_CODES: Readonly<Record<string, number>> = {
-  Digit1: 0,
-  Digit2: 1,
-  Digit3: 2,
-  Numpad1: 0,
-  Numpad2: 1,
-  Numpad3: 2,
-};
+const SHOWN_AT_ONCE: ReadonlySet<string> = new Set(['Stats', 'Cooldown', 'Weapon']);
+
+/** 닿지 않아 쓰지 못했을 때 사거리를 보여 주는 시간. */
+const REACH_MS = 1200;
+
+/** `Digit1`이나 `Numpad1`부터 여덟까지. 스킬 칸의 순서와 같다. */
+const SKILL_CODE = /^(?:Digit|Numpad)([1-8])$/;
+const TOO_FAR: ReadonlySet<number> = new Set([
+  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
+]);
 
 interface GameOptions {
   root: HTMLElement;
@@ -47,10 +52,13 @@ export class Game {
   private readonly attackKey = new HeldAttack();
   /** 누르고 있는 동안 같은 이유를 되풀이해 알리지 않게 기억한다. */
   private saidRefusal: number | null = null;
+  private readonly focusWatch = new FocusWatch();
+  private missed = { reach: 0, until: 0 };
   private readonly hud: Hud;
   private readonly overlay: ConnectionOverlay;
   private readonly scene: Scene;
-  private readonly character: SavedCharacter;
+  private readonly account: Account;
+  private readonly menu: Menu;
   private readonly listeners = new AbortController();
   private readonly onlineTimer: ReturnType<typeof setInterval>;
   private hudUpdatedAt = 0;
@@ -58,7 +66,6 @@ export class Game {
 
   constructor({ root, map, sheet, scene, dial, character }: GameOptions) {
     this.scene = scene;
-    this.character = character;
     this.world = new World(map);
     this.combat = new Combat(this.world);
     this.finished = new Promise((resolve) => {
@@ -67,15 +74,30 @@ export class Game {
         resolve(notice);
       };
     });
+    this.account = new Account(character, (token) => (this.connection.token = token));
+    this.menu = new Menu({
+      sheet,
+      map,
+      world: this.world,
+      account: this.account,
+      send: (msg) => this.connection.send(msg),
+      notify: (text) => this.hud.notice.show(text, performance.now()),
+      leave: (notice) => this.leave(notice),
+    });
     this.hud = new Hud({
       root,
       map,
       sheet,
-      job: character.job,
-      onSend: (text) => this.sendChat(text),
+      chat: {
+        send: (text) => this.sendChat(text),
+        openName: (name, anchor, byKeyboard) => this.menu.openName(name, anchor, byKeyboard),
+      },
+      menu: this.menu,
       actions: {
         holdAttack: (held) => (held ? this.pressAttack('button') : this.attackKey.release('button')),
         skill: (slot) => this.useSkill(slot),
+        swap: () => this.swap(),
+        drink: (kind) => this.drink(kind),
       },
     });
     this.overlay = new ConnectionOverlay(root, {
@@ -100,12 +122,18 @@ export class Game {
     const { world, combat } = this;
     if (this.connection.kind) {
       this.walk(now);
+      this.castQueued(now);
       this.attack(now);
     }
-    if (world.self) this.scene.draw(world.me.pose(now), world, combat.target, now);
+    if (world.self) {
+      const { target, ally } = combat;
+      const reach = now < this.missed.until ? this.missed.reach : this.hud.reach;
+      this.scene.draw(world.me.pose(now), world, { target, ally, reach }, now);
+    }
     if (now - this.hudUpdatedAt >= HUD_EVERY_MS) {
       this.hudUpdatedAt = now;
       this.hud.update(world, combat, this.connection.rtt, now);
+      this.menu.update(now);
     }
   }
 
@@ -127,7 +155,7 @@ export class Game {
     if (order.type !== 'Refused') this.saidRefusal = Refusal.NoTarget;
     else if (order.reason === this.saidRefusal) return;
     else this.saidRefusal = order.reason;
-    this.carryOut(order, now);
+    this.carryOut(order, now, weaponOf(this.heldKind).range);
   }
 
   private pressAttack(source: string): void {
@@ -138,25 +166,75 @@ export class Game {
     if (!this.connection.kind) return;
     const now = performance.now();
     const order = this.combat.skill(slot, now);
+    if (order) this.carryOut(order, now, skillsOf(this.heldKind)[slot]!.range);
+  }
+
+  /** 조금 일찍 누른 스킬은 쓸 수 있게 된 때에 나간다. */
+  private castQueued(now: number): void {
+    const order = this.combat.flush(now);
     if (order) this.carryOut(order, now);
   }
 
-  private carryOut(order: Order, now: number): void {
-    if (order.type === 'Refused') this.hud.notice.show(REJECT_TEXT[order.reason]!, now);
-    else this.connection.send(order);
+  private swap(): void {
+    if (!this.connection.kind) return;
+    const now = performance.now();
+    const order = this.combat.swap(now);
+    if (!order) return;
+    if (order.type === 'Swap') this.holdFire(this.focusWatch.beforeSwap(this.world), now);
+    this.carryOut(order, now);
+  }
+
+  private drink(kind: 0 | 1): void {
+    if (!this.connection.kind) return;
+    const now = performance.now();
+    const order = this.combat.drink(kind, now);
+    if (order) this.carryOut(order, now);
+  }
+
+  /** `reach`는 닿지 않았을 때 보여 줄 사거리. */
+  private carryOut(order: Order, now: number, reach = 0): void {
+    if (order.type === 'Refused') {
+      this.hud.notice.show(REJECT_TEXT[order.reason]!, now);
+      if (TOO_FAR.has(order.reason)) this.missed = { reach, until: now + REACH_MS };
+      return;
+    }
+    this.connection.send(order);
+    // 쉬는 시간을 다음 갱신까지 기다리지 않고 바로 보여 준다.
+    this.hudUpdatedAt = -Infinity;
+  }
+
+  /** 전념을 정하는 순간이면 누르던 공격을 멈추고 알린다. 새로 눌러야 다시 싸운다. */
+  private holdFire(advice: string | null, now: number): void {
+    if (advice === null) return;
+    this.attackKey.clear();
+    this.combat.halt();
+    this.hud.advise(advice, now);
+  }
+
+  private get heldKind(): number {
+    return kindOf(this.world.self?.weapon ?? 0);
   }
 
   private receive(frame: ServerFrame): void {
     const now = performance.now();
+    const { self, stats, focus, boss } = this.world;
     this.world.apply(frame, now);
     for (const msg of frame.msgs) {
       this.combat.apply(msg, now);
+      this.menu.receive(msg, now);
       if (msg.type === 'Chat') this.showChat(msg);
       else if (msg.type === 'Reject') this.showReject(msg.code, now);
-      else if (msg.type === 'LevelUp' && msg.id === this.world.self?.id) this.hud.levelUp(msg.level);
+      else if (msg.type === 'Blocked') this.hud.chat.drop(msg.names);
       // 맞거나 스킬을 쓴 것은 다음 갱신까지 기다리지 않고 바로 보여 준다.
-      else if (msg.type === 'Stats' || msg.type === 'Cooldown') this.hudUpdatedAt = -Infinity;
+      else if (SHOWN_AT_ONCE.has(msg.type)) this.hudUpdatedAt = -Infinity;
     }
+    this.holdFire(this.focusWatch.update(this.world), now);
+    // 다시 접속한 것이 아니라 이 프레임에서 바뀐 것만 알린다.
+    if (!self || self !== this.world.self) return;
+    if (stats && this.world.stats!.level > stats.level) {
+      this.hud.levelUp(this.world, { level: stats.level, focus });
+    }
+    if (boss?.id === 0 && this.world.boss!.id !== 0) this.hud.bossAppeared(this.world);
   }
 
   private showReject(code: number, now: number): void {
@@ -164,7 +242,8 @@ export class Game {
     if (code === RejectCode.ChatLimit || code === RejectCode.Muted) {
       this.hud.chat.add('system', text);
       if (code === RejectCode.ChatLimit) this.hud.chat.restore();
-    } else if (this.combat.rejected(code, now)) this.hud.notice.show(text, now);
+    } else if (this.menu.rejected(code, text)) return;
+    else if (this.combat.rejected(code, now)) this.hud.notice.show(text, now);
   }
 
   private showChat({ channel, id, name, text }: ServerMsgOf<'Chat'>): void {
@@ -185,9 +264,14 @@ export class Game {
 
   private connectionChanged(state: ConnectionState): void {
     if (state.phase === 'ended' && state.reason === 'bad_token') {
-      const { token, name } = this.character;
-      forgetCharacter(token);
-      this.leave(`${name} 캐릭터를 찾을 수 없습니다.`);
+      const { name, id } = this.account;
+      this.account.forget();
+      this.leave(id === null ? `${name} 캐릭터를 찾을 수 없습니다.` : '로그인이 풀렸습니다. 다시 로그인해 주세요.');
+      return;
+    }
+    if (state.phase === 'ended' && state.reason === 'deleted') {
+      this.account.forget();
+      this.leave(WITHDRAWN_TEXT);
       return;
     }
     if (state.phase === 'online') void this.refreshOnline();
@@ -233,16 +317,25 @@ export class Game {
       this.hud.chat.focus();
       return;
     }
-    if (this.act(event) || this.keys.press(code, performance.now())) event.preventDefault();
+    if (this.act(event) || this.keys.press(code, performance.now()) || (!event.repeat && this.menu.press(code))) {
+      event.preventDefault();
+    }
   }
 
   /** 싸우는 키가 아니면 false. */
   private act({ code, repeat, shiftKey }: KeyboardEvent): boolean {
-    const slot = SKILL_CODES[code];
-    if (slot !== undefined) {
-      if (!repeat) this.useSkill(slot);
-    } else if (code === 'Space') this.pressAttack(code);
-    else if (code === 'Escape') this.combat.select(null);
+    const digit = SKILL_CODE.exec(code);
+    if (digit) {
+      if (!repeat) this.useSkill(Number(digit[1]) - 1);
+    } else if (code === 'Space') {
+      if (!repeat) this.pressAttack(code);
+    } else if (code === 'KeyQ') {
+      if (!repeat) this.swap();
+    } else if (code === 'KeyE' || code === 'KeyR') {
+      if (!repeat) this.drink(code === 'KeyE' ? 0 : 1);
+    } else if (code === 'Escape') {
+      if (!this.menu.dismiss()) this.combat.select(null);
+    }
     // 자판만으로도 화면의 단추에 갈 수 있게 Shift+Tab은 브라우저에 맡긴다.
     else if (code === 'Tab' && !shiftKey && this.connection.kind) {
       this.combat.selectNext(({ motion }) => this.scene.isOnScreen(motion));
@@ -262,14 +355,17 @@ export class Game {
 
   private pointAt({ button, clientX, clientY }: PointerEvent): void {
     if (button !== 0) return;
-    const monster = this.scene.monsterAt(clientX, clientY);
-    if (monster) this.combat.select(monster);
+    const character = this.scene.characterAt(clientX, clientY);
+    const { x, y } = this.scene.tileAt(clientX, clientY);
+    if (character) this.combat.select(character);
+    else this.menu.clickAt(x, y);
   }
 
   private destroy(): void {
     this.listeners.abort();
     clearInterval(this.onlineTimer);
     this.connection.close();
+    this.menu.destroy();
     this.hud.destroy();
     this.overlay.destroy();
   }
