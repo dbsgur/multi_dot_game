@@ -1,0 +1,185 @@
+import { type Page, expect } from '@playwright/test';
+import { KickReason } from '../src/net/protocol';
+import { open, start, test } from './support/mock-page';
+import { say, waitOnline } from './support/player';
+
+const NAME = '나그네';
+const account = (page: Page) => page.getByRole('dialog', { name: '내 계정' });
+const saved = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('character') ?? 'null') as unknown);
+
+async function register(page: Page): Promise<void> {
+  await account(page).getByLabel('아이디').fill('wanderer');
+  await account(page).getByLabel('비밀번호').fill('long enough');
+  await account(page).getByRole('button', { name: '가입하기' }).click();
+  await expect(account(page).getByRole('status')).toContainText('가입했습니다.');
+}
+
+test('게임 안에서 가입해도 접속은 그대로이고, 다시 접속할 때 새 토큰을 쓴다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('p');
+  await expect(account(page)).toContainText('지금은 이 브라우저에서만 이어집니다.');
+  // 글을 쓰는 칸에서는 게임 키가 먹지 않는다.
+  await account(page).getByLabel('아이디').click();
+  await page.keyboard.type('hip');
+  await expect(account(page)).toBeVisible();
+  await account(page).getByRole('button', { name: '가입하기' }).click();
+  await expect(account(page).getByRole('status')).toHaveText('아이디는 영문 소문자, 숫자, _로 4~16자여야 합니다.');
+  await register(page);
+  await expect(account(page)).toContainText('아이디 wanderer');
+  expect(server.received.filter(({ type }) => type === 'Hello')).toHaveLength(1);
+  const { token } = server.api.accounts[0]!;
+  expect(await saved(page)).toMatchObject({ token, account: 'wanderer' });
+
+  server.dropAll();
+  await expect
+    .poll(() => server.received.filter(({ type }) => type === 'Hello').at(-1), { timeout: 10_000 })
+    .toMatchObject({ token });
+  await waitOnline(page);
+});
+
+test('서버의 오류 문구를 그대로 보여 준다', async ({ browser, server }) => {
+  Object.assign(server.api.create('먼저', 1), { id: 'wanderer', password: 'x' });
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('p');
+  await account(page).getByLabel('아이디').fill('wanderer');
+  await account(page).getByLabel('비밀번호').fill('long enough');
+  await page.keyboard.press('Enter');
+  await expect(account(page).getByRole('status')).toHaveText('이미 쓰고 있는 아이디입니다.');
+  await expect(account(page).getByLabel('비밀번호')).toHaveValue('long enough');
+});
+
+test('5레벨이 되면 싸움이 끝난 뒤 한 번만 가입을 권한다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  server.setMember(NAME, { level: 5 });
+  const ask = page.getByText('가입하면 이 캐릭터 그대로 다른 컴퓨터에서도 이어 할 수 있습니다.');
+  await expect(ask).toBeVisible();
+  await page.getByRole('button', { name: '가입하기' }).click();
+  await expect(account(page)).toBeVisible();
+  await expect(ask).toBeHidden();
+  await page.reload();
+  await page.getByRole('button', { name: '이어하기' }).click();
+  await waitOnline(page);
+  await page.waitForTimeout(1000);
+  await expect(ask).toHaveCount(0);
+});
+
+test('비밀번호를 바꾸고 로그아웃한 뒤 새 비밀번호로 들어온다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('p');
+  await register(page);
+  await account(page).getByRole('button', { name: '비밀번호 바꾸기' }).click();
+  const old = account(page).getByLabel('지금 비밀번호');
+  const next = account(page).getByLabel('새 비밀번호');
+  await expect(old).toHaveAttribute('autocomplete', 'current-password');
+  await expect(next).toHaveAttribute('autocomplete', 'new-password');
+  await old.fill('wrong');
+  await next.fill('even longer');
+  await page.keyboard.press('Enter');
+  await expect(account(page).getByRole('status')).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  await old.fill('long enough');
+  await page.keyboard.press('Enter');
+  await expect(account(page).getByRole('status')).toHaveText('비밀번호를 바꿨습니다.');
+
+  await account(page).getByRole('button', { name: '로그아웃' }).click();
+  await expect(page.getByLabel('닉네임')).toBeVisible();
+  expect(await saved(page)).toBeNull();
+  await page.getByRole('button', { name: '이미 아이디가 있어요' }).click();
+  await page.getByLabel('아이디').fill('wanderer');
+  await page.getByLabel('비밀번호').fill('even longer');
+  await page.keyboard.press('Enter');
+  await waitOnline(page);
+});
+
+test('탈퇴는 되돌릴 수 없다고 알리고 비밀번호를 확인한다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('p');
+  await register(page);
+  await account(page).getByRole('button', { name: '탈퇴' }).click();
+  await expect(account(page)).toContainText('바로 지워지고 되돌릴 수 없습니다.');
+  const password = account(page).getByLabel('비밀번호 확인');
+  await password.fill('wrong');
+  const submit = account(page).getByRole('button', { name: '캐릭터와 계정 지우기' });
+  await submit.click();
+  await expect(account(page).getByRole('status')).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  expect(server.api.accounts).toHaveLength(1);
+  await password.fill('long enough');
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText('캐릭터와 계정을 지웠습니다. 함께해 주셔서 고맙습니다.');
+  expect(await saved(page)).toBeNull();
+  expect(server.api.accounts).toHaveLength(0);
+});
+
+test('다른 기기에서 탈퇴하면 여기서도 처음 화면으로 간다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  server.kickAll(KickReason.Deleted, '');
+  await expect(page.getByRole('alert')).toHaveText('캐릭터와 계정을 지웠습니다. 함께해 주셔서 고맙습니다.');
+  expect(await saved(page)).toBeNull();
+});
+
+test('대화창의 이름을 눌러 차단하고, 목록에서 푼다', async ({ browser, server }) => {
+  const [page, other] = [await open(browser, server), await open(browser, server)];
+  await start(page, NAME);
+  await start(other, '떠돌이');
+  await say(other, '시끄러운 말');
+  const log = page.getByRole('log');
+  await log.getByRole('button', { name: '떠돌이' }).click();
+  await page.getByRole('menuitem', { name: '차단하기' }).click();
+  await expect(page.getByText('시끄러운 말')).toHaveCount(0);
+  await say(other, '들리지 않는 말');
+  await expect(other.getByRole('log')).toContainText('들리지 않는 말');
+  await expect(page.getByText('들리지 않는 말')).toHaveCount(0);
+
+  await page.keyboard.press('p');
+  await account(page).getByRole('button', { name: '차단한 사람 (1)' }).click();
+  const list = page.getByRole('dialog', { name: '차단한 사람' });
+  await list.getByRole('button', { name: '떠돌이 차단 풀기' }).click();
+  await expect(list).toContainText('차단한 사람이 없습니다.');
+  await page.keyboard.press('Escape');
+  await say(other, '다시 들리는 말');
+  await expect(log).toContainText('다시 들리는 말');
+});
+
+test('자판만으로 이름을 골라 신고한다', async ({ browser, server }) => {
+  const [page, other] = [await open(browser, server), await open(browser, server)];
+  await start(page, NAME);
+  await start(other, '떠돌이');
+  await say(other, '나쁜 말');
+  await expect(page.getByRole('log')).toContainText('나쁜 말');
+  await page.getByRole('log').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('button', { name: '떠돌이' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: '차단하기' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  const report = page.getByRole('dialog', { name: '신고' });
+  await expect(report).toContainText('떠돌이 님을 신고합니다.');
+  await expect(report.getByRole('radio', { name: '욕설' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('같은 말을\n되풀이합니다');
+  await report.getByRole('button', { name: '신고하기' }).click();
+  await expect(report).toBeHidden();
+  expect(server.received.filter(({ type }) => type === 'Report')).toEqual([
+    { type: 'Report', name: '떠돌이', reason: 1, text: '같은 말을 되풀이합니다' },
+  ]);
+  await expect(page.getByRole('log')).toContainText('신고를 접수했습니다.');
+});
+
+test('도움말에 모든 키가 있다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('h');
+  const help = page.getByRole('dialog', { name: '도움말' });
+  for (const key of ['Space', 'Q', 'E', 'R', 'Tab', 'Esc', 'Enter', 'I', 'F', 'P', 'H']) {
+    await expect(help.getByText(key, { exact: true }).first()).toBeVisible();
+  }
+});

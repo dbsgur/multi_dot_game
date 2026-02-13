@@ -1,0 +1,175 @@
+import { type Page, expect } from '@playwright/test';
+import type { ClientMsg } from '../src/net/protocol';
+import { pickZoom } from '../src/render/viewport';
+import { open, start, test } from './support/mock-page';
+
+const NAME = '나그네';
+const SHOP = { x: 121, y: 118 };
+const SMITH = { x: 135, y: 118 };
+const [IRON_GLAIVE, COTTON_ROBE, FIREFLY_RING] = [2, 55, 62];
+
+const shop = (page: Page) => page.getByRole('dialog', { name: '상점' });
+const smith = (page: Page) => page.getByRole('dialog', { name: '대장간' });
+const sent = <T extends ClientMsg['type']>(server: { received: ClientMsg[] }, type: T) =>
+  server.received.filter((msg) => msg.type === type);
+
+test.describe('상점', () => {
+  test('가까이서 F를 누르면 열리고, 물약을 여러 개 산다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    await page.keyboard.press('f');
+    await expect(page.getByText('상점 주인이나 대장장이 가까이에서 누르세요.')).toBeVisible();
+
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    await expect(page.getByRole('button', { name: 'F 상점 열기' })).toBeVisible();
+    await page.keyboard.press('f');
+    await shop(page).getByRole('button', { name: /^체력 물약/ }).click();
+    await expect(shop(page)).toContainText('지금 5개');
+    await shop(page).getByRole('button', { name: '하나 늘리기' }).click();
+    await shop(page).getByRole('button', { name: '48골드에 사기' }).click();
+    await expect(shop(page).getByText('체력 물약 6개를 샀습니다.')).toBeVisible();
+    await expect(shop(page)).toContainText('지금 11개');
+
+    // 남은 52골드로는 여섯 개까지다.
+    await expect(shop(page).getByRole('button', { name: '살 수 있는 만큼 6개' })).toBeDisabled();
+    await shop(page).getByRole('button', { name: '48골드에 사기' }).click();
+    await expect(shop(page)).toContainText('4골드가 모자랍니다.');
+    await expect(shop(page).getByRole('button', { name: /에 사기$/ })).toBeDisabled();
+  });
+
+  test('산 옷을 그 자리에서 입는다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 35 });
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: /^무명옷/ }).click();
+    await expect(shop(page)).toContainText('방어력3▲3');
+    await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
+    await expect(shop(page).getByRole('status')).toHaveText('무명옷을 샀습니다.');
+    await shop(page).getByRole('button', { name: '끼우기' }).click();
+    await expect.poll(() => sent(server, 'Equip')).toHaveLength(1);
+    await expect(shop(page)).toContainText('25골드가 모자랍니다.');
+  });
+
+  test('옷과 지금 든 종류의 무기가 앞에 있고, 자판만으로 산다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME, '염주');
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    await expect(page.getByRole('button', { name: 'F 상점 열기' })).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(shop(page).locator('.goods')).toContainText([
+      '체력 물약', '마력 물약', '무명옷', '가죽 갑옷', '버들 염주', '박달 염주', '나무 언월도',
+    ]);
+    // 닫기, 사기, 팔기 다음이 물건이다.
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+    const potion = shop(page).getByRole('button', { name: /^체력 물약/ });
+    await expect(potion).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(potion).toBeFocused();
+    const buy = shop(page).getByRole('button', { name: '40골드에 사기' });
+    for (let i = 0; i < 40 && !(await buy.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await page.keyboard.press('Space');
+    await expect(shop(page).getByText('체력 물약 5개를 샀습니다.')).toBeVisible();
+    await expect(shop(page)).toBeVisible();
+    expect(sent(server, 'Attack')).toHaveLength(0);
+    await page.keyboard.press('Escape');
+    await expect(shop(page)).toBeHidden();
+  });
+
+  test('여러 개를 골라 팔고, 강화한 것과 희귀는 한 번 더 묻는다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    for (let i = 0; i < 25; i++) server.give(NAME, COTTON_ROBE);
+    server.give(NAME, IRON_GLAIVE, 3);
+    server.give(NAME, FIREFLY_RING);
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: '팔기' }).click();
+    await shop(page).getByRole('button', { name: '일반 등급 모두 고르기 (25)' }).click();
+    await shop(page).getByRole('button', { name: '25개를 500골드에 팔기' }).click();
+    await expect(shop(page).getByRole('status')).toHaveText('25개를 팔아 500골드를 받았습니다.');
+
+    await shop(page).getByRole('button', { name: /^무쇠 언월도 \+3/ }).click();
+    await shop(page).getByRole('button', { name: /^반딧불 반지/ }).click();
+    const before = sent(server, 'Sell').length;
+    await shop(page).getByRole('button', { name: '2개를 300골드에 팔기' }).click();
+    await expect(shop(page)).toContainText('강화했거나 희귀한 장비가 있습니다. 팔면 되찾을 수 없습니다.');
+    await expect(shop(page).getByRole('listitem')).toHaveText(['무쇠 언월도 +3', '반딧불 반지']);
+    expect(sent(server, 'Sell')).toHaveLength(before);
+    await shop(page).getByRole('button', { name: '그만두기' }).click();
+    await shop(page).getByRole('button', { name: '2개를 300골드에 팔기' }).click();
+    await shop(page).getByRole('button', { name: '2개 모두 팔기' }).click();
+    await expect(shop(page)).toContainText('가방이 비어 있습니다.');
+  });
+
+  test('상점 주인을 눌러 열고, 마을을 벗어나면 닫힌다', async ({ browser, server }) => {
+    const page = await open(browser, server, { viewport: { width: 960, height: 640 } });
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 5);
+    await page.waitForTimeout(500);
+    // 내 캐릭터가 화면 가운데에 있고, 한 칸은 16픽셀이다.
+    await page.mouse.click(480, 320 - 5 * 16 * pickZoom(960, 640));
+    await expect(shop(page)).toBeVisible();
+    server.warp(NAME, 160, 128);
+    await expect(shop(page)).toBeHidden();
+    await expect(page.getByText('마을을 벗어나 창을 닫았습니다.')).toBeVisible();
+  });
+});
+
+test.describe('대장간', () => {
+  // 가짜 서버는 이 프로세스의 난수로 성패를 정한다.
+  const { random } = Math;
+  test.afterEach(() => {
+    Math.random = random;
+  });
+
+  test('누르기 전에 숫자와 확률, 비용을 보이고 결과를 알린다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME, '오브');
+    server.warp(NAME, SMITH.x, SMITH.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    await expect(page.getByRole('button', { name: 'F 대장간 열기' })).toBeVisible();
+    await page.keyboard.press('f');
+    await expect(smith(page)).toContainText('유리 오브 → +1');
+    await expect(smith(page)).toContainText(/공격력\d+ → \d+/);
+    await expect(smith(page)).toContainText(/고양\d+\.\d% → \d+\.\d%/);
+    await expect(smith(page)).toContainText('성공100%');
+
+    await smith(page).getByRole('button', { name: '30골드로 강화하기' }).click();
+    await expect(smith(page).getByRole('button', { name: '두드리는 중' })).toBeVisible();
+    await expect(smith(page).getByText('강화에 성공했습니다. +1')).toBeVisible();
+    await smith(page).getByRole('button', { name: '60골드로 강화하기' }).click();
+    await expect(smith(page).getByText('강화에 성공했습니다. +2')).toBeVisible();
+    await expect(smith(page)).toContainText('80골드가 모자랍니다.');
+    await expect(smith(page).getByRole('button', { name: '90골드로 강화하기' })).toBeDisabled();
+  });
+
+  test('실패해도 장비는 그대로라고 알리고, 초점이 남아 이어서 누른다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    const uid = server.give(NAME, IRON_GLAIVE, 9, 1);
+    server.warp(NAME, SMITH.x, SMITH.y + 2);
+    server.setMember(NAME, { gold: 10_000 });
+    await page.getByRole('button', { name: 'F 대장간 열기' }).click();
+    await expect(smith(page)).toContainText('무쇠 언월도 +9 → +10');
+    await expect(smith(page)).toContainText('실패하면 골드만 잃고 장비는 그대로입니다.');
+    const strike = smith(page).getByRole('button', { name: '300골드로 강화하기' });
+    await strike.focus();
+    Math.random = () => 0.999;
+    await page.keyboard.press('Enter');
+    await expect(smith(page).getByText('강화에 실패했습니다. 장비는 그대로입니다.')).toBeVisible();
+    await expect(strike).toBeFocused();
+    Math.random = () => 0;
+    await page.keyboard.press('Enter');
+    await expect(smith(page)).toContainText('더 강화할 수 없습니다.');
+    expect(sent(server, 'Enhance')).toEqual([
+      { type: 'Enhance', uid },
+      { type: 'Enhance', uid },
+    ]);
+  });
+});
