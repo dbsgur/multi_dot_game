@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { WEAPONS } from '../src/game/data';
 import { distance } from '../src/game/targeting';
 import { isInTown } from '../src/game/zones';
 import { join } from './support/player';
@@ -8,11 +9,11 @@ import { walk } from './support/walker';
 const PREY = '먹물방울';
 const EAST_GATE = { x: 155, y: 128 };
 
-for (const [job, reach] of [['검사', 1], ['술사', 5]] as const) {
-  test(`새 ${job}가 마을을 나가 몬스터를 잡고 경험치를 얻는다`, async ({ browser }) => {
+for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'staff'].includes(key))) {
+  test(`${weapon}를 고른 새 캐릭터가 마을을 나가 몬스터를 잡고 경험치를 얻는다`, async ({ browser }) => {
     test.setTimeout(120_000);
-    const page = await join(browser, `사${Date.now().toString(36).slice(-5)}`, '', job);
-    const guide = page.getByLabel('도움말');
+    const page = await join(browser, `사${Date.now().toString(36).slice(-5)}`, '', weapon);
+    const guide = page.getByRole('region', { name: '도움말' });
     await expect(guide).toContainText('방향키나 W A S D');
     expect(await page.evaluate(() => window.__game!.stats)).toMatchObject({ level: 1, exp: 0 });
 
@@ -27,7 +28,7 @@ for (const [job, reach] of [['검사', 1], ['술사', 5]] as const) {
     };
     await walk(page, async (at) => {
       const found = (await prey(at)) ?? { x: 170, y: 128 };
-      return distance(at, found) > reach ? found : null;
+      return distance(at, found) > range ? found : null;
     });
     await page.keyboard.down('Space');
     await expect

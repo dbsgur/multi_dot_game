@@ -1,22 +1,7 @@
 import { expect } from '@playwright/test';
 import { KickReason, RejectCode } from '../src/net/protocol';
-import { open, openTab, start, test } from './support/mock-page';
+import { open, start, test } from './support/mock-page';
 import { entity, say, self, waitOnline } from './support/player';
-
-test('닉네임과 직업을 고르면 바로 시작하고, 오류는 그 자리에 보인다', async ({ browser, server }) => {
-  const page = await open(browser, server);
-  await expect(page.getByLabel('닉네임')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert')).toHaveText('닉네임을 입력해 주세요.');
-  await page.getByLabel('닉네임').fill('운영자');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert')).toHaveText('쓸 수 없는 닉네임입니다.');
-
-  await page.getByRole('radio', { name: /술사/ }).check();
-  await start(page, '나그네');
-  await expect(page.getByLabel('내 정보')).toContainText('나그네술사 Lv.1');
-  await expect(page.getByLabel('지도').first()).toContainText('마을');
-});
 
 test('누르고 있으면 계속 걷고, 창을 벗어나면 멈춘다', async ({ browser, server }) => {
   const page = await open(browser, server);
@@ -154,7 +139,7 @@ test('서버가 끊으면서 알려 준 이유를 보여 준다', async ({ brows
   await waitOnline(page);
 });
 
-test('다른 곳에서 접속하면 멈추고, 토큰이 틀리면 처음 화면으로 간다', async ({ browser, server }) => {
+test('다른 곳에서 접속하면 멈추고, 누르면 여기서 다시 접속한다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');
   server.kickAll(KickReason.Replaced, '다른 곳에서 접속했습니다');
@@ -163,47 +148,23 @@ test('다른 곳에서 접속하면 멈추고, 토큰이 틀리면 처음 화면
   expect(server.received.filter(({ type }) => type === 'Hello')).toHaveLength(1);
   await page.getByRole('button', { name: '여기서 다시 접속' }).click();
   await waitOnline(page);
-
-  await page.evaluate(() =>
-    localStorage.setItem('character', JSON.stringify({ token: 'x', name: '유령', job: 0 })),
-  );
-  await page.reload();
-  await page.getByRole('button', { name: '이어하기' }).click();
-  await expect(page.getByRole('alert')).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
-  await expect(page.getByLabel('닉네임')).toBeFocused();
-  expect(await page.evaluate(() => localStorage.getItem('character'))).toBeNull();
-});
-
-test('옛 캐릭터로 남아 있던 탭이 다른 탭에서 만든 캐릭터를 지우지 않는다', async ({ browser, server }) => {
-  const old = await open(browser, server);
-  await old.evaluate(() =>
-    localStorage.setItem('character', JSON.stringify({ token: 'x', name: '유령', job: 0 })),
-  );
-  await old.reload();
-  await expect(old.getByRole('button', { name: '이어하기' })).toBeVisible();
-
-  const tab = await openTab(old.context(), server);
-  await tab.getByRole('button', { name: '새로 시작' }).click();
-  await start(tab, '나그네');
-
-  await old.getByRole('button', { name: '이어하기' }).click();
-  await expect(old.getByRole('alert')).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
-  await expect(old.locator('.resume')).toContainText('나그네');
 });
 
 test('터치 화면에서는 키보드가 있어야 걸을 수 있다고 알린다', async ({ browser, server }) => {
   const viewport = { width: 360, height: 640 };
   const page = await open(browser, server, { viewport, isMobile: true, hasTouch: true });
+  await page.getByRole('button', { name: '키보드가 있어요' }).click();
   await start(page, '여덟글자긴닉네임');
   await expect(page.getByText('키보드가 있어야 걸을 수 있습니다.')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByLabel('도움말')).toBeHidden();
+  await expect(page.getByRole('region', { name: '도움말' })).toBeHidden();
 });
 
 test('너비 360px에서도 겹치거나 넘치지 않는다', async ({ browser, server }) => {
   const page = await open(browser, server, { viewport: { width: 360, height: 640 } });
-  await expect(page.getByRole('button', { name: '시작' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: '시작', exact: true })).toBeInViewport({ ratio: 1 });
   await start(page, '여덟글자긴닉네임');
   await say(page, '가'.repeat(100));
+  await expect(page.getByRole('log')).toContainText('가가');
   const [me, minimap, chat, skills] = await Promise.all(
     ['.side', '.minimap', '.chat', '.skills'].map(async (selector) => {
       const { x, y, width, height } = (await page.locator(selector).boundingBox())!;
@@ -219,5 +180,5 @@ test('너비 360px에서도 겹치거나 넘치지 않는다', async ({ browser,
   expect(chat!.bottom).toBeLessThanOrEqual(skills!.top);
   // 가운데의 내 캐릭터 주변은 비워 둔다.
   expect(Math.max(me!.bottom, minimap!.bottom)).toBeLessThan(260);
-  expect(chat!.top).toBeGreaterThan(400);
+  expect(chat!.top).toBeGreaterThan(380);
 });

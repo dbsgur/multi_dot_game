@@ -1,18 +1,19 @@
 import { type Page, expect } from '@playwright/test';
-import jobData from '../../shared/data/jobs.json' with { type: 'json' };
 import monsterData from '../../shared/data/monsters.json' with { type: 'json' };
-import type { MockServer } from './support/mock-server';
+import { skillsOf } from '../src/game/data';
+import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
 import { self } from './support/player';
 
 const INK_DROP = 1;
 const GOBLIN = 4;
+const KATANA = 2;
 /** 동쪽 문 밖의 길. */
 const FIELD = { x: 160, y: 128 };
 
 const target = (page: Page) => page.evaluate(() => window.__game!.target);
 const stats = (page: Page) => page.evaluate(() => window.__game!.stats!);
-const sent = (server: MockServer, type: string) =>
+const sent = (server: FakeServer, type: string) =>
   server.received.filter((msg) => msg.type === type);
 
 test.beforeEach(({ server }) => {
@@ -37,8 +38,8 @@ test('Space를 누르고 있으면 가까운 몬스터를 잡고 경험치를 �
     String(exp * 5),
   );
   // 이보다 더 보냈으면 공격 간격을 지키지 않은 것이다.
-  const [base, perLevel] = jobData.jobs[0]!.atk as [number, number];
-  expect(sent(server, 'Attack')).toHaveLength(Math.ceil(hp / (base + perLevel - def)));
+  const { atk } = await stats(page);
+  expect(sent(server, 'Attack')).toHaveLength(Math.ceil(hp / (atk - def)));
 });
 
 test('걸으면서 때려도 걸음이 끊기지 않는다', async ({ browser, server }) => {
@@ -79,41 +80,44 @@ test('Tab, 마우스, Esc로 대상을 고르고 푼다', async ({ browser, serv
 
 test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은 것을 보여 준다', async ({ browser, server }) => {
   const page = await open(browser, server);
-  const id = server.addMonster(INK_DROP, FIELD.x + 1, FIELD.y);
+  const id = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.afflict(id, 'stun', 1, 60_000);
   await start(page, '나그네');
-  const strike = page.getByRole('button', { name: /^강타/ });
-  const whirl = page.getByRole('button', { name: /^회전베기/ });
-  await expect(whirl).toHaveAccessibleName('회전베기, 마력 8, 레벨 5에 배움');
+  const [draw] = skillsOf(KATANA);
+  const slot = page.getByRole('button', { name: /^발도/ });
+  await expect(page.getByRole('button', { name: /^그림자 걸음/ })).toHaveAccessibleName(
+    /잠김, 10레벨에 열림$/,
+  );
 
-  await strike.click();
-  await expect(strike).toHaveAccessibleName('강타, 마력 4, 재사용 대기 중');
-  expect(sent(server, 'Skill')).toEqual([{ type: 'Skill', slot: 0, target: id }]);
+  await slot.click();
+  await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}, 재사용 대기 중`);
+  expect(sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: id }]);
   await page.keyboard.press('1');
   await expect(page.getByText('아직 쓸 수 없습니다.')).toBeVisible();
-  await page.keyboard.press('Numpad2');
-  await expect(page.getByText('아직 배우지 않은 스킬입니다.')).toBeVisible();
+  await page.keyboard.press('Numpad3');
+  await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
   // 단추를 누른 뒤의 Space는 그 단추가 아니라 공격이다.
   await page.keyboard.press('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBe(1);
   expect(sent(server, 'Skill')).toHaveLength(1);
 
-  await expect(strike).toHaveAccessibleName('강타, 마력 4', { timeout: 6000 });
+  await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}`, { timeout: 6000 });
   await page.keyboard.press('Digit1');
   await expect.poll(() => sent(server, 'Skill').length).toBe(2);
 });
 
 test('대화 중에는 싸우는 키가 새지 않는다', async ({ browser, server }) => {
   const page = await open(browser, server);
-  server.addMonster(INK_DROP, FIELD.x + 1, FIELD.y);
+  server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   await start(page, '나그네');
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBe(1);
   // 누른 채로 대화를 시작하면 공격도 멈춘다.
   await page.keyboard.press('Enter');
   await page.keyboard.up('Space');
-  await page.keyboard.type('1 2 3 하나');
+  await page.keyboard.type('1 2 3 하나 qer');
   await page.waitForTimeout(1200);
-  await expect(page.getByLabel('대화 입력')).toHaveValue(/1 2 3 하나$/);
+  await expect(page.getByLabel('대화 입력')).toHaveValue(/1 2 3 하나 qer$/);
   expect(sent(server, 'Attack')).toHaveLength(1);
   expect(sent(server, 'Skill')).toEqual([]);
 });
@@ -136,7 +140,8 @@ test('쓰러지면 남은 시간과 잃은 경험치를 보이고 마을에서 �
   await page.keyboard.up('Space');
   await expect(panel).toBeHidden({ timeout: 5000 });
   expect(await self(page)).toMatchObject({ dead: false, x: 128, y: 128 });
-  expect(await stats(page)).toMatchObject({ level: 3, exp: 95, hp: 96 });
+  const revived = await stats(page);
+  expect(revived).toMatchObject({ level: 3, exp: 95, hp: revived.max_hp });
 });
 
 test('마을에서는 때리지 않고, 위험한 구역에 들어가면 알린다', async ({ browser, server }) => {
@@ -157,7 +162,7 @@ test('처음 온 사람에게 걷기, 사냥터, 싸우기를 차례로 알려 �
   const page = await open(browser, server);
   server.addMonster(INK_DROP, 156, 128);
   await start(page, '나그네');
-  const guide = page.getByLabel('도움말');
+  const guide = page.getByRole('region', { name: '도움말' });
   await expect(guide).toContainText('방향키나 W A S D');
   await page.keyboard.down('KeyD');
   await expect(guide).toContainText('Space를 누르고 있으면 공격');

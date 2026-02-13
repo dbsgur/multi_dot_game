@@ -1,0 +1,240 @@
+import { type Page, expect } from '@playwright/test';
+import { BOSS, ITEMS, WEAPONS, skillsOf } from '../src/game/data';
+import { FocusBand, Slot } from '../src/net/protocol';
+import type { FakeServer } from './support/fake-server';
+import { open, start, test } from './support/mock-page';
+import { entity, self } from './support/player';
+
+const GOBLIN = 4;
+const ORB = 8;
+const BEADS = 9;
+const KATANA = 2;
+/** 동쪽 문 밖의 길. */
+const FIELD = { x: 160, y: 128 };
+
+const game = <K extends keyof NonNullable<Window['__game']>>(page: Page, key: K) =>
+  page.evaluate((name) => window.__game![name], key);
+const sent = (server: FakeServer, type: string) =>
+  server.received.filter((msg) => msg.type === type);
+const firstItem = (kind: number) => [...ITEMS.values()].find(({ weapon }) => weapon === kind)!;
+const noFocus = () => WEAPONS.map(() => 0);
+
+test.beforeEach(({ server }) => {
+  Object.assign(server.spawn, FIELD);
+});
+
+for (const { id, name, range } of WEAPONS) {
+  test(`${name}: 스킬 여덟 개가 숫자 키 순서대로 나간다`, async ({ browser, server }) => {
+    server.newcomer.level = 30;
+    server.newcomer.focus = { counts: WEAPONS.map(() => 3), band: FocusBand.None };
+    const page = await open(browser, server);
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    const foe = server.addMonster(GOBLIN, FIELD.x + Math.min(range, 3), FIELD.y);
+    server.foes.get(foe)!.hp = 1e6;
+    await start(page, '나그네', name);
+    const skills = skillsOf(id);
+    for (const [i, skill] of skills.entries()) {
+      server.setMember('나그네', { hp: 200, mp: 100 });
+      await page.keyboard.press(`Digit${i + 1}`);
+      await expect.poll(() => sent(server, 'Skill').length).toBe(i + 1);
+      await expect(page.getByRole('button', { name: `${skill.name}, 마력` })).toHaveAccessibleName(
+        /재사용 대기 중$/,
+      );
+    }
+    expect(sent(server, 'Skill').map((msg) => msg.type === 'Skill' && msg.skill)).toEqual(
+      skills.map((skill) => skill.id),
+    );
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Q로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고 재사용 대기는 이어진다', async ({ browser, server }) => {
+  const [mine, theirs] = [await open(browser, server), await open(browser, server)];
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.afflict(foe, 'stun', 1, 60_000);
+  await start(mine, '나그네');
+  await start(theirs, '달빛', '활');
+  await mine.keyboard.press('KeyQ');
+  await expect(mine.getByText('예비 무기가 없습니다', { exact: false }).first()).toBeVisible();
+
+  server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
+  await expect(mine.getByRole('button', { name: `무기 바꾸기, 예비 ${firstItem(ORB).name}` })).toBeVisible();
+  await mine.keyboard.press('Digit1');
+  await expect.poll(() => sent(server, 'Skill').length).toBe(1);
+  await mine.keyboard.press('KeyQ');
+  await expect(mine.getByRole('button', { name: /^고양/ })).toBeVisible();
+  await expect(mine.getByLabel('내 정보')).toContainText('오브 Lv.1');
+  expect((await self(mine)).weapon).toBe(firstItem(ORB).id);
+  await expect.poll(async () => (await entity(theirs, '나그네'))!.weapon).toBe(firstItem(ORB).id);
+
+  await expect.poll(async () => (await game(mine, 'cooldowns'))[0] ?? 0).toBe(0);
+  await mine.keyboard.press('KeyQ');
+  await expect(mine.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
+});
+
+test('E와 R로 물약을 마시고 남은 수를 보여 준다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, { level: 10, mpPotion: 1 });
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  await page.keyboard.press('KeyE');
+  await expect(page.getByText('이미 가득 차 있습니다.')).toBeVisible();
+  server.setMember('나그네', { hp: 20, mp: 5 });
+  await expect(page.getByText(/체력이 낮습니다. ?E ?물약 5개/)).toBeVisible();
+  await page.keyboard.press('KeyE');
+  await expect(page.getByRole('button', { name: /^체력 물약 4개/ })).toBeVisible();
+  await page.keyboard.press('KeyR');
+  await expect(page.getByRole('button', { name: /^마력 물약 0개/ })).toBeVisible();
+  expect(sent(server, 'UsePotion')).toEqual([
+    { type: 'UsePotion', kind: 0 }, { type: 'UsePotion', kind: 1 },
+  ]);
+});
+
+test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.foes.get(foe)!.hp = 1e6;
+  await start(page, '나그네');
+  server.setMember('나그네', { level: 4 });
+  await page.keyboard.down('Space');
+  await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
+
+  server.setMember('나그네', { level: 5 });
+  await expect(
+    page.getByText('지금 든 무기: 카타나. 이제 한 종류 무기로만 싸우면 10레벨에 스킬이 두 개 열립니다'),
+  ).toBeVisible();
+  await expect(page.getByText('전념 1번: 처음 싸우는 무기로 정해집니다')).toBeVisible();
+  const before = sent(server, 'Attack').length;
+  await page.waitForTimeout(1500);
+  expect(sent(server, 'Attack')).toHaveLength(before);
+
+  await page.keyboard.up('Space');
+  await page.keyboard.press('Space');
+  await expect(page.getByText('전념 1번: 이어 가는 중, 10레벨에 열림')).toBeVisible();
+});
+
+test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리 알린다', async ({ browser, server }) => {
+  server.newcomer.level = 7;
+  server.newcomer.focus = { counts: noFocus(), band: KATANA };
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.foes.get(foe)!.hp = 1e6;
+  await start(page, '나그네');
+  server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
+  await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
+  await page.keyboard.down('Space');
+  await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
+  await page.keyboard.press('KeyQ');
+  await expect(page.getByText(/^오브로 싸우면 카타나 전념이 끝납니다\./)).toBeVisible();
+  await expect(page.getByText('전념 1번: 이번엔 카타나로 이어 가는 중')).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect((await game(page, 'focus')).band).toBe(KATANA);
+  await page.keyboard.up('Space');
+});
+
+test('사람을 눌러 치유하고, 때릴 몬스터는 그대로 둔다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 2, FIELD.y);
+  const friend = server.addPlayer('달빛', KATANA, FIELD.x - 3, FIELD.y, { level: 10 });
+  server.members.get(friend)!.hp = 30;
+  await start(page, '나그네', '염주');
+  // 구역 이름이 뜨면 첫 화면을 그린 것이다.
+  await expect(page.getByLabel('지도').first()).toContainText('초급 사냥터');
+  await page.keyboard.press('Tab');
+  // 화면 가운데가 내 칸이고, 이 창에서는 한 칸이 32픽셀이다.
+  await page.mouse.click(480 - 3 * 32, 320 - 8);
+  expect([await game(page, 'target'), await game(page, 'ally')]).toEqual([foe, friend]);
+  await expect(page.getByLabel('치유할 사람')).toContainText('달빛');
+
+  await page.keyboard.press('Digit1');
+  const [touch] = skillsOf(BEADS);
+  await expect.poll(() => sent(server, 'Skill')).toEqual([
+    { type: 'Skill', skill: touch!.id, target: friend },
+  ]);
+  await expect.poll(async () => (await entity(page, '달빛'))!.hpPct).toBeGreaterThan(30);
+  await page.keyboard.press('Escape');
+  expect([await game(page, 'target'), await game(page, 'ally')]).toEqual([null, null]);
+});
+
+test('걸린 효과를 남은 시간과 건 사람의 이름으로 보여 준다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  const friend = server.addPlayer('달빛', ORB, FIELD.x - 1, FIELD.y);
+  await start(page, '나그네');
+  await expect.poll(() => entity(page, '달빛')).not.toBeNull();
+  server.afflict(server.idOf('나그네'), 'atk_up', 0.2, 5000, friend);
+  server.afflict(foe, 'stun', 1, 3000, friend);
+  const mine = page.getByLabel('내 정보').getByRole('listitem');
+  await expect(mine).toContainText(['공격력 증가 20%, 달빛']);
+  expect((await self(page)).statuses).toEqual(['atk_up']);
+  expect((await entity(page, '등불 도깨비'))!.statuses).toEqual(['stun']);
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('대상', { exact: true }).getByRole('listitem')).toContainText(['기절']);
+  await expect(mine).toHaveCount(0, { timeout: 7000 });
+});
+
+test('보스가 나올 때까지의 시간과 방향을 늘 보이고, 나타나면 알린다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  server.waitForBoss(125);
+  const map = page.getByLabel('지도').first();
+  await expect(map).toContainText(/2:0\d 뒤 등장/);
+  await expect(map).toContainText('남동쪽 108칸');
+  await expect(page.getByLabel('보스')).toBeHidden();
+
+  server.summonBoss();
+  await expect(page.getByText(`${BOSS.name} 등장`)).toBeVisible();
+  await expect(map).toContainText('등장 중');
+  // 멀리 있는 사람의 화면은 막대로 가리지 않는다.
+  await expect(page.getByLabel('보스')).toBeHidden();
+});
+
+test('보스 곁에서는 체력 막대와 점수를 보이고, 쓰러지면 다시 기다린다', async ({ browser, server }) => {
+  Object.assign(server.spawn, { x: BOSS.x - 4, y: BOSS.y });
+  server.newcomer.level = 30;
+  const page = await open(browser, server);
+  await start(page, '나그네', '지팡이');
+  const boss = server.summonBoss();
+  const panel = page.getByLabel('보스');
+  await expect(panel).toContainText('점수 0/6');
+  server.broadcast({ type: 'BossPoints', points: 3, need: 6 });
+  await expect(panel).toContainText('점수 3/6');
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await game(page, 'boss'))!.hp).toBeLessThan(BOSS.hp_base);
+  // 보스는 큰 막대가 따로 있으므로 대상 칸을 겹쳐 띄우지 않는다.
+  expect(await game(page, 'target')).toBe(boss);
+  await expect(page.getByLabel('대상', { exact: true })).toBeHidden();
+
+  server.foes.get(boss)!.hp = 1;
+  await page.keyboard.down('Space');
+  await expect(panel).toBeHidden();
+  await page.keyboard.up('Space');
+  await expect(page.getByLabel('지도').first()).toContainText('뒤 등장');
+});
+
+test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 넘지 않는다', async ({ browser, server }) => {
+  server.newcomer.level = 30;
+  for (const width of [360, 390, 700, 960, 1280, 1920]) {
+    const page = await open(browser, server, { viewport: { width, height: width < 700 ? 844 : 720 } });
+    await start(page, `폭${width}`, '오브');
+    const boxes = await page.evaluate(() =>
+      ['.me', '.corner', '.skill-bar', '.chat'].map((name) => {
+        const { left, right, top, bottom } = document.querySelector(name)!.getBoundingClientRect();
+        return { name, left, right, top, bottom };
+      }),
+    );
+    for (const box of boxes) {
+      expect(box.left, `${width} ${box.name}`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${width} ${box.name}`).toBeLessThanOrEqual(width);
+    }
+    const overlaps = boxes.flatMap((a, i) =>
+      boxes.slice(i + 1).flatMap((b) =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          ? [`${width}: ${a.name} ${b.name}`]
+          : [],
+      ),
+    );
+    expect(overlaps).toEqual([]);
+    await page.context().close();
+  }
+});
