@@ -1,0 +1,398 @@
+//! 손에 든 무기로 때리고, 스킬과 물약을 쓰고, 예비 무기로 바꾼다.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use protocol::{ClientMsg, reject, slot};
+use rand::RngExt;
+use rand::rngs::SmallRng;
+use tokio::time::Instant;
+
+use crate::behavior::Scene;
+use crate::map::Pos;
+use crate::rules::{Aim, EffectKind, HP_POTION, MP_POTION, SWAP, Skill, TICK_MS, distance};
+
+/// 치유 스킬을 쓰는 체력(%).
+const HEAL_BELOW: u8 = 70;
+/// 마력을 채우는 스킬을 쓰는 마력(%).
+const REFILL_BELOW: u8 = 50;
+/// 답이 없는 요청을 다시 해 보기까지.
+const RETRY: Duration = Duration::from_secs(1);
+/// 무기를 바꿔 달라는 요청의 답이 이만큼 안 오면 잊는다.
+const SWAP_TIMEOUT: Duration = Duration::from_secs(5);
+/// 싸우던 요청의 거절이 거래의 답과 섞이지 않게 기다리는 시간.
+const BEFORE_DEALS: Duration = Duration::from_secs(1);
+/// 살피는 간격이 조금 흔들려도 공격 한 번을 통째로 늦추지 않게 이만큼은 일찍 보낸다.
+/// 서버가 2틱까지 기다려 준다.
+const EARLY: Duration = Duration::from_millis(50);
+
+pub struct Arms {
+    /// 예비 무기와 번갈아 싸우는지. 한 무기에 전념하는 봇도 있어야 한다.
+    pub swaps: bool,
+    /// 마지막으로 때린 대상.
+    pub engaged: Option<u16>,
+    attack_at: Instant,
+    /// 어떤 스킬이든 이때부터 쓸 수 있다.
+    skill_at: Instant,
+    /// 다음에 스스로 무기를 바꿀 때.
+    swap_at: Instant,
+    /// 스킬, 물약, 무기 교체마다 다시 할 수 있는 때.
+    ready: HashMap<u8, Instant>,
+    /// 답을 기다리는 무기 교체를 보낸 때.
+    swapping: Option<Instant>,
+    /// 마지막으로 싸움에 쓰는 요청을 보낸 때.
+    asked: Option<Instant>,
+}
+
+impl Arms {
+    pub fn new(rng: &mut SmallRng) -> Self {
+        let now = Instant::now();
+        Self {
+            swaps: rng.random(),
+            engaged: None,
+            attack_at: now,
+            skill_at: now,
+            swap_at: now,
+            ready: HashMap::new(),
+            swapping: None,
+            asked: None,
+        }
+    }
+
+    /// 요청이 받아들여져 `wait` 동안 다시 할 수 없다.
+    pub fn accepted(&mut self, id: u8, wait: Duration) {
+        self.ready.insert(id, Instant::now() + wait);
+        if id == SWAP {
+            self.swapping = None;
+        }
+    }
+
+    pub fn rejected(&mut self, code: u8) {
+        if matches!(code, reject::COOLDOWN | reject::NO_SPARE) {
+            self.swapping = None;
+        }
+    }
+
+    /// 거래나 차단을 하나 더 해도 되는지. 답이 섞이지 않게 한 번에 하나씩만 한다.
+    pub fn can_deal(&self, scene: Scene<'_>) -> bool {
+        !self.is_changing(scene)
+            && scene.own.blocks().waiting_since().is_none()
+            && self.asked.is_none_or(|at| at.elapsed() >= BEFORE_DEALS)
+    }
+
+    /// 손에 든 무기가 곧 바뀔 수 있어 스킬을 고를 수 없는지.
+    fn is_changing(&self, scene: Scene<'_>) -> bool {
+        let swapping = self.swapping.is_some_and(|at| at.elapsed() < SWAP_TIMEOUT);
+        swapping || scene.own.gear().deal().is_some()
+    }
+
+    fn is_ready(&self, id: u8) -> bool {
+        self.ready.get(&id).is_none_or(|&at| Instant::now() >= at)
+    }
+
+    /// 체력이나 마력(%)이 `below`보다 낮으면 물약을 마신다.
+    pub fn drink(&mut self, scene: Scene<'_>, below: [u8; 2]) -> Option<ClientMsg> {
+        let me = scene.own.stats()?;
+        let kinds = [
+            (HP_POTION, me.hp_potion, me.hp_pct(), below[0]),
+            (MP_POTION, me.mp_potion, me.mp_pct(), below[1]),
+        ];
+        let (id, ..) = kinds
+            .into_iter()
+            .find(|&(id, left, now, below)| left > 0 && now < below && self.is_ready(id))?;
+        self.ready.insert(id, Instant::now() + RETRY);
+        Some(ClientMsg::UsePotion {
+            kind: id - HP_POTION,
+        })
+    }
+
+    pub fn swap(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
+        scene.own.gear().in_slot(slot::SPARE)?;
+        if self.is_changing(scene) || !self.is_ready(SWAP) {
+            return None;
+        }
+        self.swapping = Some(Instant::now());
+        Some(ClientMsg::Swap {})
+    }
+
+    /// `target`과 싸운다. 아무도 없어도 치유는 한다.
+    pub fn fight(
+        &mut self,
+        scene: Scene<'_>,
+        target: Option<(u16, Pos)>,
+        rng: &mut SmallRng,
+    ) -> Option<ClientMsg> {
+        let now = Instant::now();
+        if self.is_changing(scene) {
+            return None;
+        }
+        let weapon = scene.own.weapon()?;
+        let near = target.filter(|&(_, at)| within(scene, at, weapon.range));
+        if self.swaps && near.is_some() && now >= self.swap_at {
+            self.swap_at = now + Duration::from_secs(rng.random_range(5..15));
+            if let Some(swap) = self.swap(scene) {
+                return Some(swap);
+            }
+        }
+        if now >= self.skill_at
+            && let Some((skill, on)) = self.useful_skill(scene, target, weapon.range)
+        {
+            let rest = Duration::from_millis(scene.rules.weapons.skill_rest_ms.into());
+            self.ready.insert(skill, now + RETRY);
+            self.skill_at = now + rest;
+            self.attack_at = self.attack_at.max(now + rest);
+            self.asked = Some(now);
+            if let Some((id, _)) = target {
+                self.engaged = Some(id);
+            }
+            return Some(ClientMsg::Skill { skill, target: on });
+        }
+        let (target, _) = near?;
+        if now + EARLY < self.attack_at {
+            return None;
+        }
+        let every = Duration::from_millis(u64::from(weapon.attack_ticks * TICK_MS));
+        self.attack_at = self.attack_at.max(now) + every;
+        (self.asked, self.engaged) = (Some(now), Some(target));
+        Some(ClientMsg::Attack { target })
+    }
+
+    /// 지금 쓸 수 있고 쓸모도 있는 스킬과 그 대상.
+    fn useful_skill(
+        &self,
+        scene: Scene<'_>,
+        target: Option<(u16, Pos)>,
+        reach: u8,
+    ) -> Option<(u8, u16)> {
+        let (me, weapon) = (scene.own.stats()?, scene.own.weapon()?);
+        let open = scene
+            .rules
+            .open_skills(weapon.id, me.level, scene.own.focus());
+        open.into_iter()
+            .filter(|skill| skill.mp <= me.mp && self.is_ready(skill.id))
+            .find_map(|skill| Some((skill.id, aim(skill, scene, target, reach)?)))
+    }
+}
+
+/// 지금 쓸모 있는 스킬이면 `Skill`에 담을 대상.
+fn aim(skill: &Skill, scene: Scene<'_>, target: Option<(u16, Pos)>, reach: u8) -> Option<u16> {
+    let kinds = || skill.effects.iter().map(|effect| effect.kind);
+    let mends = |kind| matches!(kind, EffectKind::Heal | EffectKind::Regen);
+    if skill.power == 0.0 && kinds().next().is_some() && kinds().all(mends) {
+        let far = match skill.aim {
+            Aim::Ally => skill.range,
+            _ => skill.size,
+        };
+        let (id, hp_pct) = weakest(scene, far)?;
+        return (hp_pct < HEAL_BELOW).then_some(id);
+    }
+    if skill.has(EffectKind::Mana) {
+        return (scene.own.stats()?.mp_pct() < REFILL_BELOW).then_some(0);
+    }
+    let (target, at) = target?;
+    let useful = match skill.aim {
+        Aim::Enemy => return within(scene, at, skill.range).then_some(target),
+        _ if skill.is_hostile() => within(scene, at, skill.size),
+        _ => {
+            let tick = scene.view.tick();
+            let mut statuses = kinds().filter_map(EffectKind::status);
+            within(scene, at, reach) && !statuses.any(|status| scene.own.has(status, tick))
+        }
+    };
+    useful.then_some(0)
+}
+
+/// 나와 `far`칸 안의 사람들 가운데 체력 비율이 가장 낮은 사람과 그 비율.
+fn weakest(scene: Scene<'_>, far: u8) -> Option<(u16, u8)> {
+    let me = (scene.view.self_id()?, scene.own.stats()?.hp_pct());
+    let near = scene
+        .view
+        .neighbors()
+        .filter(|other| within(scene, other.at, far))
+        .map(|other| (other.id, other.hp_pct));
+    near.chain([me]).min_by_key(|&(_, hp_pct)| hp_pct)
+}
+
+/// 걷는 중이면 서버가 아는 자리에서도 닿아야 한다.
+fn within(scene: Scene<'_>, at: Pos, range: u8) -> bool {
+    distance(scene.at, at).max(distance(scene.confirmed, at)) <= range
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::{ServerMsg, status};
+    use rand::SeedableRng;
+
+    use super::*;
+    use crate::testing::{Fake, ME, stack};
+
+    const GLAIVE: u8 = 1;
+    const GREAT_SHIELD: u8 = 4;
+    const STAFF: u8 = 6;
+    const ORB: u8 = 8;
+    const BEADS: u8 = 9;
+    const FIELD: Pos = (90, 60);
+    const FOE: Option<(u16, Pos)> = Some((9, (91, 60)));
+
+    struct Fighter {
+        fake: Fake,
+        arms: Arms,
+        rng: SmallRng,
+    }
+
+    impl Fighter {
+        fn new(weapon: u8, level: u8) -> Self {
+            let mut rng = SmallRng::seed_from_u64(1);
+            let mut arms = Arms::new(&mut rng);
+            arms.swaps = false;
+            Self {
+                fake: Fake::new(weapon, level, FIELD),
+                arms,
+                rng,
+            }
+        }
+
+        fn act(&mut self, target: Option<(u16, Pos)>) -> Option<ClientMsg> {
+            self.arms.fight(self.fake.scene(), target, &mut self.rng)
+        }
+
+        /// 스킬을 쓸 때마다 받아들여졌다고 하고 `count`번까지 쓴 스킬과 그 대상.
+        async fn skills(&mut self, count: usize, target: Option<(u16, Pos)>) -> Vec<(u8, u16)> {
+            let mut used = Vec::new();
+            for _ in 0..count {
+                if let Some(ClientMsg::Skill { skill, target }) = self.act(target) {
+                    used.push((skill, target));
+                    self.arms.accepted(skill, Duration::from_secs(60));
+                }
+                tokio::time::advance(Duration::from_millis(700)).await;
+            }
+            used
+        }
+    }
+
+    fn skill(skill: u8, target: u16) -> Option<ClientMsg> {
+        Some(ClientMsg::Skill { skill, target })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn attacks_as_often_as_the_weapon_allows() {
+        let mut me = Fighter::new(GLAIVE, 1);
+        me.fake.mana = 0.0;
+        me.fake.update();
+        let mut attacks = 0;
+        for _ in 0..110 {
+            attacks += u32::from(me.act(FOE) == Some(ClientMsg::Attack { target: 9 }));
+            tokio::time::advance(Duration::from_millis(100)).await;
+        }
+        assert_eq!(attacks, 10, "11초 동안 1.1초에 한 번");
+        assert_eq!(me.act(Some((9, (93, 60)))), None, "닿지 않는다");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn skills_come_first_and_wait_for_their_cooldown() {
+        let mut me = Fighter::new(STAFF, 1);
+        assert_eq!(me.act(FOE), skill(41, 9));
+        me.arms.accepted(41, Duration::from_secs(4));
+        assert_eq!(me.act(FOE), None, "스킬을 쓰면 잠시 쉰다");
+        tokio::time::advance(Duration::from_millis(700)).await;
+        assert_eq!(me.act(FOE), skill(42, 9));
+        me.arms.accepted(42, Duration::from_secs(5));
+        tokio::time::advance(Duration::from_millis(700)).await;
+        assert_eq!(me.act(FOE), Some(ClientMsg::Attack { target: 9 }));
+        tokio::time::advance(Duration::from_secs(3)).await;
+        assert_eq!(me.act(FOE), skill(41, 9));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn skills_open_with_level_and_focus() {
+        let ids = |used: Vec<(u8, u16)>| used.iter().map(|&(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(Fighter::new(GLAIVE, 1).skills(9, FOE).await), [1, 2]);
+        let mut master = Fighter::new(GLAIVE, 30);
+        assert_eq!(ids(master.skills(9, FOE).await), [1, 2, 3, 4, 5]);
+        let mut master = Fighter::new(GLAIVE, 30);
+        let mut focus = [0; 9];
+        focus[0] = 3;
+        master.fake.greet(&focus);
+        assert_eq!(ids(master.skills(9, FOE).await), [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn blessings_are_not_renewed_while_they_last() {
+        let mut me = Fighter::new(GREAT_SHIELD, 10);
+        me.fake.frame(&[
+            ServerMsg::SkillFx {
+                src: ME,
+                skill: 27,
+                x: 90,
+                y: 60,
+            },
+            ServerMsg::Status {
+                id: ME,
+                status: status::DEF_UP,
+                value: 50,
+                ms: 8000,
+                src: ME,
+            },
+        ]);
+        assert_eq!(me.skills(5, FOE).await, [(25, 9), (26, 0)]);
+        me.fake.tick += 80;
+        me.fake.update();
+        assert_eq!(me.skills(5, FOE).await, [(27, 0)]);
+        assert_eq!(me.skills(5, None).await, [], "싸울 때만 쓴다");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn beads_heal_the_weakest_even_without_a_foe() {
+        let mut me = Fighter::new(BEADS, 1);
+        assert_eq!(me.act(None), None);
+        me.fake.neighbor(5, (92, 60), 40);
+        me.fake.neighbor(6, (99, 60), 10);
+        assert_eq!(me.act(None), skill(65, 5), "6은 너무 멀다");
+        let mut me = Fighter::new(BEADS, 1);
+        me.fake.hurt(0.5);
+        assert_eq!(me.act(None), skill(65, ME));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_orb_helps_and_hinders() {
+        let mut me = Fighter::new(ORB, 10);
+        assert_eq!(me.skills(5, FOE).await, [(57, 0), (58, 9), (59, 0)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_hand_changes_before_anything_else_is_chosen() {
+        let mut me = Fighter::new(GLAIVE, 1);
+        me.arms.swaps = true;
+        me.fake.items.push(stack(2, 7, slot::SPARE));
+        me.fake.update();
+        assert_eq!(me.act(FOE), Some(ClientMsg::Swap {}));
+        assert_eq!(me.act(FOE), None, "답을 기다린다");
+        me.arms.accepted(SWAP, Duration::from_millis(1500));
+        assert_eq!(me.act(FOE), skill(1, 9));
+        assert!(!me.arms.can_deal(me.fake.scene()), "공격의 답이 아직이다");
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(me.arms.can_deal(me.fake.scene()));
+        tokio::time::advance(Duration::from_secs(15)).await;
+        assert_eq!(me.act(FOE), Some(ClientMsg::Swap {}));
+        me.arms.rejected(reject::COOLDOWN);
+        assert!(me.act(FOE).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn potions_are_for_the_weak_and_have_their_own_wait() {
+        let mut me = Fighter::new(GLAIVE, 1);
+        let drink = |me: &mut Fighter| me.arms.drink(me.fake.scene(), [40, 25]);
+        (me.fake.health, me.fake.mana) = (0.3, 0.1);
+        me.fake.update();
+        assert_eq!(drink(&mut me), None, "가진 것이 없다");
+        me.fake.potions = [1, 1];
+        me.fake.update();
+        assert_eq!(drink(&mut me), Some(ClientMsg::UsePotion { kind: 0 }));
+        me.arms.accepted(HP_POTION, Duration::from_secs(8));
+        assert_eq!(drink(&mut me), Some(ClientMsg::UsePotion { kind: 1 }));
+        me.arms.accepted(MP_POTION, Duration::from_secs(8));
+        assert_eq!(drink(&mut me), None);
+        tokio::time::advance(Duration::from_secs(8)).await;
+        assert_eq!(drink(&mut me), Some(ClientMsg::UsePotion { kind: 0 }));
+    }
+}
