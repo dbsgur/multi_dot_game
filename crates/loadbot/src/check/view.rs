@@ -1,0 +1,471 @@
+//! 봇 하나에게 보이는 사람과 몬스터. 목록과 이동이 앞뒤가 맞는지 본다.
+
+use std::collections::HashMap;
+
+use protocol::{Move, ServerMsg, boss_state, channel, dir, player_flag};
+
+use super::effects::{Effects, Heard};
+use super::fight::Fight;
+use super::rhythm::Rhythm;
+use super::seen::{Beast, Body, Person, Seen};
+use super::{Finding, Findings, Violation};
+use crate::map::Pos;
+use crate::rules::{MAX_LEVEL, MonsterKind, Rules, Shape, in_town, ticks};
+
+pub const PLAYER_CAP: usize = 50;
+pub const MONSTER_CAP: usize = 64;
+/// 서버가 데이터그램을 나누는 크기.
+const MAX_DATAGRAM: usize = 1100;
+/// 이보다 오래된 데이터그램은 근거가 남아 있지 않아 판정하지 않는다.
+const JUDGE_TICKS: u32 = 100;
+/// 죽은 몬스터의 번호가 이 안에 다시 쓰이면 안 된다. 번호는 6만 개쯤 남아 있고 가장 오래된 것부터 쓴다.
+const DEAD_ID_TICKS: u32 = 600;
+
+/// 스트림을 앞지른 데이터그램에서 본 이상한 이동. 스트림이 따라와 이유를 알려 줄 수 있다.
+struct Doubt {
+    id: u16,
+    tick: u32,
+    /// 그때까지 받은 스트림의 tick.
+    heard: u32,
+    finding: Finding,
+}
+
+/// 보이는 다른 사람.
+#[derive(Debug, Clone, Copy)]
+pub struct Neighbor<'v> {
+    pub id: u16,
+    pub at: Pos,
+    pub hp_pct: u8,
+    pub name: &'v str,
+}
+
+/// 봇 하나에게 보이는 목록.
+pub struct View<'a> {
+    pub(super) rules: &'a Rules,
+    /// 이동이 데이터그램으로 와서 사라질 수 있는지.
+    pub(super) lossy: bool,
+    self_id: Option<u16>,
+    pub(super) tick: u32,
+    pub(super) seen: HashMap<u16, Seen<'a>>,
+    /// 나간 id와 그 tick. 늦게 온 데이터그램이 정당한지 가리려고 잠시 기억한다.
+    pub(super) gone: HashMap<u16, u32>,
+    /// 죽은 몬스터의 id와 그 tick.
+    pub(super) dead: HashMap<u16, u32>,
+    /// 스트림의 `Enter`보다 먼저 도착한 데이터그램의 이동. 스트림이 그 tick을 지나면 판정한다.
+    early: Vec<(u32, u16)>,
+    doubts: Vec<Doubt>,
+    pub(super) players: usize,
+    /// 보스가 바닥에 표시한 내려치기: 자리, 반지름, 내려치는 tick.
+    slam: Option<(Pos, u8, u32)>,
+}
+
+impl<'a> View<'a> {
+    pub fn new(rules: &'a Rules, lossy: bool) -> Self {
+        Self {
+            rules,
+            lossy,
+            self_id: None,
+            tick: 0,
+            seen: HashMap::new(),
+            gone: HashMap::new(),
+            dead: HashMap::new(),
+            early: Vec::new(),
+            doubts: Vec::new(),
+            players: 0,
+            slam: None,
+        }
+    }
+
+    /// 스트림(WebSocket 포함)으로 온 프레임 하나.
+    pub fn reliable(&mut self, tick: u32, msgs: &[ServerMsg], out: &mut Findings) {
+        out.check(tick >= self.tick, Violation::TickBackwards, || {
+            format!("{} 다음에 {tick}", self.tick)
+        });
+        self.tick = self.tick.max(tick);
+
+        let mut fight = Fight::new(msgs);
+        for msg in msgs {
+            fight.check_order(tick, msg, out);
+            self.message(tick, msg, &mut fight, out);
+        }
+        self.settle_fight(tick, fight, out);
+
+        out.check(self.players <= PLAYER_CAP, Violation::PlayerCap, || {
+            format!("{}명", self.players)
+        });
+        let monsters = self.seen.len() - self.players;
+        out.check(monsters <= MONSTER_CAP, Violation::MonsterCap, || {
+            format!("{monsters}마리")
+        });
+        self.judge_early_datagrams(out);
+        self.gone
+            .retain(|_, left| left.saturating_add(JUDGE_TICKS) >= self.tick);
+        self.dead
+            .retain(|_, died| died.saturating_add(DEAD_ID_TICKS) >= self.tick);
+    }
+
+    /// 같은 tick의 프레임이 더 올 수 있으니 지나간 tick만 판정한다.
+    fn judge_early_datagrams(&mut self, out: &mut Findings) {
+        let ready: Vec<_> = self.early.extract_if(.., |(t, _)| *t < self.tick).collect();
+        for (tick, id) in ready {
+            self.judge_datagram_move(tick, id, out);
+        }
+        for doubt in self.doubts.extract_if(.., |d| d.tick < self.tick) {
+            let explained = self
+                .seen
+                .get(&doubt.id)
+                .is_none_or(|s| s.teleported.max(s.since) > doubt.heard);
+            if !explained {
+                out.add(doubt.finding.kind, doubt.finding.detail);
+            }
+        }
+    }
+
+    /// 데이터그램 하나. 스트림과 순서가 섞이므로 `tick` 시점에 보이던 id인지로 판정한다.
+    pub fn datagram(&mut self, size: usize, tick: u32, msgs: &[ServerMsg], out: &mut Findings) {
+        let [ServerMsg::Moves { moves }] = msgs else {
+            return out.add(Violation::BadDatagram, format!("메시지 {}개", msgs.len()));
+        };
+        out.check(size <= MAX_DATAGRAM, Violation::BadDatagram, || {
+            format!("{size}바이트")
+        });
+        for m in moves {
+            if self.is_self_move(m, tick, out) {
+                continue;
+            }
+            if tick >= self.tick && !self.seen.contains_key(&m.id) {
+                self.early.push((tick, m.id));
+            } else {
+                self.judge_datagram_move(tick, m.id, out);
+                self.walk(tick, m, out);
+            }
+        }
+    }
+
+    /// 스트림이 마지막으로 알려 준 tick.
+    pub fn tick(&self) -> u32 {
+        self.tick
+    }
+
+    pub fn self_id(&self) -> Option<u16> {
+        self.self_id
+    }
+
+    pub fn is_self(&self, id: u16) -> bool {
+        self.self_id == Some(id)
+    }
+
+    /// 보이는 몬스터의 id, 종류, 자리.
+    pub fn monsters(&self) -> impl Iterator<Item = (u16, &'a MonsterKind, Pos)> {
+        self.seen.iter().filter_map(|(&id, seen)| match &seen.body {
+            Body::Monster(beast) => Some((id, beast.kind?, seen.at)),
+            Body::Player(_) => None,
+        })
+    }
+
+    /// 보이는 몬스터의 자리.
+    pub fn monster_at(&self, id: u16) -> Option<Pos> {
+        let seen = self.seen.get(&id)?;
+        (!seen.body.is_player()).then_some(seen.at)
+    }
+
+    /// 보이는 보스의 번호와 자리.
+    pub fn boss(&self) -> Option<(u16, Pos)> {
+        let mut bosses = self
+            .monsters()
+            .filter(|(_, kind, _)| self.rules.is_boss(kind));
+        bosses.next().map(|(id, _, at)| (id, at))
+    }
+
+    /// 보이는, 살아 있는 사람들.
+    pub fn neighbors(&self) -> impl Iterator<Item = Neighbor<'_>> {
+        self.seen.iter().filter_map(|(&id, seen)| match &seen.body {
+            Body::Player(person) if seen.fallen.is_none() => Some(Neighbor {
+                id,
+                at: seen.at,
+                hp_pct: seen.hp_pct,
+                name: &person.name,
+            }),
+            _ => None,
+        })
+    }
+
+    /// 곧 내려칠 자리와 반지름.
+    pub fn slam(&self) -> Option<(Pos, u8)> {
+        let (at, radius, lands_at) = self.slam?;
+        (self.tick <= lands_at).then_some((at, radius))
+    }
+
+    /// 가까이 있어도 보이지 않는 사람이 있을 수 있는지. 목록은 0.5초에 한 번만 다시 계산되므로
+    /// 몇 명이 막 나가 가득 차지 않았어도 그렇게 본다.
+    pub(super) fn is_crowded(&self) -> bool {
+        const JUST_LEFT: usize = 5;
+        self.players + JUST_LEFT >= PLAYER_CAP
+    }
+
+    /// 보이는 몬스터의 종류와 걸려 있는 효과.
+    pub(super) fn monster(&self, id: u16) -> Option<(&'a MonsterKind, &Effects)> {
+        let seen = self.seen.get(&id)?;
+        match &seen.body {
+            Body::Monster(beast) => Some((beast.kind?, &seen.effects)),
+            Body::Player(_) => None,
+        }
+    }
+
+    pub(super) fn sees(&self, id: u16) -> bool {
+        self.is_self(id) || self.seen.contains_key(&id)
+    }
+
+    fn message(&mut self, tick: u32, msg: &ServerMsg, fight: &mut Fight, out: &mut Findings) {
+        match msg {
+            ServerMsg::Welcome { self_id, .. } => self.self_id = Some(*self_id),
+            _ if self.self_id.is_none() => {}
+            ServerMsg::EnterPlayer { id, .. } | ServerMsg::EnterMonster { id, .. } => {
+                fight.entered.push(*id);
+                self.enter(tick, msg, out);
+            }
+            &ServerMsg::Teleport { id, x, y } => {
+                let leaps = fight.casts.iter().any(|&(src, skill)| {
+                    let skill = self.rules.skill(skill);
+                    src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
+                });
+                self.teleport(tick, id, (x, y), leaps, out);
+            }
+            ServerMsg::Leave { ids } => {
+                for &id in ids {
+                    self.leave(tick, id, out);
+                }
+            }
+            ServerMsg::Moves { moves } => {
+                for m in moves {
+                    if self.is_self_move(m, tick, out) {
+                        continue;
+                    }
+                    if self.seen.contains_key(&m.id) {
+                        self.walk(tick, m, out);
+                    } else {
+                        self.unknown_move(tick, m.id, out);
+                    }
+                }
+            }
+            &ServerMsg::SkillFx { src, skill, .. } => self.skill_fx(tick, src, skill, fight, out),
+            ServerMsg::Hit { .. } => self.hit(tick, msg, fight, out),
+            &ServerMsg::Status {
+                id,
+                status,
+                value,
+                ms,
+                src,
+            } => {
+                let heard = Heard {
+                    status,
+                    value,
+                    ms,
+                    src,
+                };
+                self.status(tick, id, heard, fight, out);
+            }
+            &ServerMsg::Death { id } => self.death(tick, id, fight, out),
+            &ServerMsg::LevelUp { id, level } => self.level_up(tick, id, level, out),
+            &ServerMsg::Weapon { id, item } => self.weapon(tick, id, item, out),
+            &ServerMsg::Slam { x, y, radius, ms } => {
+                let lands_at = tick + ticks(ms.into());
+                self.slam = Some(((x, y), radius, lands_at));
+                self.check_slam(tick, msg, out);
+            }
+            ServerMsg::Boss { state, .. } if *state == boss_state::ALIVE => {
+                self.boss_state(tick, msg, out);
+            }
+            ServerMsg::Chat {
+                channel: channel::SAY,
+                id,
+                name,
+                ..
+            } if !self.is_self(*id) => {
+                let known = match self.seen.get(id).map(|seen| &seen.body) {
+                    Some(Body::Player(person)) => person.name == *name,
+                    _ => false,
+                };
+                out.check(known, Violation::BadChat, || {
+                    format!("tick {tick}, id {id}, 이름 {name}")
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn enter(&mut self, tick: u32, msg: &ServerMsg, out: &mut Findings) {
+        let (id, at, dir, hp_pct, body, dead) = match *msg {
+            ServerMsg::EnterPlayer {
+                id,
+                x,
+                y,
+                dir,
+                level,
+                hp_pct,
+                weapon,
+                flags,
+                ref name,
+            } => {
+                self.check_hand(tick, id, weapon, level, out);
+                out.check(
+                    (1..=MAX_LEVEL).contains(&level),
+                    Violation::LostProgress,
+                    || format!("id {id}, 레벨 {level}"),
+                );
+                let person = Person {
+                    level,
+                    name: name.clone(),
+                    item: weapon,
+                    rhythm: Rhythm::default(),
+                };
+                let dead = flags & player_flag::DEAD != 0;
+                (id, (x, y), dir, hp_pct, Body::Player(person), dead)
+            }
+            ServerMsg::EnterMonster {
+                id,
+                kind,
+                x,
+                y,
+                dir,
+                hp_pct,
+            } => {
+                check_town(tick, id, (x, y), out);
+                let known = self.rules.monster(kind);
+                out.check(known.is_some(), Violation::UnknownKind, || {
+                    format!("id {id}, 몬스터 종류 {kind}")
+                });
+                let whole = known.filter(|kind| hp_pct == 100 && !self.rules.is_boss(kind));
+                let beast = Beast {
+                    kind: known,
+                    hp: whole.map(|kind| kind.hp),
+                    attack_from: 0,
+                };
+                (id, (x, y), dir, hp_pct, Body::Monster(beast), false)
+            }
+            _ => return,
+        };
+        check_dir(tick, id, dir, out);
+        out.check(
+            hp_pct <= 100 && (hp_pct == 0) == dead,
+            Violation::BadHp,
+            || format!("id {id}, 체력 {hp_pct}%, 죽음 {dead}"),
+        );
+        out.check(
+            self.dead.remove(&id).is_none(),
+            Violation::DeadIdReused,
+            || format!("tick {tick}, id {id}"),
+        );
+        self.players += usize::from(body.is_player());
+        let fallen = dead.then_some(tick);
+        let previous = self
+            .seen
+            .insert(id, Seen::new(tick, at, hp_pct, fallen, body));
+        if let Some(previous) = &previous {
+            self.players -= usize::from(previous.body.is_player());
+        }
+        out.check(
+            previous.is_none() && !self.is_self(id),
+            Violation::DuplicateEnter,
+            || format!("tick {tick}, id {id}"),
+        );
+    }
+
+    fn leave(&mut self, tick: u32, id: u16, out: &mut Findings) {
+        if let Some(seen) = self.seen.remove(&id) {
+            self.players -= usize::from(seen.body.is_player());
+            self.gone.insert(id, tick);
+            return;
+        }
+        let kind = match self.dead.contains_key(&id) {
+            true => Violation::LeaveAfterDeath,
+            false => Violation::UnknownLeave,
+        };
+        out.add(kind, format!("tick {tick}, id {id}"));
+    }
+
+    /// 부활했거나, 스킬로 뛰어들었다(`leaps`).
+    fn teleport(&mut self, tick: u32, id: u16, at: Pos, leaps: bool, out: &mut Findings) {
+        let Some(seen) = self.seen.get_mut(&id) else {
+            return;
+        };
+        let revived = seen.appear(tick, at);
+        let ok = if revived { in_town(at) } else { leaps };
+        out.check(ok, Violation::BadLeap, || {
+            format!("tick {tick}, id {id}, {at:?}, 부활 {revived}")
+        });
+    }
+
+    /// 보이는 대상을 옮긴다. 이미 아는 것보다 오래된 이동은 브라우저처럼 버린다.
+    fn walk(&mut self, tick: u32, m: &Move, out: &mut Findings) {
+        check_dir(tick, m.id, m.dir, out);
+        let Some(seen) = self.seen.get_mut(&m.id).filter(|s| tick >= s.moved) else {
+            return;
+        };
+        let to = (m.x, m.y);
+        if !seen.body.is_player() {
+            check_town(tick, m.id, to, out);
+        }
+        let (moved, from) = (seen.moved, seen.at);
+        let Some(kind) = seen.walk(tick, to, self.lossy) else {
+            return;
+        };
+        let detail = format!(
+            "id {}, tick {moved} {from:?} 다음에 tick {tick} {to:?}",
+            m.id
+        );
+        if tick > self.tick {
+            self.doubts.push(Doubt {
+                id: m.id,
+                tick,
+                heard: self.tick,
+                finding: Finding { kind, detail },
+            });
+        } else {
+            out.add(kind, detail);
+        }
+    }
+
+    fn is_self_move(&self, m: &Move, tick: u32, out: &mut Findings) -> bool {
+        let is_self = self.is_self(m.id);
+        out.check(!is_self, Violation::SelfMove, || format!("tick {tick}"));
+        is_self
+    }
+
+    fn judge_datagram_move(&self, tick: u32, id: u16, out: &mut Findings) {
+        if tick.saturating_add(JUDGE_TICKS) < self.tick {
+            return;
+        }
+        if self.seen.get(&id).is_some_and(|s| s.since <= tick) {
+            return;
+        }
+        // 마지막으로 보이던 때보다 더 앞이면 그 전에도 보였을 수 있어 위반이라고 할 수 없다.
+        let last_seen = self.gone.get(&id).max(self.dead.get(&id));
+        if last_seen.is_none_or(|&last| tick > last) {
+            self.unknown_move(tick, id, out);
+        }
+    }
+
+    fn unknown_move(&self, tick: u32, id: u16, out: &mut Findings) {
+        let kind = match self.dead.contains_key(&id) {
+            true => Violation::HeldMove,
+            false => Violation::UnknownMove,
+        };
+        out.add(kind, format!("tick {tick}, id {id}"));
+    }
+}
+
+fn check_dir(tick: u32, id: u16, dir: u8, out: &mut Findings) {
+    out.check(dir <= dir::RIGHT, Violation::ImpossibleMove, || {
+        format!("tick {tick}, id {id}, 방향 {dir}")
+    });
+}
+
+fn check_town(tick: u32, id: u16, at: Pos, out: &mut Findings) {
+    out.check(!in_town(at), Violation::MonsterInTown, || {
+        format!("tick {tick}, id {id}, {at:?}")
+    });
+}
+
+#[cfg(test)]
+mod tests;
