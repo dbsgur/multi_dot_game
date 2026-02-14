@@ -1,0 +1,146 @@
+use protocol::hit_kind::NORMAL;
+
+use super::*;
+use crate::check::testing::*;
+use crate::roster::PeerVitals;
+
+#[test]
+fn missing_people_and_stale_positions_are_found() {
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(30, &[]);
+    // 멀리 있는 사람은 보이지 않아도 된다.
+    s.audit(&[peer(2, (5, 1)), peer(3, (60, 1)), peer(4, (1, 20))]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[peer(2, (5, 1)), peer(3, (4, 4))]);
+    assert_eq!(s.kinds(), [Violation::HiddenPlayer]);
+    s.audit(&[peer(2, (1, 40))]);
+    assert_eq!(
+        s.kinds(),
+        [Violation::HiddenPlayer, Violation::WrongPosition]
+    );
+
+    // 50명이 보이면 나머지는 보이지 않는 것이 맞다.
+    let mut s = Session::new();
+    let fifty: Vec<_> = (100..150).map(enter).collect();
+    s.stream(2, &fifty);
+    let crowd: Vec<_> = (100..200).map(|id| peer(id, (1, 1))).collect();
+    s.audit(&crowd);
+    assert_eq!(s.kinds(), []);
+}
+
+#[test]
+fn a_revival_heard_before_the_revived_is_fine() {
+    // 둘 다 (2, 1)에 쓰러져 있다가 마을로 옮겨졌는데, 본인들은 아직 모른다.
+    let truth = [peer(2, (2, 1)), peer(3, (2, 1))];
+    let mut s = Session::new();
+    s.stream(2, &[enter(2), enter(3)]);
+    s.stream(20, &[hit(9, 2, 90, NORMAL, 0), death(2)]);
+    s.stream(50, &[leave(&[3]), teleport(2, (128, 128))]);
+    s.stream(69, &[]);
+    s.audit(&truth);
+    assert_eq!(s.kinds(), []);
+    s.stream(70, &[]);
+    s.audit(&truth);
+    assert_eq!(
+        s.kinds(),
+        [Violation::WrongPosition, Violation::HiddenPlayer]
+    );
+}
+
+#[test]
+fn health_level_weapon_and_death_are_compared_with_the_truth() {
+    let truth = |level, hp_pct, dead, since| Peer {
+        vitals: Some(PeerVitals {
+            level,
+            hp_pct,
+            weapon: GLAIVE,
+            dead,
+            since,
+        }),
+        ..peer(2, (1, 1))
+    };
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(50, &[]);
+    s.audit(&[truth(1, 100, false, 30)]);
+    // 방금 바뀐 것은 아직 오는 중일 수 있다.
+    s.audit(&[truth(2, 50, false, 31)]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[truth(2, 100, false, 30)]);
+    s.audit(&[truth(1, 50, false, 30)]);
+    s.audit(&[truth(1, 0, true, 30)]);
+    let mut other_hand = truth(1, 100, false, 30);
+    other_hand.vitals.as_mut().unwrap().weapon = 7;
+    s.audit(&[other_hand]);
+    assert_eq!(s.kinds(), [Violation::WrongVitals; 4]);
+
+    // 내가 먼저 소식을 들었을 수도 있다.
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(50, &[hit(9, 2, 5, NORMAL, 93)]);
+    s.audit(&[truth(1, 100, false, 2)]);
+    assert_eq!(s.kinds(), []);
+}
+
+#[test]
+fn monsters_are_compared_with_what_other_bots_saw() {
+    let mut s = Session::new();
+    s.stream(2, &[monster(9), monster(10), monster(11), monster(12)]);
+    s.view.publish(2, &s.sightings);
+    s.sightings.stood(9, 20, (2, 1));
+    s.sightings.had(10, 20, 0);
+    s.sightings.had(11, 20, 40);
+    s.stream(39, &[]);
+    s.audit(&[]);
+    assert_eq!(s.kinds(), [], "아직 오는 중일 수 있다");
+    s.stream(40, &[]);
+    s.audit(&[]);
+    let mut kinds: Vec<_> = s.kinds().iter().map(|kind| *kind as usize).collect();
+    kinds.sort_unstable();
+    let expected = [
+        Violation::WrongPosition,
+        Violation::WrongVitals,
+        Violation::GhostMonster,
+    ];
+    assert_eq!(kinds, expected.map(|kind| kind as usize));
+}
+
+#[test]
+fn a_monster_others_are_watching_nearby_must_be_visible() {
+    let mut s = Session::new();
+    s.stream(2, &[monster(9)]);
+    s.view.publish(2, &s.sightings);
+    s.stream(12, &[]);
+    s.audit(&[]);
+    assert_eq!(s.sightings.watched(1).count(), 0, "방금 나타난 것");
+    s.stream(50, &[]);
+    s.audit(&[]);
+    assert_eq!(s.kinds(), []);
+
+    // 같은 것을 다른 봇의 눈으로 본다.
+    let mut other = Session::new();
+    other.sightings = s.sightings;
+    let kinds_at = |other: &mut Session, tick, me| {
+        other.stream(tick, &[]);
+        other.audit_at(me, &[]);
+        std::mem::take(&mut other.found).kinds()
+    };
+    assert_eq!(kinds_at(&mut other, 51, (60, 1)), [], "멀다");
+    let hidden = [Violation::HiddenMonster];
+    assert_eq!(kinds_at(&mut other, 52, (9, 1)), hidden);
+    assert_eq!(kinds_at(&mut other, 61, (9, 1)), [], "이제는 모른다");
+}
+
+#[test]
+fn a_death_seen_by_many_is_counted_once() {
+    let mut a = Session::new();
+    let mut b = Session::new();
+    for s in [&mut a, &mut b] {
+        s.stream(2, &[monster(9)]);
+        s.stream(3, &[hit(ME, 9, 70, NORMAL, 0), death(9)]);
+    }
+    let sightings = Sightings::new();
+    assert_eq!(a.view.publish(3, &sightings), 1);
+    assert_eq!(b.view.publish(3, &sightings), 0);
+}

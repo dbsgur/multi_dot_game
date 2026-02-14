@@ -1,0 +1,188 @@
+//! 때리고 맞은 것과 스킬.
+
+use super::*;
+
+/// 지금 든 무기로 몬스터를 때려 `amount`를 깎았다.
+fn strike(amount: u16) -> ServerMsg {
+    hit(ME, FOE, amount, NORMAL, 80)
+}
+
+#[test]
+fn a_blow_takes_attack_minus_defense() {
+    assert_eq!(judge(&[strike(12)], |_| {}), []);
+    let wrong = [Violation::WrongDamage];
+    assert_eq!(judge(&[strike(13)], |_| {}), wrong);
+    assert_eq!(judge(&[strike(11)], |_| {}), wrong);
+    let struck = |amount| judge(&[hit(FOE, ME, amount, NORMAL, 70)], |t| t.hp -= amount);
+    assert_eq!(struck(5), []);
+    assert_eq!(struck(6), wrong);
+}
+
+#[test]
+fn buffs_and_curses_change_the_damage() {
+    let mut me = Me::fighting();
+    // 다른 사람이 몬스터의 방어력을 25% 낮추고 내 피해를 30% 줄여 준다.
+    let helper = crate::check::testing::enter(5);
+    let curse = [skill_fx(5, 60), put(5, FOE, status::DEF_DOWN, 25, 8000)];
+    let guard = [skill_fx(5, 29), put(5, ME, status::REDUCE, 30, 6000)];
+    me.next(1, &[helper]);
+    me.next(1, &curse);
+    me.next(1, &guard);
+    // 방어력 2 → 1.
+    me.next(1, &[strike(13)]);
+    // 5의 70%. 줄어든 피해는 정확히 재지 않는다.
+    me.then(20, &[hit(FOE, ME, 3, NORMAL, 70)], |t| t.hp -= 3);
+    assert_eq!(me.kinds(), []);
+}
+
+#[test]
+fn attacks_and_skills_keep_their_pace() {
+    let mut me = Me::fighting();
+    me.next(1, &[strike(12)]);
+    me.next(11, &[strike(12)]);
+    let msgs = accepted(1);
+    me.then(1, &msgs, |t| t.mp = 29);
+    assert_eq!(me.kinds(), []);
+    me.next(6, &[strike(12)]);
+    assert_eq!(me.kinds(), [Violation::TooSoon], "스킬을 쓰고 0.7초를 쉰다");
+    me.then(20, &msgs, |t| t.mp = 25);
+    assert_eq!(me.kinds()[1..], [Violation::TooSoon], "재사용 대기 4초");
+}
+
+#[test]
+fn only_open_skills_of_the_weapon_in_hand_are_accepted() {
+    let cast = |level, skill: u8| {
+        let mut me = Me::at(FIELD, Truth::new(level));
+        let mp = RULES.skill(skill).unwrap().mp;
+        let mut msgs = accepted(skill).to_vec();
+        if (5..30).contains(&level) {
+            msgs.push(ServerMsg::Focus {
+                counts: vec![0; 9],
+                band: GLAIVE,
+            });
+        }
+        me.then(1, &msgs, |t| t.mp -= mp);
+        me.kinds()
+    };
+    assert_eq!(cast(10, 3), []);
+    let wrong = [Violation::WrongSkill];
+    assert_eq!(cast(9, 3), wrong, "10레벨부터");
+    assert_eq!(cast(30, 6), wrong, "전념이 없다");
+    assert_eq!(cast(30, 9), wrong, "카타나의 스킬");
+}
+
+#[test]
+fn accepted_skills_are_shown_and_wait_as_long_as_the_data_says() {
+    let [cooldown, shown] = accepted(1);
+    let cost = |t: &mut Truth| t.mp = 29;
+    let wrong = [Violation::BadCooldown];
+    assert_eq!(judge(&[cooldown], cost), wrong);
+    assert_eq!(judge(std::slice::from_ref(&shown), |_| {}), wrong);
+    let short = ServerMsg::Cooldown { skill: 1, ms: 3000 };
+    assert_eq!(judge(&[short, shown], cost), wrong);
+}
+
+#[test]
+fn my_own_blessing_is_exactly_as_strong_as_my_focus() {
+    // 스킬 7: 10초 동안 공격력 25%. 전념 2면 32.5%라 33으로 온다.
+    let bless = |value| {
+        let mut truth = Truth::new(20);
+        truth.mp -= 14;
+        let mut me = Me::at(FIELD, Truth::new(20));
+        me.own.focus.start(
+            &[2, 0, 0, 0, 0, 0, 0, 0, 0],
+            0,
+            20,
+            &RULES,
+            &mut Findings::default(),
+        );
+        let mut stats = truth.stats();
+        if let ServerMsg::Stats { atk, .. } = &mut stats {
+            *atk = (f64::from(*atk) * 1.325) as u16;
+        }
+        let status = put(ME, ME, status::ATK_UP, value, 10_000);
+        let [cooldown, shown] = accepted(7);
+        let focus = ServerMsg::Focus {
+            counts: vec![2, 0, 0, 0, 0, 0, 0, 0, 0],
+            band: GLAIVE,
+        };
+        me.next(1, &[cooldown, shown, status, focus, stats]);
+        me.kinds()
+    };
+    assert_eq!(bless(33), []);
+    assert_eq!(bless(25), [Violation::BadStatus, Violation::BadStats]);
+}
+
+#[test]
+fn swapping_changes_the_hand_and_waits() {
+    let mut truth = Truth::new(1);
+    truth.items.push(ItemStack {
+        uid: 2,
+        item: 7,
+        plus: 0,
+        slot: slot::SPARE,
+    });
+    let mut me = Me::at(FIELD, truth);
+    let swap = |me: &mut Me, ticks, item| {
+        for stack in &mut me.truth.items {
+            stack.slot = slot::MAIN + slot::SPARE - stack.slot;
+        }
+        let ability = RULES.ability(1, &me.truth.items).unwrap();
+        let cooldown = ServerMsg::Cooldown {
+            skill: SWAP,
+            ms: 1500,
+        };
+        let msgs = [
+            cooldown,
+            ServerMsg::Weapon { id: ME, item },
+            me.truth.list(),
+        ];
+        me.then(ticks, &msgs, |t| t.hp = ability.max_hp);
+    };
+    swap(&mut me, 1, 7);
+    assert_eq!(me.own.weapon().unwrap().id, 2);
+    swap(&mut me, 15, GLAIVE);
+    assert_eq!(me.kinds(), []);
+    swap(&mut me, 14, 7);
+    assert_eq!(me.kinds(), [Violation::TooSoon]);
+}
+
+#[test]
+fn only_a_shield_blocks_and_only_a_mirror_returns() {
+    let blocked = hit(FOE, ME, 5, BLOCKED, 83);
+    let returned = hit(ME, FOE, 2, SKILL, 97);
+    assert_eq!(
+        judge(std::slice::from_ref(&blocked), |_| {}),
+        [Violation::BadStatus]
+    );
+    assert_eq!(
+        judge(std::slice::from_ref(&returned), |_| {}),
+        [Violation::BadHit]
+    );
+
+    // 막 걸린 것은 `Hit`보다 뒤에 온다.
+    let mut me = Me::fighting();
+    me.next(1, &[crate::check::testing::enter(5)]);
+    let shield = put(5, ME, status::SHIELD, 20, 8000);
+    me.next(1, &[skill_fx(5, 59), blocked.clone(), shield]);
+    me.next(20, &[blocked]);
+    let mirror = put(5, ME, status::REFLECT, 40, 6000);
+    me.next(1, &[skill_fx(5, 31), returned, mirror]);
+    assert_eq!(me.kinds(), []);
+}
+
+#[test]
+fn a_blow_between_two_blessings_is_not_measured() {
+    let mut me = Me::fighting();
+    me.next(1, &[crate::check::testing::enter(5)]);
+    let renewed = put(5, ME, status::ATK_UP, 20, 15_000);
+    // 버프가 끝난 틱에 맨손의 힘으로 때리고, 곧바로 다시 걸렸다.
+    let mut stats = me.truth.stats();
+    if let ServerMsg::Stats { atk, .. } = &mut stats {
+        *atk = 16;
+    }
+    let first = [skill_fx(5, 57), renewed.clone(), stats.clone()];
+    me.next(1, &first);
+    me.next(150, &[skill_fx(5, 57), strike(12), renewed, stats]);
+    assert_eq!(me.kinds(), []);
+}

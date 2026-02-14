@@ -1,0 +1,224 @@
+//! 체력, 마력, 경험치.
+
+use super::*;
+
+const WRONG: [Violation; 1] = [Violation::UnexplainedVitals];
+
+fn hurt(amount: u16) -> ServerMsg {
+    hit(8, ME, amount, NORMAL, 50)
+}
+
+#[test]
+fn health_falls_by_exactly_the_damage_shown() {
+    assert_eq!(judge(&[hurt(10)], |t| t.hp = 41), []);
+    assert_eq!(judge(&[hurt(10)], |t| t.hp = 40), WRONG);
+    assert_eq!(judge(&[hurt(10)], |t| t.hp = 42), WRONG);
+    assert_eq!(judge(&[], |t| t.hp = 52), WRONG, "맞자마자 회복");
+    let mut me = Me::fighting();
+    me.next(1, &[hurt(10)]);
+    assert_eq!(me.kinds(), [Violation::MissingStats]);
+}
+
+#[test]
+fn health_comes_back_only_after_a_calm_moment_or_faster_in_town() {
+    let mut me = Me::fighting();
+    me.then(50, &[], |t| t.hp = 52);
+    me.then(10, &[hit(ME, ME, 1, HEAL, 86)], |t| t.hp = 53);
+    assert_eq!(me.kinds(), []);
+    me.then(10, &[], |t| t.hp = 56);
+    assert_eq!(me.kinds(), WRONG, "1초에 2%까지");
+
+    let mut weak = Truth::new(1);
+    weak.hp = 30;
+    let mut me = Me::at(TOWN, weak);
+    me.then(1, &[], |t| t.hp = 36);
+    assert_eq!(me.kinds(), []);
+    me.then(1, &[], |t| t.hp = 44);
+    assert_eq!(me.kinds(), WRONG);
+}
+
+#[test]
+fn a_blow_after_a_calm_moment_comes_after_the_recovery() {
+    let mut me = Me::fighting();
+    me.then(60, &[hurt(9)], |t| t.hp = 43);
+    assert_eq!(me.kinds(), []);
+}
+
+#[test]
+fn a_skill_costs_its_mana() {
+    assert_eq!(judge(&accepted(1), |t| t.mp = 29), []);
+    assert_eq!(judge(&accepted(1), |t| t.mp = 30), WRONG);
+    assert_eq!(judge(&accepted(1), |t| t.mp = 28), WRONG);
+    assert_eq!(judge(&accepted(1), |_| {}), WRONG);
+    assert_eq!(judge(&[], |t| t.mp = 29), WRONG);
+}
+
+#[test]
+fn a_potion_fills_two_fifths_and_is_used_up() {
+    let drink = |change: fn(&mut Truth)| {
+        let mut truth = Truth::new(1);
+        (truth.hp, truth.potions) = (20, [2, 0]);
+        let mut me = Me::at(FIELD, truth);
+        let ms = RULES.shop.potion.cooldown_ms;
+        let drank = ServerMsg::Cooldown {
+            skill: HP_POTION,
+            ms,
+        };
+        me.then(1, &[drank, hit(ME, ME, 24, HEAL, 72)], change);
+        me.kinds()
+    };
+    assert_eq!(drink(|t| (t.hp, t.potions[0]) = (44, 1)), []);
+    assert_eq!(drink(|t| t.hp = 44), [Violation::WrongPurse]);
+    assert_eq!(drink(|t| (t.hp, t.potions[0]) = (30, 1)), WRONG);
+}
+
+#[test]
+fn progress_follows_rewards() {
+    let up = |level| ServerMsg::LevelUp { id: ME, level };
+    let grown = |t: &mut Truth| {
+        *t = Truth {
+            exp: 1,
+            gold: 3,
+            ..Truth::new(2)
+        }
+    };
+    let earned = |t: &mut Truth| (t.exp, t.gold) = (15, 2);
+    assert_eq!(judge(&[reward(5, 2)], earned), []);
+    assert_eq!(judge(&[reward(11, 3), up(2)], grown), []);
+    // 레벨이 오르고 나서 맞을 수도 있다.
+    let mut after = Me::fighting();
+    after.then(1, &[hurt(9), reward(11, 3), up(2)], |t| {
+        grown(t);
+        t.hp -= 9;
+    });
+    assert_eq!(after.kinds(), []);
+
+    let lost = [Violation::LostProgress];
+    assert_eq!(judge(&[], |t| t.exp = 9), lost);
+    let less = |t: &mut Truth| (t.exp, t.gold) = (14, 2);
+    assert_eq!(judge(&[reward(5, 2)], less), lost);
+    assert!(
+        judge(&[reward(11, 3)], grown).contains(&lost[0]),
+        "LevelUp이 없음"
+    );
+    assert!(judge(&[], |t| *t = Truth::new(2)).contains(&lost[0]));
+}
+
+#[test]
+fn rewards_are_at_most_those_of_a_monster_five_levels_above() {
+    let paid = |exp, gold| {
+        let mut me = Me::at(FIELD, Truth::new(3));
+        me.then(1, &[reward(exp, gold)], |t| (t.exp, t.gold) = (exp, gold));
+        me.kinds()
+    };
+    // 8레벨 몬스터는 29, 12레벨이어도 8레벨로 쳐준다.
+    assert_eq!(paid(29, 16), []);
+    assert_eq!(paid(41, 12), [Violation::BadReward]);
+    assert_eq!(paid(29, 17), [Violation::BadReward]);
+}
+
+#[test]
+fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
+    let me = || {
+        let mut truth = Truth::new(3);
+        truth.exp = 100;
+        Me::at(FIELD, truth)
+    };
+    let die = |me: &mut Me, amount, exp| {
+        me.then(1, &[hurt(amount), death(ME)], |t| (t.hp, t.exp) = (0, exp));
+    };
+    let full = Truth::new(3).hp;
+    let revive = |me: &mut Me, at, hp| me.then(30, &[teleport(ME, at)], |t| t.hp = hp);
+
+    let mut fine = me();
+    die(&mut fine, 99, 95);
+    assert!(fine.own.is_dead());
+    revive(&mut fine, TOWN, full);
+    assert!(!fine.own.is_dead());
+    assert_eq!(fine.kinds(), []);
+
+    for exp in [100, 90] {
+        let mut unfair = me();
+        die(&mut unfair, 99, exp);
+        assert_eq!(unfair.kinds(), [Violation::LostProgress], "{exp}");
+    }
+    let mut weak = me();
+    die(&mut weak, 99, 95);
+    revive(&mut weak, TOWN, full / 2);
+    assert_eq!(weak.kinds(), WRONG);
+
+    let mut early = me();
+    die(&mut early, 9, 95);
+    assert_eq!(early.kinds(), WRONG, "체력이 남아 있었다");
+
+    let mut stranded = me();
+    die(&mut stranded, 99, 95);
+    revive(&mut stranded, FIELD, full);
+    assert_eq!(stranded.kinds(), [Violation::BadLeap]);
+}
+
+#[test]
+fn the_dead_neither_walk_nor_get_hurt() {
+    let mut me = Me::fighting();
+    me.then(1, &[hurt(99), death(ME)], |t| t.hp = 0);
+    let step = |ok| ServerMsg::StepAck {
+        seq: 1,
+        x: 91,
+        y: 128,
+        ok,
+    };
+    me.next(1, &[step(false)]);
+    assert_eq!(me.kinds(), []);
+    me.next(1, &[step(true)]);
+    me.next(1, &[hurt(5)]);
+    me.next(1, &[death(ME)]);
+    let wrong = [
+        Violation::HeldMove,
+        Violation::BadHit,
+        Violation::UnknownDeath,
+    ];
+    assert_eq!(me.kinds(), wrong);
+}
+
+#[test]
+fn nobody_is_hurt_in_town() {
+    let mut me = Me::at(TOWN, Truth::new(1));
+    me.then(1, &[hurt(5)], |t| t.hp -= 5);
+    assert_eq!(me.kinds(), [Violation::BadHit]);
+}
+
+#[test]
+fn a_blessing_heals_every_second_until_it_ends() {
+    let mut me = Me::fighting();
+    // 염주의 스킬 67은 6초 동안 1초마다 3%.
+    let bless = [skill_fx(5, 67), put(5, ME, status::REGEN, 3, 6000)];
+    me.view.reliable(
+        me.tick,
+        &[crate::check::testing::enter(5)],
+        &mut Findings::default(),
+    );
+    me.next(1, &bless);
+    me.then(10, &[hit(5, ME, 1, HEAL, 85)], |t| t.hp += 1);
+    assert_eq!(me.kinds(), []);
+    me.then(10, &[], |t| t.hp += 3);
+    assert_eq!(me.kinds(), WRONG);
+}
+
+#[test]
+fn mana_comes_from_a_skill_seen_or_from_someone_hidden_in_a_crowd() {
+    let filled = |people: std::ops::Range<u16>, cast: bool| {
+        let mut truth = Truth::new(1);
+        truth.mp = 10;
+        let mut me = Me::at(FIELD, truth);
+        me.next(
+            1,
+            &people.map(crate::check::testing::enter).collect::<Vec<_>>(),
+        );
+        let msgs = cast.then(|| skill_fx(100, 62));
+        me.then(1, msgs.as_slice(), |t| t.mp += 5);
+        me.kinds()
+    };
+    assert_eq!(filled(100..101, true), []);
+    assert_eq!(filled(100..150, false), []);
+    assert_eq!(filled(100..101, false), WRONG);
+}
