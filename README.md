@@ -48,7 +48,7 @@ cd client && pnpm typecheck && pnpm test && pnpm e2e
 | 명령 | 하는 일 |
 |---|---|
 | `cargo run -p world --bin genmap` | `shared/map.bin`을 다시 만든다 |
-| `cargo run --release -p world --example balance` | 30레벨까지 걸리는 시간을 직업마다 잰다 |
+| `cargo run --release -p world --example balance` | 무기마다 30레벨까지 걸리는 시간, 둘이 함께일 때의 벌이, 보스를 잡는 시간을 잰다 |
 | `cargo run --release -p world --example tick_bench` | 1,000명이 있을 때 틱 하나에 걸리는 시간을 잰다 |
 | `node client/art/build.mjs` | 그림을 다시 만든다 |
 | `scripts/backup.sh`, `scripts/restore.sh` | DB 백업과 복원 |

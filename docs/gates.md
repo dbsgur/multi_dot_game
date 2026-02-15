@@ -37,6 +37,21 @@
 - 1레벨 1,000명이 한꺼번에 시작하면 1레벨에게 맞는 몬스터가 70마리뿐이라 모자란다. 봇 하나가 1분에 0.33마리를 잡았다(레벨을 섞으면 1.37마리).
 - 아직 재지 않은 것: 1시간, 실제 서버, 실제 인터넷.
 
+### 무기 9종, 장비, 보스를 넣은 뒤 (2026-12-29)
+
+같은 맥, 같은 방법. 봇은 무기 9종을 고르게 들고, 능력치와 골드, 장비, 상태 효과, 보상이 규칙대로인지도 검사한다. 모두 위반, 끊김, 이동 거절, 저장 실패 0.
+
+| 행동 | 시간 | 틱 p50 / p99 | 틱 시작 지연 p99 | 이동 응답 p99 | 봇당 받은 양 | 저장 평균 / 최대 |
+|---|---|---|---|---|---|---|
+| hunt, 모두 1레벨로 시작 | 60초 | 1.5 / 4.5ms | 19.5ms | 108ms | 초당 1.50KB | 2.9 / 30ms 이하 |
+| hunt, 1~30레벨을 섞음 | 120초 | 1.5 / 2.0ms | 19.4ms | 110ms | 초당 1.26KB | 2.9 / 20ms 이하 |
+| town(사고팔기, 강화, 갈아입기, 채팅, 차단) | 60초 | 3.4 / 5.0ms | 19.5ms | 110ms | 초당 2.16KB | 2.9 / 20ms 이하 |
+| crowd(한곳에 모두 모임) | 60초 | 3.4 / 5.0ms | 19.4ms | 110ms | 초당 1.78KB | 2.9 / 20ms 이하 |
+| boss, 1~30레벨이 모두 보스를 때림 | 60초 | 3.6 / 8.8ms | 19.5ms | 116ms | 초당 14.01KB | 2.7 / 10ms 이하 |
+| boss, 25~30레벨이 쓰러뜨려 1,000명이 보상받음 | 170초 | 3.5 / 6.6ms | 19.5ms | 111ms | 초당 10.42KB | 2.9 / 30ms 이하 |
+
+- 1,000명이 보스 하나를 때리는 동안 서버가 보내는 양은 초당 14~16MB(약 130Mbps)로 평소의 열 배다. 실제 서버를 고를 때 회선이 이만큼 되는지 본다.
+
 ### 다시 재는 법
 
 개발용 DB가 봇 캐릭터로 차지 않게 DB를 따로 만들고, 끝나면 지운다.
@@ -49,11 +64,28 @@ ADMIN_TOKEN=local cargo run --release -p loadbot -- --count 1000 --duration 3600
 docker compose exec db dropdb -U mdg mdg_load
 ```
 
-`--behavior`는 `walk`, `crowd`, `hunt`. 레벨을 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다.
+`--behavior`는 `walk`, `crowd`, `hunt`, `town`, `boss`. `boss`는 서버를 `BOSS_FIRST_SECONDS=20`으로 띄워야 바로 보스가 나온다. 봇이 마을에서 제단까지 걸어가는 데 50초쯤 걸리므로 2분 넘게 잰다(위 표는 제단 곁에서 시작시켰다).
+
+레벨과 장비, 골드를 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다. `town`은 골드가 있어야 사고팔므로 꼭 한다.
 
 ```sql
-CREATE FUNCTION mix() RETURNS trigger LANGUAGE plpgsql AS
-  $$ BEGIN NEW.level := 1 + floor(random() * 30); RETURN NEW; END $$;
+CREATE FUNCTION mix() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  kind int := ((NEW.items -> 0 ->> 1)::int - 1) / 6;
+  tier int;
+BEGIN
+  NEW.level := 1 + floor(random() * 30);
+  tier := (NEW.level - 1) / 10;
+  NEW.items := jsonb_build_array(
+    jsonb_build_array(1, kind * 6 + 1 + tier * 2, 0, 1),
+    jsonb_build_array(2, 55 + tier * 2, 0, 3));
+  NEW.next_uid := 3;
+  NEW.focus := jsonb_set(NEW.focus, ARRAY[kind::text], to_jsonb(NEW.level / 10));
+  NEW.gold := floor(random() * 3000);
+  NEW.hp := 65535;
+  NEW.mp := 65535;
+  RETURN NEW;
+END $$;
 CREATE TRIGGER mix BEFORE INSERT ON characters FOR EACH ROW EXECUTE FUNCTION mix();
 ```
 
