@@ -109,6 +109,24 @@ pub struct Hunting {
     pub skills: AtomicU64,
 }
 
+/// 모든 봇이 보낸, 싸움이 아닌 요청.
+#[derive(Default)]
+pub struct Trading {
+    pub sales: AtomicU64,
+    pub enhances: AtomicU64,
+    pub fittings: AtomicU64,
+    pub swaps: AtomicU64,
+    pub potions: AtomicU64,
+    pub blocks: AtomicU64,
+}
+
+/// 보스와의 싸움.
+pub struct BossFight {
+    /// 봇마다 얻은 가장 높은 점수.
+    pub points: Vec<AtomicU8>,
+    pub rewards: AtomicU64,
+}
+
 /// 자주 나는 위반이 드문 위반의 예를 밀어내지 않게 종류마다 따로 센다.
 const SAMPLES_PER_KIND: usize = 3;
 
@@ -125,6 +143,10 @@ pub struct Stats {
     /// 봇마다 하나.
     pub traffic: Vec<Traffic>,
     pub hunting: Hunting,
+    pub trading: Trading,
+    pub boss: BossFight,
+    /// 봇마다 서버가 받아들인 거래(사고팔기, 강화, 갈아입기)의 수.
+    pub deals: Vec<AtomicU64>,
     /// 봇마다 몬스터를 잡아 보상을 받은 횟수.
     pub rewards: Vec<AtomicU64>,
     /// 봇마다 마지막으로 들은 레벨. 아직 모르면 0.
@@ -149,6 +171,12 @@ impl Stats {
             ping: Histogram::new(),
             traffic: (0..count).map(|_| Traffic::default()).collect(),
             hunting: Hunting::default(),
+            trading: Trading::default(),
+            boss: BossFight {
+                points: (0..count).map(|_| AtomicU8::new(0)).collect(),
+                rewards: AtomicU64::new(0),
+            },
+            deals: (0..count).map(|_| AtomicU64::new(0)).collect(),
             rewards: (0..count).map(|_| AtomicU64::new(0)).collect(),
             levels: (0..count).map(|_| AtomicU8::new(0)).collect(),
             violations: std::array::from_fn(|_| AtomicU64::new(0)),

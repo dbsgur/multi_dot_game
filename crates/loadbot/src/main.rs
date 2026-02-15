@@ -1,17 +1,23 @@
 //! 봇을 많이 접속시켜 게임 서버가 버티는지 재는 부하 테스트.
 
 mod api;
+mod arms;
 mod behavior;
 mod bot;
 mod check;
 mod hunt;
 mod map;
 mod metrics;
+mod raid;
 mod report;
 mod roster;
 mod rules;
 mod stats;
+#[cfg(test)]
+mod testing;
+mod town;
 mod transport;
+mod walker;
 mod watcher;
 
 use std::path::PathBuf;

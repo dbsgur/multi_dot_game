@@ -25,6 +25,8 @@ pub struct Peer {
 pub struct PeerVitals {
     pub level: u8,
     pub hp_pct: u8,
+    /// 손에 든 무기의 item id.
+    pub weapon: u8,
     pub dead: bool,
     /// 이 가운데 하나라도 바뀐 마지막 tick.
     pub since: u32,
@@ -49,12 +51,13 @@ impl Roster {
         let PeerVitals {
             level,
             hp_pct,
+            weapon,
             dead,
             since,
         } = vitals;
         let [a, b, c, d] = since.to_be_bytes();
         // 레벨은 1 이상이라 0이면 비어 있는 칸이다.
-        let packed = u64::from_be_bytes([level, hp_pct, u8::from(dead), 0, a, b, c, d]);
+        let packed = u64::from_be_bytes([level, hp_pct, u8::from(dead), weapon, a, b, c, d]);
         self.vitals[bot].store(packed, Relaxed);
     }
 
@@ -74,13 +77,14 @@ impl Roster {
             .filter(|(place, _)| place & LISTED != 0)
             .map(|(place, vitals)| {
                 let [hi, lo, x, y] = (place as u32).to_be_bytes();
-                let [level, hp_pct, dead, _, a, b, c, d] = vitals.to_be_bytes();
+                let [level, hp_pct, dead, weapon, a, b, c, d] = vitals.to_be_bytes();
                 Peer {
                     id: u16::from_be_bytes([hi, lo]),
                     at: (x, y),
                     vitals: (level != 0).then_some(PeerVitals {
                         level,
                         hp_pct,
+                        weapon,
                         dead: dead != 0,
                         since: u32::from_be_bytes([a, b, c, d]),
                     }),
@@ -165,6 +169,7 @@ mod tests {
         let vitals = PeerVitals {
             level: 30,
             hp_pct: 100,
+            weapon: 54,
             dead: true,
             since: u32::MAX,
         };
