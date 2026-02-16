@@ -152,9 +152,9 @@ fn up_to_a_hundred_people_can_be_blocked() {
     let mut sim = Sim::new();
     let id = sim.join_at("가", 100, 100);
     sim.advance();
-    for nobody in ["", "가", &"긴".repeat(21)] {
+    for nobody in ["", "가", &"긴".repeat(21), "a\0b", "a\nb", "a b", "😀"] {
         sim.block(id, nobody, true);
-        assert_eq!(refusals(&sim.tick(id)), [reject::NOT_FOUND], "{nobody}");
+        assert_eq!(refusals(&sim.tick(id)), [reject::NOT_FOUND], "{nobody:?}");
     }
     for i in 0..100 {
         sim.block(id, &format!("p{i}"), true);

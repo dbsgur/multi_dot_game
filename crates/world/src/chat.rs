@@ -15,7 +15,7 @@ const LOG_LINES: usize = 10;
 /// 나간 사람의 말을 이만큼 더 기억한다. 말하고 바로 나가도 신고할 수 있다.
 const LOG_TICKS: u32 = 10 * 60 * TICKS_PER_SEC;
 const MAX_BLOCKED: usize = 100;
-/// 이보다 긴 이름은 없다. 차단 목록에 아무 글이나 쌓지 못하게 한다.
+/// 이보다 긴 이름은 없다.
 const MAX_NAME_CHARS: usize = 20;
 
 /// 최근에 말한 틱. 10초 안에 다섯 번까지만 말할 수 있다.
@@ -146,10 +146,7 @@ impl World {
         let people = &mut player.blocked.people;
         if !on {
             people.retain(|(own, _)| *own != key);
-        } else if key == name_key(&player.name)
-            || key.is_empty()
-            || name.chars().count() > MAX_NAME_CHARS
-        {
+        } else if key == name_key(&player.name) || !could_be_name(&name) {
             return self.refuse(slot, reject::NOT_FOUND);
         } else if people.len() == MAX_BLOCKED {
             return self.refuse(slot, reject::BLOCK_LIMIT);
@@ -204,6 +201,14 @@ impl World {
             log.left_at = Some(now);
         }
     }
+}
+
+/// 차단 목록에 아무 글이나 쌓지 못하게 한다. 특히 PostgreSQL은 `\0`이 든 JSON을 받지 않아서,
+/// 그런 이름이 하나라도 있으면 그 캐릭터가 영영 저장되지 않는다.
+fn could_be_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= MAX_NAME_CHARS
+        && name.chars().all(char::is_alphanumeric)
 }
 
 fn from_nobody(channel: u8, text: &str) -> ServerMsg {
