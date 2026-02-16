@@ -253,3 +253,17 @@ fn the_last_ten_lines_are_kept_for_reports() {
     sim.advance_by(2 * LOG_TICKS);
     assert_eq!(sim.world.chat_log("Tiger"), ["안녕"]);
 }
+
+#[test]
+fn a_reused_name_does_not_inherit_what_was_said_before() {
+    let mut sim = Sim::new();
+    let id = sim.join_at("Tiger", 100, 100);
+    sim.say(id, "앞사람의 말");
+    sim.leave(id);
+    sim.world.forget_talk("tiger");
+    assert!(sim.world.chat_log("Tiger").is_empty());
+
+    let id = sim.join_at("Tiger", 100, 100);
+    sim.say(id, "새 사람의 말");
+    assert_eq!(sim.world.chat_log("Tiger"), ["새 사람의 말"]);
+}

@@ -187,6 +187,11 @@ impl World {
         log.map_or_else(Vec::new, |log| log.lines.iter().cloned().collect())
     }
 
+    /// 탈퇴한 사람의 말을 잊는다. 같은 닉네임을 새로 쓰는 사람의 신고에 섞이지 않게 한다.
+    pub fn forget_talk(&mut self, name: &str) {
+        self.talks.by_name.remove(&name_key(name));
+    }
+
     /// `name`이 들어왔다.
     pub(crate) fn talk_resumes(&mut self, name: &str) {
         if let Some(log) = self.talks.by_name.get_mut(&name_key(name)) {
