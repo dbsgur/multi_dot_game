@@ -202,17 +202,17 @@ fn announcements_reach_the_right_people() {
     let id = sim.join_at("가", 10, 10);
     let far = sim.join_at("나", 200, 200);
     sim.advance();
-    let chat = |channel, text: &str| ServerMsg::Chat {
+    let chat = |channel, name: &str, text: &str| ServerMsg::Chat {
         channel,
         id: 0,
-        name: String::new(),
+        name: name.to_owned(),
         text: text.to_owned(),
     };
     sim.world.tell(id, "혼자만");
     sim.world.notice("모두에게");
     let (alone, all) = (
-        chat(channel::SYSTEM, "혼자만"),
-        chat(channel::NOTICE, "모두에게"),
+        chat(channel::SYSTEM, "", "혼자만"),
+        chat(channel::NOTICE, "공지", "모두에게"),
     );
     assert_eq!(sim.tick(id), [alone, all.clone()]);
     assert_eq!(sim.last(far), [all]);

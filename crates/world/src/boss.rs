@@ -118,7 +118,7 @@ impl World {
         self.boss.since = Some(now);
         self.boss.next_at = now + rules.interval_ticks;
         self.boss.changed = true;
-        self.notice(&format!("{}가 나타났습니다 (20레벨 이상 추천)", rules.name));
+        self.boss_notice(&format!("{}가 나타났습니다 (20레벨 이상 추천)", rules.name));
     }
 
     /// 제때 잡지 못해 사라진다. 죽은 것이 아니므로 보고 있던 사람에게 `Leave`로 알린다.

@@ -79,9 +79,18 @@ fn slay(sim: &mut Sim, id: u16) {
     assert_eq!(boss(sim).hp, 0);
 }
 
+/// 보스가 `wanted`로 알린 말들. 이름이 비어 있어야 운영자의 공지와 가려진다.
 fn notices(msgs: &[ServerMsg], wanted: u8) -> Vec<&str> {
     let texts = msgs.iter().filter_map(|msg| match msg {
-        ServerMsg::Chat { channel, text, .. } if *channel == wanted => Some(text.as_str()),
+        ServerMsg::Chat {
+            channel,
+            name,
+            text,
+            ..
+        } if *channel == wanted => {
+            assert_eq!(name, "");
+            Some(text.as_str())
+        }
         _ => None,
     });
     texts.collect()

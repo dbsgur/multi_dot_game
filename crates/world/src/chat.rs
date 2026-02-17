@@ -17,6 +17,8 @@ const LOG_TICKS: u32 = 10 * 60 * TICKS_PER_SEC;
 const MAX_BLOCKED: usize = 100;
 /// 이보다 긴 이름은 없다.
 const MAX_NAME_CHARS: usize = 20;
+/// 운영자의 공지에 말한 사람 대신 적는 이름.
+const NOTICE_NAME: &str = "공지";
 
 /// 최근에 말한 틱. 10초 안에 다섯 번까지만 말할 수 있다.
 #[derive(Default)]
@@ -169,13 +171,22 @@ impl World {
     pub fn tell(&mut self, id: u16, text: &str) {
         if let Some(slot) = self.slot(id) {
             self.player_mut(slot)
-                .send(&from_nobody(channel::SYSTEM, text));
+                .send(&from_nobody(channel::SYSTEM, "", text));
         }
     }
 
-    /// 맵에 있는 모두에게 보이는 공지.
+    /// 맵에 있는 모두에게 보이는 운영자의 공지.
     pub fn notice(&mut self, text: &str) {
-        let msg = from_nobody(channel::NOTICE, text);
+        self.tell_everyone(NOTICE_NAME, text);
+    }
+
+    /// 맵에 있는 모두에게 보이는 보스 소식. 화면은 이름이 비어 있는 것으로 공지와 가려낸다.
+    pub(crate) fn boss_notice(&mut self, text: &str) {
+        self.tell_everyone("", text);
+    }
+
+    fn tell_everyone(&mut self, name: &str, text: &str) {
+        let msg = from_nobody(channel::NOTICE, name, text);
         for player in self.players.iter_mut().flatten() {
             player.send(&msg);
         }
@@ -216,11 +227,11 @@ fn could_be_name(name: &str) -> bool {
         && name.chars().all(char::is_alphanumeric)
 }
 
-fn from_nobody(channel: u8, text: &str) -> ServerMsg {
+fn from_nobody(channel: u8, name: &str, text: &str) -> ServerMsg {
     ServerMsg::Chat {
         channel,
         id: 0,
-        name: String::new(),
+        name: name.to_owned(),
         text: text.to_owned(),
     }
 }

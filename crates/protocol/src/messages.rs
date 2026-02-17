@@ -14,7 +14,7 @@ pub mod channel {
     pub const SAY: u8 = 0;
     /// 나에게만 보이는 안내.
     pub const SYSTEM: u8 = 1;
-    /// 맵 전체 공지.
+    /// 맵 전체에 알림. `name`이 "공지"면 운영자의 공지이고, 비어 있으면 보스 소식이다.
     pub const NOTICE: u8 = 2;
 }
 
