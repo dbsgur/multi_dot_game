@@ -21,6 +21,11 @@ const EDGE: (u8, u8) = (208, 236);
 const LIFETIME: u32 = 6000;
 const INTERVAL: u32 = 18_000;
 
+const APPEARED: &str = "잿빛 이무기가 나타났습니다 (20레벨 이상 추천)";
+const LEAVES_SOON: &str = "잿빛 이무기가 1분 뒤 떠납니다";
+const LEFT: &str = "잿빛 이무기가 떠났습니다";
+const SLAIN: &str = "잿빛 이무기를 쓰러뜨렸습니다";
+
 /// 보스가 막 나타난 풀밭. 보스는 덤비지 않지만 내려치기는 한다.
 fn arena() -> Sim {
     let mut sim = Sim::new();
@@ -116,15 +121,17 @@ fn comes_every_thirty_minutes_and_leaves_after_ten() {
     let mut sim = Sim::new();
     let near = sim.join_at("가", 246, 236);
     let far = sim.join_at("나", 20, 20);
-    let mut appeared = Vec::new();
+    let mut news = Vec::new();
+    let mut appeared = None;
     let mut left = Vec::new();
     for tick in 1..=2 * INTERVAL + 10 {
         let msgs = sim.tick(far);
         // 멀리 있는 사람에게도 알린다.
-        let news = notices(&msgs, channel::NOTICE);
-        if !news.is_empty() {
-            assert_eq!(news, ["잿빛 이무기가 나타났습니다 (20레벨 이상 추천)"]);
-            appeared.push(tick);
+        for text in notices(&msgs, channel::NOTICE) {
+            news.push((tick, text.to_owned()));
+            if text == APPEARED {
+                appeared = Some(tick);
+            }
         }
         for msg in sim.last(near) {
             assert!(!matches!(msg, ServerMsg::Death { .. }));
@@ -135,15 +142,21 @@ fn comes_every_thirty_minutes_and_leaves_after_ten() {
         }
         let seen = sim.clients[&near].others.values();
         let shown = seen.filter(|seen| seen.monster == Some(IMUGI)).count();
-        let since = appeared.last().map(|&at| tick - at);
-        match since {
+        match appeared.map(|at| tick - at) {
             Some(5..LIFETIME) => assert_eq!(shown, 1, "{tick}"),
             Some(0..5) => {}
             _ => assert_eq!(shown, 0, "{tick}"),
         }
     }
-    assert_eq!(appeared, [INTERVAL, 2 * INTERVAL]);
-    assert_eq!(left, [INTERVAL + LIFETIME]);
+    let gone = INTERVAL + LIFETIME;
+    let expected = [
+        (INTERVAL, APPEARED),
+        (gone - 600, LEAVES_SOON),
+        (gone, LEFT),
+        (2 * INTERVAL, APPEARED),
+    ];
+    assert_eq!(news, expected.map(|(tick, text)| (tick, text.to_owned())));
+    assert_eq!(left, [gone]);
 }
 
 #[test]
@@ -158,18 +171,25 @@ fn everyone_always_knows_when_it_comes_and_how_it_fares() {
         waiting.extend(news.into_iter().map(|news| (sim.world.tick, news)));
     }
     let left = |seconds| (boss_state::WAITING, seconds, 0, 0);
-    let alive = (boss_state::ALIVE, 0, 10_000, 10_000);
+    let alive = |seconds| (boss_state::ALIVE, seconds, 10_000, 10_000);
     assert_eq!(
         waiting,
-        [(50, left(120)), (650, left(60)), (1250, alive)],
+        [(50, left(120)), (650, left(60)), (1250, alive(600))],
         "기다리는 동안은 60초마다"
     );
-    for tick in 1..=100 {
-        let expected = if tick % 10 == 0 { vec![alive] } else { vec![] };
-        assert_eq!(told(&sim.tick(id)), expected, "살아 있는 동안은 1초마다");
+    // 살아 있는 동안은 떠날 때까지 남은 시간을 1초마다 알린다.
+    for tick in 1..LIFETIME {
+        let expected = match tick % 10 {
+            0 => vec![alive(600 - (tick / 10) as u16)],
+            _ => vec![],
+        };
+        assert_eq!(told(&sim.tick(id)), expected, "{tick}");
     }
+    let next_in = ((INTERVAL - LIFETIME) / 10) as u16;
+    assert_eq!(told(&sim.tick(id)), [left(next_in)]);
 
-    sim.advance_by(5);
+    summon(&mut sim);
+    sim.advance_by(105);
     slay(&mut sim, id);
     let next_in = (INTERVAL - 105).div_ceil(10) as u16;
     assert_eq!(
@@ -180,9 +200,28 @@ fn everyone_always_knows_when_it_comes_and_how_it_fares() {
 
     // 중간에 들어온 사람도 바로 안다.
     summon(&mut sim);
-    sim.advance_by(3);
+    sim.advance_by(13);
     let late = sim.join_at("나", 20, 20);
-    assert_eq!(told(&sim.tick(late)), [alive]);
+    assert_eq!(told(&sim.tick(late)), [alive(599)]);
+}
+
+#[test]
+fn everyone_hears_that_it_was_slain() {
+    let mut sim = arena();
+    let slayer = sim.join_at("가", 227, 236);
+    let far = sim.join_at("나", 20, 20);
+    sim.advance_by(LIFETIME - 700);
+    slay(&mut sim, slayer);
+    let mut news = Vec::new();
+    for _ in 0..LIFETIME {
+        let msgs = sim.tick(far);
+        news.extend(
+            notices(&msgs, channel::NOTICE)
+                .iter()
+                .map(|&s| s.to_owned()),
+        );
+    }
+    assert_eq!(news, [SLAIN], "떠난다는 말은 하지 않는다");
 }
 
 #[test]

@@ -20,6 +20,8 @@ use slam::Slam;
 
 /// 보스를 기다리는 동안 남은 시간을 다시 알리는 간격.
 const REMIND_TICKS: u32 = 60 * TICKS_PER_SEC;
+/// 떠나기 전에 이만큼 남으면 맵 전체에 알린다.
+const LAST_CALL_TICKS: u32 = 60 * TICKS_PER_SEC;
 
 pub(crate) struct BossFight {
     /// 보스의 몬스터 자리 번호.
@@ -92,6 +94,9 @@ impl World {
             }
         }
 
+        if self.boss.since.is_some() && self.boss_time_left() == LAST_CALL_TICKS {
+            self.boss_notice(&format!("{}가 1분 뒤 떠납니다", self.data.boss.name));
+        }
         let due = match self.boss.since {
             Some(since) => (now - since).is_multiple_of(TICKS_PER_SEC),
             None => self.boss.next_at.abs_diff(now).is_multiple_of(REMIND_TICKS),
@@ -134,11 +139,13 @@ impl World {
         });
         self.monsters.remove(slot, self.boss.next_at);
         self.ids.give_back(id);
+        self.boss_notice(&format!("{}가 떠났습니다", self.data.boss.name));
         self.boss.end();
     }
 
     /// 누가 잡았다. 맵에서는 이미 빠졌다.
     pub(crate) fn boss_falls(&mut self) {
+        self.boss_notice(&format!("{}를 쓰러뜨렸습니다", self.data.boss.name));
         self.reward_fighters();
         self.boss.end();
     }
@@ -262,13 +269,22 @@ impl World {
         news
     }
 
+    /// 나타날 때까지, 나와 있으면 떠날 때까지 남은 틱.
+    fn boss_time_left(&self) -> u32 {
+        let until = match self.boss.since {
+            Some(since) => since + self.data.boss.lifetime_ticks,
+            None => self.boss.next_at,
+        };
+        until.saturating_sub(self.tick)
+    }
+
     fn boss_msg(&self) -> ServerMsg {
         let boss = &self.monsters.all[usize::from(self.boss.slot)];
-        let left = self.boss.next_at.saturating_sub(self.tick);
+        let next_in = self.boss_time_left().div_ceil(TICKS_PER_SEC) as u16;
         match self.boss.since {
             Some(_) => ServerMsg::Boss {
                 state: boss_state::ALIVE,
-                next_in: 0,
+                next_in,
                 id: boss.id,
                 x: boss.pos.x,
                 y: boss.pos.y,
@@ -277,7 +293,7 @@ impl World {
             },
             None => ServerMsg::Boss {
                 state: boss_state::WAITING,
-                next_in: left.div_ceil(TICKS_PER_SEC) as u16,
+                next_in,
                 id: 0,
                 x: 0,
                 y: 0,

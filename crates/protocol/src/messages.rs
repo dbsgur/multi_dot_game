@@ -240,7 +240,8 @@ wire_messages! {
         /// `help`는 도와준 몫이 들어 있는지.
         0x0F => Reward { exp: u32, gold: u32, help: bool },
         0x10 => LevelUp { id: u16, level: u8 },
-        /// 보스 상태. `WAITING`이면 `next_in`만, `ALIVE`면 나머지만 의미가 있다.
+        /// 보스 상태. `next_in`은 `WAITING`이면 나타날 때까지, `ALIVE`면 떠날 때까지 남은 초.
+        /// `WAITING`이면 나머지는 의미가 없다.
         0x11 => Boss { state: u8, next_in: u16, id: u16, x: u8, y: u8, hp: u32, max_hp: u32 },
         /// 스킬이 받아들여짐. 접속할 때는 남아 있는 것마다 하나씩 온다.
         /// `skill`이 0이면 무기 교체, 254는 체력 물약, 255는 마력 물약이다.
