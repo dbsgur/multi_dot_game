@@ -57,6 +57,8 @@ pub(crate) struct Boss {
     pub arena_radius: u8,
     /// 마지막으로 참여한 뒤 이만큼은 참여 중으로 친다.
     pub active_ticks: u32,
+    /// 아무도 참여하지 않은 지 이만큼 지나면 체력과 점수를 처음으로 되돌린다.
+    pub reset_ticks: u32,
     move_ticks: u32,
     attack_range: u8,
     attack_ticks: u32,
@@ -216,6 +218,10 @@ impl Boss {
         check.ensure(
             ticks.iter().all(|&ticks| ticks > 0),
             "every length of time must be positive",
+        )?;
+        check.ensure(
+            self.reset_ticks >= self.active_ticks,
+            "it must not start over while someone still counts as fighting",
         )?;
         check.ensure(
             self.slam_warning_ticks < self.slam_every_ticks,

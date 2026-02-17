@@ -226,22 +226,35 @@ impl World {
         self.player(slot).pos.distance(rules.altar()) <= rules.arena_radius
     }
 
-    /// 한동안 싸우지 않은 사람의 몫만큼 체력을 줄이고, 아무도 남지 않으면 처음으로 되돌린다.
+    /// 한동안 싸우지 않은 사람의 몫만큼 체력을 줄인다. 모두 쓰러져도 돌아와 이어서 싸울 수 있게,
+    /// 처음으로 되돌리는 것은 더 기다렸다가 한다.
     fn forget_idle_fighters(&mut self) {
-        let oldest = (self.tick + 1).saturating_sub(self.data.boss.active_ticks);
+        let (now, rules) = (self.tick, &self.data.boss);
+        let oldest = (now + 1).saturating_sub(rules.active_ticks);
         if self.boss.fighters.drop_idle(oldest) {
             self.resize_boss();
         }
-        if self.boss.fighters.nobody_active() {
-            let need = self.data.boss.reward_min_windows;
-            for (name, _) in std::mem::take(&mut self.boss.fighters).scores() {
-                if let Some(slot) = self.find(&name).and_then(|id| self.slot(id)) {
-                    let msg = ServerMsg::BossPoints { points: 0, need };
-                    self.events.push(Audience::Only(slot), msg);
-                }
-            }
-            self.restore(self.boss.slot);
+        let last_at = self.boss.fighters.last_at();
+        if last_at.is_some_and(|at| now - at >= rules.reset_ticks) {
+            self.boss_starts_over();
         }
+    }
+
+    /// 체력과 점수를 처음으로 되돌리고, 점수를 잃은 사람에게 까닭을 알린다.
+    fn boss_starts_over(&mut self) {
+        let rules = &self.data.boss;
+        let need = rules.reward_min_windows;
+        let text = format!("싸우는 사람이 없어 {}가 기운을 되찾았습니다", rules.name);
+        for (name, _) in std::mem::take(&mut self.boss.fighters).scores() {
+            if let Some(id) = self.find(&name)
+                && let Some(slot) = self.slot(id)
+            {
+                self.tell(id, &text);
+                let msg = ServerMsg::BossPoints { points: 0, need };
+                self.events.push(Audience::Only(slot), msg);
+            }
+        }
+        self.restore(self.boss.slot);
     }
 
     /// 최대 체력을 지금 참여 중인 사람에 맞춘다. 남은 체력의 비율은 그대로다.

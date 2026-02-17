@@ -205,6 +205,11 @@ fn bad_monsters_are_refused_at_start() {
         (r#"{"id": 9,"#, r#"{"id": 10,"#, "twice"),
         (r#""x": 228, "y": 236"#, r#""x": 128, "y": 128"#, "altar"),
         (
+            r#""reset_ticks": 900"#,
+            r#""reset_ticks": 299"#,
+            "start over",
+        ),
+        (
             r#""slam_warning_ticks": 15"#,
             r#""slam_warning_ticks": 80"#,
             "slam",

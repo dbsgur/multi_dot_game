@@ -329,8 +329,10 @@ fn it_forgets_every_effect_when_it_starts_over() {
     sim.world
         .tell_status(Who::Monster(sim.world.boss.slot), news);
     put(&mut sim, id, 190, 236);
-    sim.advance_by(310);
+    sim.advance_by(890);
     assert_eq!(boss(&sim).max_hp, max_hp(&[]));
+    assert!(has(&sim, DefDown), "90초는 기다려 준다");
+    sim.advance_by(20);
     assert!(!has(&sim, DefDown));
     assert!(sim.clients[&watcher].others[&imugi].statuses.is_empty());
 }

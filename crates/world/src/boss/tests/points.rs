@@ -3,6 +3,7 @@
 use super::*;
 
 const ACTIVE: u32 = 300;
+const RESET: u32 = 900;
 const WINDOW: u32 = 50;
 
 /// 받은 `BossPoints`의 점수들.
@@ -227,7 +228,41 @@ fn leveling_up_in_the_middle_changes_nothing() {
 }
 
 #[test]
-fn starts_over_when_nobody_fights_anymore() {
+fn a_fallen_party_can_come_back_and_go_on() {
+    let mut sim = arena();
+    let party = ["가", "나"].map(|name| sim.join_as(name, KATANA, 30, EDGE.0, EDGE.1));
+    for _ in 0..2 {
+        for id in party {
+            hit(&mut sim, id, 5035);
+        }
+        sim.advance_by(WINDOW);
+    }
+    assert_eq!(boss(&sim).max_hp, max_hp(&[30, 30]));
+    let pct = boss(&sim).hp_pct();
+    assert!(pct < 80);
+    let by = sim.world.boss.slot;
+    for id in party {
+        let slot = slot_of(&sim, id);
+        sim.world.hurt_player(by, slot, u16::MAX);
+    }
+    assert_eq!(scored(&sim.tick(party[0])), [3]);
+
+    // 부활해서 걸어오면 두 사람 몫의 체력 짐은 이미 빠져 있다.
+    sim.advance_by(649);
+    assert_eq!(boss(&sim).max_hp, max_hp(&[]));
+    assert_eq!(boss(&sim).hp_pct(), pct);
+    for id in party {
+        put(&mut sim, id, EDGE.0, EDGE.1);
+        hit(&mut sim, id, 1);
+        assert_eq!(scored(&sim.tick(id)), [4]);
+        assert!(notices(sim.last(id), channel::SYSTEM).is_empty());
+    }
+    assert_eq!(boss(&sim).max_hp, max_hp(&[30, 30]));
+    assert_eq!(boss(&sim).hp_pct(), pct);
+}
+
+#[test]
+fn starts_over_when_nobody_fights_for_ninety_seconds() {
     let mut sim = arena();
     let id = sim.join_as("가", KATANA, 30, EDGE.0, EDGE.1);
     let watcher = sim.join_as("나", KATANA, 30, 246, 236);
@@ -237,9 +272,18 @@ fn starts_over_when_nobody_fights_anymore() {
     put(&mut sim, id, 190, 236);
     let mut reset_at = None;
     let since = sim.world.tick;
-    for _ in 0..ACTIVE + 10 {
+    for _ in 0..RESET + 10 {
         let msgs = sim.tick(id);
-        if scored(&msgs) == [0] {
+        let told = notices(&msgs, channel::SYSTEM);
+        assert!(notices(sim.last(watcher), channel::SYSTEM).is_empty());
+        if told.is_empty() {
+            assert!(scored(&msgs).is_empty());
+        } else {
+            assert_eq!(
+                told,
+                ["싸우는 사람이 없어 잿빛 이무기가 기운을 되찾았습니다"]
+            );
+            assert_eq!(scored(&msgs), [0]);
             assert_eq!(reset_at, None);
             reset_at = Some(sim.world.tick - since);
             let healed = hits(sim.last(watcher)).last().copied().unwrap();
@@ -248,7 +292,7 @@ fn starts_over_when_nobody_fights_anymore() {
         }
     }
     let reset_at = reset_at.expect("점수가 사라진 것을 알린다");
-    assert!((ACTIVE - 2..ACTIVE + 10).contains(&reset_at), "{reset_at}");
+    assert!((RESET - 2..RESET + 10).contains(&reset_at), "{reset_at}");
     assert_eq!(health(&sim), (10_000, 10_000));
     assert!(boss(&sim).damage.is_empty());
     assert_eq!(sim.world.boss.fighters.points("가"), None);

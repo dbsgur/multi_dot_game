@@ -81,8 +81,9 @@ impl Fighters {
         active.map(|(name, _)| name.as_str())
     }
 
-    pub fn nobody_active(&self) -> bool {
-        self.active().next().is_none()
+    /// 누군가 마지막으로 싸운 틱. 아무도 싸운 적이 없으면 `None`.
+    pub fn last_at(&self) -> Option<u32> {
+        self.by_name.values().map(|fighter| fighter.last_at).max()
     }
 
     /// 지금 참여 중인 사람들과 싸울 때 보스의 최대 체력.
