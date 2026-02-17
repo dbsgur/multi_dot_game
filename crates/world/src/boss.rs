@@ -35,6 +35,8 @@ pub(crate) struct BossFight {
     slam: Option<Slam>,
     /// 나타나거나 사라진 것을 아직 알리지 않았다.
     changed: bool,
+    /// 보이는 체력 비율이 달라진 것을 아직 모두에게 알리지 않았다.
+    pub hp_moved: bool,
 }
 
 impl BossFight {
@@ -46,6 +48,7 @@ impl BossFight {
             fighters: Fighters::default(),
             slam: None,
             changed: false,
+            hp_moved: false,
         }
     }
 
@@ -71,6 +74,7 @@ impl BossFight {
         self.fighters = Fighters::default();
         self.slam = None;
         self.changed = true;
+        self.hp_moved = false;
     }
 }
 
@@ -94,6 +98,9 @@ impl World {
             }
         }
 
+        if std::mem::take(&mut self.boss.hp_moved) {
+            self.show_boss_hp();
+        }
         if self.boss.since.is_some() && self.boss_time_left() == LAST_CALL_TICKS {
             self.boss_notice(&format!("{}가 1분 뒤 떠납니다", self.data.boss.name));
         }
@@ -245,17 +252,23 @@ impl World {
         let before = boss.hp_pct();
         boss.hp = keep_ratio(boss.hp, boss.max_hp, max_hp);
         boss.max_hp = max_hp;
-        // 반올림 때문에 보이는 비율이 1% 달라질 수 있다. 화면은 `Hit`으로만 체력을 안다.
-        if boss.hp_pct() != before {
-            let msg = ServerMsg::Hit {
-                src: boss.id,
-                dst: boss.id,
-                amount: 0,
-                kind: hit_kind::HEAL,
-                hp_pct: boss.hp_pct(),
-            };
-            self.events.push(Audience::seeing(Who::Monster(slot)), msg);
-        }
+        // 반올림 때문에 보이는 비율이 1% 달라질 수 있다.
+        self.boss.hp_moved |= boss.hp_pct() != before;
+    }
+
+    /// 보스를 보는 모두에게 체력을 한 번에 알린다. 화면은 `Hit`으로만 체력을 아는데, 보스를 때린
+    /// `Hit`은 때린 사람이 보이는 사람에게만 간다. 천 명이 때리는 것을 모두에게 다 보낼 수는 없다.
+    fn show_boss_hp(&mut self) {
+        let slot = self.boss.slot;
+        let boss = &self.monsters.all[usize::from(slot)];
+        let msg = ServerMsg::Hit {
+            src: boss.id,
+            dst: boss.id,
+            amount: 0,
+            kind: hit_kind::HEAL,
+            hp_pct: boss.hp_pct(),
+        };
+        self.events.push(Audience::seeing(Who::Monster(slot)), msg);
     }
 
     /// 접속한 `slot`에게 알릴 보스의 상태. 싸우다 나갔던 사람에게는 점수도 알린다.
@@ -315,4 +328,4 @@ fn keep_ratio(hp: u32, old_max: u32, new_max: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

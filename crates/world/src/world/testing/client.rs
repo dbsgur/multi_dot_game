@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use protocol::{ItemStack, ServerMsg, decode_frame, player_flag};
 
+use crate::boss::tests::IMUGI;
 use crate::map::Pos;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +123,11 @@ impl Client {
             } => {
                 let known = |id| id == self.id || self.others.contains_key(&id);
                 assert!(known(src) || known(dst), "나와 상관없는 {msg:?}");
+                if let Some(seen) = self.others.get(&dst)
+                    && seen.monster == Some(IMUGI)
+                {
+                    assert!(known(src) || hp_pct == 0, "모르는 사람이 보스를 때림");
+                }
                 if let Some(seen) = self.others.get_mut(&dst) {
                     assert!(!seen.dead, "쓰러진 사람이 맞음");
                     seen.hp_pct = hp_pct;

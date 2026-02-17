@@ -1,4 +1,5 @@
 mod battle;
+mod crowd;
 mod fuzz;
 mod points;
 mod prize;
@@ -13,7 +14,7 @@ use crate::monster::{Monster, can_stand};
 use crate::world::Config;
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals};
 
-const IMUGI: u8 = 10;
+pub(crate) const IMUGI: u8 = 10;
 const ALTAR: Pos = Pos { x: 228, y: 236 };
 /// 제단에서 20칸. 참여로 치는 가장 먼 거리다.
 const EDGE: (u8, u8) = (208, 236);

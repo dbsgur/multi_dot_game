@@ -38,6 +38,7 @@ fn main() {
         0..RAIDERS => Pos::new(220 + (i % 16) as u8, 228 + (i / 16 % 16) as u8),
         _ => everywhere(i),
     };
+    let all_raid = |i: u16| Pos::new(212 + (i % 32) as u8, 221 + (i / 32) as u8);
     let toads = |i: u16| Pos::new(76 + (i % 4) as u8, 100 + (i / 4 % 4) as u8);
 
     run("같은 칸에 몰려 걷기", &map, walk, VETERAN, town);
@@ -63,6 +64,7 @@ fn main() {
         VETERAN,
         raid,
     );
+    run("보스에 모두", &map, all_out, VETERAN, all_raid);
     run("한 무리로 고급 구역 휩쓸기", &map, sweep, VETERAN, advanced);
     // 약할수록 여러 번 때려야 해서 알릴 것이 가장 많다.
     run("1레벨 무리로 두꺼비 휩쓸기", &map, sweep, 1, toads);

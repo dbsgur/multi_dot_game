@@ -47,7 +47,6 @@ fn is_hit_the_same_way_as_any_monster() {
     let atk = sim.player(id).stats.atk;
     sim.attack(id, target);
     let struck = hits(&sim.tick(id));
-    assert_eq!(struck.len(), 1);
     assert_eq!(
         (struck[0].0, struck[0].1, struck[0].2),
         (id, target, atk - def)

@@ -184,8 +184,10 @@ impl World {
         self.cleanse(slot);
         let monster = &mut self.monsters.all[usize::from(slot)];
         let healed = monster.max_hp - monster.hp;
-        if healed > 0 {
-            monster.hp = monster.max_hp;
+        monster.hp = monster.max_hp;
+        if slot == self.boss.slot {
+            self.boss.hp_moved |= healed > 0;
+        } else if healed > 0 {
             let msg = ServerMsg::Hit {
                 src: monster.id,
                 dst: monster.id,

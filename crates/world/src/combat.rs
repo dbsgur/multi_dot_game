@@ -251,23 +251,28 @@ impl World {
         if !monster.can_be_hurt() {
             return 0;
         }
+        let before = monster.hp_pct();
         let amount = amount.min(u16::MAX.into());
         // 보상은 실제로 깎은 체력으로 나눈다.
         let dealt = amount.min(monster.hp);
         monster.hp -= dealt;
         monster.blame(src, dealt);
-        let alive = monster.hp > 0;
+        let (alive, hp_pct) = (monster.hp > 0, monster.hp_pct());
         let msg = ServerMsg::Hit {
             src,
             dst: monster.id,
             amount: amount as u16,
             kind,
-            hp_pct: monster.hp_pct(),
+            hp_pct,
         };
-        self.events.push(
-            Audience::Seeing(Who::Player(slot), Who::Monster(target)),
-            msg,
-        );
+        let audience = if alive && target == self.boss.slot {
+            // 나머지 사람에게는 `run_boss`가 달라진 체력만 알린다.
+            self.boss.hp_moved |= hp_pct != before;
+            Audience::seeing(Who::Player(slot))
+        } else {
+            Audience::Seeing(Who::Player(slot), Who::Monster(target))
+        };
+        self.events.push(audience, msg);
         if alive {
             self.provoke(target, src);
         } else {
