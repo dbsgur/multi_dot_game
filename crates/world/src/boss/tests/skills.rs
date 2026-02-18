@@ -244,6 +244,30 @@ fn its_blows_and_slams_are_weakened_reduced_and_shielded() {
 }
 
 #[test]
+fn a_quarter_of_its_strength_gets_through_any_armor() {
+    let mut sim = arena();
+    let id = fighter(&mut sim, "가", GREAT_SHIELD, 3);
+    let atk = sim.world.boss_kind().atk;
+    let mut blow = |def: u16, atk: u16| {
+        sim.player(id).stats.def = def;
+        sim.player(id).fill();
+        struck(&mut sim, id, atk).0
+    };
+    assert_eq!([blow(84, atk), blow(84, SLAM)], [20, 86]);
+    assert_eq!([blow(1000, atk), blow(1000, SLAM)], [20, 43]);
+
+    // 공격력을 깎으면 최소 피해도 줄고, 받는 피해를 줄이는 것은 그다음이다.
+    let (now, imugi) = (sim.world.tick, boss(&sim).id);
+    let weak = Lasting::new(AtkDown, 0.5, 0, id, now, 10_000);
+    boss_mut(&mut sim).statuses.put(weak, imugi, now);
+    assert_eq!(struck(&mut sim, id, atk).0, 10);
+    assert_eq!(struck(&mut sim, id, SLAM).0, 22);
+    let tough = Lasting::new(Reduce, 0.5, 0, id, now, 10_000);
+    sim.player(id).statuses.put(tough, id, now);
+    assert_eq!(struck(&mut sim, id, atk).0, 5);
+}
+
+#[test]
 fn a_weakened_defence_lets_more_through() {
     let mut sim = arena();
     let orb = fighter(&mut sim, "가", ORB, 4);

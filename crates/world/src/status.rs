@@ -1,7 +1,7 @@
 use protocol::ServerMsg;
 
-use crate::data::floor;
 use crate::data::skill::EffectKind::{self, *};
+use crate::data::{ceil, floor};
 use crate::{TICK_MS, TICKS_PER_SEC};
 
 /// 걸려 있는 효과 하나.
@@ -204,11 +204,6 @@ impl Statuses {
 
 fn scaled(base: u16, ratio: f64) -> u16 {
     floor(f64::from(base) * ratio).min(u16::MAX.into()) as u16
-}
-
-/// 올림. `10 × 0.7`처럼 딱 떨어져야 할 값이 소수 오차 때문에 1 커지지 않게 한다.
-fn ceil(value: f64) -> u32 {
-    (value - 1e-6).ceil() as u32
 }
 
 #[cfg(test)]

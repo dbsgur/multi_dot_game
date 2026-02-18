@@ -116,6 +116,11 @@ pub(crate) fn floor(value: f64) -> u32 {
     (value + 1e-6) as u32
 }
 
+/// 올림. `10 × 0.7`처럼 딱 떨어져야 할 값이 소수 오차 때문에 1 커지지 않게 한다.
+pub(crate) fn ceil(value: f64) -> u32 {
+    (value - 1e-6).ceil() as u32
+}
+
 pub(crate) fn ticks(ms: u32) -> u32 {
     ms.div_ceil(TICK_MS as u32)
 }

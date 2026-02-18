@@ -5,10 +5,14 @@ use super::*;
 use crate::map::Pos;
 
 #[test]
-fn floor_ignores_float_noise() {
+fn rounding_ignores_float_noise() {
     assert_eq!(floor(2.2 * 15.0), 33);
     assert_eq!(floor(1.1 * 1.1 * 100.0), 121);
     assert_eq!(floor(32.99), 32);
+    assert_eq!(
+        [10.0 * 0.7, 1.1 * 1.1 * 100.0, 42.5].map(ceil),
+        [7, 121, 43]
+    );
 }
 
 #[test]
@@ -203,6 +207,11 @@ fn bad_monsters_are_refused_at_start() {
         (r#""monsters": ["#, r#""monsters": [{},"#, "missing field"),
         (r#"{"id": 2,"#, r#"{"id": 1,"#, "twice"),
         (r#"{"id": 9,"#, r#"{"id": 10,"#, "twice"),
+        (
+            r#""min_damage_ratio": 0.25"#,
+            r#""min_damage_ratio": 1.5"#,
+            "min_damage_ratio",
+        ),
         (r#""x": 228, "y": 236"#, r#""x": 128, "y": 128"#, "altar"),
         (
             r#""reset_ticks": 900"#,

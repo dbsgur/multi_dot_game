@@ -1,8 +1,8 @@
 use protocol::{ServerMsg, hit_kind};
 
 use crate::TICKS_PER_SEC;
-use crate::data::floor;
 use crate::data::skill::EffectKind;
+use crate::data::{ceil, floor};
 use crate::events::{Audience, Who};
 use crate::map::{Zone, zone_at};
 use crate::player::Player;
@@ -109,7 +109,8 @@ impl World {
     /// 몬스터에게 맞는다. `atk`은 방어력을 빼기 전의 공격력.
     /// 피해를 줄인 다음 보호막이 막고, 남은 만큼 체력이 깎인다.
     pub(crate) fn hurt_player(&mut self, monster: u16, slot: u16, atk: u16) {
-        if monster == self.boss.slot {
+        let by_boss = monster == self.boss.slot;
+        if by_boss {
             self.fight_boss(slot);
         }
         let now = self.tick;
@@ -120,8 +121,12 @@ impl World {
             attacker.struck.push(id);
         }
 
+        let least = match by_boss {
+            true => ceil(f64::from(atk) * self.data.boss.min_damage_ratio) as u16,
+            false => 0,
+        };
         let player = self.player_mut(slot);
-        let damage = atk.saturating_sub(player.def()).max(1);
+        let damage = atk.saturating_sub(player.def()).max(least).max(1);
         let damage = player.statuses.soften(damage);
         let returned = player.statuses.returned(damage);
         let (blocked, shield_broke) = player.statuses.absorb(damage);

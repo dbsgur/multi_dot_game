@@ -62,6 +62,8 @@ pub(crate) struct Boss {
     move_ticks: u32,
     attack_range: u8,
     attack_ticks: u32,
+    /// 방어력이 아무리 높아도 공격력에 이것을 곱한 만큼은 다친다.
+    pub min_damage_ratio: f64,
     pub slam_every_ticks: u32,
     pub slam_warning_ticks: u32,
     pub slam_radius: u8,
@@ -238,6 +240,10 @@ impl Boss {
                 && self.roam_radius <= self.aim_radius
                 && self.aim_radius <= self.arena_radius,
             "roam, aim and arena must grow in this order",
+        )?;
+        check.ensure(
+            (0.0..=1.0).contains(&self.min_damage_ratio),
+            "min_damage_ratio must be between 0 and 1",
         )?;
         check.ensure(
             self.reward_min_windows > 0
