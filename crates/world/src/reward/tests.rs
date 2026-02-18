@@ -40,18 +40,21 @@ fn exp_from(msgs: &[ServerMsg]) -> Option<u32> {
 }
 
 /// 체력 1000인 몬스터를 `damage`(차례로 1번부터의 사람이 깎은 체력)만큼 때리고
-/// `helpers`가 도왔을 때의 몫.
-fn shares(monster: u8, damage: &[u32], helpers: &[u16]) -> Vec<f64> {
+/// `helpers`가 도왔을 때 사람마다 (몫, 도운 몫인지).
+fn parts(monster: u8, damage: &[u32], helpers: &[u16]) -> Vec<(f64, bool)> {
     let mut kind = kind(monster).clone();
     kind.hp = 1000;
     let damage: Vec<_> = (1..).zip(damage.iter().copied()).collect();
     let parts = split(&GameData::load().share, &kind, &damage, helpers);
-    for part in &parts {
-        assert_eq!(part.help, helpers.contains(&part.id));
-    }
     // 소수 오차를 지운다.
     let round = |share: f64| (share * 1e6).round() / 1e6;
-    parts.iter().map(|part| round(part.share)).collect()
+    let parts = parts.iter().map(|part| (round(part.share), part.help));
+    parts.collect()
+}
+
+fn shares(monster: u8, damage: &[u32], helpers: &[u16]) -> Vec<f64> {
+    let parts = parts(monster, damage, helpers).into_iter();
+    parts.map(|(share, _)| share).collect()
 }
 
 #[test]
@@ -88,6 +91,25 @@ fn shares_follow_the_table_in_the_rules() {
         ),
     ] {
         assert_eq!(shares(monster, damage, helpers), expected, "{what}");
+    }
+}
+
+#[test]
+fn it_is_called_help_only_when_helping_paid_more_than_fighting() {
+    let (own, helped) = (false, true);
+    for (what, monster, damage, helpers, expected) in [
+        ("도발하며 혼자", GOBLIN, &[1000][..], &[1][..], &[own][..]),
+        ("버프만 건 오브", GOBLIN, &[1000], &[2], &[own, helped]),
+        ("조금 때린 오브", GOBLIN, &[850, 150], &[2], &[own, helped]),
+        ("많이 때린 염주", GOBLIN, &[600, 400], &[2], &[own, own]),
+        ("두 몫이 같음", GOBLIN, &[750, 250], &[2], &[own, own]),
+        ("초급에서 때리기만", TOAD, &[980, 20], &[], &[own, own]),
+        ("초급에서 도움", TOAD, &[980, 20], &[2], &[own, helped]),
+        ("모두 나가고 혼자 남음", GOBLIN, &[], &[1], &[helped]),
+    ] {
+        let parts = parts(monster, damage, helpers).into_iter();
+        let help: Vec<bool> = parts.map(|(_, help)| help).collect();
+        assert_eq!(help, expected, "{what}");
     }
 }
 

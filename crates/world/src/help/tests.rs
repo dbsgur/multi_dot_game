@@ -247,5 +247,11 @@ fn one_who_fights_and_helps_is_paid_the_larger_part_once() {
         monster.hp -= part;
         monster.blame(ids[1], part);
     });
-    assert_eq!(paid, [WHOLE, Some((24, true))]);
+    assert_eq!(paid, [WHOLE, Some((24, false))], "때린 몫을 받았다");
+
+    // 도발하며 혼자 잡으면 도운 것이 아니다.
+    let paid = hunt(&[GREAT_SHIELD], |sim, ids, _| {
+        sim.cast(ids[0], TAUNT, 0);
+    });
+    assert_eq!(paid, [WHOLE]);
 }

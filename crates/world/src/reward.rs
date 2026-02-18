@@ -13,7 +13,7 @@ struct Part {
     id: u16,
     /// 받을 몫. 0~1.
     share: f64,
-    /// 도움 표시로 도왔는지.
+    /// 때린 몫보다 큰, 도운 몫을 받는지.
     help: bool,
 }
 
@@ -44,8 +44,11 @@ fn split(rules: &Share, kind: &Kind, damage: &[(u16, u32)], helpers: &[u16]) -> 
             true => helped,
             false => 0.0,
         };
-        let share = fought.max(least).min(1.0);
-        Part { id, share, help }
+        Part {
+            id,
+            share: fought.max(least).min(1.0),
+            help: help && helped > fought,
+        }
     };
     all.into_iter().map(part).collect()
 }

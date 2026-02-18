@@ -237,7 +237,7 @@ wire_messages! {
         0x0D => Inventory { items: Vec<ItemStack> },
         /// 장비를 얻음. 새 `Inventory`가 먼저 온다.
         0x0E => Loot { uid: u32, item: u8 },
-        /// `help`는 도와준 몫이 들어 있는지.
+        /// `help`는 때린 몫보다 큰, 도운 몫을 받았는지.
         0x0F => Reward { exp: u32, gold: u32, help: bool },
         0x10 => LevelUp { id: u16, level: u8 },
         /// 보스 상태. `next_in`은 `WAITING`이면 나타날 때까지, `ALIVE`면 떠날 때까지 남은 초.
