@@ -244,6 +244,20 @@ async fn a_failed_batch_saves_nobody_and_says_why() {
 
 #[tokio::test]
 #[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn a_blocked_name_postgres_refuses_does_not_stop_the_save() {
+    let db = Database::new().await;
+    let store = open(&db).await;
+    let id = add(&store, "나그네").await;
+    let mut request = request(id, 1, 5);
+    request.save.blocked = vec!["a\0b".to_owned(), "정상".to_owned()];
+    store.save(&[&request]).await.unwrap();
+    let loaded = store.load(TokenHash::of("나그네")).await.unwrap();
+    let (save, _) = loaded.unwrap();
+    assert_eq!((save.level, save.blocked), (5, vec!["정상".to_owned()]));
+}
+
+#[tokio::test]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
 async fn queries_that_never_return_do_not_use_up_the_connections() {
     let db = Database::new().await;
     let store = Arc::new(open(&db).await);

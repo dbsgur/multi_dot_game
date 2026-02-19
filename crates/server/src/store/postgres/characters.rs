@@ -116,6 +116,12 @@ fn items_json(save: &CharacterSave) -> String {
     to_json(&items)
 }
 
+/// jsonb는 `\0`이 든 글을 받지 않는다. 그런 이름 하나 때문에 캐릭터 전체가 저장되지 않으면 안 된다.
+fn blocked_json(save: &CharacterSave) -> String {
+    let names = save.blocked.iter().filter(|name| !name.contains('\0'));
+    to_json(&names.collect::<Vec<_>>())
+}
+
 fn to_json(value: &impl serde::Serialize) -> String {
     serde_json::to_string(value).expect("numbers and strings always serialize")
 }
@@ -161,7 +167,7 @@ impl Postgres {
         .bind(i64::from(save.next_uid))
         .bind(to_json(&save.focus.counts))
         .bind(i16::from(save.focus.band))
-        .bind(to_json(&save.blocked));
+        .bind(blocked_json(save));
 
         self.run(QUERY_TIMEOUT, async |conn| {
             let mut tx = conn.begin().await?;
@@ -262,7 +268,7 @@ impl Postgres {
         .bind(column(batch, |r| i64::from(r.save.next_uid)))
         .bind(column(batch, |r| to_json(&r.save.focus.counts)))
         .bind(column(batch, |r| i16::from(r.save.focus.band)))
-        .bind(column(batch, |r| to_json(&r.save.blocked)));
+        .bind(column(batch, |r| blocked_json(&r.save)));
         self.run(SAVE_TIMEOUT, async |conn| query.execute(conn).await)
             .await?;
         Ok(())
