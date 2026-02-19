@@ -366,13 +366,15 @@ async fn withdraw(
     let (id, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
     check_known(&app, peer.ip().into(), &id, password, Some(&known)).await?;
 
-    let character = owner.character;
+    let Owner {
+        character, name, ..
+    } = owner;
     finish(async move {
         let _turn = app.turn(character).await;
         if !app.store.withdraw(character, &known).await? {
             return Err(ApiError::WRONG_LOGIN);
         }
-        app.tell_game(Command::Deleted { character }).await;
+        app.tell_game(Command::Deleted { character, name }).await;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

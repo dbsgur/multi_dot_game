@@ -299,18 +299,29 @@ fn a_new_token_keeps_its_own_connection_and_ends_the_others() {
 #[test]
 fn a_deleted_character_is_dropped_and_forgotten() {
     let mut f = fixture();
+    let delete = |f: &mut Fixture, character| {
+        f.game.handle(Command::Deleted {
+            character,
+            name: "가나".into(),
+        });
+    };
     let mut client = f.join(1, save_at(126), 8);
-    f.game.handle(Command::Deleted { character: 1 });
+    f.chat(&client, "하던 말");
+    delete(&mut f, 1);
     assert_eq!(client.kicked(), Some(kick::DELETED));
     assert_eq!(f.evict(1), None, "저장을 기다리는 상태로 되살아나지 않는다");
+    assert!(f.game.world.chat_log("가나").is_empty());
 
     // 나간 뒤 저장이 끝나기 전에 탈퇴해도 같다.
     let client = f.join(2, save_at(126), 8);
+    f.chat(&client, "하던 말");
     f.game.handle(Command::Leave {
         session: client.session,
     });
-    f.game.handle(Command::Deleted { character: 2 });
+    assert_eq!(f.game.world.chat_log("가나"), ["하던 말"]);
+    delete(&mut f, 2);
     assert_eq!(f.evict(2), None);
+    assert!(f.game.world.chat_log("가나").is_empty());
 }
 
 #[test]

@@ -70,9 +70,10 @@ pub enum Command {
         character: CharacterId,
         goodbye: Goodbye,
     },
-    /// 저장소에서 지워졌다. 저장하지 않고 끊는다.
+    /// 저장소에서 지워졌다. 저장하지 않고 끊고, 이 이름으로 한 말도 잊는다.
     Deleted {
         character: CharacterId,
+        name: String,
     },
     /// 접속해 있는 사람을 이름으로 찾아 끊고, 그 이름의 원래 모양을 돌려준다.
     Expel {

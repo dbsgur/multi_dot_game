@@ -2,7 +2,8 @@
 
 use std::time::Duration;
 
-use protocol::{ClientMsg, ServerMsg, channel, dir, kick, reject, report};
+use protocol::report as reason;
+use protocol::{ClientMsg, ServerMsg, channel, dir, kick, reject};
 use serde_json::{Value, json};
 use server::Server;
 
@@ -15,6 +16,7 @@ on_both_stores!(
     a_mute_holds_through_a_reconnection,
     a_kick_says_why_and_lets_the_player_return,
     reports_reach_the_operators_with_what_was_said,
+    a_reused_name_is_not_blamed_for_what_the_last_owner_said,
     a_reset_password_replaces_the_old_one,
     everything_an_operator_does_is_logged,
 );
@@ -50,6 +52,17 @@ async fn assert_muted(client: &mut Client) {
         _ => None,
     };
     client.expect("Reject", muted).await;
+}
+
+/// 신고하고 `answer`가 든 답을 기다린다.
+async fn report(me: &mut Client, name: &str, answer: &str) {
+    me.send(&ClientMsg::Report {
+        name: name.to_owned(),
+        reason: reason::ABUSE,
+        text: "욕을\n했어요".to_owned(),
+    })
+    .await;
+    assert_eq!(me.hear(answer).await.0, channel::SYSTEM);
 }
 
 async fn rights_are_given_and_taken_in_play(place: Place) {
@@ -201,20 +214,11 @@ async fn reports_reach_the_operators_with_what_was_said(place: Place) {
     // 신고하기 전에 나가도 한 말은 남는다.
     drop(bad);
 
-    let ask = async |me: &mut Client, name: &str, answer: &str| {
-        me.send(&ClientMsg::Report {
-            name: name.to_owned(),
-            reason: report::ABUSE,
-            text: "욕을\n했어요".to_owned(),
-        })
-        .await;
-        assert_eq!(me.hear(answer).await.0, channel::SYSTEM);
-    };
-    ask(&mut me, "villain", "신고했습니다").await;
-    ask(&mut me, "Villain", "하루에 한 번").await;
-    ask(&mut me, "없는이름", "없는 이름").await;
-    ask(&mut me, "없는 이름\0", "없는 이름").await;
-    ask(&mut me, "나그네", "자신은").await;
+    report(&mut me, "villain", "신고했습니다").await;
+    report(&mut me, "Villain", "하루에 한 번").await;
+    report(&mut me, "없는이름", "없는 이름").await;
+    report(&mut me, "없는 이름\0", "없는 이름").await;
+    report(&mut me, "나그네", "자신은").await;
 
     let filed = admin(&server, "/admin/reports", None).await.json();
     assert_eq!(filed["total"], 1);
@@ -246,7 +250,44 @@ async fn reports_reach_the_operators_with_what_was_said(place: Place) {
     for i in 0..5 {
         guest(&server, &format!("악당{i}")).await;
         let answer = ["신고했습니다", "5번까지"][usize::from(i == 4)];
-        ask(&mut me, &format!("악당{i}"), answer).await;
+        report(&mut me, &format!("악당{i}"), answer).await;
+    }
+    server.shutdown().await.unwrap();
+}
+
+async fn a_reused_name_is_not_blamed_for_what_the_last_owner_said(place: Place) {
+    let server = place.open().await;
+    let withdraw = async |token: &str| {
+        let body = json!({ "password": PASSWORD });
+        let withdrawn = post(&server, "/api/withdraw", token, body).await;
+        assert_eq!(withdrawn.status, 204);
+    };
+    for (reporter, leaves_first) in [("나그네", false), ("이웃", true)] {
+        let first = member(&server, "Villain", "villain").await;
+        let (mut client, _) = Client::join(&server, Via::WebTransport, &first).await;
+        client.say("앞사람의 말").await;
+        client.hear("앞사람의 말").await;
+        if leaves_first {
+            drop(client);
+            let found = async || admin(&server, "/admin/characters/Villain", None).await;
+            while found().await.json()["online"] == true {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        withdraw(&first).await;
+
+        let second = member(&server, "villain", "newcomer").await;
+        let (mut client, _) = Client::join(&server, Via::WebSocket, &second).await;
+        client.say("새 사람의 말").await;
+        client.hear("새 사람의 말").await;
+        let token = guest(&server, reporter).await;
+        let (mut me, _) = Client::join(&server, Via::WebSocket, &token).await;
+        report(&mut me, "villain", "신고했습니다").await;
+        let filed = admin(&server, "/admin/reports", None).await.json();
+        let last = filed["reports"].as_array().unwrap().last().unwrap();
+        assert_eq!(last["reporter"], reporter);
+        assert_eq!(last["lines"], json!(["새 사람의 말"]));
+        withdraw(&second).await;
     }
     server.shutdown().await.unwrap();
 }
