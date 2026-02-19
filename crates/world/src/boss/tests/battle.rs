@@ -230,6 +230,34 @@ fn the_far_slam_picks_the_farthest_living_fighter_in_the_arena() {
 }
 
 #[test]
+fn everyone_around_the_altar_is_warned_once_even_out_of_its_sight() {
+    let mut sim = Sim::new();
+    // 보스를 남쪽으로 끌고 가면 북쪽에 물러난 사람에게는 보스가 보이지 않는다.
+    let tank = sturdy(&mut sim, "가", 228, 249);
+    let north = sturdy(&mut sim, "나", 228, 221);
+    let outside = sturdy(&mut sim, "다", 228, 215);
+    let west = sturdy(&mut sim, "라", 200, 245);
+    summon(&mut sim);
+    let (imugi, since) = (boss(&sim).id, sim.world.boss.since.unwrap());
+    let mut unseen = 0;
+    for _ in 0..10 * SLAM_EVERY {
+        hit(&mut sim, tank, 100);
+        let slot = slot_of(&sim, north);
+        sim.world.fight_boss(slot);
+        sim.advance();
+        let elapsed = sim.world.tick - since;
+        let due = (elapsed + WARNING).is_multiple_of(SLAM_EVERY);
+        // 제단에서 멀어도 보스가 보이면 받는다.
+        for id in [tank, north, west] {
+            assert_eq!(slams(sim.last(id)).len(), usize::from(due), "{elapsed}");
+        }
+        assert!(slams(sim.last(outside)).is_empty());
+        unseen += usize::from(due && !sim.sees(north).contains(&imugi));
+    }
+    assert!(unseen >= 5, "{unseen}");
+}
+
+#[test]
 fn nothing_lands_after_it_is_gone() {
     let mut sim = arena();
     let id = sturdy(&mut sim, "가", 226, 236);

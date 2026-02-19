@@ -216,14 +216,17 @@ impl World {
             .expect("slot is occupied")
     }
 
+    /// `center`에서 `radius` 안에 있는 사람들. 쓰러진 사람도 들어 있다.
+    pub(crate) fn anyone_within(&self, center: Pos, radius: u8) -> impl Iterator<Item = u16> {
+        let near = self.grid.around(center);
+        near.filter(move |entry| entry.pos.distance(center) <= radius)
+            .map(|entry| entry.slot)
+    }
+
     /// `center`에서 `radius` 안에 살아 있는 사람들.
     pub(crate) fn people_within(&self, center: Pos, radius: u8) -> Vec<u16> {
-        self.grid
-            .around(center)
-            .filter(|entry| entry.pos.distance(center) <= radius)
-            .map(|entry| entry.slot)
-            .filter(|&slot| !self.player(slot).is_dead())
-            .collect()
+        let near = self.anyone_within(center, radius);
+        near.filter(|&slot| !self.player(slot).is_dead()).collect()
     }
 
     /// 접속해 있는 플레이어의 자리 번호.

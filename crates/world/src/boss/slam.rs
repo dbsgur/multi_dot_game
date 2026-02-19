@@ -43,6 +43,13 @@ impl World {
             radius,
             ms: (rules.slam_warning_ticks * TICK_MS as u32) as u16,
         };
+        // 보스가 보이지 않는 자리에서도 싸우고 맞을 수 있다.
+        let around = self.anyone_within(rules.altar(), rules.arena_radius);
+        let blind = |near: &u16| !self.monsters.views.visible(*near).contains(&slot);
+        let unwarned: Vec<u16> = around.filter(blind).collect();
+        for near in unwarned {
+            self.events.push(Audience::Only(near), msg.clone());
+        }
         self.events.push(Audience::seeing(Who::Monster(slot)), msg);
     }
 
