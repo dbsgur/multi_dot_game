@@ -3,6 +3,10 @@ use crate::events::Who;
 use crate::world::World;
 
 /// 사람이나 몬스터 하나에게 남아 있는 도움 표시.
+///
+/// 나간 사람의 것을 찾아 지우지 않고 셀 때 거른다. 천 명이 한꺼번에 나가면 저마다 모두의 표시를
+/// 훑느라 한 틱을 넘긴다. 표시는 1분 남짓이면 사라지고 나간 번호는 다른 번호를 모두 쓴 뒤에야
+/// 다시 쓰이므로([`crate::ids::IdPool`]) 물려받은 사람이 도운 것이 되지는 않는다.
 #[derive(Default)]
 pub(crate) struct HelpMarks(
     /// 도운 사람의 번호와, 표시가 사라지는 틱.
@@ -21,11 +25,6 @@ impl HelpMarks {
     fn left(&self, now: u32) -> impl Iterator<Item = u16> {
         let left = self.0.iter().filter(move |&&(_, at)| at > now);
         left.map(|&(helper, _)| helper)
-    }
-
-    /// `by`가 나갔다. 번호는 언젠가 다른 사람이 물려받는다.
-    pub fn forget(&mut self, by: u16) {
-        self.0.retain(|&(helper, _)| helper != by);
     }
 
     pub fn clear(&mut self) {
@@ -49,8 +48,9 @@ impl World {
         marks.add(helper, until, now);
     }
 
-    /// 몬스터 `target`을 잡는 것을 도운 사람들의 번호. 몬스터에 표시가 있는 사람과, 그 몬스터에게
-    /// 피해를 주었거나 맞은 사람에게 표시를 붙여 둔 사람이다. `damage`는 [`crate::monster::Monster::damage`].
+    /// 몬스터 `target`을 잡는 것을 도운, 아직 접속해 있는 사람들의 번호. 몬스터에 표시가 있는
+    /// 사람과, 그 몬스터에게 피해를 주었거나 맞은 사람에게 표시를 붙여 둔 사람이다.
+    /// `damage`는 [`crate::monster::Monster::damage`].
     pub(crate) fn helpers_of(&self, target: u16, damage: &[(u16, u32)]) -> Vec<u16> {
         let now = self.tick;
         let monster = &self.monsters.all[usize::from(target)];
@@ -61,6 +61,7 @@ impl World {
                 helpers.extend(self.player(slot).helped_by.left(now));
             }
         }
+        helpers.retain(|&helper| self.slot(helper).is_some());
         helpers.sort_unstable();
         helpers.dedup();
         helpers

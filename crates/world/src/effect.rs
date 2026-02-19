@@ -178,14 +178,10 @@ impl World {
         was_on
     }
 
-    /// 나간 사람이 붙인 도움 표시와, 그 사람이 있어야 하는 효과를 없앤다.
+    /// 나간 사람이 있어야 하는 효과를 몬스터에게서 없앤다.
     pub(crate) fn forget_caster(&mut self, id: u16) {
-        for player in self.players.iter_mut().flatten() {
-            player.helped_by.forget(id);
-        }
         for target in 0..self.monsters.all.len() as u16 {
             let monster = &mut self.monsters.all[usize::from(target)];
-            monster.helped_by.forget(id);
             let dst = monster.id;
             for kind in monster.statuses.forget(id) {
                 self.tell_status(Who::Monster(target), Some(ended(dst, kind)));

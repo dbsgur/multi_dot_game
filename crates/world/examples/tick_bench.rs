@@ -24,8 +24,8 @@ fn main() {
     let map = std::fs::read(MAP).expect("shared/map.bin");
     println!("{PEOPLE}명, {TICKS}틱. 단위 ms\n");
     println!(
-        "{:<34} {:>7} {:>7} {:>7} {:>10} {:>9} {:>9} {:>9}",
-        "", "p50", "p99", "max", "1인당 B/s", "틱당 스킬", "틱당 타격", "최대 타격"
+        "{:<34} {:>7} {:>7} {:>7} {:>10} {:>9} {:>9} {:>9} {:>10}",
+        "", "p50", "p99", "max", "1인당 B/s", "틱당 스킬", "틱당 타격", "최대 타격", "모두 나가기"
     );
     let town = |_| Pos::new(128, 120);
     let sector = |i: u16| Pos::new(114 + (i % 12) as u8, 114 + (i / 12 % 12) as u8);
@@ -158,10 +158,16 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
             most_hits = most_hits.max(hits_now);
         }
     }
+    // 서버를 끄거나 회선이 끊기면 한 틱에 모두 나간다.
+    let started = Instant::now();
+    for bot in &bots {
+        world.leave(bot.screen.id);
+    }
+    let left = ms(started.elapsed());
     times.sort_unstable();
     let at = |q: f64| ms(times[((times.len() - 1) as f64 * q) as usize]);
     println!(
-        "{label:<34} {:>7.3} {:>7.3} {:>7.3} {:>10} {:>9.1} {:>9.1} {most_hits:>9}",
+        "{label:<34} {:>7.3} {:>7.3} {:>7.3} {:>10} {:>9.1} {:>9.1} {most_hits:>9} {left:>10.3}",
         at(0.5),
         at(0.99),
         at(1.0),
