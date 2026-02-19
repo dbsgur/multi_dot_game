@@ -197,6 +197,25 @@ fn the_muted_cannot_speak_until_the_time_is_up() {
 }
 
 #[test]
+fn the_muted_are_told_how_long_is_left_before_the_refusal() {
+    let mut sim = Sim::new();
+    let id = sim.join_at("가", 100, 100);
+    sim.tick(id);
+    for (ticks, left) in [(1, 1), (600, 1), (601, 2), (6000, 10)] {
+        sim.world.mute(id, ticks);
+        sim.say(id, "안녕");
+        let told = ServerMsg::Chat {
+            channel: channel::SYSTEM,
+            id: 0,
+            name: String::new(),
+            text: format!("{left}분 뒤에 말할 수 있습니다"),
+        };
+        let code = reject::MUTED;
+        assert_eq!(sim.tick(id), [told, ServerMsg::Reject { code }]);
+    }
+}
+
+#[test]
 fn announcements_reach_the_right_people() {
     let mut sim = Sim::new();
     let id = sim.join_at("가", 10, 10);

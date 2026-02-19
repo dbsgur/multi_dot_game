@@ -109,6 +109,9 @@ impl World {
         let now = self.tick;
         let player = self.player_mut(slot);
         if now < player.muted_until {
+            let minutes = (player.muted_until - now).div_ceil(60 * TICKS_PER_SEC);
+            let text = format!("{minutes}분 뒤에 말할 수 있습니다");
+            player.send(&from_nobody(channel::SYSTEM, "", &text));
             return self.refuse(slot, reject::MUTED);
         }
         if !player.chat.allow(now) {
