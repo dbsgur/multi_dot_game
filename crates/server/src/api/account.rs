@@ -22,7 +22,7 @@ use crate::limits::{Claimant, ClientKey};
 use crate::moderation::ban_text;
 use crate::secret::Secret;
 use crate::store::{Created, NewAccount, Owner, PasswordHash, Registered, TokenHash, new_token};
-use crate::text::is_valid_nickname;
+use crate::text::{is_valid_nickname, looks_official};
 
 type Body<T> = Result<Json<T>, JsonRejection>;
 type Peer = ConnectInfo<SocketAddr>;
@@ -101,6 +101,9 @@ fn new_character(app: &App, new: NewCharacter) -> Result<CharacterSave, ApiError
     }
     if app.words.contains(&nickname) {
         return Err(ApiError::BANNED_NICKNAME);
+    }
+    if looks_official(&nickname) {
+        return Err(ApiError::RESERVED_NICKNAME);
     }
     if !(1..=WEAPON_KINDS).contains(&weapon) {
         return Err(ApiError::INVALID_WEAPON);

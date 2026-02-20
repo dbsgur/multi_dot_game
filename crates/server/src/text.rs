@@ -18,6 +18,14 @@ pub fn is_valid_nickname(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || ('가'..='힣').contains(&c))
 }
 
+/// 운영자로 오해할 수 있는지. 운영자인 척하고 비밀번호를 물어볼 수 있다.
+pub fn looks_official(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let parts = ["운영자", "운영진", "관리자", "admin"];
+    parts.iter().any(|part| name.contains(part))
+        || ["gm", "공지", "공지사항", "시스템"].contains(&name.as_str())
+}
+
 /// 줄바꿈과 이어진 공백을 한 칸으로 줄이고, 글자 방향을 바꾸거나 보이지 않는 문자를 뺀 뒤
 /// `max`글자에서 자른다.
 pub fn one_line(text: &str, max: usize) -> String {
@@ -81,6 +89,28 @@ mod tests {
             "\u{1100}\u{1161}\u{1102}\u{1161}",
         ] {
             assert!(!is_valid_nickname(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn names_that_look_like_an_operator() {
+        for name in [
+            "운영자",
+            "공식운영자",
+            "운영진1",
+            "관리자",
+            "admin",
+            "xAdmin1",
+            "GM",
+            "gm",
+            "공지",
+            "공지사항",
+            "시스템",
+        ] {
+            assert!(looks_official(name), "{name}");
+        }
+        for name in ["공지영", "gmail1", "운영", "관리", "시스템공", "Adam"] {
+            assert!(!looks_official(name), "{name}");
         }
     }
 

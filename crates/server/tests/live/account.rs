@@ -17,6 +17,7 @@ on_both_stores!(
     a_new_password_ends_connections_made_with_other_tokens,
     withdrawing_in_play_ends_everything,
     names_ids_and_passwords_are_checked_before_registering,
+    nobody_can_start_with_a_name_that_looks_like_an_operator,
     closed_signups_still_let_guests_register,
     wrong_passwords_are_limited,
     others_cannot_lock_the_owner_out_of_the_account,
@@ -230,6 +231,22 @@ async fn names_ids_and_passwords_are_checked_before_registering(place: Place) {
     member(&server, "새사람", "another").await;
     let expired = register(&server, "모르는토큰", "expired").await;
     assert_eq!(expired.error(), (401, "unauthorized".into()));
+    server.shutdown().await.unwrap();
+}
+
+async fn nobody_can_start_with_a_name_that_looks_like_an_operator(place: Place) {
+    let server = place.open().await;
+    for nickname in ["운영자", "공식운영자", "GM", "xAdmin1"] {
+        let mut body = json!({ "nickname": nickname, "weapon": 1 });
+        let refused = post_guest(&server, body.clone()).await;
+        assert_eq!(refused.error(), (400, "reserved_nickname".into()));
+        body["id"] = "newcomer".into();
+        body["password"] = PASSWORD.into();
+        let refused = post(&server, "/api/register", "", body).await;
+        assert_eq!(refused.error(), (400, "reserved_nickname".into()));
+    }
+    guest(&server, "공지영").await;
+    member(&server, "gmail1", "newcomer").await;
     server.shutdown().await.unwrap();
 }
 

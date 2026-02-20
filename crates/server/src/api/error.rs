@@ -43,6 +43,11 @@ impl ApiError {
         "banned_nickname",
         "쓸 수 없는 말이 들어 있는 닉네임입니다.",
     );
+    pub const RESERVED_NICKNAME: Self = Self::new(
+        StatusCode::BAD_REQUEST,
+        "reserved_nickname",
+        "운영자로 오해할 수 있는 닉네임입니다. 다른 닉네임을 써 주세요.",
+    );
     pub const NICKNAME_TAKEN: Self = Self::new(
         StatusCode::CONFLICT,
         "nickname_taken",

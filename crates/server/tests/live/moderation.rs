@@ -26,10 +26,10 @@ pub async fn order(server: &Server, path: &str, body: Value) {
 
 /// 운영자가 접속해 있다.
 pub async fn operator(server: &Server) -> Client {
-    let token = member(server, "운영자", "operator").await;
+    let token = member(server, "지킴이", "operator").await;
     order(
         server,
-        "/admin/characters/운영자/admin",
+        "/admin/characters/지킴이/admin",
         json!({ "on": true }),
     )
     .await;
@@ -274,9 +274,9 @@ async fn everything_an_operator_does_is_logged(place: Place) {
     let expected = [
         json!(["/admin", "reset_password", "나그네", null, ""]),
         json!(["/admin", "close_signups", null, null, ""]),
-        json!(["운영자", "notice", null, null, "안내"]),
-        json!(["운영자", "ban", "나그네", 5, "욕설"]),
-        json!(["/admin", "admin_on", "운영자", null, ""]),
+        json!(["지킴이", "notice", null, null, "안내"]),
+        json!(["지킴이", "ban", "나그네", 5, "욕설"]),
+        json!(["/admin", "admin_on", "지킴이", null, ""]),
     ];
     assert_eq!(lines, expected);
     // 명령은 채팅 기록에 남지 않으므로 신고에도 섞이지 않는다.
