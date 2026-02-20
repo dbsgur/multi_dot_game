@@ -85,12 +85,14 @@ pub enum Command {
         character: CharacterId,
         reply: oneshot::Sender<bool>,
     },
-    /// 맡았던 명령이나 신고의 결과를 본인에게만 알린다.
+    /// 맡았던 일의 결과를 본인에게만 알린다. 맡긴 것마다 하나씩 온다.
     Answer {
         session: SessionKey,
         lines: Vec<String>,
     },
     Notice(String),
+    /// 접속해 있는 운영자 모두에게만 알린다.
+    TellOperators(String),
     /// 모두 끊고 저장을 맡긴 뒤 루프를 끝낸다.
     Shutdown,
 }

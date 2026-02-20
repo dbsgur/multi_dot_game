@@ -12,3 +12,4 @@ mod moderation;
 mod persist;
 mod play;
 mod process;
+mod reports;

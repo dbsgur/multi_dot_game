@@ -24,7 +24,7 @@ const TICK: Duration = Duration::from_millis(TICK_MS);
 /// 밀렸을 때 따라잡는 최대 틱 수. 그보다 많이 밀린 것은 버린다.
 const MAX_CATCH_UP: u32 = 5;
 const SAVE_EVERY: u32 = 30 * TICKS_PER_SEC;
-/// 한 사람이 답을 기다리는 동안 더 맡길 수 있는 명령과 신고의 수.
+/// 한 사람이 답을 기다리는 동안 창구에 맡겨 둘 수 있는 일의 수.
 const MAX_PENDING: u8 = 5;
 
 struct Session {
@@ -34,7 +34,7 @@ struct Session {
     token: TokenHash,
     /// 마지막으로 저장을 맡긴 상태. 저장할 것이 없으면 들어왔을 때의 상태다.
     saved: CharacterSave,
-    /// 맡기고 답을 기다리는 명령과 신고의 수.
+    /// 창구(`desk`)에 맡기고 답을 기다리는 일의 수.
     pending: u8,
 }
 
@@ -182,12 +182,16 @@ impl Game {
             Command::SetAdmin { character, admin } => {
                 if let Some((id, session)) = self.session_of(character) {
                     session.saved.admin = admin;
+                    let serial = session.serial;
                     self.world.set_admin(id, admin);
                     let text = match admin {
                         true => "운영자가 되었습니다. /도움을 입력하면 명령을 볼 수 있습니다.",
                         false => "운영자 권한이 없어졌습니다.",
                     };
                     self.world.tell(id, text);
+                    if admin {
+                        self.ask(SessionKey { id, serial }, Job::Backlog);
+                    }
                 }
             }
             Command::Mute { character, mute } => {
@@ -236,6 +240,13 @@ impl Game {
                 }
             }
             Command::Notice(text) => self.world.notice(&text),
+            Command::TellOperators(text) => {
+                for (&id, session) in &self.sessions {
+                    if session.saved.admin {
+                        self.world.tell(id, &text);
+                    }
+                }
+            }
             Command::Shutdown => {
                 let ids: Vec<u16> = self.sessions.keys().copied().collect();
                 for id in ids {
@@ -253,6 +264,8 @@ impl Game {
         let serial = self.last_serial;
         // 최대치를 넘는 체력처럼 들어오면서 바로잡은 것은 다음에 바뀔 때 함께 저장한다.
         let saved = self.world.save(id)?;
+        let session = SessionKey { id, serial };
+        let admin = saved.admin;
         self.sessions.insert(
             id,
             Session {
@@ -268,7 +281,10 @@ impl Game {
         if let Some(mute) = &login.mute {
             self.mute(id, mute);
         }
-        Some(SessionKey { id, serial })
+        if admin {
+            self.ask(session, Job::Backlog);
+        }
+        Some(session)
     }
 
     fn mute(&mut self, id: u16, mute: &Penalty) {
@@ -288,7 +304,7 @@ impl Game {
                     return self.world.tell(session.id, "모르는 명령입니다");
                 }
                 let by = self.world.name(session.id).unwrap_or_default().to_owned();
-                self.ask(session, Job::Order { by, line: text });
+                self.ask_or_refuse(session, Job::Order { by, line: text });
             }
             ClientMsg::Report { name, reason, text } => {
                 let report = NewReport {
@@ -298,20 +314,25 @@ impl Game {
                     reason: reason.min(report::OTHER),
                     text: one_line(&text, MAX_NOTE),
                 };
-                self.ask(session, Job::Report(report));
+                self.ask_or_refuse(session, Job::Report(report));
             }
             msg => self.world.handle(session.id, msg),
         }
     }
 
-    fn ask(&mut self, key: SessionKey, job: Job) {
+    /// 창구에 맡긴다. 맡기지 못했으면 `false`.
+    fn ask(&mut self, key: SessionKey, job: Job) -> bool {
         let Some(session) = self.sessions.get_mut(&key.id) else {
-            return;
+            return false;
         };
         let request = Request { session: key, job };
-        if session.pending < MAX_PENDING && self.desk.try_send(request) {
-            session.pending += 1;
-        } else {
+        let accepted = session.pending < MAX_PENDING && self.desk.try_send(request);
+        session.pending += u8::from(accepted);
+        accepted
+    }
+
+    fn ask_or_refuse(&mut self, key: SessionKey, job: Job) {
+        if !self.ask(key, job) {
             let text = "지금은 처리할 수 없습니다. 잠시 뒤 다시 해 주세요.";
             self.world.tell(key.id, text);
         }

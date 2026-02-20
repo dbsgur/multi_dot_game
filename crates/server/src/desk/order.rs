@@ -23,6 +23,17 @@ pub struct Sentence<'a> {
     pub reason: String,
 }
 
+impl Order<'_> {
+    /// 이 명령으로 끊거나 막을 사람.
+    pub fn target(&self) -> Option<&str> {
+        match self {
+            Self::Kick { name, .. } => Some(name),
+            Self::Ban(sentence) | Self::Mute(sentence) => Some(sentence.name),
+            Self::Notice(_) | Self::Reports | Self::Close(_) | Self::Help => None,
+        }
+    }
+}
+
 /// 명령, 뒤에 적을 것, 하는 일.
 const USAGE: [(&str, &str, &str); 7] = [
     ("/추방", "이름 [이유]", "접속을 끊습니다"),

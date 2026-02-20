@@ -41,6 +41,8 @@ pub enum Job {
         line: String,
     },
     Report(NewReport),
+    /// 운영자가 들어왔다. 밀린 신고가 있으면 알려 준다.
+    Backlog,
 }
 
 pub fn open() -> (Desk, Inbox) {
@@ -58,7 +60,8 @@ impl Desk {
     pub fn try_send(&self, request: Request) -> bool {
         let line = match request.job {
             Job::Order { .. } => &self.orders,
-            Job::Report(_) => &self.reports,
+            // 밀린 신고도 같은 줄에서 센다. 새 신고를 알린 뒤에 그 전에 센 수를 말하지 않는다.
+            Job::Report(_) | Job::Backlog => &self.reports,
         };
         line.try_send(request).is_ok()
     }
@@ -87,19 +90,26 @@ async fn serve(app: &Arc<App>, mut requests: mpsc::Receiver<Request>) {
                 follow(&Moderator { app, actor: by }, &line).await
             }
             Job::Report(report) => vec![file(app, &report).await.to_owned()],
+            Job::Backlog => waiting_reports(app).await.into_iter().collect(),
         };
         app.tell_game(Command::Answer { session, lines }).await;
     }
 }
 
-/// 신고를 저장하고, 신고한 사람에게 보여 줄 말을 돌려준다.
+/// 신고를 저장해 운영자에게 알리고, 신고한 사람에게 보여 줄 말을 돌려준다.
 async fn file(app: &App, report: &NewReport) -> &'static str {
     const NO_SUCH_NAME: &str = "없는 이름입니다. 신고하지 못했습니다.";
     if !is_valid_nickname(&report.target) {
         return NO_SUCH_NAME;
     }
     match app.store.report(report).await {
-        Ok(Reported::Yes) => "신고했습니다. 운영자가 확인합니다.",
+        Ok(Reported::Yes) => {
+            if let Some(waiting) = waiting_reports(app).await {
+                let news = format!("새 신고가 들어왔습니다. {waiting}");
+                app.tell_game(Command::TellOperators(news)).await;
+            }
+            "신고했습니다. 운영자가 확인합니다."
+        }
         Ok(Reported::NoSuchName) => NO_SUCH_NAME,
         Ok(Reported::Myself) => "자신은 신고할 수 없습니다.",
         Ok(Reported::Again) => "같은 사람은 하루에 한 번만 신고할 수 있습니다.",
@@ -111,12 +121,28 @@ async fn file(app: &App, report: &NewReport) -> &'static str {
     }
 }
 
+/// 처리하지 않은 신고가 있으면 운영자에게 보여 줄 말.
+async fn waiting_reports(app: &App) -> Option<String> {
+    match app.store.open_reports(1).await {
+        Ok((0, _)) => None,
+        Ok((total, _)) => Some(format!("처리할 신고 {total}건 (/신고)")),
+        Err(error) => {
+            tracing::error!(%error, "밀린 신고를 세지 못했습니다");
+            None
+        }
+    }
+}
+
 /// 명령을 따르고, 명령한 사람에게 보여 줄 줄들을 돌려준다.
 async fn follow(moderator: &Moderator, line: &str) -> Vec<String> {
     let order = match order::parse(line) {
         Ok(order) => order,
         Err(help) => return vec![help],
     };
+    let is_actor = |name: &str| name.to_lowercase() == moderator.actor.to_lowercase();
+    if order.target().is_some_and(is_actor) {
+        return vec!["자신에게는 쓸 수 없습니다.".to_owned()];
+    }
     let done = match order {
         Order::Help => return order::help(),
         Order::Reports => list_reports(moderator).await,
