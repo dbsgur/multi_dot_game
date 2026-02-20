@@ -19,6 +19,8 @@ on_both_stores!(
     names_ids_and_passwords_are_checked_before_registering,
     closed_signups_still_let_guests_register,
     wrong_passwords_are_limited,
+    others_cannot_lock_the_owner_out_of_the_account,
+    the_owner_too_can_be_wrong_only_so_often,
 );
 
 async fn register(server: &Server, token: &str, id: &str) -> Response {
@@ -283,10 +285,6 @@ async fn wrong_passwords_are_limited(mut place: Place) {
         limited,
         "맞는 비밀번호인지도 알려 주지 않는다"
     );
-    // 탈퇴와 비밀번호 변경으로 피해 갈 수 없다.
-    let body = json!({ "password": PASSWORD });
-    let withdrawal = post(&server, "/api/withdraw", &token, body).await;
-    assert_eq!(withdrawal.error(), limited);
 
     login(&server, "neighbor", PASSWORD).await.token();
     assert_eq!(fail("neighbor").await, wrong);
@@ -301,5 +299,43 @@ async fn wrong_passwords_are_limited(mut place: Place) {
     let (mut client, _) = Client::join(&server, Via::WebSocket, &token).await;
     let still = |msg: &ServerMsg| matches!(msg, ServerMsg::Stats { .. }).then_some(());
     client.expect("Stats", still).await;
+    server.shutdown().await.unwrap();
+}
+
+async fn others_cannot_lock_the_owner_out_of_the_account(place: Place) {
+    let server = place.open().await;
+    let token = member(&server, "나그네", "traveler").await;
+    for _ in 0..10 {
+        let wrong = login(&server, "traveler", "틀린 비밀번호").await;
+        assert_eq!(wrong.error(), (401, "wrong_login".into()));
+    }
+    let locked = login(&server, "traveler", PASSWORD).await;
+    assert_eq!(locked.error(), (429, "login_limit".into()));
+
+    let body = json!({ "old": PASSWORD, "new": "another one" });
+    let changed = post(&server, "/api/password", &token, body).await;
+    let body = json!({ "password": "another one" });
+    let withdrawn = post(&server, "/api/withdraw", &changed.token(), body).await;
+    assert_eq!(withdrawn.status, 204);
+    server.shutdown().await.unwrap();
+}
+
+async fn the_owner_too_can_be_wrong_only_so_often(place: Place) {
+    let server = place.open().await;
+    let token = member(&server, "나그네", "traveler").await;
+    let ask = async |path: &str, password: &str| {
+        let body = json!({ "password": password, "old": password, "new": "another one" });
+        post(&server, path, &token, body).await.error()
+    };
+    let paths = ["/api/password", "/api/withdraw"];
+    for i in 0..10 {
+        let refused = ask(paths[i % 2], "틀린 비밀번호").await;
+        assert_eq!(refused, (401, "wrong_login".into()));
+    }
+    for path in paths {
+        let limited = (429, "login_limit".to_owned());
+        assert_eq!(ask(path, PASSWORD).await, limited, "{path}");
+    }
+    login(&server, "traveler", PASSWORD).await.token();
     server.shutdown().await.unwrap();
 }

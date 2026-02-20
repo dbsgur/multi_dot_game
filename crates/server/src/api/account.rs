@@ -18,7 +18,7 @@ use super::error::ApiError;
 use super::{bearer, finish};
 use crate::app::App;
 use crate::game::Command;
-use crate::limits::ClientKey;
+use crate::limits::{Claimant, ClientKey};
 use crate::moderation::ban_text;
 use crate::secret::Secret;
 use crate::store::{Created, NewAccount, Owner, PasswordHash, Registered, TokenHash, new_token};
@@ -260,15 +260,15 @@ async fn signed_in(app: &App, headers: &HeaderMap) -> Result<(TokenHash, Owner),
     Ok((token, owner.ok_or(ApiError::SIGNED_OUT)?))
 }
 
-/// 맞는지 확인한다. 틀린 횟수는 아이디와 주소마다 센다.
+/// 맞는지 확인한다. 틀린 횟수는 `claimant`와 주소마다 센다.
 async fn check_known(
     app: &App,
     client: ClientKey,
-    id: &str,
+    claimant: Claimant,
     password: Secret,
     known: Option<&PasswordHash>,
 ) -> Result<(), ApiError> {
-    let attempt = app.logins.begin(client, id, Instant::now());
+    let attempt = app.logins.begin(client, claimant, Instant::now());
     let attempt = attempt.ok_or(ApiError::LOGIN_LIMIT)?;
     if !app.passwords.verify(client, password, known).await? {
         attempt.failed();
@@ -290,7 +290,8 @@ async fn login(
         false => app.store.account(&id).await?,
     };
     let known = account.as_ref().map(|account| &account.password);
-    check_known(&app, peer.ip().into(), &id, password, known).await?;
+    let claimant = Claimant::Login(id);
+    check_known(&app, peer.ip().into(), claimant, password, known).await?;
     let account = account.ok_or(ApiError::WRONG_LOGIN)?;
     if let Some(ban) = &account.ban {
         return Err(ApiError::banned(ban_text(ban)));
@@ -329,10 +330,11 @@ async fn change_password(
     let (used, owner) = signed_in(&app, &headers).await?;
     let (id, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
     check_password(&id, &new)?;
-    check_known(&app, client, &id, old, Some(&known)).await?;
+    let character = owner.character;
+    let claimant = Claimant::Owner(character);
+    check_known(&app, client, claimant, old, Some(&known)).await?;
     let password = app.passwords.hash(client, new).await??;
 
-    let character = owner.character;
     finish(async move {
         let _turn = app.turn(character).await;
         let token = new_token()?;
@@ -363,12 +365,11 @@ async fn withdraw(
 ) -> Result<StatusCode, ApiError> {
     let Json(Withdrawal { password }) = body.map_err(|_| ApiError::BAD_REQUEST)?;
     let (_, owner) = signed_in(&app, &headers).await?;
-    let (id, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
-    check_known(&app, peer.ip().into(), &id, password, Some(&known)).await?;
+    let (_, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
+    let (character, name) = (owner.character, owner.name);
+    let claimant = Claimant::Owner(character);
+    check_known(&app, peer.ip().into(), claimant, password, Some(&known)).await?;
 
-    let Owner {
-        character, name, ..
-    } = owner;
     finish(async move {
         let _turn = app.turn(character).await;
         if !app.store.withdraw(character, &known).await? {

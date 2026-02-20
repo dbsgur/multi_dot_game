@@ -6,6 +6,8 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::store::CharacterId;
+
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// 비밀번호를 틀린 횟수를 세는 시간.
@@ -81,10 +83,16 @@ impl<K: Eq + Hash> Quota<K> {
     }
 
     pub fn give_back(&self, key: &K) {
-        if let Some(counts) = self.lock().counts.get_mut(key) {
-            for (_, used) in counts {
-                *used = used.saturating_sub(1);
-            }
+        let mut state = self.lock();
+        let Some(counts) = state.counts.get_mut(key) else {
+            return;
+        };
+        for (_, used) in counts.iter_mut() {
+            *used = used.saturating_sub(1);
+        }
+        // 센 것이 없으면 바로 잊는다. 처음 보는 이름을 계속 대서 표를 키울 수 없다.
+        if counts.iter().all(|&(_, used)| used == 0) {
+            state.counts.remove(key);
         }
     }
 
@@ -98,10 +106,19 @@ pub fn new_characters(per_hour: u32, per_day: u32) -> Quota<ClientKey> {
     Quota::new([(HOUR, per_hour), (DAY, per_day)])
 }
 
+/// 누구의 비밀번호를 확인하는지.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum Claimant {
+    /// 아이디만 댔다. 남일 수도 있고, 없는 아이디일 수도 있다.
+    Login(String),
+    /// 토큰으로 이미 확인된 본인. 따로 세므로 남이 많이 틀려도 막히지 않는다.
+    Owner(CharacterId),
+}
+
 /// 비밀번호를 틀릴 수 있는 횟수. 아이디 하나를 여러 곳에서 맞혀 보는 것과,
 /// 한 곳에서 여러 아이디를 맞혀 보는 것을 함께 막는다.
 pub struct LoginLimiter {
-    by_id: Quota<String>,
+    by_claimant: Quota<Claimant>,
     by_client: Quota<ClientKey>,
 }
 
@@ -110,31 +127,36 @@ pub struct LoginLimiter {
 pub struct LoginAttempt<'a> {
     limiter: &'a LoginLimiter,
     client: ClientKey,
-    id: String,
+    claimant: Claimant,
     failed: bool,
 }
 
 impl LoginLimiter {
     pub fn new(per_id: u32, per_client: u32) -> Self {
         Self {
-            by_id: Quota::new([(LOGIN_WINDOW, per_id)]),
+            by_claimant: Quota::new([(LOGIN_WINDOW, per_id)]),
             by_client: Quota::new([(LOGIN_WINDOW, per_client)]),
         }
     }
 
     /// 너무 많이 틀렸으면 `None`. 없는 아이디도 똑같이 센다.
-    pub fn begin(&self, client: ClientKey, id: &str, now: Instant) -> Option<LoginAttempt<'_>> {
+    pub fn begin(
+        &self,
+        client: ClientKey,
+        claimant: Claimant,
+        now: Instant,
+    ) -> Option<LoginAttempt<'_>> {
         if !self.by_client.take(client, now) {
             return None;
         }
-        if !self.by_id.take(id.to_owned(), now) {
+        if !self.by_claimant.take(claimant.clone(), now) {
             self.by_client.give_back(&client);
             return None;
         }
         Some(LoginAttempt {
             limiter: self,
             client,
-            id: id.to_owned(),
+            claimant,
             failed: false,
         })
     }
@@ -150,7 +172,7 @@ impl Drop for LoginAttempt<'_> {
     fn drop(&mut self) {
         if !self.failed {
             self.limiter.by_client.give_back(&self.client);
-            self.limiter.by_id.give_back(&self.id);
+            self.limiter.by_claimant.give_back(&self.claimant);
         }
     }
 }
@@ -266,15 +288,22 @@ mod tests {
         assert!(!quota.lock().counts.contains_key(&b), "지난 것은 잊는다");
     }
 
+    fn login(id: &str) -> Claimant {
+        Claimant::Login(id.to_owned())
+    }
+
+    /// 틀린다. 막혀 있으면 `false`.
+    fn fail(limiter: &LoginLimiter, client: ClientKey, claimant: Claimant, at: Instant) -> bool {
+        let attempt = limiter.begin(client, claimant, at);
+        attempt.map(LoginAttempt::failed).is_some()
+    }
+
     #[test]
     fn wrong_passwords_are_limited_by_id_and_by_address() {
         let limiter = LoginLimiter::new(2, 3);
         let (a, b) = (key("10.0.0.1"), key("10.0.0.2"));
         let start = Instant::now();
-        let fail = |client, id, at| {
-            let attempt = limiter.begin(client, id, at);
-            attempt.map(LoginAttempt::failed).is_some()
-        };
+        let fail = |client, id, at| fail(&limiter, client, login(id), at);
         assert!(fail(a, "hero", start));
         assert!(fail(b, "hero", start));
         assert!(!fail(b, "hero", start), "주소를 바꿔도 아이디로 막힌다");
@@ -288,15 +317,57 @@ mod tests {
     }
 
     #[test]
+    fn the_owner_is_counted_apart_from_strangers_but_not_from_the_address() {
+        let limiter = LoginLimiter::new(2, 3);
+        let (home, elsewhere) = (key("10.0.0.1"), key("10.0.0.2"));
+        let now = Instant::now();
+        let fail = |client, claimant| fail(&limiter, client, claimant, now);
+        assert!(fail(elsewhere, login("hero")));
+        assert!(fail(elsewhere, login("hero")));
+        assert!(!fail(elsewhere, login("hero")));
+
+        assert!(fail(home, Claimant::Owner(1)));
+        assert!(fail(home, Claimant::Owner(1)));
+        assert!(!fail(home, Claimant::Owner(1)), "본인도 한도가 있다");
+        assert!(fail(home, Claimant::Owner(2)));
+        assert!(!fail(home, login("other")), "주소는 함께 센다");
+    }
+
+    #[test]
+    fn counts_do_not_pile_up() {
+        let limiter = LoginLimiter::new(2, 10_000);
+        let (client, start) = (key("10.0.0.1"), Instant::now());
+        let remembered = || limiter.by_claimant.lock().counts.len();
+        for i in 0..1000 {
+            assert!(limiter.begin(client, Claimant::Owner(i), start).is_some());
+            assert!(
+                limiter
+                    .begin(client, login(&i.to_string()), start)
+                    .is_some()
+            );
+        }
+        assert_eq!(remembered(), 0, "틀리지 않은 것은 남기지 않는다");
+        assert!(limiter.by_client.lock().counts.is_empty());
+
+        for i in 0..1000 {
+            assert!(fail(&limiter, client, Claimant::Owner(i), start));
+        }
+        assert_eq!(remembered(), 1000);
+        let later = start + HOUR + LOGIN_WINDOW;
+        assert!(fail(&limiter, client, login("hero"), later));
+        assert_eq!(remembered(), 1, "지난 것은 잊는다");
+    }
+
+    #[test]
     fn right_passwords_are_not_counted_but_unfinished_ones_are() {
         let limiter = LoginLimiter::new(1, 9);
         let (client, now) = (key("10.0.0.1"), Instant::now());
         for _ in 0..5 {
-            assert!(limiter.begin(client, "hero", now).is_some());
+            assert!(limiter.begin(client, login("hero"), now).is_some());
         }
-        let checking = limiter.begin(client, "hero", now);
+        let checking = limiter.begin(client, login("hero"), now);
         assert!(checking.is_some());
-        assert!(limiter.begin(client, "hero", now).is_none());
+        assert!(limiter.begin(client, login("hero"), now).is_none());
     }
 
     #[test]
