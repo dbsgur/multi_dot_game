@@ -270,12 +270,12 @@ impl Writer {
         self.frame(frame.into()).await
     }
 
-    /// 우리 쪽 문제로 들여보내지 못했다. 따로 정해진 이유가 없어, 잠시 뒤 다시 접속하라는
-    /// 뜻이 같은 `SHUTDOWN`에 문구만 바꿔 보낸다.
+    /// 우리 쪽 문제로 들여보내지 못했다. 따로 정해진 이유가 없어, 브라우저가 저절로 다시
+    /// 접속하는 `SHUTDOWN`에 문구만 바꿔 보낸다.
     async fn login_failed(&mut self) {
         self.farewell(Goodbye {
             reason: kick::SHUTDOWN,
-            text: "지금은 캐릭터를 불러올 수 없습니다. 잠시 뒤 다시 접속해 주세요.".into(),
+            text: "지금은 캐릭터를 불러올 수 없습니다.".into(),
         })
         .await;
     }

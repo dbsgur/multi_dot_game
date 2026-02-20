@@ -100,7 +100,11 @@ async fn a_full_server_says_so() {
     let (_first, _) = Client::join(&server, Via::WebSocket, &a).await;
     let mut second = Client::connect(&server, Via::WebTransport).await;
     second.hello(&b).await;
-    assert_eq!(second.kicked().await, Some(kick::SERVER_FULL));
+    let (reason, text) = second.farewell().await.unwrap();
+    assert_eq!(
+        (reason, &*text),
+        (kick::SERVER_FULL, "서버가 가득 찼습니다.")
+    );
     server.shutdown().await.unwrap();
 }
 
@@ -115,7 +119,11 @@ async fn shutting_down_tells_everyone() {
     let started = std::time::Instant::now();
     let stop = tokio::spawn(server.shutdown());
     for client in &mut clients {
-        assert_eq!(client.kicked().await, Some(kick::SHUTDOWN));
+        let (reason, text) = client.farewell().await.unwrap();
+        assert_eq!(
+            (reason, &*text),
+            (kick::SHUTDOWN, "서버를 다시 시작합니다.")
+        );
     }
     drop(clients);
     stop.await.unwrap().unwrap();

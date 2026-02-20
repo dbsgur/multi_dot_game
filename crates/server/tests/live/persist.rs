@@ -368,7 +368,7 @@ async fn survive(outage: Outage) {
             _ => None,
         })
         .await;
-    assert!(text.contains("캐릭터를 불러올 수 없습니다"), "{text}");
+    assert_eq!(text, "지금은 캐릭터를 불러올 수 없습니다.");
     assert!(
         asked.elapsed() < Duration::from_secs(6),
         "{:?}",

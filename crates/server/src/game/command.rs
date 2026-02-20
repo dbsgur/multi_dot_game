@@ -114,6 +114,8 @@ pub struct Goodbye {
     pub text: Cow<'static, str>,
 }
 
+/// 서버가 꽉 찼거나 다시 시작하는 것처럼 저절로 풀리는 일이면 이유만 적는다.
+/// 브라우저가 저절로 다시 접속하고 있다고 뒤에 붙인다.
 impl From<u8> for Goodbye {
     fn from(reason: u8) -> Self {
         let text = match reason {
@@ -121,8 +123,8 @@ impl From<u8> for Goodbye {
             kick::VERSION => "새 버전이 나왔습니다. 새로고침해 주세요.",
             kick::REPLACED => "다른 곳에서 접속해 이 접속을 끊었습니다.",
             kick::RATE_LIMIT => "요청을 너무 많이 보내 접속을 끊었습니다.",
-            kick::SERVER_FULL => "서버가 가득 찼습니다. 잠시 뒤 다시 시도해 주세요.",
-            kick::SHUTDOWN => "서버를 다시 시작합니다. 잠시 뒤 다시 접속해 주세요.",
+            kick::SERVER_FULL => "서버가 가득 찼습니다.",
+            kick::SHUTDOWN => "서버를 다시 시작합니다.",
             kick::SLOW => "네트워크가 느려 접속이 끊어졌습니다.",
             kick::DELETED => "탈퇴했습니다. 캐릭터와 계정을 모두 지웠습니다.",
             _ => "접속이 끊어졌습니다.",

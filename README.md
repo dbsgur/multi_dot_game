@@ -5,7 +5,10 @@
 
 - [구조](docs/architecture.md)
 - [게임 규칙](docs/game-rules.md)
+- [무기, 스킬, 전념, 보상 나누기](docs/weapons.md)
+- [가입, 첫 안내, 신고와 차단, 운영자](docs/accounts.md)
 - [전투와 저장 규약](docs/combat.md)
+- [무엇을 왜 정했는지](docs/planning-log.md)
 - [관문 기록](docs/gates.md)
 - [에셋과 라이선스](docs/assets.md)
 
