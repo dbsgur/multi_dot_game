@@ -239,6 +239,30 @@ describe('보스', () => {
     expect(far.self!.hurtAt).toBeGreaterThan(2000);
   });
 
+  it('내가 때렸을 때만 번쩍이고, 남이 때리면 체력만 준다', () => {
+    const world = worldWith(Katana, visitor(8), boss(1));
+    receive(world, 2000, hit(8, BOSS_ID, 90), hit(8, BOSS_ID, 80, HitKind.Skill));
+    expect(monsterOf(world, BOSS_ID)).toMatchObject({ hpPct: 80, hurtAt: -Infinity });
+    receive(world, 3000, hit(ME, BOSS_ID, 70));
+    expect(monsterOf(world, BOSS_ID)).toMatchObject({ hpPct: 70, hurtAt: 3000 });
+  });
+
+  it('보이지 않는 사람이 때린 것과 틱마다 오는 체력은 막대만 바꾼다', () => {
+    const world = worldWith(Katana, boss(1));
+    const summary = (hp_pct: number): ServerMsg => ({
+      type: 'Hit', src: BOSS_ID, dst: BOSS_ID, amount: 0, kind: HitKind.Heal, hp_pct,
+    });
+    const hpAfter = (blow: ServerMsg) => {
+      receive(world, 2000, blow);
+      return monsterOf(world, BOSS_ID).hpPct;
+    };
+    expect(hpAfter(summary(64))).toBe(64);
+    expect(hpAfter(hit(999, BOSS_ID, 63, HitKind.Skill))).toBe(63);
+    expect(hpAfter(hit(999, BOSS_ID, 62))).toBe(62);
+    expect([texts(world), kinds(world)]).toEqual([[], []]);
+    expect(monsterOf(world, BOSS_ID).hurtAt).toBe(-Infinity);
+  });
+
   it('내려칠 자리는 예고한 시간이 지나면 터지고, 그 전에 쓰러지면 아무 일도 없다', () => {
     const world = worldWith(Katana, boss(2));
     receive(world, 2000, slam(3), slam(2));

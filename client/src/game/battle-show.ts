@@ -74,6 +74,9 @@ export class BattleShow {
       else if (victim && attacker?.kind === 'self') this.write(victim, `${amount}`, 'ticked', now);
       return;
     }
+    const onBoss = victim?.kind === 'monster' && victim.key === BOSS.key;
+    // 보이지 않는 사람들이 때린 것까지 그리면 보스가 그림에 파묻힌다.
+    if (onBoss && !attacker) return;
     let landsAt = now;
     if (kind === HitKind.Skill) landsAt = this.skillHit(attacker, victim, now);
     else if (attacker && victim) landsAt = this.blow(attacker, victim, now);
@@ -82,7 +85,8 @@ export class BattleShow {
       if (victim.kind === 'self') this.write(victim, `막음 ${amount}`, 'blocked', landsAt);
       return;
     }
-    victim.hurtAt = landsAt;
+    // 여럿이 함께 때리므로, 남이 때렸을 때도 번쩍이면 보스가 내내 하얗다.
+    if (!onBoss || attacker?.kind === 'self') victim.hurtAt = landsAt;
     if (victim.kind === 'self') this.write(victim, `-${amount}`, 'taken', landsAt);
     else if (attacker?.kind === 'self') {
       if (kind === HitKind.Skill) this.write(victim, `${amount}!`, 'strong', landsAt);
