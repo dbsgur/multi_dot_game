@@ -157,6 +157,71 @@ fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
     assert_eq!(stranded.kinds(), [Violation::BadLeap]);
 }
 
+/// 나무 염주. 이것을 든 3레벨은 마력 54, 4레벨은 59다.
+const BEADS: u8 = 49;
+
+/// `weapon`을 든 3레벨이 몬스터를 잡아 레벨이 오르고 마력이 `mp`에서 `left`가 됐다.
+/// `fallen`은 잡기 몇 틱 앞에 쓰러졌는지다. 0이면 같은 틱이고, 살아 있으면 `None`.
+fn leveled(weapon: u8, mp: u16, fallen: Option<u32>, left: u16) -> Vec<Violation> {
+    let level = |level| {
+        let mut truth = Truth::new(level);
+        truth.items[0].item = weapon;
+        truth.hp = RULES.ability(level, &truth.items).unwrap().max_hp;
+        truth
+    };
+    let (before, after) = (level(3), level(4));
+    let mut me = Me::at(
+        FIELD,
+        Truth {
+            mp,
+            exp: 179,
+            ..before
+        },
+    );
+    let paid = [reward(29, 8), ServerMsg::LevelUp { id: ME, level: 4 }];
+    let fall = [hurt(999), death(ME)];
+    let msgs = match fallen {
+        None => paid.to_vec(),
+        Some(0) => [fall, paid].concat(),
+        Some(_) => {
+            me.then(1, &fall, |t| (t.hp, t.exp) = (0, 171));
+            paid.to_vec()
+        }
+    };
+    let (hp, exp) = match fallen {
+        None => (after.hp, 28),
+        Some(_) => (0, 20),
+    };
+    me.then(fallen.unwrap_or(1).max(1), &msgs, |t| {
+        *t = Truth {
+            hp,
+            exp,
+            mp: left,
+            gold: 8,
+            ..after
+        }
+    });
+    me.kinds()
+}
+
+#[test]
+fn a_level_fills_the_mana_of_the_living() {
+    assert_eq!(leveled(GLAIVE, 0, None, 46), []);
+    assert_eq!(leveled(GLAIVE, 0, None, 0), WRONG);
+    assert_eq!(leveled(BEADS, 27, None, 27), WRONG);
+}
+
+#[test]
+fn the_dead_wait_for_revival_to_be_filled() {
+    assert_eq!(leveled(GLAIVE, 0, Some(5), 0), []);
+    assert_eq!(leveled(BEADS, 27, Some(5), 27), []);
+    assert_eq!(leveled(BEADS, 27, Some(5), 59), WRONG);
+    // 쓰러지는 틱에 올랐으면 무엇이 먼저였는지 모른다.
+    assert_eq!(leveled(BEADS, 27, Some(0), 27), []);
+    assert_eq!(leveled(BEADS, 27, Some(0), 59), []);
+    assert_eq!(leveled(BEADS, 27, Some(0), 40), WRONG);
+}
+
 #[test]
 fn the_dead_neither_walk_nor_get_hurt() {
     let mut me = Me::fighting();

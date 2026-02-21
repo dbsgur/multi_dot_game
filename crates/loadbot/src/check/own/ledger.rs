@@ -46,7 +46,7 @@ impl Own<'_> {
         let detail = || format!("tick {tick}, {before:?} → {now:?}, {causes:?}");
         out.check(
             causes.explain_hp(&before, &now, was_dead, rules)
-                && causes.explain_mp(&before, &now, rules),
+                && causes.explain_mp(&before, &now, was_dead, rules),
             kind(Violation::UnexplainedVitals),
             detail,
         );

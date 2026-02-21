@@ -166,10 +166,27 @@ impl Causes {
         now.hp > 0 && (low..=high).contains(&now.hp)
     }
 
-    pub fn explain_mp(&self, before: &OwnStats, now: &OwnStats, rules: &Rules) -> bool {
+    pub fn explain_mp(
+        &self,
+        before: &OwnStats,
+        now: &OwnStats,
+        was_dead: bool,
+        rules: &Rules,
+    ) -> bool {
         if self.revived {
             return now.mp == now.max_mp;
         }
+        if self.level_up.is_none() {
+            return self.explain_kept_mp(before, now, rules);
+        }
+        // 쓰러져 있을 때 오른 레벨은 부활하면서 채운다. 이 틱에 쓰러졌으면 무엇이 먼저였는지 모른다.
+        let least = now.max_mp.saturating_sub(self.spent);
+        let filled = !was_dead && (least..=now.max_mp).contains(&now.mp);
+        filled || (was_dead || self.died) && self.explain_kept_mp(before, now, rules)
+    }
+
+    /// 레벨이 올라 채워진 것이 아닐 때의 마력.
+    fn explain_kept_mp(&self, before: &OwnStats, now: &OwnStats, rules: &Rules) -> bool {
         let max = self.geared.map_or(before.max_mp, |(_, mp)| mp);
         let start = match self.geared {
             Some(_) => rescaled(before.mp, before.max_mp, max),
@@ -177,16 +194,12 @@ impl Causes {
         };
         let (low, high) = self.drink(1, start, max, rules);
         let high = add(high, self.natural(max), max);
-        let filled = self.mana || self.level_up.is_some();
-        let low = match self.level_up {
-            Some(_) => now.max_mp.saturating_sub(self.spent),
-            None => low.saturating_sub(self.spent),
+        let low = low.saturating_sub(self.spent);
+        let high = match self.mana {
+            true => Some(now.max_mp),
+            false => high.checked_sub(self.spent),
         };
-        let Some(high) = high.checked_sub(self.spent).or(filled.then_some(0)) else {
-            return false;
-        };
-        let high = if filled { now.max_mp } else { high };
-        (low..=high).contains(&now.mp)
+        high.is_some_and(|high| (low..=high).contains(&now.mp))
     }
 
     /// 물약(0은 체력, 1은 마력)을 마신 뒤의 범위.
