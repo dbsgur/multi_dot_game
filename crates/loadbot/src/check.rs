@@ -1,6 +1,7 @@
 //! 서버가 프로토콜의 약속과 게임 규칙을 지키는지 봇마다 검사한다. 여기서 나온 위반은 모두 서버 버그다.
 
 mod audit;
+mod boss;
 mod effects;
 mod fight;
 mod focus;
@@ -69,7 +70,7 @@ violations! {
     TooSoon => "공격 간격이나 재사용 대기가 끝나기 전의 공격",
     BadStatus => "스킬로 설명되지 않는 상태 효과",
     HeldAttack => "기절하거나 얼어붙은 몬스터의 공격",
-    BadBoss => "보스의 체력이나 점수가 규칙과 다름",
+    BadBoss => "보스의 체력, 점수, 남은 시간, 소식, 내려치기가 규칙과 다름",
     MissingStats => "내 값이 바뀌었는데 Stats가 오지 않음",
     BadStats => "Stats가 레벨, 장비, 버프로 계산한 능력치와 다름",
     LostProgress => "레벨이나 경험치가 이유 없이 바뀜",

@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use crate::map::Pos;
 
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
+use monster::Share;
 pub use monster::{Boss, MonsterKind, Prize, damage};
 pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, Shape, Skill, is_capped};
 
@@ -40,8 +41,7 @@ pub struct Rules {
     skills: Vec<Skill>,
     /// 보스를 뺀 몬스터. 약한 것부터.
     monsters: Vec<MonsterKind>,
-    /// 몬스터의 레벨이 내 레벨보다 이만큼 넘게 높으면 그만큼으로만 보상한다.
-    level_gap: u8,
+    share: Share,
 }
 
 impl Rules {
@@ -61,10 +61,6 @@ impl Rules {
             boss: Boss,
             share: Share,
             monsters: Vec<MonsterKind>,
-        }
-        #[derive(Deserialize)]
-        struct Share {
-            level_gap: u8,
         }
         let bag: Items = read(include_str!("../../../shared/data/items.json"), "items")?;
         let Skills { skills } = read(include_str!("../../../shared/data/skills.json"), "skills")?;
@@ -86,7 +82,7 @@ impl Rules {
             items: bag.items,
             skills,
             monsters,
-            level_gap: share.level_gap,
+            share,
         })
     }
 }

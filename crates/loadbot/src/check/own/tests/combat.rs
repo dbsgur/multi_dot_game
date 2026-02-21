@@ -186,3 +186,18 @@ fn a_blow_between_two_blessings_is_not_measured() {
     me.next(150, &[skill_fx(5, 57), strike(12), renewed, stats]);
     assert_eq!(me.kinds(), []);
 }
+
+#[test]
+fn help_is_paid_only_when_it_is_worth_more_than_the_blows() {
+    let paid = |exp, gold, help| {
+        let mut me = Me::at(FIELD, Truth::new(3));
+        me.then(1, &[ServerMsg::Reward { exp, gold, help }], |t| {
+            (t.exp, t.gold) = (exp, gold);
+        });
+        me.kinds()
+    };
+    // 2레벨 몬스터는 경험치 11에 골드 2~4. 도운 몫은 절반까지다.
+    assert_eq!(paid(6, 2, true), []);
+    assert_eq!(paid(11, 3, false), []);
+    assert_eq!(paid(11, 3, true), [Violation::BadReward], "혼자 다 잡음");
+}

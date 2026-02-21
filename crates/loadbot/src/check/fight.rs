@@ -2,18 +2,20 @@
 
 use protocol::{ServerMsg, hit_kind, status};
 
+use super::boss::BossTurn;
 use super::effects::{Heard, Reasons};
 use super::seen::Body;
 use super::view::View;
 use super::{Findings, Violation};
-use crate::rules::{MAX_LEVEL, TICK_MS, distance, ticks};
+use crate::rules::{MAX_LEVEL, ticks};
 
 /// 프레임 하나에서 본 것.
 #[derive(Default)]
 pub struct Fight {
     order: u8,
     /// 접속하자마자 받는 것은 순서가 따로 있다.
-    joining: bool,
+    pub joining: bool,
+    pub boss: BossTurn,
     /// 스킬을 쓴 사람과 그 스킬.
     pub casts: Vec<(u16, u8)>,
     /// 이 프레임에 보이게 된 대상.
@@ -155,11 +157,19 @@ impl View<'_> {
                 fight.fallen.push(dst);
             }
         }
+        // 살아 있는 보스가 맞은 것은 때린 사람이 보일 때만 온다. 모두가 한 보스를 때리기 때문이다.
+        let on_boss = self.is_boss(dst);
         out.check(
-            self.sees(dst) || self.sees(src),
+            self.sees(src) || self.sees(dst) && (!on_boss || hp_pct == 0),
             Violation::UnseenCombat,
             detail,
         );
+        out.check(!fight.boss.shown, Violation::BadBoss, || {
+            format!("tick {tick}, 보스의 체력을 알린 뒤에 {msg:?}")
+        });
+        if on_boss {
+            self.boss_hit(tick, msg, fight, out);
+        }
         let heals = kind == hit_kind::HEAL;
         let from_monster = self.seen.get(&src).is_some_and(|s| !s.body.is_player());
         let to_monster = self.seen.get(&dst).is_some_and(|s| !s.body.is_player());
@@ -311,9 +321,7 @@ impl View<'_> {
             casts: &fight.casts,
             hidden: !self.sees(heard.src),
             entered: fight.entered.contains(&id),
-            on_boss: self
-                .monster(id)
-                .is_some_and(|(kind, _)| self.rules.is_boss(kind)),
+            on_boss: self.is_boss(id),
             mine: None,
         };
         let rules = self.rules;
@@ -407,6 +415,7 @@ impl View<'_> {
 
     /// 프레임이 끝난 뒤에도 짝을 찾지 못한 것을 알린다.
     pub(super) fn settle_fight(&self, tick: u32, fight: Fight, out: &mut Findings) {
+        self.settle_boss(tick, &fight, out);
         for id in fight.fallen {
             out.add(
                 Violation::DeathMismatch,
@@ -420,45 +429,6 @@ impl View<'_> {
                 || format!("tick {tick}, 보이지 않는 {src}의 스킬 {skill}"),
             );
         }
-    }
-
-    pub(super) fn check_slam(&self, tick: u32, msg: &ServerMsg, out: &mut Findings) {
-        let &ServerMsg::Slam { radius, ms, .. } = msg else {
-            return;
-        };
-        let rules = &self.rules.boss;
-        let ok = u32::from(ms) == rules.slam_warning_ticks * TICK_MS && radius <= rules.slam_radius;
-        out.check(ok, Violation::BadBoss, || format!("tick {tick}, {msg:?}"));
-    }
-
-    /// 모두에게 1초마다 오는 보스의 상태가 화면의 보스와 같은지 본다.
-    pub(super) fn boss_state(&self, tick: u32, msg: &ServerMsg, out: &mut Findings) {
-        let &ServerMsg::Boss {
-            id,
-            x,
-            y,
-            hp,
-            max_hp,
-            ..
-        } = msg
-        else {
-            return;
-        };
-        let rules = &self.rules.boss;
-        let mut ok = (1..=max_hp).contains(&hp)
-            && rules.hp_fits(max_hp, u16::MAX.into())
-            && distance((x, y), rules.altar()) <= rules.roam_radius;
-        if let Some(seen) = self.seen.get(&id) {
-            let percent = (u64::from(hp) * 100 / u64::from(max_hp.max(1))).max(1);
-            ok &= !seen.body.is_player()
-                && u64::from(seen.hp_pct) == percent
-                // 이번 틱의 걸음은 뒤에 온다.
-                && (self.lossy || distance(seen.at, (x, y)) <= 1);
-        }
-        out.check(ok, Violation::BadBoss, || {
-            let shown = self.seen.get(&id).map(|seen| (seen.at, seen.hp_pct));
-            format!("tick {tick}, 화면의 (자리, 체력%) {shown:?}, {msg:?}")
-        });
     }
 }
 

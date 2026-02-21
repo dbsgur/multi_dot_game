@@ -2,15 +2,16 @@
 
 use std::collections::HashMap;
 
-use protocol::{Move, ServerMsg, boss_state, channel, dir, player_flag};
+use protocol::{Move, ServerMsg, channel, dir, player_flag};
 
+use super::boss::Lair;
 use super::effects::{Effects, Heard};
 use super::fight::Fight;
 use super::rhythm::Rhythm;
 use super::seen::{Beast, Body, Person, Seen};
 use super::{Finding, Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MAX_LEVEL, MonsterKind, Rules, Shape, in_town, ticks};
+use crate::rules::{MAX_LEVEL, MonsterKind, Rules, Shape, in_town};
 
 pub const PLAYER_CAP: usize = 50;
 pub const MONSTER_CAP: usize = 64;
@@ -18,6 +19,8 @@ pub const MONSTER_CAP: usize = 64;
 const MAX_DATAGRAM: usize = 1100;
 /// 이보다 오래된 데이터그램은 근거가 남아 있지 않아 판정하지 않는다.
 const JUDGE_TICKS: u32 = 100;
+/// 운영자 공지의 이름. 보스 소식에는 이름이 없다.
+const NOTICE_NAME: &str = "공지";
 /// 죽은 몬스터의 번호가 이 안에 다시 쓰이면 안 된다. 번호는 6만 개쯤 남아 있고 가장 오래된 것부터 쓴다.
 const DEAD_ID_TICKS: u32 = 600;
 
@@ -55,8 +58,7 @@ pub struct View<'a> {
     early: Vec<(u32, u16)>,
     doubts: Vec<Doubt>,
     pub(super) players: usize,
-    /// 보스가 바닥에 표시한 내려치기: 자리, 반지름, 내려치는 tick.
-    slam: Option<(Pos, u8, u32)>,
+    pub(super) boss: Lair,
 }
 
 impl<'a> View<'a> {
@@ -72,7 +74,7 @@ impl<'a> View<'a> {
             early: Vec::new(),
             doubts: Vec::new(),
             players: 0,
-            slam: None,
+            boss: Lair::default(),
         }
     }
 
@@ -190,12 +192,6 @@ impl<'a> View<'a> {
         })
     }
 
-    /// 곧 내려칠 자리와 반지름.
-    pub fn slam(&self) -> Option<(Pos, u8)> {
-        let (at, radius, lands_at) = self.slam?;
-        (self.tick <= lands_at).then_some((at, radius))
-    }
-
     /// 가까이 있어도 보이지 않는 사람이 있을 수 있는지. 목록은 0.5초에 한 번만 다시 계산되므로
     /// 몇 명이 막 나가 가득 차지 않았어도 그렇게 본다.
     pub(super) fn is_crowded(&self) -> bool {
@@ -218,7 +214,10 @@ impl<'a> View<'a> {
 
     fn message(&mut self, tick: u32, msg: &ServerMsg, fight: &mut Fight, out: &mut Findings) {
         match msg {
-            ServerMsg::Welcome { self_id, .. } => self.self_id = Some(*self_id),
+            ServerMsg::Welcome { self_id, .. } => {
+                self.self_id = Some(*self_id);
+                self.join(tick);
+            }
             _ if self.self_id.is_none() => {}
             ServerMsg::EnterPlayer { id, .. } | ServerMsg::EnterMonster { id, .. } => {
                 fight.entered.push(*id);
@@ -268,13 +267,19 @@ impl<'a> View<'a> {
             &ServerMsg::Death { id } => self.death(tick, id, fight, out),
             &ServerMsg::LevelUp { id, level } => self.level_up(tick, id, level, out),
             &ServerMsg::Weapon { id, item } => self.weapon(tick, id, item, out),
-            &ServerMsg::Slam { x, y, radius, ms } => {
-                let lands_at = tick + ticks(ms.into());
-                self.slam = Some(((x, y), radius, lands_at));
-                self.check_slam(tick, msg, out);
-            }
-            ServerMsg::Boss { state, .. } if *state == boss_state::ALIVE => {
-                self.boss_state(tick, msg, out);
+            ServerMsg::Slam { .. } => self.mark_slam(tick, msg, out),
+            ServerMsg::Boss { .. } => self.boss_state(tick, msg, fight, out),
+            ServerMsg::Chat {
+                channel: channel::NOTICE,
+                name,
+                ..
+            } => {
+                fight.boss.news += u32::from(name.is_empty());
+                out.check(
+                    name.is_empty() || name == NOTICE_NAME,
+                    Violation::BadChat,
+                    || format!("tick {tick}, 공지의 이름 {name}"),
+                );
             }
             ServerMsg::Chat {
                 channel: channel::SAY,

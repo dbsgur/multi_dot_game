@@ -3,7 +3,7 @@
 mod blows;
 mod ledger;
 
-use protocol::{ClientMsg, ServerMsg, boss_state, slot};
+use protocol::{ClientMsg, ServerMsg, boss_state, channel, slot};
 use tokio::time::Instant;
 
 use super::effects::{Effects, Heard};
@@ -17,7 +17,7 @@ use super::vitals::{Causes, OwnStats};
 use super::{Findings, Violation};
 use crate::map::Pos;
 use crate::rules::{
-    CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Weapon, in_town, ticks,
+    CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Weapon, distance, in_town, ticks,
 };
 
 pub struct Own<'a> {
@@ -38,6 +38,8 @@ pub struct Own<'a> {
     blocks: Blocks,
     /// 보스와 함께 싸운 점수.
     points: u8,
+    /// 마지막으로 점수를 얻은 tick.
+    scored: Option<u32>,
     /// 물약 두 가지와 무기 교체를 다시 할 수 있는 때.
     ready: [(u8, u32); 3],
 }
@@ -61,6 +63,9 @@ struct Notes {
     rewards: Vec<(u32, u32, bool)>,
     /// 이 프레임에 가장 많았던 보스 점수.
     points: u8,
+    /// 보스 점수를 잃었는지와, 나에게만 보이는 안내를 받았는지.
+    lost_points: bool,
+    told: bool,
     focus: Option<(Vec<u8>, u8)>,
     rejects: Vec<u8>,
 }
@@ -82,6 +87,7 @@ impl<'a> Own<'a> {
             focus: Focus::default(),
             blocks: Blocks::default(),
             points: 0,
+            scored: None,
             ready: [SWAP, HP_POTION, MP_POTION].map(|id| (id, 0)),
         }
     }
@@ -175,6 +181,9 @@ impl<'a> Own<'a> {
             self.message(tick, msg, view, &mut notes, out);
         }
         self.check_casts(tick, &notes, out);
+        out.check(!notes.lost_points || notes.told, Violation::BadBoss, || {
+            format!("tick {tick}, 안내 없이 보스 점수를 잃음")
+        });
         if notes.joining {
             self.start(msgs, out);
         } else if let Some(before) = self.stats {
@@ -278,22 +287,45 @@ impl<'a> Own<'a> {
             ServerMsg::Enhanced { uid, ok, plus } => notes.trade.enhanced = Some((uid, ok, plus)),
             ServerMsg::Focus { ref counts, band } => notes.focus = Some((counts.clone(), band)),
             ServerMsg::BossPoints { points, need } => {
-                let next = points == 0 || points == self.points + 1 || notes.joining;
-                let ok = next && points <= need && need == self.rules.boss.points_needed;
+                notes.lost_points |= points == 0;
+                // 오랫동안 아무도 싸우지 않으면 점수를 잃는다.
+                let rested = |at| tick >= at + self.rules.boss.reset_ticks;
+                let next = match points {
+                    0 => view.may_start_over(tick) && self.scored.is_none_or(rested),
+                    _ => points == self.points + 1,
+                };
+                let ok = (next || notes.joining)
+                    && points <= need
+                    && need == self.rules.boss.points_needed;
                 out.check(ok, Violation::BadBoss, || {
-                    format!("tick {tick}, {}점 다음에 {msg:?}", self.points)
+                    let (before, scored) = (self.points, self.scored);
+                    format!("tick {tick}, {scored:?}에 얻은 {before}점 다음에 {msg:?}")
                 });
                 self.points = points;
+                self.scored = (points > 0 && !notes.joining).then_some(tick);
                 notes.points = notes.points.max(points);
             }
             // 보스가 없어지면 점수도 없어진다.
-            ServerMsg::Boss { state, .. } if state == boss_state::WAITING => self.points = 0,
+            ServerMsg::Boss { state, .. } if state == boss_state::WAITING => {
+                (self.points, self.scored) = (0, None);
+            }
+            ServerMsg::Slam { .. } => {
+                let away = distance(self.at, self.rules.boss.altar());
+                out.check(
+                    view.boss().is_some() || away <= self.rules.boss.arena_radius,
+                    Violation::BadBoss,
+                    || format!("tick {tick}, 제단에서 {away}칸, 보이지 않는 보스의 {msg:?}"),
+                );
+            }
             ServerMsg::Blocked { ref names } if !notes.joining => {
                 self.blocks.told(tick, names, out);
             }
             ServerMsg::Chat {
                 channel, ref name, ..
-            } => self.blocks.chat(tick, channel, name, out),
+            } => {
+                notes.told |= channel == channel::SYSTEM;
+                self.blocks.chat(tick, channel, name, out);
+            }
             ServerMsg::Reject { code } => notes.rejects.push(code),
             _ => {}
         }

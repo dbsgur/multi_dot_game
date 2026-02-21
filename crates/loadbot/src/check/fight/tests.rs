@@ -1,10 +1,8 @@
-use protocol::boss_state;
 use protocol::hit_kind::*;
 use protocol::status::{BURN, FREEZE, HASTE, STUN};
 
 use super::*;
 use crate::check::testing::*;
-use crate::rules::tests::RULES;
 
 /// 나무 지팡이를 든 30레벨인 사람. 스킬 41은 화염구(화상), 44는 얼리기, 46부터는 전념 스킬.
 fn mage(id: u16) -> ServerMsg {
@@ -218,41 +216,4 @@ fn levels_of_others_only_go_up() {
     assert_eq!(s.kinds(), []);
     s.stream(4, &[ServerMsg::LevelUp { id: 2, level: 3 }]);
     assert_eq!(s.kinds(), [Violation::LostProgress]);
-}
-
-#[test]
-fn the_boss_seen_is_the_boss_announced() {
-    let (x, y) = RULES.boss.altar();
-    let state = |x, hp| ServerMsg::Boss {
-        state: boss_state::ALIVE,
-        next_in: 0,
-        id: 9,
-        x,
-        y,
-        hp,
-        max_hp: 14_140,
-    };
-    let enter = ServerMsg::EnterMonster {
-        id: 9,
-        kind: RULES.boss.kind.id,
-        x,
-        y,
-        dir: 0,
-        hp_pct: 50,
-    };
-    let one = |msg| {
-        let mut s = Session::new();
-        s.stream(2, std::slice::from_ref(&enter));
-        s.stream(3, &[msg]);
-        s.kinds()
-    };
-    let wrong = [Violation::BadBoss];
-    assert_eq!(one(state(x, 7_100)), []);
-    assert_eq!(one(state(x + 2, 7_100)), wrong, "다른 자리");
-    assert_eq!(one(state(x, 9_000)), wrong, "다른 체력");
-    assert_eq!(one(state(x, 0)), wrong, "죽은 보스");
-    let slam = |radius, ms| ServerMsg::Slam { x, y, radius, ms };
-    assert_eq!(one(slam(3, 1500)), []);
-    assert_eq!(one(slam(4, 1500)), wrong);
-    assert_eq!(one(slam(3, 500)), wrong);
 }

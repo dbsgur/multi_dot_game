@@ -6,6 +6,7 @@ use crate::check::testing::{ME, death, hit, monster_at, put, skill_fx, teleport,
 use crate::rules::tests::RULES;
 use crate::rules::{HP_POTION, SWAP, exp_need};
 
+mod boss;
 mod combat;
 mod vitals;
 
@@ -255,38 +256,4 @@ fn a_deal_may_be_refused_only_for_a_reason() {
     assert_eq!(refused(&mut calm, reject::INVENTORY_FULL), wrong);
     assert_eq!(refused(&mut Me::fighting(), reject::IN_COMBAT), []);
     assert_eq!(refused(&mut Me::fighting(), reject::OUT_OF_RANGE), []);
-}
-
-#[test]
-fn the_boss_pays_those_who_fought_long_enough_with_gear() {
-    let points = |points| ServerMsg::BossPoints { points, need: 6 };
-    let raid = |upto: u8, loot: bool| {
-        let mut me = Me::at(FIELD, Truth::new(20));
-        for point in 1..=upto {
-            me.next(60, &[points(point)]);
-        }
-        assert_eq!(me.kinds(), []);
-        let mut msgs = vec![reward(2000, 2000)];
-        if loot {
-            let found = ItemStack {
-                uid: 2,
-                item: 3,
-                plus: 0,
-                slot: slot::BAG,
-            };
-            me.truth.items.push(found);
-            msgs.extend([me.truth.list(), ServerMsg::Loot { uid: 2, item: 3 }]);
-        }
-        me.then(1, &msgs, |t| (t.exp, t.gold) = (2000, 2000));
-        me.kinds()
-    };
-    assert_eq!(raid(6, true), []);
-    assert_eq!(raid(5, true), [Violation::BadBoss]);
-    assert_eq!(raid(6, false), [Violation::BadBoss]);
-
-    let mut me = Me::at(FIELD, Truth::new(20));
-    me.next(1, &[points(2)]);
-    me.next(1, &[points(0)]);
-    me.next(1, &[ServerMsg::BossPoints { points: 1, need: 5 }]);
-    assert_eq!(me.kinds(), [Violation::BadBoss; 2]);
 }

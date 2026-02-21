@@ -138,7 +138,7 @@ impl Fake {
         self.monster(id, RULES.boss.kind.id, (x, y));
         self.tell(&ServerMsg::Boss {
             state: boss_state::ALIVE,
-            next_in: 0,
+            next_in: 600,
             id,
             x,
             y,

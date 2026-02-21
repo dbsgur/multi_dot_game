@@ -43,6 +43,12 @@ impl Own<'_> {
         if !heals {
             self.hurt = Some(tick);
         }
+        // 보이지 않는 보스에게는 표시해 둔 내려치기만 맞는다.
+        out.check(
+            !view.is_hidden_boss(src) || view.is_slammed(tick, self.at),
+            Violation::BadBoss,
+            || format!("tick {tick}, {:?}에서 표시 없이 {msg:?}", self.at),
+        );
         if kind == hit_kind::NORMAL {
             let expected = self.expected_wound(tick, src, view, notes);
             out.check(
@@ -50,7 +56,8 @@ impl Own<'_> {
                 Violation::WrongDamage,
                 || {
                     let def = self.stats.map(|stats| stats.def);
-                    format!("tick {tick}, 내 방어력 {def:?}, {msg:?}")
+                    let slammed = view.is_slammed(tick, self.at);
+                    format!("tick {tick}, 내 방어력 {def:?}, 내려칠 자리 {slammed}, {msg:?}")
                 },
             );
         }
@@ -83,13 +90,14 @@ impl Own<'_> {
         let now = notes.now.unwrap_or(before);
         let defs = before.def.min(now.def)..=before.def.max(now.def);
         let mut powers = vec![kind.atk];
-        if self.rules.is_boss(kind) {
+        if self.rules.is_boss(kind) && view.is_slammed(tick, self.at) {
             powers.push(self.rules.boss.slam_atk);
         }
         let mut wounds = Vec::new();
         for power in powers {
             let atks = effects.scaled(power, status::ATK_UP, status::ATK_DOWN, tick);
-            wounds.extend(damage(*atks.start(), *defs.end())..=damage(*atks.end(), *defs.start()));
+            let least = self.rules.wound(kind, *atks.start(), *defs.end());
+            wounds.extend(least..=self.rules.wound(kind, *atks.end(), *defs.start()));
         }
         Some(wounds)
     }

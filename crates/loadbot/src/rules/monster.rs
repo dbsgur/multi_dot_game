@@ -1,14 +1,18 @@
 //! 몬스터와 보스, 잡았을 때의 보상.
 
+use std::ops::RangeInclusive;
+
 use serde::Deserialize;
 
-use super::{Ability, MAX_LEVEL, Rules, Weapon, exp_need, floor};
+use super::{Ability, MAX_LEVEL, Rules, Weapon, ceil, exp_need, floor};
 use crate::map::Pos;
 
 /// 이만큼 체력을 잃을 상대까지만 혼자 덤빈다.
 const AFFORDABLE: f64 = 0.6;
 /// 잡을 수 있는 가장 센 상대보다 이만큼 넘게 약한 상대는 쫓지 않는다.
 const LEVEL_SPAN: u8 = 6;
+/// 이보다 많은 사람이 함께 잡으면 도운 몫은 언제나 경험치 1에 골드 0이다.
+const MOST_HELPERS: u32 = 400;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MonsterKind {
@@ -33,8 +37,18 @@ pub struct Boss {
     y: u8,
     hp_base: u32,
     hp_per_level_sq: u32,
+    /// 나타나서 떠날 때까지.
+    pub lifetime_ticks: u32,
     pub roam_radius: u8,
+    /// 제단에서 이만큼 안이면 함께 싸우는 것이다.
+    pub arena_radius: u8,
+    /// 아무도 싸우지 않고 이만큼 지나면 체력과 점수가 처음으로 돌아간다.
+    pub reset_ticks: u32,
+    /// 방어력이 아무리 높아도 공격력의 이만큼은 들어간다.
+    min_damage_ratio: f64,
+    /// 보스 둘레를 내려칠 때와 멀리 있는 사람을 노릴 때의 넓이.
     pub slam_radius: u8,
+    pub far_slam_radius: u8,
     pub slam_warning_ticks: u32,
     pub slam_atk: u16,
     #[serde(rename = "reward_min_windows")]
@@ -42,6 +56,17 @@ pub struct Boss {
     reward_exp_ratio: f64,
     reward_exp_min: u32,
     reward_gold_per_level: u32,
+}
+
+/// 함께 잡은 몬스터의 몫을 나누는 규칙.
+#[derive(Deserialize)]
+pub struct Share {
+    /// 둘 이상이 함께 잡으면 때린 몫에 곱하는 수.
+    together: f64,
+    /// 도운 사람이 받는 가장 큰 몫.
+    help_min: f64,
+    /// 몬스터의 레벨이 내 레벨보다 이만큼 넘게 높으면 그만큼으로만 보상한다.
+    level_gap: u8,
 }
 
 /// `Reward`가 무엇에 대한 것인지.
@@ -74,6 +99,15 @@ impl Rules {
         kind.id == self.boss.kind.id
     }
 
+    /// `kind`가 공격력 `atk`로 방어력 `def`인 사람을 때려 깎는 체력.
+    pub fn wound(&self, kind: &MonsterKind, atk: u16, def: u16) -> u32 {
+        let least = match self.is_boss(kind) {
+            true => ceil(f64::from(atk) * self.boss.min_damage_ratio),
+            false => 0,
+        };
+        damage(atk, def).max(least)
+    }
+
     /// 이 능력치에 알맞은 상대. 약한 것부터이고 비어 있지 않다.
     pub fn prey(&self, weapon: &Weapon, me: Ability) -> &[MonsterKind] {
         let best = self.best_prey(weapon, me);
@@ -97,7 +131,7 @@ impl Rules {
 
     /// `level`인 사람이 받을 수 있는 보상이면 무엇에 대한 것인지.
     ///
-    /// 몫은 알 수 없지만, 경험치와 골드가 같은 몫이어야 하고 몬스터의 레벨은 내 레벨 + 5까지만 친다.
+    /// 몬스터의 레벨은 내 레벨 + 5까지만 친다. `help`면 때린 몫보다 큰, 도운 몫을 받은 것이다.
     pub fn prize(&self, level: u8, exp: u32, gold: u32, help: bool) -> Option<Prize> {
         let boss = &self.boss;
         let most = floor(f64::from(exp_need(level)) * boss.reward_exp_ratio);
@@ -114,31 +148,33 @@ impl Rules {
         {
             return Some(Prize::Boss);
         }
-        let fits = |monster: &MonsterKind| {
-            let level_met = monster.level.min(level + self.level_gap);
-            let whole = f64::from(5 + 3 * u32::from(level_met));
-            let (least, most) = match exp {
-                // 가장 높은 레벨에는 경험치를 주지 않으므로 몫을 알 수 없다.
-                0 if level == MAX_LEVEL => (0.0, 1.0),
-                0 => return false,
-                // 아무리 적어도 1은 준다.
-                1 => (0.0, 1.5 / whole),
-                _ => (
-                    (f64::from(exp) - 0.5) / whole,
-                    (f64::from(exp) + 0.5) / whole,
-                ),
+        let mut levels = self
+            .monsters
+            .iter()
+            .map(|monster| monster.level.min(level + self.share.level_gap));
+        let paid = levels.any(|met| match help {
+            true => self.is_helped_share(met, level, exp, gold),
+            false => is_fought_share(met, level, exp, gold),
+        });
+        paid.then_some(Prize::Monster)
+    }
+
+    /// 도운 몫인지. 때린 몫과 달리 함께한 사람 수로만 정해진다.
+    fn is_helped_share(&self, met: u8, level: u8, exp: u32, gold: u32) -> bool {
+        (1..=MOST_HELPERS).any(|people| {
+            let share = self.share.together / f64::from(people);
+            let share = share.min(self.share.help_min);
+            let fair = match level {
+                MAX_LEVEL => 0,
+                _ => portion(whole_exp(met), share).max(1),
             };
-            let portion = |share: f64, times: u32| {
-                floor(f64::from(u32::from(level_met) * times) * share.min(1.0) + 0.5)
-            };
-            least <= 1.0 && (portion(least, 1)..=portion(most, 2)).contains(&gold)
-        };
-        self.monsters.iter().any(fits).then_some(Prize::Monster)
+            exp == fair && golds(met, share, share).contains(&gold)
+        })
     }
 
     /// `level`인 사람이 잡아서 얻을 수 있는 장비의 가장 높은 단계.
     pub fn best_tier(&self, level: u8) -> u8 {
-        ((level + self.level_gap).min(MAX_LEVEL) - 1) / 10 + 1
+        ((level + self.share.level_gap).min(MAX_LEVEL) - 1) / 10 + 1
     }
 }
 
@@ -150,6 +186,38 @@ impl MonsterKind {
             / f64::from(self.attack_ticks);
         taken / f64::from(me.max_hp)
     }
+}
+
+/// `met`레벨인 몬스터가 주는 경험치 전체.
+fn whole_exp(met: u8) -> u32 {
+    5 + 3 * u32::from(met)
+}
+
+/// `whole`에서 내 몫(반올림).
+fn portion(whole: u32, share: f64) -> u32 {
+    floor(f64::from(whole) * share.min(1.0) + 0.5)
+}
+
+/// 몫이 `least`에서 `most` 사이일 때 받을 수 있는 골드. 몬스터의 레벨 ~ 레벨 × 2에서 몫만큼이다.
+fn golds(met: u8, least: f64, most: f64) -> RangeInclusive<u32> {
+    portion(met.into(), least)..=portion(2 * u32::from(met), most)
+}
+
+/// 때린 만큼 받은 것일 수 있는지. 얼마나 때렸는지는 몰라도 경험치와 골드의 몫은 같다.
+fn is_fought_share(met: u8, level: u8, exp: u32, gold: u32) -> bool {
+    let whole = f64::from(whole_exp(met));
+    let (least, most) = match exp {
+        // 가장 높은 레벨에는 경험치를 주지 않으므로 몫을 알 수 없다.
+        0 if level == MAX_LEVEL => (0.0, 1.0),
+        0 => return false,
+        // 아무리 적어도 1은 준다.
+        1 => (0.0, 1.5 / whole),
+        _ => (
+            (f64::from(exp) - 0.5) / whole,
+            (f64::from(exp) + 0.5) / whole,
+        ),
+    };
+    least <= 1.0 && golds(met, least, most).contains(&gold)
 }
 
 /// 방어력을 빼도 적어도 1은 깎는다.
@@ -213,6 +281,36 @@ mod tests {
         assert_eq!(prize(MAX_LEVEL, 0, 56), Some(Prize::Monster));
         assert_eq!(prize(MAX_LEVEL, 0, 57), None);
         assert_eq!(prize(1, 0, 2), None);
+    }
+
+    #[test]
+    fn helpers_are_paid_by_how_many_took_part_and_never_more_than_half() {
+        let helped = |level, exp, gold| RULES.prize(level, exp, gold, true);
+        let paid = Some(Prize::Monster);
+        // 5레벨 몬스터는 경험치 20, 골드 5~10. 넷까지는 절반, 다섯이면 40%, 여섯이면 33%다.
+        assert_eq!(helped(1, 10, 3), paid);
+        assert_eq!(helped(1, 10, 5), paid);
+        assert_eq!(helped(1, 8, 2), paid);
+        assert_eq!(helped(1, 7, 3), paid);
+        assert_eq!(helped(1, 10, 6), None, "골드만 절반을 넘는다");
+        // 혼자 다 잡았거나 때린 몫이 80%인데 도움이라고 한다.
+        assert_eq!(helped(1, 20, 7), None);
+        assert_eq!(helped(1, 16, 6), None);
+        // 28레벨 몬스터의 골드 28~56의 절반까지.
+        assert_eq!(helped(MAX_LEVEL, 0, 28), paid);
+        assert_eq!(helped(MAX_LEVEL, 0, 29), None);
+        assert_eq!(helped(1, 0, 3), None);
+    }
+
+    #[test]
+    fn the_boss_always_wounds_by_a_quarter_of_its_attack() {
+        let (boss, foe) = (&RULES.boss.kind, RULES.monster(1).unwrap());
+        assert_eq!(RULES.wound(boss, 80, 10), 70);
+        assert_eq!(RULES.wound(boss, 80, 84), 20);
+        assert_eq!(RULES.wound(boss, 170, 84), 86);
+        assert_eq!(RULES.wound(boss, 170, 160), 43, "올림");
+        assert_eq!(RULES.wound(boss, 60, 84), 15, "약화된 공격력의 25%");
+        assert_eq!(RULES.wound(foe, 6, 84), 1);
     }
 
     #[test]
