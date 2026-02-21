@@ -1,10 +1,11 @@
 import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
-import { SKILLS } from '../game/data';
+import { BOSS, SKILLS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
 import type { Pose } from '../game/motion';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type Layers } from './actor';
+import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
 import { type Sheet, TARGET } from './sheet';
@@ -205,11 +206,15 @@ export class Scene {
     this.targetMark.visible = target !== null;
     this.allyMark.visible = ally !== null;
     if (world?.self) {
-      this.drawActor(world.self, world.me.pose(now), false, now);
-      if (ally?.kind === 'self') this.mark(this.allyMark, world.me.pose(now));
+      const me = world.me.pose(now);
+      const mine = this.drawActor(world.self, me, false, now);
+      if (ally?.kind === 'self') this.mark(this.allyMark, me);
       for (const entity of world.entities.values()) {
         const pose = entity.motion.sample(now);
-        this.drawActor(entity, pose, entity === target || entity === ally, now);
+        const actor = this.drawActor(entity, pose, entity === target || entity === ally, now);
+        if (entity.kind === 'monster' && entity.key === BOSS.key) actor.showBehind(pose, me, now);
+        // 싸우느라 내 이름을 감춘 동안, 같은 칸 사람의 이름이 내 그림에 붙어 보이지 않게 한다.
+        if (entity.kind === 'player' && !mine.showsName && overlaps(pose, me)) actor.hideName();
         if (entity === target) this.mark(this.targetMark, pose);
         if (entity === ally) this.mark(this.allyMark, pose);
       }
@@ -247,8 +252,10 @@ export class Scene {
     this.reachMark.position.set(Math.round((x + 0.5) * TILE_PX), Math.round((y + 0.5) * TILE_PX));
   }
 
-  private drawActor(character: Character, pose: Pose, targeted: boolean, now: number): void {
-    this.actorOf(character).update(pose, targeted, this.camera, now);
+  private drawActor(character: Character, pose: Pose, targeted: boolean, now: number): Actor {
+    const actor = this.actorOf(character);
+    actor.update(pose, targeted, this.camera, now);
+    return actor;
   }
 
   private actorOf(character: Character): Actor {

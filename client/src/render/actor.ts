@@ -3,6 +3,7 @@ import { kindOf } from '../game/data';
 import { DELTA, type Pose } from '../game/motion';
 import { type Character, FALL_MS } from '../game/world';
 import { Dir } from '../net/protocol';
+import { Fade, covers } from './cover';
 import { BAR_HEIGHT, HealthBar } from './health-bar';
 import { type NameTone, createBubble, createNameTag } from './labels';
 import { reducesMotion } from './reduced-motion';
@@ -24,6 +25,8 @@ const LUNGE_MS = 180;
 const LUNGE_PX = 4;
 const FLASH_MS = 90;
 const FROZEN_TINT = 0x86b8e8;
+/** 뒤에 선 나를 가리는 동안의 불투명도. */
+const COVERING_ALPHA = 0.4;
 const NAME_GAP = 2;
 /** 마지막으로 때리거나 맞은 뒤 이만큼은 싸우는 중으로 본다. */
 const FIGHT_MS = 3000;
@@ -54,6 +57,9 @@ export class Actor {
   private shownFrame = '';
   private wasLit = false;
   private mirrored = false;
+  private readonly covering = new Fade();
+  /** 같은 줄에 선 것끼리의 앞뒤(0~1). 한 칸에 모여도 나는 맨 앞이고, 남들은 그림과 이름의 앞뒤가 같다. */
+  private readonly order: number;
 
   constructor(
     readonly character: Character,
@@ -65,8 +71,8 @@ export class Actor {
     // 여럿이 모여 싸울 때 글자가 그림을 가리지 않게, 몬스터 이름은 골랐을 때 위쪽 패널에만 적는다.
     const label = character.kind === 'monster' ? `Lv.${character.level}` : character.name;
     this.name = createNameTag(label, toneOf(character), pixelRatio);
-    // 사람이 몰려도 내 이름은 가려지지 않는다.
-    this.name.zIndex = character.kind === 'self' ? 1 : 0;
+    this.order = character.kind === 'self' ? 1 : character.id / 0x10000;
+    this.name.zIndex = this.order;
     this.bar = new HealthBar(character.kind === 'monster' ? MONSTER_BAR : PLAYER_BAR);
     this.marks = new StatusMarks(textures, layers.air, layers.bars);
     layers.shadows.addChild(this.shadow);
@@ -93,7 +99,7 @@ export class Actor {
       footX / camera.zoom + lungeX * lunge,
       footY / camera.zoom + lungeY * lunge,
     );
-    this.body.zIndex = pose.y * TILE_PX + TILE_PX + 0.5;
+    this.body.zIndex = pose.y * TILE_PX + TILE_PX + 0.5 + this.order / 4;
     this.shadow.position.set(footX / camera.zoom, footY / camera.zoom - 2);
     this.marks.update(character, footX / camera.zoom, footY / camera.zoom, this.body.height, now);
 
@@ -124,12 +130,26 @@ export class Actor {
     );
   }
 
+  get showsName(): boolean {
+    return this.name.visible;
+  }
+
+  hideName(): void {
+    this.name.visible = false;
+  }
+
+  /** 뒤에 선 나를 가리는 동안에는 몸을 비치게 한다. */
+  showBehind(pose: Pose, me: Pose, now: number): void {
+    this.covering.toward(covers(pose, this.body, me), now);
+    this.body.alpha = this.opacity;
+  }
+
   /** 쓰러진 지 `age`만큼 지난 몬스터를 흐려지게 그린다. */
   updateFallen(pose: Pose, age: number, camera: Camera, now: number): void {
     this.update(pose, false, camera, now);
-    this.name.visible = false;
-    this.body.alpha = 1 - age / FALL_MS;
-    this.shadow.alpha = this.body.alpha;
+    this.hideName();
+    this.shadow.alpha = 1 - age / FALL_MS;
+    this.body.alpha = this.opacity * this.shadow.alpha;
   }
 
   /** 화면의 실제 픽셀 좌표가 이 그림 안이면 가운데에서 떨어진 거리, 아니면 null. */
@@ -149,6 +169,10 @@ export class Actor {
     this.name.destroy();
     this.bar.view.destroy({ children: true });
     this.marks.destroy();
+  }
+
+  private get opacity(): number {
+    return 1 - this.covering.value * (1 - COVERING_ALPHA);
   }
 
   private draw(pose: Pose, now: number): void {
