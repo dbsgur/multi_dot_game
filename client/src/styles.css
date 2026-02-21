@@ -344,7 +344,8 @@ input {
 }
 
 .banner > div {
-  animation: banner 3.2s both;
+  /* 시간은 배너마다 다르다. */
+  animation: banner both;
 }
 
 @keyframes banner {

@@ -102,6 +102,7 @@ export class Hud {
     this.minimap.update(world);
     this.skills.update(world, combat, now);
     this.zones.update(world, now);
+    this.banner.update(now);
     this.guide.update(world);
     this.death.update(world.death, now);
     const low = stats !== null && !self.dead && stats.hp / stats.max_hp < LOW_HP;
