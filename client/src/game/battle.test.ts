@@ -206,19 +206,21 @@ describe('상태 효과', () => {
 
 describe('보스', () => {
   const alive = (hp: number): ServerMsg => ({
-    type: 'Boss', state: BossState.Alive, next_in: 0, id: BOSS_ID, x: 230, y: 238, hp, max_hp: 10_000,
+    type: 'Boss', state: BossState.Alive, next_in: 452, id: BOSS_ID, x: 230, y: 238, hp, max_hp: 10_000,
   });
   const waiting: ServerMsg = {
     type: 'Boss', state: BossState.Waiting, next_in: 90, id: 0, x: 0, y: 0, hp: 0, max_hp: 0,
   };
   const slam = (radius: number, ms = 1500): ServerMsg => ({ type: 'Slam', x, y, radius, ms });
 
-  it('없는 동안은 제단 자리와 다음에 나타날 때를, 있는 동안은 자리와 체력을 안다', () => {
+  it('없는 동안은 제단 자리와 다음에 나타날 때를, 있는 동안은 자리와 체력과 떠날 때를 안다', () => {
     const world = worldWith(Katana);
     receive(world, 2000, waiting);
-    expect(world.boss).toMatchObject({ id: 0, x: BOSS.x, y: BOSS.y, returnsAt: 92_000 });
+    expect(world.boss).toMatchObject({ id: 0, x: BOSS.x, y: BOSS.y, changesAt: 92_000 });
     receive(world, 92_000, alive(9000));
-    expect(world.boss).toMatchObject({ id: BOSS_ID, x: 230, y: 238, hp: 9000, maxHp: 10_000 });
+    expect(world.boss).toMatchObject({
+      id: BOSS_ID, x: 230, y: 238, hp: 9000, maxHp: 10_000, changesAt: 544_000,
+    });
   });
 
   it('사라지면 점수도 처음으로 돌아간다', () => {

@@ -38,14 +38,14 @@ export interface GameDebug {
   readonly focus: Focus;
   /** 재사용 대기가 끝나지 않은 것과 남은 시간. 열쇠는 스킬 id나 `CooldownKey`. */
   readonly cooldowns: Record<number, number>;
-  /** 보스가 없으면 `id`는 0이고 `returnsIn`에 나타난다. */
+  /** 보스가 없으면 `id`는 0이다. `changesIn`은 나타나거나 떠날 때까지 남은 시간. */
   readonly boss: {
     id: number;
     x: number;
     y: number;
     hp: number;
     maxHp: number;
-    returnsIn: number;
+    changesIn: number;
     points: number;
   } | null;
   /** 고른 몬스터의 번호. */
@@ -102,9 +102,9 @@ export function exposeDebug(current: () => Game | null): void {
     get boss() {
       const world = current()?.world;
       if (!world?.boss) return null;
-      const { returnsAt, ...boss } = world.boss;
-      const returnsIn = Math.max(0, returnsAt - performance.now());
-      return { ...boss, returnsIn, points: world.bossPoints?.points ?? 0 };
+      const { changesAt, ...boss } = world.boss;
+      const changesIn = Math.max(0, changesAt - performance.now());
+      return { ...boss, changesIn, points: world.bossPoints?.points ?? 0 };
     },
     get target() {
       return current()?.combat.target?.id ?? null;

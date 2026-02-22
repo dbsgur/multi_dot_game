@@ -7,7 +7,7 @@ import { distance } from '../game/targeting';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
 import { Banner } from './banner';
-import { BossClock, BossPanel } from './boss-panel';
+import { BOSS_FELL, BossClock, BossPanel } from './boss-panel';
 import { type ChatActions, ChatBox } from './chat-box';
 import { DeathPanel } from './death-panel';
 import { h } from './dom';
@@ -142,6 +142,11 @@ export class Hud {
       `제단은 ${directionTo(me, BOSS)}으로 ${distance(me, BOSS)}칸`,
       '20레벨 이상 추천',
     );
+  }
+
+  /** `prize`는 내가 받은 보상. */
+  bossFell(prize: string): void {
+    this.banner.show('victory', BOSS_FELL, prize);
   }
 
   setOnline(count: number): void {

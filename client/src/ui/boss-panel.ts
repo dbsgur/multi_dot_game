@@ -5,7 +5,10 @@ import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
 import { h, setText } from './dom';
 import { Gauge } from './gauge';
+import { josa } from './josa';
 import { StatusRow } from './status-row';
+
+export const BOSS_FELL = `${josa(BOSS.name, '을', '를')} 쓰러뜨렸습니다`;
 
 /** 함께 싸우는 사람에게 보이는 큰 체력 막대. */
 export class BossPanel {
@@ -40,7 +43,10 @@ export class BossPanel {
   }
 }
 
-/** 지도 아래에 늘 보이는 보스 소식. 언제 나오고 어느 쪽인지. */
+/** 떠날 때가 이만큼 남으면 눈에 띄게 한다. */
+const LAST_CALL_MS = 60_000;
+
+/** 지도 아래에 늘 보이는 보스 소식. 언제 나오거나 떠나고, 어느 쪽인지. */
 export class BossClock {
   readonly element: HTMLElement;
   private readonly when = h('span');
@@ -60,8 +66,10 @@ export class BossClock {
     this.element.hidden = boss === null;
     if (!boss) return;
     const alive = boss.id !== 0;
+    const left = boss.changesAt - now;
     this.element.classList.toggle('alive', alive);
-    setText(this.when, alive ? '등장 중' : `${clockText(boss.returnsAt - now)} 뒤 등장`);
+    this.element.classList.toggle('leaving', alive && left < LAST_CALL_MS);
+    setText(this.when, `${clockText(left)} 뒤 ${alive ? '떠남' : '등장'}`);
     const tiles = distance(me, BOSS);
     setText(this.where, tiles <= BOSS.roam_radius ? '바로 여기' : `${directionTo(me, BOSS)} ${tiles}칸`);
   }

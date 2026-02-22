@@ -173,7 +173,7 @@ test('걸린 효과를 남은 시간과 건 사람의 이름으로 보여 준다
   await expect(mine).toHaveCount(0, { timeout: 7000 });
 });
 
-test('보스가 나올 때까지의 시간과 방향을 늘 보이고, 나타나면 알린다', async ({ browser, server }) => {
+test('보스가 나오거나 떠날 때까지의 시간과 방향을 늘 보이고, 나타나면 알린다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');
   server.waitForBoss(125);
@@ -182,9 +182,10 @@ test('보스가 나올 때까지의 시간과 방향을 늘 보이고, 나타나
   await expect(map).toContainText('남동쪽 108칸');
   await expect(page.getByLabel('보스')).toBeHidden();
 
-  server.summonBoss();
+  server.summonBoss(62);
   await expect(page.getByText(`${BOSS.name} 등장`)).toBeVisible();
-  await expect(map).toContainText('등장 중');
+  await expect(map).toContainText(/1:0\d 뒤 떠남/);
+  await expect(map).toContainText(/0:5\d 뒤 떠남/);
   // 멀리 있는 사람의 화면은 막대로 가리지 않는다.
   await expect(page.getByLabel('보스')).toBeHidden();
 });

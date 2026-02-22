@@ -330,7 +330,8 @@ input {
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-  white-space: nowrap;
+  /* 받은 것 사이를 두 칸씩 띄운다. */
+  white-space: pre;
   text-shadow:
     2px 0 var(--ink),
     -2px 0 var(--ink),

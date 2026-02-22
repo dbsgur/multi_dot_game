@@ -14,6 +14,7 @@ import { type Focus, NO_FOCUS } from './focus';
 import type { WorldMap } from './map';
 import { type Pose, STEP_MS, TICK_MS } from './motion';
 import { Predictor } from './predictor';
+import { gainsOf } from './prize';
 import { type Gait, RemoteMotion } from './remote-motion';
 import { Statuses, describeStatus } from './status';
 import { TickClock } from './tick-clock';
@@ -78,14 +79,15 @@ export interface Cooldown {
   ms: number;
 }
 
-/** 보스가 없으면 `id`는 0이고 `returnsAt`에 나타난다. */
+/** 보스가 없으면 `id`는 0이다. */
 export interface Boss {
   id: number;
   x: number;
   y: number;
   hp: number;
   maxHp: number;
-  returnsAt: number;
+  /** 없으면 나타날 때, 나와 있으면 떠날 때. */
+  changesAt: number;
 }
 
 /** 보스가 곧 내려칠 자리. */
@@ -279,11 +281,7 @@ export class World {
       case 'Reward': {
         // 같은 틱에 쓰러지면서 얻은 경험치는 잃은 양에서 빠지지 않게 한다.
         this.expAtDeath += msg.exp;
-        const gains = [
-          ...(msg.exp > 0 ? [`+${msg.exp} 경험치`] : []),
-          ...(msg.gold > 0 ? [`+${msg.gold} 골드`] : []),
-          ...(msg.help ? ['도움'] : []),
-        ];
+        const gains = [...gainsOf(msg), ...(msg.help ? ['도움'] : [])];
         if (this.self && gains.length > 0) this.show.write(this.self, gains.join(' '), 'gained', now);
         break;
       }
@@ -333,14 +331,15 @@ export class World {
   }
 
   private setBoss({ state, next_in, id, x, y, hp, max_hp }: ServerMsgOf<'Boss'>, now: number): void {
+    const changesAt = now + next_in * 1000;
     if (state === BossState.Alive) {
-      this.boss = { id, x, y, hp, maxHp: max_hp, returnsAt: now };
+      this.boss = { id, x, y, hp, maxHp: max_hp, changesAt };
       return;
     }
     this.bossPoints = null;
     this.cancelSlams(now);
     const { x: altarX, y: altarY } = BOSS;
-    this.boss = { id: 0, x: altarX, y: altarY, hp: 0, maxHp: 0, returnsAt: now + next_in * 1000 };
+    this.boss = { id: 0, x: altarX, y: altarY, hp: 0, maxHp: 0, changesAt };
   }
 
   private warnSlam({ x, y, radius, ms }: ServerMsgOf<'Slam'>, now: number): void {

@@ -4,6 +4,7 @@ import { kindOf, skillsOf, weaponOf } from './game/data';
 import { FocusWatch } from './game/focus-watch';
 import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
+import { bossPrize } from './game/prize';
 import { World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
@@ -231,6 +232,8 @@ export class Game {
     this.holdFire(this.focusWatch.update(this.world), now);
     // 다시 접속한 것이 아니라 이 프레임에서 바뀐 것만 알린다.
     if (!self || self !== this.world.self) return;
+    const prize = boss && boss.id !== 0 && this.world.boss!.id === 0 ? bossPrize(frame.msgs) : null;
+    if (prize !== null) this.hud.bossFell(prize);
     if (stats && this.world.stats!.level > stats.level) {
       this.hud.levelUp(this.world, { level: stats.level, focus });
     }

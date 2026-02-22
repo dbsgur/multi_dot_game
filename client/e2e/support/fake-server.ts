@@ -51,6 +51,7 @@ export class FakeServer implements Room {
   tick = 1000;
   /** 새로 접속한 사람에게 보내는 보스 상태. */
   private boss: ServerMsg = waiting(1500);
+  private bossLeavesAt = 0;
   /** 끊겼다가 다시 접속하면 이어지는 캐릭터. */
   private readonly saved = new Map<Account, Member>();
   private nextId = 1;
@@ -150,11 +151,20 @@ export class FakeServer implements Room {
     if (target) afflict(this, target, kind, value, ms, src);
   }
 
-  /** 보스를 제단에 부른다. */
-  summonBoss(): number {
+  /** 보스를 제단에 부른다. `seconds`는 떠날 때까지 남은 시간. */
+  summonBoss(seconds = 600): number {
     const id = this.addMonster(BOSS.id, BOSS.x, BOSS.y);
+    this.bossLeavesAt = this.tick + (seconds * 1000) / TICK_MS;
     this.tellBoss();
     return id;
+  }
+
+  /** 보스가 쓰러졌거나 떠났다. `msgs`는 그 틱에 이 사람이 함께 받는 것. */
+  endBoss(id: number, name: string, ...msgs: ServerMsg[]): void {
+    this.foes.delete(id);
+    this.send(name, ...msgs);
+    this.broadcast({ type: 'Leave', ids: [id] });
+    this.waitForBoss(1500);
   }
 
   /** 보스가 없는 동안의 남은 시간. */
@@ -309,7 +319,8 @@ export class FakeServer implements Room {
       return;
     }
     const { id, x, y, hp, maxHp } = alive;
-    this.boss = { type: 'Boss', state: BossState.Alive, next_in: 0, id, x, y, hp, max_hp: maxHp };
+    const next_in = Math.ceil(((this.bossLeavesAt - this.tick) * TICK_MS) / 1000);
+    this.boss = { type: 'Boss', state: BossState.Alive, next_in, id, x, y, hp, max_hp: maxHp };
     this.broadcast(this.boss);
   }
 
