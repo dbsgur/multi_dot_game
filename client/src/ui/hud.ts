@@ -130,9 +130,10 @@ export class Hud {
     );
   }
 
-  /** 싸우기 전에 알아야 할 전념 안내. */
-  advise(text: string, now: number): void {
-    this.advice.show(text, now);
+  /** 싸우기 전에 알아야 할 전념 안내. null이면 지운다. */
+  advise(text: string | null, now: number): void {
+    if (text === null) this.advice.clear();
+    else this.advice.show(text, now);
   }
 
   bossAppeared({ me }: World): void {

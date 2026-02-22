@@ -1,7 +1,7 @@
 import { Account } from './account';
 import { Combat, type Order, Refusal } from './game/combat';
 import { kindOf, skillsOf, weaponOf } from './game/data';
-import { FocusWatch } from './game/focus-watch';
+import { type FocusNews, FocusWatch } from './game/focus-watch';
 import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
 import { bossPrize, raresIn } from './game/prize';
@@ -22,6 +22,9 @@ const HUD_EVERY_MS = 200;
 const ONLINE_EVERY_MS = 30_000;
 
 const SHOWN_AT_ONCE: ReadonlySet<string> = new Set(['Stats', 'Cooldown', 'Weapon']);
+
+/** 누르고 있는데도 싸우지 않는 까닭. */
+const STOPPED_TEXT = '공격을 멈췄습니다. `Space`를 다시 누르면 싸웁니다';
 
 /** 닿지 않아 쓰지 못했을 때 사거리를 보여 주는 시간. */
 const REACH_MS = 1200;
@@ -184,7 +187,7 @@ export class Game {
     const now = performance.now();
     const order = this.combat.swap(now);
     if (!order) return;
-    if (order.type === 'Swap') this.holdFire(this.focusWatch.beforeSwap(this.world), now);
+    if (order.type === 'Swap') this.tellFocus(this.focusWatch.beforeSwap(this.world), now);
     this.carryOut(order, now);
   }
 
@@ -207,12 +210,19 @@ export class Game {
     this.hudUpdatedAt = -Infinity;
   }
 
-  /** 전념을 정하는 순간이면 누르던 공격을 멈추고 알린다. 새로 눌러야 다시 싸운다. */
-  private holdFire(advice: string | null, now: number): void {
-    if (advice === null) return;
-    this.attackKey.clear();
-    this.combat.halt();
-    this.hud.advise(advice, now);
+  /** 전념이 정해지거나 끝날 수 있는 순간이면 누르던 공격을 멈추고 알린다. 새로 눌러야 다시 싸운다. */
+  private tellFocus(news: FocusNews | null, now: number): void {
+    if (!news) return;
+    if (news.type === 'clear') {
+      this.hud.advise(null, now);
+      return;
+    }
+    const stopped = news.type === 'start' && this.attackKey.isHeld;
+    if (news.type !== 'broken') {
+      this.attackKey.clear();
+      this.combat.halt();
+    }
+    this.hud.advise(stopped ? `${news.text}. ${STOPPED_TEXT}` : news.text, now);
   }
 
   private get heldKind(): number {
@@ -232,7 +242,7 @@ export class Game {
       // 맞거나 스킬을 쓴 것은 다음 갱신까지 기다리지 않고 바로 보여 준다.
       else if (SHOWN_AT_ONCE.has(msg.type)) this.hudUpdatedAt = -Infinity;
     }
-    this.holdFire(this.focusWatch.update(this.world), now);
+    this.tellFocus(this.focusWatch.update(this.world), now);
     // 다시 접속한 것이 아니라 이 프레임에서 바뀐 것만 알린다.
     if (!self || self !== this.world.self) return;
     const prize = boss && boss.id !== 0 && this.world.boss!.id === 0 ? bossPrize(frame.msgs) : null;

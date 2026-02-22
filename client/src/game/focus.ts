@@ -1,5 +1,5 @@
 import { FocusBand } from '../net/protocol';
-import { FOCUS, MAX_LEVEL, type Skill, isUnlocked, unlockOf, weaponOf } from './data';
+import { FOCUS, MAX_LEVEL, type Skill, isUnlocked, skillsOf, unlockOf, weaponOf } from './data';
 
 /** 서버가 알려 준 전념 상태. */
 export interface Focus {
@@ -70,12 +70,34 @@ export function wouldBreak(focus: Focus, level: number, kind: number): boolean {
   return bandAt(level) !== null && band !== FocusBand.None && band !== FocusBand.Broken && band !== kind;
 }
 
+/** 이어 가던 전념이 끝나면 영영 열 수 없게 되는 스킬. 이어 갔다면 열 수 있었던 칸이 꼭 하나다. */
+export function lostSkill(focus: Focus, level: number): { key: number; skill: Skill } {
+  const count = focusOf(focus, focus.band) + bandsLeft(level) + 1;
+  const skills = skillsOf(focus.band);
+  const at = skills.findIndex((skill) => {
+    const unlock = unlockOf(skill);
+    return unlock.by === 'focus' && unlock.count === count;
+  });
+  return { key: at + 1, skill: skills[at]! };
+}
+
 /** 이어 가는 중에 다른 종류로 바꿨을 때 띄우는 말. */
 export function breakText(focus: Focus, level: number, kind: number): string {
-  const { index, end } = bandAt(level)!;
-  const losing = `${weaponOf(kind).name}로 싸우면 ${weaponOf(focus.band).name} 전념이 끝납니다.`;
-  const again = index + 1 < FOCUS.bands ? `열리고, ${end}레벨부터 다시 할 수 있습니다` : '열립니다';
-  return `${losing} ${end}레벨에 스킬이 하나만 ${again}`;
+  const { key, skill } = lostSkill(focus, level);
+  const losing =
+    `${weaponOf(kind).name}로 싸우면 ${weaponOf(focus.band).name} 전념이 끝나고 ` +
+    `${key}번 스킬(${skill.name})은 앞으로 열 수 없습니다`;
+  return isLastBand(level) ? losing : `${losing}. 새 전념은 ${bandAt(level)!.end}레벨부터 할 수 있습니다`;
+}
+
+/** `kind`로 이어 가던 전념이 싸워서 끝났을 때 띄우는 말. */
+export function brokenText(level: number, kind: number): string {
+  const free = isLastBand(level) ? '이제' : `${bandAt(level)!.end}레벨까지는`;
+  return `${weaponOf(kind).name} 전념이 끝났습니다. ${free} 어떤 무기로 싸워도 됩니다`;
+}
+
+function isLastBand(level: number): boolean {
+  return bandAt(level)!.index === FOCUS.bands - 1;
 }
 
 /** 잠긴 스킬 칸에 적을 조건. 이미 열렸으면 null. */

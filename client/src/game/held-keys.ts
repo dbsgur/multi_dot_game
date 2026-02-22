@@ -72,13 +72,18 @@ export class HeldAttack {
     this.held.delete(source);
   }
 
+  /** 지금 누르고 있는지. 짧게 눌렀다 뗀 것은 아니다. */
+  get isHeld(): boolean {
+    return this.held.size > 0;
+  }
+
   clear(): void {
     this.held.clear();
     this.tappedAt = -Infinity;
   }
 
   wants(now: number): boolean {
-    return this.held.size > 0 || now - this.tappedAt < ATTACK_TAP_MS;
+    return this.isHeld || now - this.tappedAt < ATTACK_TAP_MS;
   }
 
   /** 때렸거나 때릴 수 없다고 알렸으면 짧게 누른 기록을 지운다. */

@@ -47,6 +47,7 @@ describe('HeldAttack', () => {
     expect(attack.press('Space', 1500)).toBe(false);
     attack.press('button', 1500);
     attack.release('Space');
+    expect(attack.isHeld).toBe(true);
     attack.consumeTap();
     expect(attack.wants(9000)).toBe(true);
     attack.release('button');
@@ -57,6 +58,7 @@ describe('HeldAttack', () => {
     const attack = new HeldAttack();
     attack.press('Space', 1000);
     attack.release('Space');
+    expect(attack.isHeld).toBe(false);
     expect(attack.wants(1690)).toBe(true);
     expect(attack.wants(1710)).toBe(false);
     attack.press('Space', 2000);

@@ -24,4 +24,11 @@ export class Notice {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.element.replaceChildren(), this.showMs);
   }
+
+  /** 이제 맞지 않는 말이면 지운다. 다시 맞게 되면 바로 또 보여 준다. */
+  clear(): void {
+    clearTimeout(this.timer);
+    this.last = { text: '', at: -Infinity };
+    this.element.replaceChildren();
+  }
 }

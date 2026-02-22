@@ -100,8 +100,11 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
 
   server.setMember('나그네', { level: 5 });
+  // 누르고 있던 것이 멈췄으므로 그 까닭도 적는다.
   await expect(
-    page.getByText('지금 든 무기: 카타나. 이제 한 종류 무기로만 싸우면 10레벨에 스킬이 두 개 열립니다'),
+    page.getByText(
+      /지금 든 무기: 카타나\. 이제 한 종류 무기로만 싸우면 10레벨에 스킬이 두 개 열립니다\. 공격을 멈췄습니다/,
+    ),
   ).toBeVisible();
   await expect(page.getByText('전념 1번: 처음 싸우는 무기로 정해집니다')).toBeVisible();
   const before = sent(server, 'Attack').length;
@@ -119,17 +122,35 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   const page = await open(browser, server);
   const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   server.foes.get(foe)!.hp = 1e6;
+  server.afflict(foe, 'stun', 1, 60_000);
   await start(page, '나그네');
   server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
   await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
   await page.keyboard.press('KeyQ');
-  await expect(page.getByText(/^오브로 싸우면 카타나 전념이 끝납니다\./)).toBeVisible();
+  const warning = page.getByText(/^오브로 싸우면 카타나 전념이 끝나고 8번 스킬\(무념무상\)은 앞으로 열 수 없습니다/);
+  await expect(warning).toBeVisible();
   await expect(page.getByText('전념 1번: 이번엔 카타나로 이어 가는 중')).toBeVisible();
   await page.waitForTimeout(1500);
   expect((await game(page, 'focus')).band).toBe(KATANA);
   await page.keyboard.up('Space');
+
+  // 싸우지 않고 되돌리면 경고가 바로 사라지고, 바꿔 싸우면 끝났다는 말로 바뀐다.
+  await page.keyboard.press('KeyQ');
+  await expect(warning).toBeHidden({ timeout: 1000 });
+  await expect.poll(async () => Object.keys(await game(page, 'cooldowns'))).toEqual([]);
+  await page.keyboard.press('KeyQ');
+  await expect(warning).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByText('카타나 전념이 끝났습니다. 10레벨까지는 어떤 무기로 싸워도 됩니다'),
+  ).toBeVisible();
+  await expect(warning).toBeHidden();
+  await expect.poll(async () => Object.keys(await game(page, 'cooldowns'))).toEqual([]);
+  await page.keyboard.press('KeyQ');
+  // 경고한 대로 8번 칸은 열 수 없게 된다.
+  await expect(page.getByRole('button', { name: /^무념무상.*열 수 없음$/ })).toBeVisible();
 });
 
 test('사람을 눌러 치유하고, 때릴 몬스터는 그대로 둔다', async ({ browser, server }) => {

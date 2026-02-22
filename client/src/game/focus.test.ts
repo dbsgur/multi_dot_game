@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FocusBand } from '../net/protocol';
-import { skillsOf } from './data';
+import { SKILLS, WEAPONS, skillsOf } from './data';
 import {
-  bandAt, bandStartText, breakText, focusState, isOutOfReach, lockText, wouldBreak,
+  bandAt, bandStartText, breakText, brokenText, focusState, isOutOfReach, lockText, lostSkill, wouldBreak,
 } from './focus';
+import { LOST_SKILLS } from './server-numbers';
 import { Weapon, focus } from './testing';
 
 const { Glaive, Orb, Bow } = Weapon;
@@ -79,12 +80,41 @@ describe('전념 안내', () => {
     expect(breaks(focus(Glaive), 30)).toBe(false);
   });
 
-  it('마지막 구간이면 다시 할 수 있다는 말을 뺀다', () => {
-    expect(breakText(focus(Glaive), 7, Orb)).toBe(
-      '오브로 싸우면 언월도 전념이 끝납니다. 10레벨에 스킬이 하나만 열리고, 10레벨부터 다시 할 수 있습니다',
+  it('바꾸면 영영 잃는 스킬을 말하고, 마지막 구간이면 다시 할 수 있다는 말을 뺀다', () => {
+    expect(breakText(focus(Glaive), 6, Bow)).toBe(
+      '활로 싸우면 언월도 전념이 끝나고 8번 스킬(월광참)은 앞으로 열 수 없습니다. 새 전념은 10레벨부터 할 수 있습니다',
     );
-    expect(breakText(focus(Bow), 25, Orb)).toBe(
-      '오브로 싸우면 활 전념이 끝납니다. 30레벨에 스킬이 하나만 열립니다',
+    expect(breakText(focus(Glaive), 25, Orb)).toBe(
+      '오브로 싸우면 언월도 전념이 끝나고 4번 스킬(발목 베기)은 앞으로 열 수 없습니다',
     );
+  });
+
+  it.each([[6, 0, 8], [15, 1, 8], [15, 0, 6], [25, 0, 4], [25, 1, 6], [25, 2, 8]])(
+    '%i레벨에 쌓인 전념이 %i이면 %i번 칸을 잃는다',
+    (level, count, key) => {
+      expect(lostSkill(focus(Glaive, { [Glaive]: count }), level).key).toBe(key);
+    },
+  );
+
+  it('경고한 스킬은 서버에서 정말 열 수 없게 되고, 그때 칸에 "열 수 없음"이 새로 적히는 것과 같다', () => {
+    for (const { id: kind } of WEAPONS) {
+      const unreachable = (state: ReturnType<typeof focus>, level: number) =>
+        skillsOf(kind).filter((skill) => lockText(skill, state, level) === '열 수 없음');
+      for (const [start, count, lost] of LOST_SKILLS[kind - 1]!) {
+        for (let level = start; level < bandAt(start)!.end; level++) {
+          const going = focus(kind, { [kind]: count });
+          const broken = focus(FocusBand.Broken, { [kind]: count });
+          expect(lostSkill(going, level).skill).toBe(SKILLS.get(lost));
+          const before = unreachable(going, level);
+          const added = unreachable(broken, level).filter((skill) => !before.includes(skill));
+          expect(added).toEqual([SKILLS.get(lost)]);
+        }
+      }
+    }
+  });
+
+  it('끝나면 언제까지 마음껏 싸워도 되는지 알린다', () => {
+    expect(brokenText(6, Glaive)).toBe('언월도 전념이 끝났습니다. 10레벨까지는 어떤 무기로 싸워도 됩니다');
+    expect(brokenText(20, Bow)).toBe('활 전념이 끝났습니다. 이제 어떤 무기로 싸워도 됩니다');
   });
 });
