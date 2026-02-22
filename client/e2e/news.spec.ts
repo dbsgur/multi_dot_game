@@ -44,6 +44,32 @@ test('보상을 받으며 보스를 잡으면 받은 것을 배너로 한 번 �
   await expect(title(page)).toBeHidden();
 });
 
+test('희귀 장비를 얻으면 배너로 알리고, 보스를 잡은 배너와 겹치면 그 뒤에 띄운다', async ({ browser, server }) => {
+  const rare = [...ITEMS.values()].find(({ name }) => name === '이무기 비늘')!;
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  await expect(title(page)).toHaveText('초급 사냥터');
+  server.give('나그네', rare.id);
+  await expect(title(page)).toHaveText('희귀! 이무기 비늘');
+  await expect(title(page)).toBeHidden();
+
+  // 이미 가진 것은 다시 접속해도 새로 얻은 것이 아니다.
+  await page.reload();
+  await page.getByRole('button', { name: /이어/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__game?.bag.length)).toBe(2);
+  await expect(title(page)).toHaveText('초급 사냥터');
+  await expect(title(page)).toBeHidden();
+
+  const boss = server.summonBoss();
+  await expect(title(page)).toHaveText(`${BOSS.name} 등장`);
+  server.endBoss(
+    boss, '나그네', { type: 'Death', id: boss },
+    { type: 'Reward', exp: 3920, gold: 2800, help: false }, { type: 'Loot', uid: 9, item: rare.id },
+  );
+  await expect(title(page)).toHaveText(`${BOSS.name}를 쓰러뜨렸습니다`);
+  await expect(title(page)).toHaveText('희귀! 이무기 비늘');
+});
+
 test('보스가 떠나거나 보상을 받지 못하면 배너가 뜨지 않는다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');

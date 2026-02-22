@@ -4,7 +4,7 @@ import { kindOf, skillsOf, weaponOf } from './game/data';
 import { FocusWatch } from './game/focus-watch';
 import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
-import { bossPrize } from './game/prize';
+import { bossPrize, raresIn } from './game/prize';
 import { World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
@@ -239,6 +239,10 @@ export class Game {
     if (prize !== null) this.hud.bossFell(prize);
     if (stats && this.world.stats!.level > stats.level) {
       this.hud.levelUp(this.world, { level: stats.level, focus });
+    }
+    for (const { name } of raresIn(frame.msgs)) {
+      this.hud.rareFound(name);
+      this.world.effects.add('levelup', now, { owner: self });
     }
     if (boss?.id === 0 && this.world.boss!.id !== 0) this.hud.bossAppeared(this.world);
   }

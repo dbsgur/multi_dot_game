@@ -149,6 +149,10 @@ export class Hud {
     this.banner.show('victory', BOSS_FELL, prize);
   }
 
+  rareFound(name: string): void {
+    this.banner.show('rare', `희귀! ${name}`);
+  }
+
   /** 운영자의 공지. 지나간 뒤에도 읽을 수 있게 대화창에도 남긴다. */
   announce(text: string): void {
     this.banner.show('notice', '공지', text);

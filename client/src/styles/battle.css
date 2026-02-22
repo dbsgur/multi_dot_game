@@ -261,7 +261,8 @@
   padding: 3px 6px;
 }
 
-.banner-victory strong {
+.banner-victory strong,
+.banner-rare strong {
   color: var(--gold-light);
 }
 

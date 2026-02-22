@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerMsg } from '../net/protocol';
 import { BOSS, ITEMS, MONSTERS } from './data';
-import { bossPrize } from './prize';
+import { bossPrize, raresIn } from './prize';
 
 const reward = (exp: number, gold: number): ServerMsg => ({ type: 'Reward', exp, gold, help: false });
 const katana = [...ITEMS.values()].find(({ name }) => name === '서리 카타나')!;
 const loot: ServerMsg = { type: 'Loot', uid: 9, item: katana.id };
+
+it('희귀 장비는 새로 얻은 것만 센다', () => {
+  const [ring, scale] = [62, 65];
+  const held: ServerMsg = { type: 'Inventory', items: [{ uid: 1, item: ring, plus: 0, slot: 0 }] };
+  const found = raresIn([held, loot, { type: 'Loot', uid: 10, item: scale }]);
+  expect(found.map(({ name }) => name)).toEqual(['이무기 비늘']);
+});
 
 describe('보스를 쓰러뜨리고 받은 것', () => {
   it('경험치, 골드, 장비를 한 줄로 적는다', () => {
