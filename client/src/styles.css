@@ -259,7 +259,8 @@ input {
   padding: 6px 8px;
   list-style: none;
   overflow-wrap: anywhere;
-  background: rgb(29 26 38 / 55%);
+  /* 마을의 밝은 바닥 위에서도 글씨와의 대비가 4.5를 넘는다. */
+  background: rgb(29 26 38 / 80%);
   scrollbar-width: thin;
   scrollbar-color: var(--ink-line) transparent;
 }

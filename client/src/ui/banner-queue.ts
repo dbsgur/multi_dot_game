@@ -1,4 +1,4 @@
-export type BannerTone = 'zone' | 'danger' | 'levelup' | 'victory';
+export type BannerTone = 'zone' | 'danger' | 'levelup' | 'victory' | 'notice';
 
 /** 배너 하나로 알릴 것. */
 export interface News {
@@ -19,6 +19,8 @@ export const TIMING: Readonly<Record<BannerTone, Timing>> = {
   danger: { showMs: 3200, patienceMs: 15_000 },
   levelup: { showMs: 3200, patienceMs: 15_000 },
   victory: { showMs: 3200, patienceMs: 15_000 },
+  // 싸우면서 100자를 읽을 시간. 놓쳐도 대화창에 남아 있다.
+  notice: { showMs: 6000, patienceMs: 15_000 },
 };
 
 /** 배너는 한 번에 하나만 뜬다. 겹치면 온 차례대로 이어서 보여 주고, 너무 밀린 것은 버린다. */

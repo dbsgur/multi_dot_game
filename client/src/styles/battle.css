@@ -265,6 +265,22 @@
   color: var(--gold-light);
 }
 
+/* 긴 글도 양옆의 칸을 가리지 않고 두세 줄에 들어가게 한다. 뒤의 바닥 표시는 비쳐 보여야 한다. */
+.banner-notice {
+  width: max-content;
+  max-width: min(576px, calc(100vw - 448px));
+  padding: 4px 24px 8px;
+  background: linear-gradient(90deg, transparent, rgb(29 26 38 / 62%) 24px calc(100% - 24px), transparent);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.banner-notice strong {
+  color: var(--jade);
+}
+
 /* 대상 칸이 나타나거나 사라져도 밀리지 않게 그 아래에 둔다. 위쪽이 더 차면 그만큼 내려온다. */
 @media (min-width: 641px) {
   .banner {
@@ -278,6 +294,12 @@
 
   .foes:has(.boss:not([hidden])):has(.ally:not([hidden])):has(.target:not(.ally, [hidden])) ~ .banner {
     top: 236px;
+  }
+
+  /* 쓰러져 있을 때는 위의 칸이 몇이든 쓰러졌다는 칸 바로 아래에 띄운다. */
+  .hud:has(.death:not([hidden])) > .banner {
+    z-index: 1;
+    top: calc(22vh + 110px) !important;
   }
 }
 
@@ -414,6 +436,10 @@
 }
 
 @media (max-width: 640px) {
+  .banner-notice {
+    max-width: calc(100vw - 32px);
+  }
+
   .deck ~ .toasts {
     bottom: 256px;
   }

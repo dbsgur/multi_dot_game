@@ -1,7 +1,7 @@
 import { type BannerTone, BannerQueue, type News, TIMING } from './banner-queue';
 import { h } from './dom';
 
-/** 위쪽에 잠깐 떴다 사라지는 큰 글씨. 새 구역에 들어가거나 레벨이 올랐을 때 쓴다. */
+/** 위쪽에 잠깐 떴다 사라지는 큰 글씨. 구역, 레벨, 보스, 공지처럼 놓치면 안 되는 것을 알린다. */
 export class Banner {
   readonly element = h('div', { className: 'banner', attrs: { 'aria-live': 'polite' } });
   private readonly queue = new BannerQueue();

@@ -1,9 +1,12 @@
 import { type Page, expect } from '@playwright/test';
 import { BOSS, ITEMS } from '../src/game/data';
+import { Channel } from '../src/net/protocol';
 import { open, start, test } from './support/mock-page';
 
 /** 동쪽 문 밖의 길. */
 const FIELD = { x: 160, y: 128 };
+const TOWN = { x: 128, y: 128 };
+const NOTICE = { type: 'Chat', channel: Channel.Notice, id: 0 } as const;
 
 /** 화면 위에 큰 글씨로 떠 있는 제목. */
 const title = (page: Page) => page.locator('.banner strong');
@@ -51,4 +54,57 @@ test('보스가 떠나거나 보상을 받지 못하면 배너가 뜨지 않는�
   await expect(page.getByLabel('지도').first()).toContainText('뒤 등장');
   await page.waitForTimeout(500);
   await expect(title(page)).toBeHidden();
+});
+
+test('운영자 공지는 배너와 대화창에, 보스 소식은 대화창에만 뜬다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  await expect(title(page)).toHaveText('초급 사냥터');
+  const log = page.getByRole('log');
+  server.broadcast({ ...NOTICE, name: '', text: '잿빛 이무기가 1분 뒤 떠납니다' });
+  await expect(log).toHaveText('잿빛 이무기가 1분 뒤 떠납니다');
+  server.broadcast({ ...NOTICE, name: '공지', text: '5분 뒤 서버를 껐다 켭니다' });
+  await expect(log).toContainText('[공지] 5분 뒤 서버를 껐다 켭니다');
+  // 먼저 떠 있던 배너를 덮지 않는다.
+  await expect(title(page)).toHaveText('초급 사냥터');
+  await expect(title(page)).toHaveText('공지');
+  const shownAt = Date.now();
+  await expect(page.locator('.banner p')).toHaveText('5분 뒤 서버를 껐다 켭니다');
+  await expect(title(page)).toBeHidden({ timeout: 8000 });
+  expect(Date.now() - shownAt).toBeGreaterThan(5000);
+});
+
+for (const [width, height] of [[1024, 640], [1280, 720], [360, 740]] as const) {
+  test(`${width}x${height}: 100자 공지도 잘리지 않고 다른 칸을 가리지 않는다`, async ({ browser, server }) => {
+    Object.assign(server.spawn, TOWN);
+    const page = await open(browser, server, { viewport: { width, height } });
+    await start(page, '나그네');
+    for (const text of ['가나다라마바사아자차'.repeat(10), '늘 고맙습니다. '.repeat(12).trim()]) {
+      server.broadcast({ ...NOTICE, name: '공지', text });
+      await expect(page.locator('.banner p')).toHaveText(text, { timeout: 10_000 });
+      const overlaps = await page.evaluate(() => {
+        const box = document.querySelector('.banner-notice')!;
+        const { left, right, top, bottom } = box.getBoundingClientRect();
+        const covered = ['.me', '.corner', '.skill-bar'].filter((name) => {
+          const other = document.querySelector(name)!.getBoundingClientRect();
+          return left < other.right && other.left < right && top < other.bottom && other.top < bottom;
+        });
+        const cut = left < 0 || right > innerWidth || box.scrollWidth > box.clientWidth;
+        return [...covered, ...(cut ? ['잘림'] : [])];
+      });
+      expect(overlaps).toEqual([]);
+    }
+  });
+}
+
+test('쓰러져 있을 때 뜬 배너는 쓰러졌다는 칸과 겹치지 않는다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  server.broadcast({ ...NOTICE, name: '공지', text: '늘 고맙습니다. '.repeat(12).trim() });
+  await expect(title(page)).toHaveText('공지');
+  server.send('나그네', { type: 'Death', id: server.idOf('나그네') });
+  const panel = page.getByLabel('쓰러짐').locator('.panel');
+  await expect(panel).toBeVisible();
+  const [death, notice] = [await panel.boundingBox(), await page.locator('.banner-notice').boundingBox()];
+  expect(notice!.y).toBeGreaterThanOrEqual(death!.y + death!.height);
 });

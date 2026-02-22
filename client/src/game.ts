@@ -32,6 +32,9 @@ const TOO_FAR: ReadonlySet<number> = new Set([
   Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
 ]);
 
+/** 운영자의 공지에 서버가 적는 이름. 보스 소식에는 이름이 없다. */
+const OPERATOR = '공지';
+
 interface GameOptions {
   root: HTMLElement;
   map: WorldMap;
@@ -254,9 +257,8 @@ export class Game {
       this.hud.chat.add(id === this.world.self?.id ? 'mine' : 'say', text, name);
       const speaker = this.world.find(id);
       if (speaker) this.scene.say(speaker, text, performance.now());
-    } else {
-      this.hud.chat.add(channel === Channel.Notice ? 'notice' : 'system', text);
-    }
+    } else if (channel === Channel.Notice && name === OPERATOR) this.hud.announce(text);
+    else this.hud.chat.add(channel === Channel.Notice ? 'notice' : 'system', text);
   }
 
   private sendChat(text: string): boolean {
