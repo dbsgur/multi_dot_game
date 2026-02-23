@@ -11,12 +11,12 @@ const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === 
 const stack = (key: string, slot: number, plus = 0) => ({ item: itemOf(key), plus, slot });
 const robe = stack('cotton_robe', Slot.Armor);
 
-/** 이 상황에서 처음 뜨는 안내의 이름. */
+/** 이 상황에서 처음 뜨는 안내의 이름. 따로 적지 않으면 물약은 넉넉하다. */
 function firstHint(
   change: Partial<ServerMsgOf<'Stats'>>,
   ...more: Parameters<typeof holding>[1][]
 ): string | null {
-  const world = worldWith(Katana, stats(change), holding(Katana, ...more.map((one) => one!)));
+  const world = worldWith(Katana, stats({ hp_potion: 5, ...change }), holding(Katana, ...more.map((one) => one!)));
   const guide = new Guide();
   guide.update(world);
   return guide.hint?.id ?? null;
@@ -48,6 +48,7 @@ describe('첫 안내', () => {
     expect(firstHint({ exp: 5, gold: 29 })).toBeNull();
     expect(firstHint({ exp: 5, gold: 30 })).toBe('armor');
     expect(firstHint({ exp: 5, gold: 30 }, robe)).toBe('second_weapon');
+    expect(firstHint({ level: 10, gold: 30 })).toBe('armor');
     // 5레벨부터는 무기를 바꾸면 전념이 깨질 수 있으므로 권하지 않는다.
     expect(firstHint({ level: 5, gold: 30 }, robe)).toBeNull();
   });
@@ -62,6 +63,42 @@ describe('첫 안내', () => {
     expect(firstHint({ exp: 5 }, stack('katana_1b', Slot.Bag))).toBe('better_weapon');
     expect(firstHint({ exp: 5 }, stack('katana_1a', Slot.Bag))).toBeNull();
     expect(firstHint({ exp: 5 }, stack('katana_2a', Slot.Bag))).toBeNull();
+  });
+
+  it('입을 수 있는 옷이 가방에 있으면 사기 전에 입으라고 한다', () => {
+    const cloth = stack('cotton_robe', Slot.Bag);
+    expect(firstHint({ exp: 5, gold: 30 }, cloth)).toBe('wear_armor');
+    expect(firstHint({ level: 10 }, cloth)).toBe('wear_armor');
+    expect(firstHint({ level: 11 }, cloth)).toBe('second_tier');
+    expect(firstHint({ level: 7, gold: 0 }, cloth, robe)).toBeNull();
+    // 아직 입을 수 없는 옷은 없는 것과 같다.
+    const leather = stack('leather_armor', Slot.Bag);
+    expect(firstHint({ level: 7, gold: 0 }, leather)).toBeNull();
+    expect(firstHint({ level: 7, gold: 30 }, leather)).toBe('armor');
+  });
+
+  it('5레벨을 넘어도 옷이 없으면 강화보다 옷을 먼저 권한다', () => {
+    expect(firstHint({ level: 7, gold: 180 })).toBe('armor');
+    expect(firstHint({ level: 11, gold: 180 })).toBe('second_tier');
+  });
+
+  it('물약이 떨어지면 살 수 있을 때 알리고, 샀다가 또 떨어지면 다시 알린다', () => {
+    expect(firstHint({ level: 6, gold: 100, hp_potion: 0 })).toBe('no_potion');
+    expect(firstHint({ level: 6, gold: 7, hp_potion: 0 })).toBeNull();
+    expect(firstHint({ level: 11, gold: 100, hp_potion: 0 }, robe)).toBe('second_tier');
+
+    const world = worldWith(Katana, holding(Katana, robe));
+    const guide = new Guide();
+    const hintAt = (now: number, hp_potion: number, gold = 20) => {
+      receive(world, now, stats({ level: 6, gold, hp_potion }));
+      guide.update(world);
+      return guide.hint?.id ?? null;
+    };
+    expect([hintAt(2000, 0), hintAt(2100, 0, 3), hintAt(2200, 0)]).toEqual(['no_potion', null, 'no_potion']);
+    expect(guide.hint!.text).toBe('체력 물약이 떨어졌습니다. 마을 광장 북쪽 상점에서 삽니다 (8골드)');
+    // 닫으면 이번에는 그만하고, 다시 사서 다 쓰면 또 알린다.
+    guide.dismiss();
+    expect([hintAt(2300, 0), hintAt(2400, 1), hintAt(2500, 0)]).toEqual([null, null, 'no_potion']);
   });
 
   it('5~10레벨에 180골드가 모이면 강화를, 11레벨에는 새 장비를 권한다', () => {
@@ -82,10 +119,10 @@ describe('첫 안내', () => {
   });
 
   it('한 번 끝났거나 닫은 안내는 다시 뜨지 않는다', () => {
-    const world = worldWith(Katana, stats({ exp: 5, gold: 30 }));
+    const world = worldWith(Katana, stats({ exp: 5, gold: 30, hp_potion: 5 }));
     const guide = new Guide();
     const hintAt = (now: number, gold: number) => {
-      receive(world, now, stats({ exp: 5, gold }));
+      receive(world, now, stats({ exp: 5, gold, hp_potion: 5 }));
       guide.update(world);
       return guide.hint?.id ?? null;
     };

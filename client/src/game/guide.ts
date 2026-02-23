@@ -14,10 +14,11 @@ export interface Hint {
 const WALK_TILES = 3;
 /** 첫 전념 구간이 시작되는 레벨. 그 전에는 무엇을 써도 된다. */
 const FREE_UNTIL = 5;
-const POTION_HINT_UNTIL = 10;
-const CHEAPEST_GEAR = Math.min(
-  ...SHOP.entries.filter(({ type }) => type === 'item').map(({ price }) => price),
-);
+/** 물약, 옷, 강화처럼 살아남는 데 필요한 것은 이 레벨까지 알려 준다. */
+const BASICS_UNTIL = 10;
+const POTION_PRICE = SHOP.entries.find(({ type }) => type === 'hp_potion')!.price;
+const ARMOR_PRICE = cheapest('armor');
+const WEAPON_PRICE = cheapest('weapon');
 /** 1단계 장비를 +3까지 올리는 데 드는 골드. */
 const ENHANCE_GOLD = 180;
 const HEAL_PERCENT = Math.round(SHOP.potion.heal_ratio * 100);
@@ -40,6 +41,8 @@ interface Lesson {
   text(now: Situation): string;
   /** 때가 됐고 아직 할 일을 하지 않았으면 참. */
   wants(now: Situation): boolean;
+  /** 되풀이되는 일이면, 이번 것이 해결됐는지. 해결된 뒤에 또 때가 되면 다시 띄운다. */
+  solved?(now: Situation): boolean;
 }
 
 const untouched = ({ stats }: Situation) => stats.level === 1 && stats.exp === 0;
@@ -47,6 +50,12 @@ const slotOf = ({ item }: ItemStack) => ITEMS.get(item)?.slot;
 const tierOf = (stack: ItemStack | undefined) => (stack && ITEMS.get(stack.item)?.tier) ?? 0;
 const kindsOf = (items: readonly ItemStack[]) =>
   new Set(items.filter((stack) => slotOf(stack) === 'weapon').map(({ item }) => kindOf(item)));
+/** 가방에 있고 지금 입을 수 있는 옷이 있는지. */
+const hasWearable = ({ stats, items }: Situation) =>
+  items.some(
+    (stack) =>
+      stack.slot === Slot.Bag && slotOf(stack) === 'armor' && ITEMS.get(stack.item)!.level <= stats.level,
+  );
 const attackOf = ({ item, plus }: ItemStack) => powerOf(ITEMS.get(item)!, plus).atk;
 
 /** 위에 있을수록 먼저 보여 준다. `docs/accounts.md`의 "첫 안내" 표와 순서가 같다. */
@@ -57,10 +66,18 @@ const LESSONS: readonly Lesson[] = [
     text: ({ stats }) =>
       `\`E\`를 누르면 물약으로 체력이 ${HEAL_PERCENT}% 찹니다 (${stats.hp_potion}개 있음)`,
     wants: ({ stats }) =>
-      stats.level <= POTION_HINT_UNTIL &&
+      stats.level <= BASICS_UNTIL &&
       stats.hp_potion > 0 &&
       stats.hp > 0 &&
       stats.hp < stats.max_hp / 2,
+  },
+  {
+    id: 'no_potion',
+    title: '물약 사기',
+    text: () => `체력 물약이 떨어졌습니다. 마을 광장 북쪽 상점에서 삽니다 (${POTION_PRICE}골드)`,
+    wants: ({ stats }) =>
+      stats.level <= BASICS_UNTIL && stats.hp_potion === 0 && stats.gold >= POTION_PRICE,
+    solved: ({ stats }) => stats.hp_potion > 0,
   },
   {
     id: 'walk',
@@ -83,22 +100,29 @@ const LESSONS: readonly Lesson[] = [
     wants: untouched,
   },
   {
+    id: 'wear_armor',
+    title: '옷 입기',
+    text: () => '가방(`I`)에서 옷을 입으세요.',
+    wants: (now) => now.stats.level <= BASICS_UNTIL && now.armor === undefined && hasWearable(now),
+  },
+  {
     id: 'armor',
     title: '옷 사기',
-    text: () => `마을 상점에서 먼저 옷을 사세요 (${CHEAPEST_GEAR}골드)`,
-    wants: ({ stats, items }) =>
-      stats.level < FREE_UNTIL &&
-      stats.gold >= CHEAPEST_GEAR &&
-      !items.some((stack) => slotOf(stack) === 'armor'),
+    text: () => `마을 광장 북쪽 상점에서 먼저 옷을 사세요 (${ARMOR_PRICE}골드)`,
+    wants: (now) =>
+      now.stats.level <= BASICS_UNTIL &&
+      now.stats.gold >= ARMOR_PRICE &&
+      now.armor === undefined &&
+      !hasWearable(now),
   },
   {
     id: 'second_weapon',
     title: '다른 무기',
     text: () =>
-      `${FREE_UNTIL}레벨 전에는 무엇을 써도 됩니다. 상점에서 다른 무기도 써 보세요 (${CHEAPEST_GEAR}골드)`,
+      `${FREE_UNTIL}레벨 전에는 무엇을 써도 됩니다. 상점에서 다른 무기도 써 보세요 (${WEAPON_PRICE}골드)`,
     wants: ({ stats, items, armor }) =>
       stats.level < FREE_UNTIL &&
-      stats.gold >= CHEAPEST_GEAR &&
+      stats.gold >= WEAPON_PRICE &&
       armor !== undefined &&
       kindsOf(items).size === 1,
   },
@@ -132,7 +156,7 @@ const LESSONS: readonly Lesson[] = [
     wants: ({ stats, main }) =>
       stats.gold >= ENHANCE_GOLD &&
       stats.level >= FREE_UNTIL &&
-      stats.level <= POTION_HINT_UNTIL &&
+      stats.level <= BASICS_UNTIL &&
       tierOf(main) === 1 &&
       main!.plus === 0,
   },
@@ -145,7 +169,12 @@ const LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** 한 번에 한 줄씩 할 일을 알려 준다. 하고 나면 사라지고, 같은 말은 접속마다 한 번만 한다. */
+function cheapest(slot: string): number {
+  const sells = ({ item }: { item?: number }) => item !== undefined && ITEMS.get(item)?.slot === slot;
+  return Math.min(...SHOP.entries.filter(sells).map(({ price }) => price));
+}
+
+/** 한 번에 한 줄씩 할 일을 알려 준다. 하고 나면 사라지고, 되풀이되는 일이 아니면 접속마다 한 번만 한다. */
 export class Guide {
   hint: Hint | null = null;
   private from: { x: number; y: number } | null = null;
@@ -167,11 +196,14 @@ export class Guide {
     };
     let shown: Lesson | null = null;
     for (const lesson of LESSONS) {
+      if (lesson.solved?.(now)) this.finished.delete(lesson.id);
       if (this.finished.has(lesson.id)) continue;
       const wanted = lesson.wants(now);
       if (wanted) shown ??= lesson;
       // 싸우다 쓰러져 마을에서 깨어나면 다시 나가는 길부터 알려 준다.
-      else if (this.begun.has(lesson.id) && lesson.id !== 'leave_town') this.finished.add(lesson.id);
+      else if (this.begun.has(lesson.id) && !lesson.solved && lesson.id !== 'leave_town') {
+        this.finished.add(lesson.id);
+      }
     }
     if (shown) this.begun.add(shown.id);
     this.hint = shown && { id: shown.id, title: shown.title, text: shown.text(now) };

@@ -1,5 +1,6 @@
 import { BOSS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
+import { Npcs } from '../game/npcs';
 import type { World } from '../game/world';
 import { ZONES, zoneIndexAt } from '../game/zones';
 import { TILE_COLORS } from '../render/tile-colors';
@@ -20,9 +21,11 @@ export class Minimap {
   private readonly detail = h('span');
   private readonly position = h('span');
   private readonly background: HTMLCanvasElement;
+  private readonly npcs: Npcs;
 
   constructor(map: WorldMap) {
     this.background = paintMap(map);
+    this.npcs = new Npcs(map);
     this.element = h(
       'section',
       { className: 'minimap panel', attrs: { 'aria-label': '지도' } },
@@ -54,6 +57,8 @@ export class Minimap {
     for (const { kind, motion } of entities.values()) {
       if (kind === 'player') dot(motion.x, motion.y, 4, '#fbf5e3');
     }
+    // 사람이 몰려 있어도 찾아갈 수 있게 그 위에 찍는다.
+    for (const { x, y } of this.npcs.all) dot(x, y, 6, '#92cfad');
     // 나타나기 전에는 제단 자리를 빈 마름모로 둔다.
     const alive = boss !== null && boss.id !== 0;
     const { x, y } = alive ? boss : BOSS;
