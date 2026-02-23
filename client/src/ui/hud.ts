@@ -12,6 +12,7 @@ import { type ChatActions, ChatBox } from './chat-box';
 import { DeathPanel } from './death-panel';
 import { h } from './dom';
 import { GuidePanel } from './guide-panel';
+import { LowHpLine } from './low-hp';
 import type { Menu } from './menu';
 import { Minimap } from './minimap';
 import { Notice } from './notice';
@@ -20,8 +21,6 @@ import { StatusPanel } from './status-panel';
 import { TargetPanel } from './target-panel';
 import { ZoneWatch } from './zone-watch';
 
-/** 체력이 이 비율 아래면 화면 가장자리로 알린다. */
-const LOW_HP = 0.3;
 /** 전념 안내는 읽고 정할 시간이 있어야 한다. */
 const ADVICE_MS = 8000;
 
@@ -40,6 +39,7 @@ export class Hud {
   readonly chat: ChatBox;
   readonly notice = new Notice();
   private readonly advice = new Notice('advice panel', ADVICE_MS);
+  private readonly lowHp = new LowHpLine();
   private readonly status: StatusPanel;
   private readonly target: TargetPanel;
   private readonly boss: BossPanel;
@@ -78,7 +78,13 @@ export class Hud {
       h(
         'div',
         { className: 'deck' },
-        h('div', { className: 'deck-notes' }, this.advice.element, this.notice.element),
+        h(
+          'div',
+          { className: 'deck-notes' },
+          this.advice.element,
+          this.lowHp.element,
+          this.notice.element,
+        ),
         this.skills.element,
       ),
       this.death.element,
@@ -105,13 +111,7 @@ export class Hud {
     this.banner.update(now);
     this.guide.update(world);
     this.death.update(world.death, now);
-    const low = stats !== null && !self.dead && stats.hp / stats.max_hp < LOW_HP;
-    if (low && !this.element.classList.contains('low-hp')) {
-      const { hp_potion } = stats;
-      const way = hp_potion > 0 ? `\`E\` 물약 ${hp_potion}개` : '마을에서는 빨리 회복됩니다.';
-      this.notice.show(`체력이 낮습니다. ${way}`, now);
-    }
-    this.element.classList.toggle('low-hp', low);
+    this.element.classList.toggle('low-hp', this.lowHp.update(self.dead ? null : stats));
   }
 
   /** `before`는 레벨이 오르기 전의 레벨과 전념. 그사이 열린 스킬을 알린다. */

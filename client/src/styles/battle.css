@@ -39,9 +39,22 @@
   text-wrap: balance;
 }
 
+.low-hp-line {
+  padding: 4px 10px;
+  background: rgb(109 42 47 / 88%);
+}
+
 .notice:empty,
+.low-hp-line:empty,
 .advice:empty {
   display: none;
+}
+
+/* 거절 안내가 떴다 사라져도 체력 경고가 오르내리지 않게 그 자리를 비워 둔다. */
+.low-hp-line:not(:empty) + .notice:empty {
+  display: block;
+  height: 26px;
+  visibility: hidden;
 }
 
 .skill-bar {
@@ -447,6 +460,18 @@
     align-items: center;
     width: max-content;
     max-width: 100%;
+  }
+
+  /* 낮은 화면에서 왼쪽 위의 안내에 닿지 않게 한다. */
+  .advice {
+    max-width: 340px;
+  }
+
+  /* 내내 떠 있는 줄이 가운데의 내 캐릭터를 가리지 않게 왼쪽으로 뺀다. */
+  .low-hp-line {
+    position: fixed;
+    left: 0;
+    bottom: 260px;
   }
 }
 

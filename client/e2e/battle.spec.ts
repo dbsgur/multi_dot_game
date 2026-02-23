@@ -80,14 +80,61 @@ test('E와 R로 물약을 마시고 남은 수를 보여 준다', async ({ brows
   await page.keyboard.press('KeyE');
   await expect(page.getByText('이미 가득 차 있습니다.')).toBeVisible();
   server.setMember('나그네', { hp: 20, mp: 5 });
-  await expect(page.getByText(/체력이 낮습니다. ?E ?물약 5개/)).toBeVisible();
+  // 거절 안내가 떠도 덮이지 않고, 체력이 찰 때까지 남아 있다.
+  const warning = page.getByText(/체력이 낮습니다. ?E ?물약 5개/);
+  await expect(warning).toBeVisible();
+  await page.keyboard.press('Digit4');
+  await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
+  await expect(warning).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(warning).toBeVisible();
   await page.keyboard.press('KeyE');
+  await expect(page.getByText('체력이 낮습니다')).toBeHidden();
   await expect(page.getByRole('button', { name: /^체력 물약 4개/ })).toBeVisible();
   await page.keyboard.press('KeyR');
   await expect(page.getByRole('button', { name: /^마력 물약 0개/ })).toBeVisible();
   expect(sent(server, 'UsePotion')).toEqual([
     { type: 'UsePotion', kind: 0 }, { type: 'UsePotion', kind: 1 },
   ]);
+});
+
+test('체력 경고, 거절 안내, 전념 경고, 가입 권유, 첫 안내가 함께 떠도 서로 겹치지 않는다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, { level: 7, focus: { counts: noFocus(), band: KATANA } });
+  for (const [width, height] of [[1024, 640], [1280, 720], [1280, 580]] as const) {
+    const page = await open(browser, server, { viewport: { width, height } });
+    const name = `폭${width}${height}`;
+    await start(page, name);
+    server.give(name, firstItem(ORB).id, 0, Slot.Spare);
+    server.setMember(name, { hp: 12 });
+    await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
+    await expect(page.getByRole('button', { name: '가입하기' })).toBeVisible();
+    await page.keyboard.press('KeyQ');
+    await expect(page.getByText(/^오브로 싸우면/)).toBeVisible();
+    await page.keyboard.press('Digit4');
+    const parts = [
+      '.me', '.guide', '.corner', '.advice', '.low-hp-line', '.notice', '.focus-line span', '.slots.skills',
+      '.toasts', '.chat',
+    ];
+    const boxes = await page.evaluate((names) => {
+      // 내 캐릭터는 화면 가운데의 한 칸 남짓이다.
+      const [x, y] = [innerWidth / 2, innerHeight / 2];
+      const me = { name: '내 캐릭터', left: x - 16, right: x + 16, top: y - 32, bottom: y + 16 };
+      return [me, ...names.map((name) => {
+        const { left, right, top, bottom } = document.querySelector(name)!.getBoundingClientRect();
+        return { name, left, right, top, bottom };
+      })];
+    }, parts);
+    for (const { name: part, top, bottom } of boxes) expect(bottom, `${width} ${part}`).toBeGreaterThan(top);
+    const overlaps = boxes.flatMap((a, i) =>
+      boxes.slice(i + 1).flatMap((b) =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          ? [`${width}: ${a.name} ${b.name}`]
+          : [],
+      ),
+    );
+    expect(overlaps).toEqual([]);
+    await page.context().close();
+  }
 });
 
 test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', async ({ browser, server }) => {
