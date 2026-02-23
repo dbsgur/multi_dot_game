@@ -1,4 +1,8 @@
-import { type Skill, unlockOf } from '../game/data';
+import { type Skill, type SkillEffect, unlockOf } from '../game/data';
+import { percentOf, percentText } from '../game/gear';
+import { type Caster, blowOf, overTimeOf, ratioOf } from '../game/skill-power';
+import { describeStatus } from '../game/status';
+import { StatusKind } from '../net/protocol';
 import { h } from './dom';
 
 /** 칸 위에 마우스를 올리거나 자판으로 고르면 뜨는 설명. */
@@ -7,6 +11,8 @@ export interface CardText {
   /** 제목 옆의 키 이름. */
   key: string;
   desc: string;
+  /** 지금 쓰면 나오는 값들. */
+  power?: readonly string[];
   /** 수치를 늘어놓은 한 줄. */
   facts: string;
   /** 잠겨 있으면 여는 조건. */
@@ -22,14 +28,15 @@ export class SkillCard {
   });
   private shown = '';
 
-  show(anchor: HTMLElement, { title, key, desc, facts, lock }: CardText): void {
+  show(anchor: HTMLElement, { title, key, desc, power = [], facts, lock }: CardText): void {
     const { element } = this;
-    const content = [title, key, desc, facts, lock].join('\n');
+    const content = [title, key, desc, ...power, facts, lock].join('\n');
     if (content !== this.shown) {
       this.shown = content;
       element.replaceChildren(
         h('p', { className: 'skill-card-title' }, h('strong', {}, title), h('kbd', {}, key)),
         h('p', {}, desc),
+        ...(power.length > 0 ? [powerLine(power)] : []),
         h('p', { className: 'skill-card-facts' }, facts),
         ...(lock ? [h('p', { className: 'skill-card-lock' }, lock)] : []),
       );
@@ -46,6 +53,36 @@ export class SkillCard {
   hide(): void {
     this.element.hidden = true;
   }
+}
+
+/** 이름과 값이 줄이 바뀌며 떨어지지 않게 하나씩 묶는다. */
+function powerLine(power: readonly string[]): HTMLElement {
+  const values = power.flatMap((value) => [' · ', h('span', {}, value)]).slice(1);
+  return h('p', { className: 'skill-card-power' }, '지금 ', ...values);
+}
+
+/** 이 스킬을 지금 쓰면 나오는 값. ["피해 214 × 2번 (방어력을 빼기 전)"] */
+export function powerOfSkill(skill: Skill, caster: Caster): string[] {
+  const { hits, effects } = skill;
+  const times = hits > 1 ? ` × ${hits}번` : '';
+  return [
+    ...(hits > 0 ? [`피해 ${blowOf(skill, caster)}${times} (방어력을 빼기 전)`] : []),
+    ...effects.filter(({ value }) => value > 0).map((effect) => effectText(skill, effect, caster)),
+  ];
+}
+
+/** 걸린 효과로 보이지 않거나, 카드에서 달리 부르는 것. 나머지 이름은 `game/status.ts`에 있다. */
+const EFFECT_NAMES: Readonly<Record<string, string>> = {
+  heal: '체력 회복', regen: '체력 회복', mana: '마력 회복', lifesteal: '체력 흡수',
+};
+
+function effectText(skill: Skill, effect: SkillEffect, caster: Caster): string {
+  const { kind } = effect;
+  const name = EFFECT_NAMES[kind] ?? describeStatus(StatusKind[kind as keyof typeof StatusKind])!.name;
+  const drained = overTimeOf(skill, effect, caster);
+  if (drained !== null) return `1초마다 ${name} 피해 ${drained}`;
+  const strength = `${name} ${percentText(percentOf(ratioOf(skill, effect, caster)))}`;
+  return kind === 'regen' ? `1초마다 ${strength}` : strength;
 }
 
 /** "마력 5 · 재사용 4초 · 사거리 2칸" */

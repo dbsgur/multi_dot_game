@@ -96,6 +96,15 @@ export function brokenText(level: number, kind: number): string {
   return `${weaponOf(kind).name} 전념이 끝났습니다. ${free} 어떤 무기로 싸워도 됩니다`;
 }
 
+/** 전념이 새로 쌓였으면 무엇이 좋아졌는지. 그대로면 null. */
+export function earnedText(before: Focus, after: Focus): string | null {
+  const at = after.counts.findIndex((count, i) => count > (before.counts[i] ?? 0));
+  if (at < 0) return null;
+  const count = after.counts[at]!;
+  const percent = Math.round(count * FOCUS.power_per_band * 100);
+  return `${weaponOf(at + 1).name} 전념 ${count}: 이 무기의 스킬이 모두 ${percent}% 강해졌습니다`;
+}
+
 function isLastBand(level: number): boolean {
   return bandAt(level)!.index === FOCUS.bands - 1;
 }

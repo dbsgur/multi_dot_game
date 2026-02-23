@@ -6,6 +6,7 @@ import {
   SWAP_COOLDOWN_MS,
   type Weapon,
   kindOf,
+  powerOf,
   skillsOf,
   weaponOf,
 } from '../game/data';
@@ -15,7 +16,7 @@ import { CooldownKey, Slot as GearSlot } from '../net/protocol';
 import { type Sheet, itemIcon, skillIcon, uiIcon } from '../render/sheet';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
-import { type CardText, SkillCard, factsOf, lockSentence } from './skill-card';
+import { type CardText, SkillCard, factsOf, lockSentence, powerOfSkill } from './skill-card';
 import { Slot } from './slot';
 
 const SKILL_SLOTS = 8;
@@ -92,6 +93,13 @@ export class SkillBar {
     const kind = kindOf(self.weapon);
     const weapon = weaponOf(kind);
     const goal = focusState(focus, stats.level, kind);
+    const held = world.worn(GearSlot.Main);
+    const heldItem = held && ITEMS.get(held.item);
+    const caster = {
+      atk: stats.atk,
+      focus: focusOf(focus, kind),
+      weaponAtk: heldItem ? powerOf(heldItem, held.plus).atk : 0,
+    };
     this.showAttack(weapon, world, combat, now);
     this.showSpare(world, now);
     skillsOf(kind).forEach((skill, i) => {
@@ -116,7 +124,14 @@ export class SkillBar {
         now,
       );
       this.described.set(slot.element, {
-        card: { title: name, key: `${i + 1}`, desc, facts: factsOf(skill), lock: sentence },
+        card: {
+          title: name,
+          key: `${i + 1}`,
+          desc,
+          power: lock ? [] : powerOfSkill(skill, caster),
+          facts: factsOf(skill),
+          lock: sentence,
+        },
         reach: skill.range || skill.size,
       });
     });

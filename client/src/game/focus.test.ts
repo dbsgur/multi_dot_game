@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FocusBand } from '../net/protocol';
 import { SKILLS, WEAPONS, skillsOf } from './data';
 import {
-  bandAt, bandStartText, breakText, brokenText, focusState, isOutOfReach, lockText, lostSkill, wouldBreak,
+  bandAt, bandStartText, breakText, brokenText, earnedText, focusState, isOutOfReach, lockText, lostSkill, wouldBreak,
 } from './focus';
 import { LOST_SKILLS } from './server-numbers';
 import { Weapon, focus } from './testing';
@@ -116,5 +116,12 @@ describe('전념 안내', () => {
   it('끝나면 언제까지 마음껏 싸워도 되는지 알린다', () => {
     expect(brokenText(6, Glaive)).toBe('언월도 전념이 끝났습니다. 10레벨까지는 어떤 무기로 싸워도 됩니다');
     expect(brokenText(20, Bow)).toBe('활 전념이 끝났습니다. 이제 어떤 무기로 싸워도 됩니다');
+  });
+
+  it('전념이 쌓이면 어느 무기가 얼마나 강해졌는지 알린다', () => {
+    const at = (count: number) => focus(FocusBand.None, { [Glaive]: 1, [Orb]: count });
+    expect(earnedText(at(0), at(1))).toBe('오브 전념 1: 이 무기의 스킬이 모두 15% 강해졌습니다');
+    expect(earnedText(at(2), at(3))).toBe('오브 전념 3: 이 무기의 스킬이 모두 45% 강해졌습니다');
+    expect(earnedText(at(2), at(2))).toBeNull();
   });
 });

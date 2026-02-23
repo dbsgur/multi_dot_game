@@ -1,11 +1,8 @@
-import weaponData from '@shared/data/weapons.json' with { type: 'json' };
 import { Slot } from '../net/protocol';
-import { BAG, FOCUS, ITEMS, type Item, SHOP, powerOf, skillsOf, weaponOf } from './data';
+import { BAG, ITEMS, type Item, SHOP, powerOf, skillsOf } from './data';
+import { isSupport, ratioOf } from './skill-power';
 import type { ItemStack } from './world';
 
-/** 공격력 1마다 버프와 치유가 세지는 무기. */
-const SUPPORT_WEAPONS = new Set(['orb', 'beads']);
-const SUPPORT_PER_ATK = weaponData.support_per_atk;
 /** `GRADES`의 마지막. */
 export const RARE = 2;
 
@@ -89,11 +86,10 @@ export function supportOf(
   plus: number,
   focus: readonly number[],
 ): { name: string; percent: number } | null {
-  if (item.weapon === null || !SUPPORT_WEAPONS.has(weaponOf(item.weapon).key)) return null;
+  if (item.weapon === null || !isSupport(item.weapon)) return null;
   const skill = skillsOf(item.weapon).find(({ order }) => order === 0)!;
-  const { atk } = powerOf(item, plus);
-  const scale = 1 + FOCUS.power_per_band * (focus[item.weapon - 1] ?? 0) + SUPPORT_PER_ATK * atk;
-  return { name: skill.name, percent: round1(skill.effects[0]!.value * scale * 100) };
+  const caster = { focus: focus[item.weapon - 1] ?? 0, weaponAtk: powerOf(item, plus).atk };
+  return { name: skill.name, percent: percentOf(ratioOf(skill, skill.effects[0]!, caster)) };
 }
 
 export interface Upgrade {
@@ -126,10 +122,16 @@ export function isPrecious(stack: ItemStack): boolean {
   return stack.plus > 0 || (itemOf(stack)?.grade ?? 0) >= RARE;
 }
 
+/** 0~1을 소수 한 자리까지의 백분율로. */
+export function percentOf(ratio: number): number {
+  return round1(ratio * 100);
+}
+
 export function percentText(percent: number): string {
   return `${percent.toFixed(1)}%`;
 }
 
+/** 28.75처럼 딱 가운데인 값이 소수 오차 때문에 내려가지 않게 한다. */
 function round1(value: number): number {
-  return Math.round(value * 10) / 10;
+  return Math.round(value * 10 + 1e-6) / 10;
 }

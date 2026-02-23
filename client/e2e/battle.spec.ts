@@ -153,6 +153,28 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await expect(page.getByRole('button', { name: /^무념무상.*열 수 없음$/ })).toBeVisible();
 });
 
+test('열린 스킬의 카드에 지금 내 값을 적고, 전념이 쌓이면 얼마나 강해졌는지 알린다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, { level: 9, exp: 1619, focus: { counts: noFocus(), band: KATANA } });
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.foes.get(foe)!.hp = 1;
+  await start(page, '나그네');
+  const [draw, , , parry] = skillsOf(KATANA);
+  const card = page.locator('.skill-card');
+  const blow = async (scale: number) =>
+    `지금 피해 ${Math.floor((await game(page, 'stats'))!.atk * draw!.power * scale)} (방어력을 빼기 전)`;
+  await page.getByRole('button', { name: new RegExp(`^${draw!.name}`) }).hover();
+  await expect(card).toContainText(await blow(1));
+  await page.getByRole('button', { name: new RegExp(`^${parry!.name}`) }).hover();
+  await expect(card).not.toContainText('지금');
+
+  await page.keyboard.press('Space');
+  await expect(page.getByText('카타나 전념 1: 이 무기의 스킬이 모두 15% 강해졌습니다')).toBeVisible();
+  await expect(card).toContainText('지금 받는 피해 감소 57.5%');
+  await page.getByRole('button', { name: new RegExp(`^${draw!.name}`) }).hover();
+  await expect(card).toContainText(await blow(1.15));
+});
+
 test('사람을 눌러 치유하고, 때릴 몬스터는 그대로 둔다', async ({ browser, server }) => {
   const page = await open(browser, server);
   const foe = server.addMonster(GOBLIN, FIELD.x + 2, FIELD.y);

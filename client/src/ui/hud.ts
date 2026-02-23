@@ -1,7 +1,7 @@
 import type { Combat } from '../game/combat';
 import { BOSS, isUnlocked, kindOf, skillsOf } from '../game/data';
 import { directionTo } from '../game/direction';
-import { type Focus, focusOf } from '../game/focus';
+import { type Focus, earnedText, focusOf } from '../game/focus';
 import type { WorldMap } from '../game/map';
 import { distance } from '../game/targeting';
 import type { World } from '../game/world';
@@ -123,10 +123,12 @@ export class Hud {
       const is = isUnlocked(skill, stats.level, focusOf(focus, kind));
       return is && !was ? [`${skill.name} (${i + 1}번)`] : [];
     });
+    const earned = earnedText(before.focus, focus);
     this.banner.show(
       'levelup',
       `레벨 ${stats.level}`,
       learned.length > 0 ? `새 스킬 ${learned.join(', ')}` : '체력과 마력이 모두 찼습니다.',
+      ...(earned ? [earned] : []),
     );
   }
 
