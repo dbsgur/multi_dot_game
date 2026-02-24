@@ -91,6 +91,28 @@
   overflow-wrap: anywhere;
 }
 
+.title-note.bad {
+  color: var(--ember);
+}
+
+/* 게스트를 잃기 전에 시작 단추 자리에서 묻는다. */
+.title-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  text-align: center;
+  word-break: keep-all;
+  background: var(--ink);
+  border: 2px solid var(--ember);
+}
+
+.nickname-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
 .title-form .fold {
   align-self: center;
 }

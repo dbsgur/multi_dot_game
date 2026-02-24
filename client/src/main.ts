@@ -6,7 +6,7 @@ import { fetchInfo } from './net/api';
 import { type TransportPreference, createDialer } from './net/transport';
 import { type Sheet, loadSheet } from './render/sheet';
 import type { Scene } from './render/scene';
-import { type SavedCharacter, loadCharacter, saveCharacter } from './saved-character';
+import { type SavedCharacter, loadCharacter } from './saved-character';
 import { h } from './ui/dom';
 import { showTitle } from './ui/title';
 
@@ -33,15 +33,12 @@ async function main(): Promise<void> {
   const dial = createDialer(preferredTransport());
   let notice: string | null = null;
   for (;;) {
-    const saved = loadCharacter();
     const character = await showTitle(ui, {
       sheet: await sheetReady,
-      saved,
+      saved: loadCharacter(),
       info: fetchInfo(),
       notice,
     });
-    // 이어할 때도 저장하면 그사이 다른 탭에서 만든 캐릭터를 덮어쓴다.
-    if (character !== saved) saveCharacter(character);
     game = await enter(character, sceneReady, await mapReady, await sheetReady);
     notice = await game.finished;
     game = null;

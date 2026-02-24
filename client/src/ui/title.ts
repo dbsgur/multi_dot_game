@@ -1,7 +1,7 @@
 import type { ServerInfo } from '../net/api';
 import { Dir } from '../net/protocol';
 import { type Sheet, playerName } from '../render/sheet';
-import type { SavedCharacter } from '../saved-character';
+import { type SavedCharacter, saveCharacter } from '../saved-character';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
 import { loginForm } from './title-login';
@@ -35,11 +35,16 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
       screen.remove();
       resolve(character);
     };
+    // 이어할 때는 저장하지 않는다. 그사이 다른 탭에서 만든 캐릭터를 덮어쓴다.
+    const finishNew = (character: SavedCharacter) => {
+      saveCharacter(character);
+      finish(character);
+    };
     const say = (message: string) => setText(error, message);
 
     const show = ({ element, focus }: TitlePart, ...links: Link[]) => {
       panel.replaceChildren(
-        ...(saved ? [h('p', { className: 'title-note' }, leavingText(saved))] : []),
+        ...(saved ? [leavingNote(saved)] : []),
         element,
         linkRow(links),
       );
@@ -47,9 +52,9 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
     };
     const back: Link[] = saved ? [[`${saved.name} 이어하기`, () => showResume(saved)]] : [];
     const showStart = () =>
-      show(startForm(sheet, error, finish), ['이미 아이디가 있어요', () => clear(showLogin)], ...back);
+      show(startForm(sheet, error, finishNew, finish), ['이미 아이디가 있어요', () => clear(showLogin)], ...back);
     const showLogin = () =>
-      show(loginForm(error, finish), ['처음이에요', () => clear(showStart)], ...back);
+      show(loginForm(error, finishNew, finish), ['처음이에요', () => clear(showStart)], ...back);
     const showResume = (character: SavedCharacter) => {
       const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
       resume.onclick = () => finish(character);
@@ -113,8 +118,12 @@ function card(sheet: Sheet, { name, weapon, account }: SavedCharacter): HTMLElem
 }
 
 /** 다른 캐릭터로 들어가면 지금 저장된 토큰을 잃는다. */
-function leavingText({ name, account }: SavedCharacter): string {
+function leavingNote({ name, account }: SavedCharacter): HTMLElement {
   return account === null
-    ? `게스트 ${name} 캐릭터로는 다시 돌아올 수 없습니다. 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`
-    : `${name} 캐릭터는 아이디 ${account}로 다시 로그인하면 이어집니다.`;
+    ? h(
+        'p',
+        { className: 'title-note bad' },
+        `게스트 ${name} 캐릭터로는 다시 돌아올 수 없습니다. 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`,
+      )
+    : h('p', { className: 'title-note' }, `${name} 캐릭터는 아이디 ${account}로 다시 로그인하면 이어집니다.`);
 }

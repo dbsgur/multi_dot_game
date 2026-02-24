@@ -27,6 +27,7 @@ const HEADERS = {
 };
 const MESSAGES = {
   banned_nickname: '쓸 수 없는 닉네임입니다.',
+  reserved_nickname: '운영자로 오해할 수 있는 닉네임입니다. 다른 닉네임을 써 주세요.',
   nickname_taken: '이미 쓰고 있는 닉네임입니다.',
   invalid_id: '아이디는 영문 소문자, 숫자, _로 4~16자입니다.',
   id_taken: '이미 쓰고 있는 아이디입니다.',
@@ -144,7 +145,7 @@ export class FakeApi {
 
   private signUp({ nickname, weapon }: Body): { token: string; name: string } {
     if (nickname === undefined || !weapon) throw new Refused(400, 'bad_request');
-    if (nickname === '운영자') throw new Refused(400, 'banned_nickname');
+    if (nickname === '운영자') throw new Refused(400, 'reserved_nickname');
     if (this.accounts.some(({ name }) => name === nickname)) throw new Refused(409, 'nickname_taken');
     const { token, name } = this.create(nickname, weapon);
     return { token, name };

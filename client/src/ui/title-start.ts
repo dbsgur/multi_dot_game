@@ -9,10 +9,13 @@ import type { Sheet } from '../render/sheet';
 import type { SavedCharacter } from '../saved-character';
 import { CredentialFields, submitting } from './account-form';
 import { h, setText } from './dom';
+import { GuestGuard } from './title-guest';
 import { WeaponPicker } from './title-weapons';
 
 const MAX_NICKNAME = 8;
-const NICKNAME_ERRORS = new Set(['invalid_nickname', 'banned_nickname', 'nickname_taken']);
+const NICKNAME_ERRORS = new Set([
+  'invalid_nickname', 'banned_nickname', 'reserved_nickname', 'nickname_taken',
+]);
 
 /** 제목 화면의 한 장면. */
 export interface TitlePart {
@@ -25,7 +28,8 @@ export function startForm(
   sheet: Sheet,
   /** 잘못된 것을 알릴 줄. 단추와 함께 움직여야 늘 보인다. */
   error: HTMLElement,
-  finish: (character: SavedCharacter) => void,
+  created: (character: SavedCharacter) => void,
+  resume: (character: SavedCharacter) => void,
 ): TitlePart {
   const nickname = h('input', {
     id: 'nickname',
@@ -37,9 +41,20 @@ export function startForm(
     required: true,
     autocomplete: 'off',
     spellcheck: false,
+    attrs: { 'aria-describedby': 'nickname-error' },
   });
+  const nicknameError = h('p', {
+    id: 'nickname-error',
+    className: 'title-error',
+    attrs: { role: 'alert' },
+  });
+  const refuseNickname = (why: string) => {
+    setText(nicknameError, why);
+    nickname.focus();
+  };
   const weapons = new WeaponPicker(sheet);
   const start = h('button', { className: 'button primary', type: 'submit' }, '시작');
+  const guard = new GuestGuard(start, '새로 시작', resume);
   const note = h('p', { className: 'title-note' });
   const account = h('div', { className: 'title-account', id: 'title-account', hidden: true });
   const toggle = h('button', {
@@ -72,36 +87,41 @@ export function startForm(
     h(
       'div',
       { className: 'field' },
-      h('label', { className: 'field-label', htmlFor: 'nickname' }, '닉네임'),
+      h(
+        'div',
+        { className: 'nickname-head' },
+        h('label', { className: 'field-label', htmlFor: 'nickname' }, '닉네임'),
+        nicknameError,
+      ),
       nickname,
     ),
     weapons.element,
     account,
-    h('div', { className: 'title-submit' }, error, start),
+    h('div', { className: 'title-submit' }, error, guard.element, start),
     note,
     toggle,
   );
   form.onsubmit = (event) => {
     event.preventDefault();
     void submitting(start, (why) => setText(error, why), async () => {
+      setText(nicknameError, '');
       const character: NewCharacter = { nickname: nickname.value.trim(), weapon: weapons.value };
-      if (character.nickname === '') {
-        nickname.focus();
-        throw new Error('닉네임을 입력해 주세요.');
-      }
+      if (character.nickname === '') return refuseNickname('닉네임을 입력해 주세요.');
       const why = credentials?.check();
       if (why) throw new Error(why);
+      if (guard.stops()) return;
       const chosen = credentials?.value ?? null;
       let session: Session;
       try {
         session = await (chosen ? registerNew(chosen, character) : createGuest(character));
       } catch (error) {
-        if (chosen === null || (error instanceof ApiError && NICKNAME_ERRORS.has(error.code ?? ''))) {
-          nickname.focus();
-        } else credentials?.focus();
+        if (error instanceof ApiError && NICKNAME_ERRORS.has(error.code ?? '')) {
+          return refuseNickname(error.message);
+        }
+        (credentials ?? nickname).focus();
         throw error;
       }
-      finish({ ...session, weapon: character.weapon, account: chosen?.id ?? null });
+      created({ ...session, weapon: character.weapon, account: chosen?.id ?? null });
     });
   };
   return { element: form, focus: () => nickname.focus() };

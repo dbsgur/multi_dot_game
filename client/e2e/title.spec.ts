@@ -18,8 +18,12 @@ test('닉네임과 무기만 고르면 바로 시작하고, 오류는 그 자리
   await expect(alert(page)).toHaveText('닉네임을 입력해 주세요.');
   await page.getByLabel('닉네임').fill('운영자');
   await page.keyboard.press('Enter');
-  await expect(alert(page)).toHaveText('쓸 수 없는 닉네임입니다.');
+  await expect(alert(page)).toHaveText('운영자로 오해할 수 있는 닉네임입니다. 다른 닉네임을 써 주세요.');
   await expect(page.getByLabel('닉네임')).toBeFocused();
+  // 고칠 칸 바로 곁에 보인다.
+  const [why, input] = [await alert(page).boundingBox(), await page.getByLabel('닉네임').boundingBox()];
+  expect(input!.y - (why!.y + why!.height)).toBeGreaterThanOrEqual(0);
+  expect(input!.y - (why!.y + why!.height)).toBeLessThan(12);
 
   await start(page, '나그네', '지팡이');
   expect(server.api.accounts).toMatchObject([{ name: '나그네', weapon: 6, id: null }]);
@@ -99,6 +103,76 @@ test('게스트를 두고 새로 시작하기 전에 잃는다고 알린다', as
   await expect(page.getByRole('button', { name: '이어하기' })).toBeFocused();
 });
 
+test('다른 탭에서 방금 만든 게스트를 덮어쓰기 전에 묻고, 그 게스트로 이어 할 수 있다', async ({ browser, server }) => {
+  const first = await open(browser, server);
+  const second = await openTab(first.context(), server);
+  await start(first, '하늘');
+
+  await second.getByLabel('닉네임').fill('바다');
+  await second.keyboard.press('Enter');
+  const ask = second.getByRole('group', { name: '게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
+  expect(server.api.accounts).toHaveLength(1);
+  // 닉네임 칸으로 돌아가 Enter를 눌러도 허락한 것이 아니다.
+  await second.getByLabel('닉네임').press('Enter');
+  await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
+
+  await second.keyboard.press('Enter');
+  await waitOnline(second);
+  expect(server.api.accounts).toHaveLength(1);
+  expect(await saved(second)).toMatchObject({ name: '하늘' });
+});
+
+test('게스트를 버리겠다고 하면 새로 시작하고, 닉네임이 거절돼도 다시 묻지 않는다', async ({ browser, server }) => {
+  server.api.create('바다', 1);
+  const page = await open(browser, server);
+  await start(page, '하늘');
+  await page.reload();
+  await page.getByRole('button', { name: '새로 시작' }).click();
+  await page.getByLabel('닉네임').fill('바다');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: '하늘 이어하기' }).first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: '새로 시작' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(alert(page)).toHaveText('이미 쓰고 있는 닉네임입니다.');
+  // 아직 잃지 않았다.
+  expect(await saved(page)).toMatchObject({ name: '하늘' });
+  await start(page, '구름');
+  expect(await saved(page)).toMatchObject({ name: '구름' });
+});
+
+test('가입한 캐릭터는 다시 로그인할 수 있으므로 묻지 않는다', async ({ browser, server }) => {
+  const account = server.api.create('하늘', 1);
+  Object.assign(account, { id: 'skyblue', password: 'long enough' });
+  const page = await open(browser, server);
+  await page.evaluate(
+    (text) => localStorage.setItem('character', text),
+    JSON.stringify({ token: account.token, name: '하늘', weapon: 1, account: 'skyblue' }),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '새로 시작' }).click();
+  await start(page, '구름');
+  expect(await saved(page)).toMatchObject({ name: '구름' });
+});
+
+test('로그인해도 게스트를 잃으므로 똑같이 묻는다', async ({ browser, server }) => {
+  Object.assign(server.api.create('바다', 1), { id: 'seaside', password: 'long enough' });
+  const page = await open(browser, server);
+  await start(page, '하늘');
+  await page.reload();
+  await page.getByRole('button', { name: '다른 아이디로 로그인' }).click();
+  await page.getByLabel('아이디').fill('seaside');
+  await page.getByLabel('비밀번호').fill('long enough');
+  await page.keyboard.press('Enter');
+  const ask = page.getByRole('group', { name: '게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
+  await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
+  await ask.getByRole('button', { name: '로그인', exact: true }).click();
+  await waitOnline(page);
+  expect(await saved(page)).toMatchObject({ name: '바다', account: 'seaside' });
+});
+
 test('토큰이 틀리면 처음 화면으로 돌아와 이유를 알린다', async ({ browser, server }) => {
   const page = await open(browser, server);
   const keep = (character: object) =>
@@ -126,7 +200,10 @@ test('옛 캐릭터로 남아 있던 탭이 다른 탭에서 만든 캐릭터를
 
   const tab = await openTab(old.context(), server);
   await tab.getByRole('button', { name: '새로 시작' }).click();
-  await start(tab, '나그네');
+  await tab.getByLabel('닉네임').fill('나그네');
+  await tab.keyboard.press('Enter');
+  await tab.getByRole('button', { name: '새로 시작' }).click();
+  await waitOnline(tab);
 
   await old.getByRole('button', { name: '이어하기' }).click();
   await expect(alert(old)).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
