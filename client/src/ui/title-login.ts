@@ -9,8 +9,10 @@ export function loginForm(
   error: HTMLElement,
   loggedIn: (character: SavedCharacter) => void,
   resume: (character: SavedCharacter) => void,
+  /** 미리 채워 둘 아이디. */
+  id: string,
 ): TitlePart {
-  const fields = new CredentialFields('login');
+  const fields = new CredentialFields('login', id);
   const submit = h('button', { className: 'button primary', type: 'submit' }, '로그인');
   const guard = new GuestGuard(submit, '로그인', resume);
   const form = h(
@@ -25,9 +27,14 @@ export function loginForm(
       const why = fields.check();
       if (why) throw new Error(why);
       if (guard.stops()) return;
-      const { id } = fields.value;
-      const { token, name } = await login(fields.value);
-      loggedIn({ token, name, weapon: null, account: id });
+      const credentials = fields.value;
+      try {
+        const { token, name } = await login(credentials);
+        loggedIn({ token, name, weapon: null, account: credentials.id });
+      } catch (error) {
+        fields.focus();
+        throw error;
+      }
     });
   };
   return { element: form, focus: () => fields.focus() };

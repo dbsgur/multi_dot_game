@@ -53,7 +53,11 @@ export class ConnectionOverlay {
       button.onclick = () => location.reload();
     } else if (reason === 'replaced' || reason === 'kicked') {
       button.textContent = '여기서 다시 접속';
-      button.onclick = () => this.actions.reconnect();
+      button.onclick = () => {
+        // 단추를 치워 거듭 눌러 되풀이 접속하지 않게 한다.
+        this.message.textContent = '';
+        this.actions.reconnect();
+      };
     } else {
       button.textContent = '처음 화면으로';
       button.onclick = () => this.actions.leave();

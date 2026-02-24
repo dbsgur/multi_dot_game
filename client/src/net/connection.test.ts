@@ -37,11 +37,13 @@ class Peer {
 }
 
 function setup(info = { protocol: PROTOCOL_VERSION, map_hash: MAP_HASH }) {
+  /** 저장소에 있는 토큰. 다른 탭에서 바꿀 수 있다. */
+  const stored = { token: 'token' };
   const peers: Peer[] = [];
   const states: ConnectionState[] = [];
   const frames: ServerFrame[] = [];
   const connection = new Connection({
-    token: 'token',
+    token: () => stored.token,
     mapHash: MAP_HASH,
     webSocketUrl: 'ws://a/ws',
     loadInfo: async () => ({ online: 0, signups_open: true, wt: null, ...info }),
@@ -59,7 +61,7 @@ function setup(info = { protocol: PROTOCOL_VERSION, map_hash: MAP_HASH }) {
     onFrame: (frame) => frames.push(frame),
     onState: (state) => states.push(state),
   });
-  return { connection, peers, states, frames };
+  return { connection, peers, states, frames, stored };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -118,16 +120,53 @@ describe('Connection', () => {
     expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 1, text: null });
   });
 
-  it('토큰을 바꿔도 접속은 그대로이고, 다시 접속할 때 새 토큰을 쓴다', async () => {
-    const { connection, peers } = setup();
+  it('토큰이 바뀌어도 접속은 그대로이고, 다시 접속할 때 새 토큰을 쓴다', async () => {
+    const { connection, peers, stored } = setup();
     connection.start();
     await flush();
     peers[0]!.push(welcome);
-    connection.token = 'new';
+    stored.token = 'new';
     expect(connection.kind).toBe('websocket');
     peers[0]!.hangUp();
     await vi.advanceTimersByTimeAsync(1000);
     expect(peers[1]!.received).toEqual([{ type: 'Hello', version: PROTOCOL_VERSION, token: 'new' }]);
+  });
+
+  it('토큰이 틀렸는데 그사이 새 토큰이 생겼으면 그것으로 한 번만 더 접속한다', async () => {
+    const { connection, peers, states, stored } = setup();
+    const refuse = (peer: Peer) => {
+      peer.push({ type: 'Kick', reason: KickReason.BadToken, text: '사유' });
+      peer.hangUp();
+    };
+    connection.start();
+    await flush();
+    stored.token = 'new';
+    refuse(peers[0]!);
+    await flush();
+    expect(peers).toHaveLength(2);
+    expect(peers[1]!.received).toEqual([{ type: 'Hello', version: PROTOCOL_VERSION, token: 'new' }]);
+    expect(states.some(({ phase }) => phase === 'ended')).toBe(false);
+
+    // 또 바뀌었어도 되풀이하지 않는다.
+    stored.token = 'newer';
+    refuse(peers[1]!);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(peers).toHaveLength(2);
+    expect(states.at(-1)).toMatchObject({ phase: 'ended', reason: 'bad_token' });
+  });
+
+  it('새 토큰으로 접속한 뒤에는 다음에 또 바뀌어도 이어진다', async () => {
+    const { connection, peers, stored } = setup();
+    connection.start();
+    await flush();
+    for (const [i, token] of ['second', 'third'].entries()) {
+      peers[i]!.push(welcome);
+      stored.token = token;
+      peers[i]!.push({ type: 'Kick', reason: KickReason.BadToken, text: '사유' });
+      await flush();
+      expect(peers).toHaveLength(i + 2);
+      expect(peers[i + 1]!.received[0]).toMatchObject({ type: 'Hello', token });
+    }
   });
 
   it.each([
@@ -150,7 +189,7 @@ describe('Connection', () => {
     expect(peers[0]!.closed).toBe(true);
   });
 
-  it('서버가 가득 찼거나 점검 중이면 이유를 알리고 다시 접속한다', async () => {
+  it('서버가 가득 찼거나 점검 중이면 다시 접속될 때까지 이유를 남긴다', async () => {
     const { connection, peers, states } = setup();
     connection.start();
     await flush();
@@ -163,7 +202,11 @@ describe('Connection', () => {
     expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 2, text: '점검' });
     await vi.advanceTimersByTimeAsync(2000);
     peers[2]!.hangUp();
-    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 3, text: null });
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 3, text: '점검' });
+    await vi.advanceTimersByTimeAsync(4000);
+    peers[3]!.push(welcome);
+    peers[3]!.hangUp();
+    expect(states.at(-1)).toEqual({ phase: 'waiting', attempt: 4, text: null });
   });
 
   it.each([

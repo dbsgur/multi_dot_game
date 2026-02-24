@@ -17,6 +17,7 @@ import type { SavedCharacter } from './saved-character';
 import { ConnectionOverlay } from './ui/connection-overlay';
 import { Hud } from './ui/hud';
 import { Menu, WITHDRAWN_TEXT } from './ui/menu';
+import type { CameBack } from './ui/title-first';
 
 const HUD_EVERY_MS = 200;
 const ONLINE_EVERY_MS = 30_000;
@@ -52,8 +53,8 @@ export class Game {
   readonly world: World;
   readonly combat: Combat;
   readonly connection: Connection;
-  /** 처음 화면으로 돌아갈 때 끝난다. 값은 거기서 보여 줄 안내다. */
-  readonly finished: Promise<string | null>;
+  /** 처음 화면으로 돌아갈 때 끝난다. */
+  readonly finished: Promise<CameBack>;
 
   private readonly keys = new HeldKeys();
   private readonly attackKey = new HeldAttack();
@@ -69,19 +70,19 @@ export class Game {
   private readonly listeners = new AbortController();
   private readonly onlineTimer: ReturnType<typeof setInterval>;
   private hudUpdatedAt = 0;
-  private leave!: (notice: string | null) => void;
+  private leave!: (notice: string | null, loginAs?: string | null) => void;
 
   constructor({ root, map, sheet, scene, dial, character }: GameOptions) {
     this.scene = scene;
     this.world = new World(map);
     this.combat = new Combat(this.world);
     this.finished = new Promise((resolve) => {
-      this.leave = (notice) => {
+      this.leave = (notice, loginAs = null) => {
         this.destroy();
-        resolve(notice);
+        resolve({ notice, loginAs });
       };
     });
-    this.account = new Account(character, (token) => (this.connection.token = token));
+    this.account = new Account(character);
     this.menu = new Menu({
       sheet,
       map,
@@ -89,7 +90,7 @@ export class Game {
       account: this.account,
       send: (msg) => this.connection.send(msg),
       notify: (text) => this.hud.notice.show(text, performance.now()),
-      leave: (notice) => this.leave(notice),
+      leave: (notice, loginAs) => this.leave(notice, loginAs),
     });
     this.hud = new Hud({
       root,
@@ -112,7 +113,7 @@ export class Game {
       leave: () => this.leave(null),
     });
     this.connection = new Connection({
-      token: character.token,
+      token: () => this.account.freshToken(),
       mapHash: map.hash,
       webSocketUrl: WEBSOCKET_URL,
       loadInfo: fetchInfo,
@@ -284,9 +285,10 @@ export class Game {
 
   private connectionChanged(state: ConnectionState): void {
     if (state.phase === 'ended' && state.reason === 'bad_token') {
-      const { name, id } = this.account;
+      const { name, id, guest } = this.account;
       this.account.forget();
-      this.leave(id === null ? `${name} 캐릭터를 찾을 수 없습니다.` : '로그인이 풀렸습니다. 다시 로그인해 주세요.');
+      if (guest) this.leave(`${name} 캐릭터를 찾을 수 없습니다.`);
+      else this.leave('로그인이 풀렸습니다. 다시 로그인해 주세요.', id ?? '');
       return;
     }
     if (state.phase === 'ended' && state.reason === 'deleted') {

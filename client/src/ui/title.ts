@@ -4,24 +4,28 @@ import { type Sheet, playerName } from '../render/sheet';
 import { type SavedCharacter, saveCharacter } from '../saved-character';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
+import { type CameBack, type TitleScreen, firstScreen } from './title-first';
 import { loginForm } from './title-login';
 import { type TitlePart, startForm } from './title-start';
 import { isTouchOnly, touchNotice } from './title-touch';
+
+const CLOSED_TEXT = '지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.';
 
 interface TitleOptions {
   sheet: Sheet;
   saved: SavedCharacter | null;
   info: Promise<ServerInfo>;
-  /** 게임에서 돌아온 이유. */
-  notice: string | null;
+  cameBack: CameBack;
 }
 
 /** 시작할 캐릭터가 정해지면 화면을 치우고 돌려준다. */
 export function showTitle(root: HTMLElement, options: TitleOptions): Promise<SavedCharacter> {
   return new Promise((resolve) => {
-    const { sheet, saved, info, notice } = options;
+    const { sheet, saved, info, cameBack: { notice, loginAs } } = options;
     const status = h('p', { className: 'title-status' });
-    const error = h('p', { className: 'title-error', attrs: { role: 'alert' } }, notice ?? '');
+    const reason = h('p', { className: 'title-error', attrs: { role: 'alert' } }, notice ?? '');
+    const closed = h('p', { className: 'title-closed', hidden: true, attrs: { role: 'status' } }, CLOSED_TEXT);
+    const error = h('p', { className: 'title-error', attrs: { role: 'alert' } });
     const panel = h('div', { className: 'title-panel' });
     const screen = h(
       'main',
@@ -40,51 +44,71 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
       saveCharacter(character);
       finish(character);
     };
-    const say = (message: string) => setText(error, message);
+
+    let touchOnly = isTouchOnly();
+    let signupsOpen = true;
+    /** 저절로 고른 화면. 유저가 스스로 옮겨 갔으면 null이고, 그 뒤로는 바꾸지 않는다. */
+    let first: TitleScreen | null = null;
 
     const show = ({ element, focus }: TitlePart, ...links: Link[]) => {
       panel.replaceChildren(
+        reason,
+        closed,
         ...(saved ? [leavingNote(saved)] : []),
         element,
         linkRow(links),
       );
       focus();
     };
-    const back: Link[] = saved ? [[`${saved.name} 이어하기`, () => showResume(saved)]] : [];
-    const showStart = () =>
-      show(startForm(sheet, error, finishNew, finish), ['이미 아이디가 있어요', () => clear(showLogin)], ...back);
-    const showLogin = () =>
-      show(loginForm(error, finishNew, finish), ['처음이에요', () => clear(showStart)], ...back);
-    const showResume = (character: SavedCharacter) => {
-      const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
-      resume.onclick = () => finish(character);
-      panel.replaceChildren(
-        card(sheet, character),
-        error,
-        resume,
-        linkRow([
-          ['다른 아이디로 로그인', () => clear(showLogin)],
-          ['새로 시작', () => clear(showStart)],
-        ]),
-      );
-      resume.focus();
+    const go = (screen: TitleScreen) => () => {
+      first = null;
+      setText(reason, '');
+      setText(error, '');
+      screens[screen]();
     };
-    const clear = (next: () => void) => {
-      say('');
-      next();
+    const back: Link[] = saved ? [[`${saved.name} 이어하기`, go('resume')]] : [];
+    const screens: Record<TitleScreen, () => void> = {
+      start: () =>
+        show(startForm(sheet, error, finishNew, finish), ['이미 아이디가 있어요', go('login')], ...back),
+      login: () =>
+        show(loginForm(error, finishNew, finish, loginAs ?? ''), ['처음이에요', go('start')], ...back),
+      resume: () => {
+        const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
+        resume.onclick = () => finish(saved!);
+        panel.replaceChildren(
+          reason,
+          card(sheet, saved!),
+          error,
+          resume,
+          linkRow([['다른 아이디로 로그인', go('login')], ['새로 시작', go('start')]]),
+        );
+        resume.focus();
+      },
+      touch: () => {
+        const proceed = () => {
+          touchOnly = false;
+          showFirst();
+        };
+        panel.replaceChildren(reason, touchNotice(proceed));
+      },
+    };
+    const showFirst = () => {
+      const next = firstScreen({ saved, loginAs, touchOnly, signupsOpen });
+      if (next === first) return;
+      first = next;
+      screens[next]();
     };
 
     root.append(screen);
-    if (saved) showResume(saved);
-    else if (isTouchOnly()) panel.replaceChildren(touchNotice(showStart));
-    else showStart();
-
+    showFirst();
     info.then(
       ({ online, signups_open }) => {
         if (online > 0) setText(status, `지금 ${online.toLocaleString('ko-KR')}명이 접속해 있습니다`);
-        if (!signups_open) say('지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.');
+        signupsOpen = signups_open;
+        closed.hidden = signups_open;
+        if (first !== null) showFirst();
       },
-      (reason: Error) => say(reason.message),
+      (failed: Error) => setText(error, failed.message),
     );
   });
 }

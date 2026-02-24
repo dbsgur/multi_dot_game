@@ -147,6 +147,24 @@ test('서버가 끊으면서 알려 준 이유를 보여 준다', async ({ brows
   await waitOnline(page);
 });
 
+test('서버를 다시 켜는 동안 이유가 남고, 접속되면 지운다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  server.down = true;
+  server.kickAll(KickReason.Shutdown, '서버를 다시 시작합니다.');
+  const status = page.locator('.overlay');
+  for (const attempt of [1, 2, 3]) {
+    await expect(status).toHaveText(
+      `서버를 다시 시작합니다. 저절로 다시 접속하고 있습니다. (${attempt}번째 시도)`,
+    );
+  }
+  server.down = false;
+  await waitOnline(page);
+  await expect(status).toBeHidden();
+  server.dropAll();
+  await expect(status).toContainText('연결이 끊겨 다시 접속하고 있습니다.');
+});
+
 test('다른 곳에서 접속하면 멈추고, 누르면 여기서 다시 접속한다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');

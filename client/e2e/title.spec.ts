@@ -188,6 +188,8 @@ test('토큰이 틀리면 처음 화면으로 돌아와 이유를 알린다', as
   await page.reload();
   await page.getByRole('button', { name: '이어하기' }).click();
   await expect(alert(page)).toHaveText('로그인이 풀렸습니다. 다시 로그인해 주세요.');
+  await expect(page.getByLabel('아이디')).toHaveValue('ghost');
+  await expect(page.getByLabel('비밀번호')).toBeFocused();
 });
 
 test('옛 캐릭터로 남아 있던 탭이 다른 탭에서 만든 캐릭터를 지우지 않는다', async ({ browser, server }) => {
@@ -226,8 +228,28 @@ test('터치만 되는 기기에는 닉네임을 받기 전에 PC에서 열라�
   await expect(page.getByLabel('닉네임')).toBeFocused();
 });
 
-test('새 가입이 닫혀 있으면 알리고, 로그인은 된다', async ({ browser, server }) => {
+test('새 가입이 닫혀 있으면 로그인 화면을 먼저 열고, 돌아온 이유는 그 위에 남긴다', async ({ browser, server }) => {
   server.api.signupsOpen = false;
   const page = await open(browser, server);
-  await expect(alert(page)).toHaveText('지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.');
+  const closed = page.getByText('지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.');
+  await expect(closed).toBeVisible();
+  await expect(page.getByRole('form', { name: '로그인' })).toBeVisible();
+  await expect(page.getByLabel('아이디')).toBeFocused();
+
+  await page.evaluate(() =>
+    localStorage.setItem('character', JSON.stringify({ token: 'x', name: '유령' })),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: '이어하기' }).click();
+  await expect(alert(page)).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
+  await expect(closed).toBeVisible();
+  const [why, note] = [await alert(page).boundingBox(), await closed.boundingBox()];
+  expect(why!.y).toBeLessThan(note!.y);
+  await expect(page.getByRole('form', { name: '로그인' })).toBeVisible();
+
+  // 스스로 옮겨 간 화면은 그대로 둔다.
+  await page.getByRole('button', { name: '처음이에요' }).click();
+  await expect(page.getByLabel('닉네임')).toBeFocused();
+  await expect(alert(page)).toHaveCount(0);
+  await expect(closed).toBeVisible();
 });

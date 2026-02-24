@@ -39,7 +39,8 @@ const FINAL_KICKS: Partial<Record<number, EndReason>> = {
 const OUTDATED_TEXT = '게임이 업데이트되었습니다. 새로고침해 주세요.';
 
 export interface ConnectionOptions {
-  token: string;
+  /** 접속할 때마다 묻는다. 가입하거나 비밀번호를 바꾸면 접속은 그대로인 채 바뀐다. */
+  token(): string;
   mapHash: number;
   webSocketUrl: string;
   loadInfo(): Promise<ServerInfo>;
@@ -50,8 +51,6 @@ export interface ConnectionOptions {
 
 export class Connection {
   rtt: number | null = null;
-  /** 다음에 접속할 때 쓴다. 가입하면 접속은 그대로인 채 바뀐다. */
-  token: string;
 
   /** 예전 연결에서 뒤늦게 오는 콜백을 걸러 낸다. */
   private session = 0;
@@ -59,13 +58,17 @@ export class Connection {
   private online = false;
   private onlineAt = 0;
   private attempt = 0;
+  /** 서버가 끊으면서 알려 준 이유. 다시 접속될 때까지 남긴다. */
+  private reason: string | null = null;
+  /** 이번 접속에 쓴 토큰. */
+  private token = '';
+  /** 토큰이 틀려 새 토큰으로 이미 한 번 더 접속해 봤다. */
+  private renewed = false;
   private waitingReplySince: number | null = null;
   private pingTimer: ReturnType<typeof setInterval> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly options: ConnectionOptions) {
-    this.token = options.token;
-  }
+  constructor(private readonly options: ConnectionOptions) {}
 
   get kind(): TransportKind | null {
     return this.online ? (this.transport?.kind ?? null) : null;
@@ -74,6 +77,8 @@ export class Connection {
   start(): void {
     this.drop();
     this.attempt = 0;
+    this.reason = null;
+    this.renewed = false;
     void this.open();
   }
 
@@ -113,6 +118,7 @@ export class Connection {
       this.transport = transport;
       this.waitingReplySince = performance.now();
       this.pingTimer = setInterval(() => this.heartbeat(), PING_EVERY_MS);
+      this.token = this.options.token();
       transport.send(encodeClient({ type: 'Hello', version: PROTOCOL_VERSION, token: this.token }));
     } catch {
       if (current()) this.retry();
@@ -133,6 +139,7 @@ export class Connection {
       if (msg.type === 'Welcome') this.welcome(msg);
       else if (msg.type === 'Pong') this.rtt = ((performance.now() >>> 0) - msg.t) >>> 0;
       else if (msg.type === 'Kick') {
+        if (msg.reason === KickReason.BadToken && this.renew()) return;
         const reason = FINAL_KICKS[msg.reason];
         if (reason) this.end(reason, reason === 'outdated' ? OUTDATED_TEXT : msg.text);
         else this.retry(msg.text);
@@ -149,6 +156,8 @@ export class Connection {
     }
     this.online = true;
     this.onlineAt = performance.now();
+    this.reason = null;
+    this.renewed = false;
     this.options.onState({ phase: 'online' });
     this.ping();
   }
@@ -165,15 +174,25 @@ export class Connection {
     this.send({ type: 'Ping', t: now >>> 0 });
   }
 
+  /** 그사이 다른 탭에서 토큰이 바뀌었으면 그것으로 한 번만 더 접속한다. */
+  private renew(): boolean {
+    if (this.renewed || this.options.token() === this.token) return false;
+    this.renewed = true;
+    this.drop();
+    void this.open();
+    return true;
+  }
+
   private retry(text: string | null = null): void {
     if (this.online && performance.now() - this.onlineAt > STABLE_MS) this.attempt = 0;
     this.drop();
     this.attempt += 1;
+    this.reason = text ?? this.reason;
     // 서버가 다시 뜰 때 모두가 한꺼번에 몰리지 않게 흩뜨린다.
     const limit = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (this.attempt - 1));
     const delay = limit * (0.5 + Math.random() / 2);
     this.retryTimer = setTimeout(() => void this.open(), delay);
-    this.options.onState({ phase: 'waiting', attempt: this.attempt, text });
+    this.options.onState({ phase: 'waiting', attempt: this.attempt, text: this.reason });
   }
 
   private end(reason: EndReason, text: string): void {

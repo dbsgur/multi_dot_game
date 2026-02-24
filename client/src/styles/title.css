@@ -136,6 +136,11 @@
   word-break: keep-all;
 }
 
+.title-closed {
+  text-align: center;
+  word-break: keep-all;
+}
+
 .title-error:empty {
   display: none;
 }

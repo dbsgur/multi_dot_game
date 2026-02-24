@@ -9,6 +9,7 @@ import type { Scene } from './render/scene';
 import { type SavedCharacter, loadCharacter } from './saved-character';
 import { h } from './ui/dom';
 import { showTitle } from './ui/title';
+import type { CameBack } from './ui/title-first';
 
 const FONT_WAIT_MS = 3000;
 const TOWN_CENTER = { x: 128, y: 128 };
@@ -31,16 +32,16 @@ async function main(): Promise<void> {
   void sceneReady.then((scene) => startLoop(scene, () => game)).catch(() => {});
 
   const dial = createDialer(preferredTransport());
-  let notice: string | null = null;
+  let cameBack: CameBack = { notice: null, loginAs: null };
   for (;;) {
     const character = await showTitle(ui, {
       sheet: await sheetReady,
       saved: loadCharacter(),
       info: fetchInfo(),
-      notice,
+      cameBack,
     });
     game = await enter(character, sceneReady, await mapReady, await sheetReady);
-    notice = await game.finished;
+    cameBack = await game.finished;
     game = null;
   }
 

@@ -5,21 +5,22 @@ import {
   registerGuest,
   withdraw,
 } from './net/api';
-import { type SavedCharacter, forgetCharacter, updateCharacter } from './saved-character';
+import {
+  type SavedCharacter,
+  forgetCharacter,
+  loadCharacter,
+  updateCharacter,
+} from './saved-character';
 
 /**
  * 지금 하는 캐릭터의 토큰과 계정.
- * 가입하거나 비밀번호를 바꾸면 토큰이 바뀐다. 접속은 그대로 두고, 저장한 것과 다음 재접속에 쓸 것을 바꾼다.
+ * 가입하거나 비밀번호를 바꾸면 토큰이 바뀐다. 접속은 그대로이고, 다음에 접속할 때 새 토큰을 쓴다.
  */
 export class Account {
   /** 접속하면 서버가 알려 준다. */
   guest: boolean;
 
-  constructor(
-    private character: SavedCharacter,
-    /** 다음에 접속할 때 쓸 토큰이 바뀌었다. */
-    private readonly onToken: (token: string) => void,
-  ) {
+  constructor(private character: SavedCharacter) {
     this.guest = character.account === null;
   }
 
@@ -30,6 +31,17 @@ export class Account {
   /** 가입한 아이디. 게스트이거나 이 브라우저가 모르면 null. */
   get id(): string | null {
     return this.character.account;
+  }
+
+  /** 접속할 때 쓸 토큰. 다른 탭에서 가입하거나 비밀번호를 바꿨으면 저장된 것이 새것이다. */
+  freshToken(): string {
+    const saved = loadCharacter();
+    // 닉네임은 겹치지 않으므로 이름이 같으면 같은 캐릭터다.
+    if (saved?.name === this.character.name && saved.token !== this.character.token) {
+      this.character = saved;
+      this.guest = saved.account === null;
+    }
+    return this.character.token;
   }
 
   async register(credentials: Credentials): Promise<void> {
@@ -67,6 +79,5 @@ export class Account {
     const { token } = this.character;
     this.character = { ...this.character, ...change };
     updateCharacter(token, this.character);
-    if (this.character.token !== token) this.onToken(this.character.token);
   }
 }

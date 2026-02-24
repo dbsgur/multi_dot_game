@@ -45,13 +45,17 @@ export class CredentialFields {
   private readonly id;
   private readonly password;
 
-  constructor(private readonly purpose: 'login' | 'register') {
+  constructor(
+    private readonly purpose: 'login' | 'register',
+    id = '',
+  ) {
     const registering = purpose === 'register';
     this.id = field('아이디', {
       name: 'username',
       autocomplete: 'username',
       ...(registering ? { hint: '영문 소문자, 숫자, _로 4~16자' } : {}),
     });
+    this.id.input.value = id;
     this.password = field('비밀번호', {
       type: 'password',
       name: 'password',
@@ -69,8 +73,10 @@ export class CredentialFields {
     return { id: this.id.input.value.trim().toLowerCase(), password: this.password.input.value };
   }
 
+  /** 로그인할 아이디가 이미 있으면 비밀번호부터 쓴다. */
   focus(): void {
-    this.id.input.focus();
+    const { input } = this.purpose === 'login' && this.value.id !== '' ? this.password : this.id;
+    input.focus();
   }
 
   /** 고칠 칸으로 옮기고 이유를 돌려준다. 보내도 되면 null. */

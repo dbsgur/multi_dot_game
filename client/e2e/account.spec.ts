@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import { KickReason } from '../src/net/protocol';
-import { open, start, test } from './support/mock-page';
+import { open, openTab, start, test } from './support/mock-page';
 import { say, waitOnline } from './support/player';
 
 const NAME = '나그네';
@@ -86,13 +86,57 @@ test('비밀번호를 바꾸고 로그아웃한 뒤 새 비밀번호로 들어�
   await expect(account(page).getByRole('status')).toHaveText('비밀번호를 바꿨습니다.');
 
   await account(page).getByRole('button', { name: '로그아웃' }).click();
-  await expect(page.getByLabel('닉네임')).toBeVisible();
+  // 아이디를 채워 두고 비밀번호만 묻는다.
+  await expect(page.getByLabel('아이디')).toHaveValue('wanderer');
+  await expect(page.getByLabel('비밀번호')).toBeFocused();
   expect(await saved(page)).toBeNull();
-  await page.getByRole('button', { name: '이미 아이디가 있어요' }).click();
-  await page.getByLabel('아이디').fill('wanderer');
   await page.getByLabel('비밀번호').fill('even longer');
   await page.keyboard.press('Enter');
   await waitOnline(page);
+});
+
+test('같은 브라우저의 다른 창에서 가입하고 비밀번호를 바꿔도 옛 창은 그대로 다시 접속한다', async ({ browser, server }) => {
+  const old = await open(browser, server);
+  await start(old, NAME);
+  const other = await openTab(old.context(), server);
+  await other.getByRole('button', { name: '이어하기' }).click();
+  await waitOnline(other);
+  await expect(old.getByRole('button', { name: '여기서 다시 접속' })).toBeVisible();
+  await other.keyboard.press('p');
+  await register(other);
+  await account(other).getByRole('button', { name: '비밀번호 바꾸기' }).click();
+  await account(other).getByLabel('지금 비밀번호').fill('long enough');
+  await account(other).getByLabel('새 비밀번호').fill('even longer');
+  await other.keyboard.press('Enter');
+  await expect(account(other).getByRole('status')).toHaveText('비밀번호를 바꿨습니다.');
+
+  const hellos = () => server.received.filter(({ type }) => type === 'Hello');
+  const before = hellos().length;
+  await old.getByRole('button', { name: '여기서 다시 접속' }).click();
+  await waitOnline(old);
+  await expect(other.getByRole('button', { name: '여기서 다시 접속' })).toBeVisible();
+  // 두 창이 서로 밀어내며 되풀이 접속하지 않는다.
+  await old.waitForTimeout(2500);
+  expect(hellos()).toHaveLength(before + 1);
+  await old.keyboard.press('p');
+  await expect(account(old)).toContainText('아이디 wanderer');
+});
+
+test('다른 기기에서 토큰이 무효가 되면 아이디를 채운 로그인 화면으로 간다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('p');
+  await register(page);
+  const { token } = server.api.accounts[0]!;
+  server.api.accounts[0]!.token = 'changed elsewhere';
+  server.kickAll(KickReason.BadToken, '');
+  await expect(page.getByRole('alert')).toHaveText('로그인이 풀렸습니다. 다시 로그인해 주세요.');
+  await expect(page.getByLabel('아이디')).toHaveValue('wanderer');
+  await expect(page.getByLabel('비밀번호')).toBeFocused();
+  // 가입하며 받은 토큰으로 한 번만 더 접속해 본다.
+  const hellos = server.received.filter(({ type }) => type === 'Hello');
+  expect(hellos).toHaveLength(2);
+  expect(hellos.at(-1)).toMatchObject({ token });
 });
 
 test('탈퇴는 되돌릴 수 없다고 알리고 비밀번호를 확인한다', async ({ browser, server }) => {

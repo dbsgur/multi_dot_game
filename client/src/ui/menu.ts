@@ -43,8 +43,8 @@ interface MenuOptions {
   send(msg: ClientMsg): boolean;
   /** 화면 아래의 한 줄 안내. */
   notify(text: string): void;
-  /** 처음 화면으로 간다. */
-  leave(notice: string | null): void;
+  /** 처음 화면으로 간다. `loginAs`는 거기서 다시 로그인할 아이디. */
+  leave(notice: string | null, loginAs?: string): void;
 }
 
 /** 가방, 상점, 대장간, 계정처럼 게임 위에 뜨는 창들. 한 번에 하나만 열린다. */
@@ -89,7 +89,7 @@ export class Menu {
           changePassword: (old, next) => account.changePassword(old, next),
           logout: async () => {
             await account.logout();
-            options.leave(null);
+            options.leave(null, account.id ?? '');
           },
           withdraw: async (password) => {
             await account.withdraw(password);
