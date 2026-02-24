@@ -117,7 +117,8 @@ export class SkillBar {
           corner: `${mp}`,
           lock,
           state: lock ? 'locked' : poor ? 'poor' : why ? 'far' : null,
-          next,
+          // 전념을 세기 전에는 어떤 무기로 싸워도 되므로 눈에 띄게 하지 않는다.
+          next: next && stats.level >= FOCUS.first_level,
           cooldown: world.cooldowns.get(skill.id) ?? null,
           rest: lock ? null : combat.rest,
         },

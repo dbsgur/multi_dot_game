@@ -145,6 +145,8 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
   server.setMember('나그네', { level: 4 });
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
+  const marked = page.locator('.slot.next');
+  await expect(marked).toHaveCount(0);
 
   server.setMember('나그네', { level: 5 });
   // 누르고 있던 것이 멈췄으므로 그 까닭도 적는다.
@@ -154,6 +156,7 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
     ),
   ).toBeVisible();
   await expect(page.getByText('전념 1번: 처음 싸우는 무기로 정해집니다')).toBeVisible();
+  await expect(marked).toHaveCount(1);
   const before = sent(server, 'Attack').length;
   await page.waitForTimeout(1500);
   expect(sent(server, 'Attack')).toHaveLength(before);
