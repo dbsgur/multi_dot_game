@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CooldownKey, Dir, RejectCode, type ServerMsg, StatusKind } from '../net/protocol';
+import { CooldownKey, Dir, HitKind, RejectCode, type ServerMsg, StatusKind } from '../net/protocol';
 import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
 import {
@@ -15,6 +15,9 @@ const refused = (reason: number) => ({ type: 'Refused', reason });
 const attack = (target: number) => ({ type: 'Attack', target });
 const cast = (kind: number, slot: number, target: number) => ({
   type: 'Skill', skill: skillsOf(kind)[slot]!.id, target,
+});
+const struckBy = (id: number, kind: number = HitKind.Normal): ServerMsg => ({
+  type: 'Hit', src: id, dst: ME, amount: 5, kind, hp_pct: 80,
 });
 const moved = (id: number, dx: number): ServerMsg => ({
   type: 'Moves', moves: [{ id, x: x + dx, y, dir: Dir.Right }],
@@ -129,6 +132,111 @@ describe('기본 공격', () => {
     receive(world, 2000, { type: 'Death', id: 20 }, inkDrop(20, 6));
     expect(combat.target).toBeNull();
     expect(combat.attack(2000)).toEqual(refused(Refusal.NoTarget));
+  });
+});
+
+describe('고른 몬스터가 멀 때', () => {
+  const FAR = 30;
+  beforeEach(() => {
+    enterAs(Katana, inkDrop(FAR, 7), inkDrop(21, 1), inkDrop(20, 1, 1), stats({ mp: 99 }));
+    combat.select(monsterOf(world, FAR));
+  });
+
+  it('나를 때린 몬스터가 닿으면 그것을 때리고, 고른 것은 그대로 둔다', () => {
+    hear(2000, struckBy(20));
+    expect(combat.attack(2100)).toEqual(attack(20));
+    expect(combat.target?.id).toBe(FAR);
+    expect(combat.skill(0, 3000)).toEqual(cast(Katana, 0, 20));
+    expect(combat.target?.id).toBe(FAR);
+    expect(combat.isFar(skillsOf(Katana)[0]!, 3000)).toBe(false);
+  });
+
+  it('여럿이 때렸으면 가까운 것을, 막은 것도 때린 것으로 친다', () => {
+    enterAs(Glaive, inkDrop(FAR, 7), inkDrop(20, 2), inkDrop(21, 1));
+    combat.select(monsterOf(world, FAR));
+    hear(2000, struckBy(20), struckBy(21, HitKind.Blocked));
+    expect(combat.attack(2100)).toEqual(attack(21));
+  });
+
+  it('때린 지 3초가 지났거나, 닿지 않거나, 돌아가는 몬스터면 지금처럼 알린다', () => {
+    hear(2000, struckBy(20));
+    expect(combat.attack(5010)).toEqual(refused(Refusal.TargetFar));
+    hear(6000, struckBy(20));
+    receive(world, 6000, moved(20, 3));
+    expect(combat.attack(6500)).toEqual(refused(Refusal.TargetFar));
+    hear(7000, struckBy(21));
+    combat.attack(7000);
+    combat.rejected(RejectCode.NotFound, 7100);
+    expect(combat.attack(7500)).toEqual(refused(Refusal.TargetFar));
+    expect(combat.target?.id).toBe(FAR);
+  });
+
+  it('나를 때리지 않은 몬스터와 회복시킨 사람은 때리지 않는다', () => {
+    hear(2000, visitor(8, 1), struckBy(8, HitKind.Heal), { ...struckBy(20), dst: 8 } as ServerMsg);
+    expect(combat.attack(2100)).toEqual(refused(Refusal.TargetFar));
+  });
+
+  it('전념을 이어 가다 바꿔 든 무기로는 고르지 않은 것을 때리지 않는다', () => {
+    hear(2000, stats({ level: 7, mp: 99 }), focus(Glaive), struckBy(20));
+    expect(combat.attack(2100)).toEqual(refused(Refusal.TargetFar));
+    hear(2200, focus(Katana));
+    expect(combat.attack(2300)).toEqual(attack(20));
+  });
+});
+
+describe('닿기 전에 누른 스킬', () => {
+  beforeEach(() => enterAs(Katana, inkDrop(20, 3), stats({ level: 7, mp: 99 })));
+  const comes = (at: number) => receive(world, at, moved(20, 1));
+
+  it('바로 알리고, 0.6초 안에 닿으면 한 번 나간다', () => {
+    expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NoTarget));
+    expect(combat.flush(2100)).toBeNull();
+    comes(2500);
+    expect(combat.flush(2500)).toEqual(cast(Katana, 0, 20));
+    expect(combat.flush(2510)).toBeNull();
+  });
+
+  it('0.6초가 지나서 닿으면 나가지 않는다', () => {
+    combat.skill(0, 2000);
+    combat.flush(2590);
+    comes(2700);
+    expect(combat.flush(2700)).toBeNull();
+    expect(combat.flush(2710)).toBeNull();
+  });
+
+  it('쉬는 것이 끝났을 때 멀면 알리고, 누른 때부터 0.6초까지만 더 기다린다', () => {
+    comes(1000);
+    combat.attack(1000);
+    expect(combat.skill(0, 1000)).toEqual(cast(Katana, 0, 20));
+    expect(combat.skill(1, 1200)).toBeNull();
+    receive(world, 1300, moved(20, 5));
+    expect(combat.flush(1650)).toEqual(refused(Refusal.NoTarget));
+    expect(combat.flush(1660)).toBeNull();
+    comes(1750);
+    expect(combat.flush(1750)).toEqual(cast(Katana, 1, 20));
+  });
+
+  it('다른 스킬을 누르거나, 대상이나 무기를 바꾸거나, 마을에 들어가면 버린다', () => {
+    const dropped = (change: () => void) => {
+      enterAs(Katana, inkDrop(20, 3), stats({ level: 10, mp: 99 }));
+      combat.skill(0, 2000);
+      change();
+      comes(2300);
+      return combat.flush(2300);
+    };
+    expect(dropped(() => {})).toEqual(cast(Katana, 0, 20));
+    expect(dropped(() => combat.skill(1, 2100))).toEqual(cast(Katana, 1, 20));
+    expect(dropped(() => combat.select(null))).toBeNull();
+    expect(dropped(() => combat.selectNext(() => true))).toBeNull();
+    expect(dropped(() => hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow) }))).toBeNull();
+    expect(dropped(() => world.me.teleport(TOWN.x, TOWN.y))).toBeNull();
+  });
+
+  it('전념을 이어 가다 바꿔 든 무기로는 기다리지 않는다', () => {
+    hear(1900, focus(Glaive));
+    expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NoTarget));
+    comes(2300);
+    expect(combat.flush(2300)).toBeNull();
   });
 });
 

@@ -13,7 +13,6 @@ export const REJECT_TEXT: Readonly<Record<number, string>> = {
   [Refusal.LevelTooLow]: '레벨이 부족합니다.',
   [Refusal.MaxEnhance]: '더 강화할 수 없습니다.',
   [Refusal.ChatLimit]: '말이 너무 빠릅니다. 잠시 뒤에 다시 보내 주세요.',
-  [Refusal.Muted]: '지금은 대화할 수 없습니다.',
   [Refusal.NoPotion]: '물약이 없습니다. 마을 상점에서 살 수 있습니다.',
   [Refusal.NotFound]: '지금은 공격할 수 없는 대상입니다.',
   [Refusal.NoSpare]: '예비 무기가 없습니다. 가방에서 예비 칸에 끼워 주세요.',

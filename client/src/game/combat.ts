@@ -1,6 +1,6 @@
-import { type ClientMsg, CooldownKey, RejectCode, type ServerMsg, Slot } from '../net/protocol';
+import { type ClientMsg, CooldownKey, HitKind, RejectCode, type ServerMsg, Slot } from '../net/protocol';
 import { SKILLS, SKILL_REST_MS, type Skill, isUnlocked, kindOf, skillsOf, weaponOf } from './data';
-import { focusOf } from './focus';
+import { focusOf, wouldBreak } from './focus';
 import { TICK_MS, facing } from './motion';
 import { distance, nearest, nextNearest } from './targeting';
 import type { Character, Cooldown, Monster, Person, World } from './world';
@@ -10,7 +10,7 @@ import { isInTown } from './zones';
 const EARLY_MS = 2 * TICK_MS;
 /** 쉬는 시간은 보낸 때부터 세므로, 가는 시간이 흔들려도 너무 이르지 않게 조금만 당긴다. */
 const REST_EARLY_MS = TICK_MS;
-/** 곧 쓸 수 있는 스킬을 누르면 이만큼까지는 기다렸다가 내보낸다. */
+/** 곧 쓸 수 있거나 곧 닿을 스킬을 누르면 이만큼까지는 기다렸다가 내보낸다. */
 const QUEUE_MS = 600;
 /** 프레임 경계 때문에 생긴 이 정도 틈은 메워서 공격 간격이 늘어지지 않게 한다. */
 const CONTINUOUS_GAP_MS = 50;
@@ -20,6 +20,8 @@ const MOVED_SLACK_MS = 200;
 const RETRY_MS = 300;
 /** 이 안에 답이 오지 않으면 사라진 것으로 본다. */
 const ANSWER_MS = 1000;
+/** 고른 몬스터가 멀면 이 안에 나를 때린 몬스터를 대신 때린다. */
+const STRUCK_MS = 3000;
 /** 돌아가는 몬스터는 때릴 수 없다. 이만큼은 저절로 고르지 않는다. */
 const EVADE_MS = 3000;
 
@@ -36,6 +38,20 @@ export type Order =
 
 const refused = (reason: Refusal): Order => ({ type: 'Refused', reason });
 
+/** 한두 걸음이면 풀릴 이유. */
+const isTooFar = (order: Order) =>
+  order.type === 'Refused' &&
+  (order.reason === Refusal.NoTarget || order.reason === Refusal.TargetFar || order.reason === Refusal.AllyFar);
+
+/** 쓸 수 있게 되기를 기다리는 스킬. */
+interface Queued {
+  skill: Skill;
+  /** 닿기를 이때까지만 기다린다. */
+  until: number;
+  /** 닿지 않는다고 이미 알렸는지. */
+  told: boolean;
+}
+
 /** 내 공격. 무엇을 언제 때릴지 정하고, 되는지는 서버의 답을 따른다. */
 export class Combat {
   /** 스킬을 쓰고 모든 공격이 함께 쉬는 시간. */
@@ -47,7 +63,9 @@ export class Combat {
   private friend: Person | null = null;
   private attackReadyAt = 0;
   private skillReadyAt = 0;
-  private queued: Skill | null = null;
+  private queued: Queued | null = null;
+  /** 몬스터가 나를 마지막으로 때린 때. */
+  private readonly struckAt = new WeakMap<Monster, number>();
   /** 답을 기다리는 요청. 열쇠는 스킬 id나 `CooldownKey`, 값은 포기할 때. */
   private readonly awaiting = new Map<number, number>();
   private last: { type: 'Attack' | 'Skill' | 'Other'; target: Monster | null } | null = null;
@@ -70,6 +88,7 @@ export class Combat {
 
   /** 몬스터와 사람은 따로 고른다. null이면 둘 다 놓는다. */
   select(character: Character | null): void {
+    this.forgetFar();
     if (character && character.kind !== 'monster') {
       this.friend = character;
       return;
@@ -79,6 +98,7 @@ export class Combat {
   }
 
   selectNext(accepts: (monster: Monster) => boolean): void {
+    this.forgetFar();
     const { entities, me } = this.world;
     const next = nextNearest(entities.values(), me, this.target, accepts);
     this.pick(next, next !== null);
@@ -103,7 +123,7 @@ export class Combat {
 
   /** `slot`은 숫자 키의 순서(0~7). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
   skill(slot: number, now: number): Order | null {
-    const { self, stats, focus, me } = this.world;
+    const { self, stats, focus } = this.world;
     this.queued = null;
     if (!self || !stats || self.dead) return null;
     const kind = kindOf(self.weapon);
@@ -113,22 +133,24 @@ export class Combat {
     const wait = this.readyAt(skill) - now;
     if (wait > QUEUE_MS) return refused(Refusal.Cooldown);
     if (stats.mp < skill.mp) return refused(Refusal.NotEnoughMp);
-    const hostile = skill.power > 0 || skill.target === 'enemy';
-    if (hostile && isInTown(me.x, me.y)) return refused(Refusal.NotInTown);
+    if (this.isBarred(skill)) return refused(Refusal.NotInTown);
+    const until = now + QUEUE_MS;
     if (wait > 0) {
-      this.queued = skill;
+      this.queued = { skill, until, told: false };
       return null;
     }
-    return this.cast(skill, now);
+    return this.castOrWait({ skill, until, told: false }, now);
   }
 
   /** 기다리던 스킬을 쓸 때가 됐으면 내보낸다. 프레임마다 부른다. */
   flush(now: number): Order | null {
     const { queued, world } = this;
-    if (!queued || now < this.readyAt(queued)) return null;
+    if (!queued || now < this.readyAt(queued.skill)) return null;
     this.queued = null;
-    if (!world.self || world.self.dead) return null;
-    return this.cast(queued, now);
+    if (!world.self || world.self.dead || this.isBarred(queued.skill)) return null;
+    if (queued.told && now >= queued.until) return null;
+    const order = this.castOrWait(queued, now);
+    return order.type === 'Refused' && queued.told ? null : order;
   }
 
   swap(now: number): Order | null {
@@ -150,10 +172,11 @@ export class Combat {
     return this.use(key, { type: 'UsePotion', kind }, now);
   }
 
-  /** 고른 몬스터가 이 스킬이 닿지 않는 곳에 있는지. */
+  /** 고른 몬스터가 이 스킬이 닿지 않는 곳에 있고, 대신 때릴 것도 없는지. */
   isFar({ target: aims, range }: Skill, now: number): boolean {
     const { target } = this;
-    return aims === 'enemy' && target !== null && !this.reaches(target, range, now);
+    if (aims !== 'enemy' || target === null || this.reaches(target, range, now)) return false;
+    return this.striker(range, now) === null;
   }
 
   /** 기다리던 스킬을 버린다. */
@@ -171,6 +194,11 @@ export class Combat {
       this.rest = null;
       this.last = null;
     } else if (msg.type === 'Weapon' && msg.id === this.world.self?.id) this.halt();
+    else if (msg.type === 'Hit') {
+      if (msg.dst !== this.world.self?.id || msg.kind === HitKind.Heal) return;
+      const by = this.world.entities.get(msg.src);
+      if (by?.kind === 'monster') this.struckAt.set(by, now);
+    }
     else if (msg.type === 'Cooldown' && this.awaiting.delete(msg.skill) && SKILLS.has(msg.skill)) {
       // 서버가 기다렸다 받아들였으면 쉬는 시간도 그만큼 늦게 끝난다.
       const readyAt = now + SKILL_REST_MS - EARLY_MS;
@@ -181,11 +209,13 @@ export class Combat {
 
   /** 서버가 거절했다. 유저에게 알릴 일이면 true, 누르고 있으면 저절로 풀릴 일이면 false. */
   rejected(code: number, now: number): boolean {
-    const { last, chosen } = this;
+    const { last } = this;
+    // 고른 것 대신 때린 몬스터의 일은 고르지 않았을 때와 같다.
+    const chosen = this.chosen && last?.target === this.picked;
     this.awaiting.clear();
     if (code === RejectCode.NotFound && last?.target) {
       last.target.evadingUntil = now + EVADE_MS;
-      if (!chosen) this.pick(null, false);
+      if (!this.chosen) this.pick(null, false);
     }
     if (!last || last.type === 'Other') return true;
     this.attackReadyAt = Math.min(this.attackReadyAt, now + RETRY_MS);
@@ -196,6 +226,11 @@ export class Combat {
     }
     if (code === RejectCode.Cooldown) return false;
     return chosen || (code !== RejectCode.OutOfRange && code !== RejectCode.NotFound);
+  }
+
+  /** 닿기를 기다리던 스킬은 대상을 바꾸면 버린다. */
+  private forgetFar(): void {
+    if (this.queued?.told) this.queued = null;
   }
 
   private pick(monster: Monster | null, chosen: boolean): void {
@@ -218,6 +253,19 @@ export class Combat {
     const cooldown = this.world.cooldowns.get(id);
     const own = cooldown ? cooldown.start + cooldown.ms - EARLY_MS : 0;
     return Math.max(own, this.skillReadyAt);
+  }
+
+  /** 마을에서 쓸 수 없는 스킬을 마을에서 쓰려는지. */
+  private isBarred({ power, target }: Skill): boolean {
+    const { me } = this.world;
+    return (power > 0 || target === 'enemy') && isInTown(me.x, me.y);
+  }
+
+  /** 닿지 않으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿으면 `flush`가 내보낸다. */
+  private castOrWait(queued: Queued, now: number): Order {
+    const order = this.cast(queued.skill, now);
+    if (isTooFar(order) && !this.isWary) this.queued = { ...queued, told: true };
+    return order;
   }
 
   private cast(skill: Skill, now: number): Order {
@@ -245,7 +293,7 @@ export class Combat {
   private aim(range: number, now: number): Monster | Refusal {
     const { target, world } = this;
     if (target && this.reaches(target, range, now)) return target;
-    if (target && this.chosen) return Refusal.TargetFar;
+    if (target && this.chosen) return this.striker(range, now) ?? Refusal.TargetFar;
     const found = nearest(
       world.entities.values(),
       world.me,
@@ -254,6 +302,25 @@ export class Combat {
     // 이 스킬만 닿지 않는 것일 수 있으므로, 닿는 몬스터가 없으면 고른 것을 그대로 둔다.
     if (found) this.pick(found, false);
     return found ?? Refusal.NoTarget;
+  }
+
+  /** 조금 전에 나를 때렸고 닿는 곳에 있는 가장 가까운 몬스터. */
+  private striker(range: number, now: number): Monster | null {
+    if (this.isWary) return null;
+    return nearest(
+      this.world.entities.values(),
+      this.world.me,
+      (monster) =>
+        now - (this.struckAt.get(monster) ?? -Infinity) <= STRUCK_MS &&
+        now >= monster.evadingUntil &&
+        this.reaches(monster, range, now),
+    );
+  }
+
+  /** 한 대 치면 이어 가던 전념이 끝나는지. 이때는 유저가 고른 대로만 싸운다. */
+  private get isWary(): boolean {
+    const { self, stats, focus } = this.world;
+    return self !== null && stats !== null && wouldBreak(focus, stats.level, kindOf(self.weapon));
   }
 
   private reaches(character: Character, range: number, now: number): boolean {

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { KickReason, RejectCode } from '../src/net/protocol';
+import { Channel, KickReason, RejectCode } from '../src/net/protocol';
 import { open, start, test } from './support/mock-page';
 import { entity, say, self, waitOnline } from './support/player';
 
@@ -61,16 +61,24 @@ test('보내지 못한 말은 입력칸에 남는다', async ({ browser, server 
   await expect(log).toContainText(/(말이 너무 빠릅니다.*){2}/);
   await expect(input).toHaveValue('쓰던 말');
 
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('');
+  server.broadcast({ type: 'Chat', channel: Channel.System, id: 0, name: '', text: '3분 뒤에 말할 수 있습니다' });
+  server.broadcast({ type: 'Reject', code: RejectCode.Muted });
+  await expect(input).toHaveValue('쓰던 말');
+  await expect(log.locator('li').last()).toHaveText('3분 뒤에 말할 수 있습니다');
+
+  await input.fill('끊긴 뒤의 말');
   server.down = true;
   server.dropAll();
   await expect(page.locator('.overlay')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(log).toContainText('연결이 끊겨 보내지 못했습니다.');
-  await expect(input).toHaveValue('쓰던 말');
+  await expect(input).toHaveValue('끊긴 뒤의 말');
   server.down = false;
   await waitOnline(page);
   await page.keyboard.press('Enter');
-  await expect(log).toContainText('나그네 쓰던 말');
+  await expect(log).toContainText('나그네 끊긴 뒤의 말');
   await expect(input).toHaveValue('');
 });
 

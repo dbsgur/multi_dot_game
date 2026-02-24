@@ -260,8 +260,9 @@ export class Game {
   private showReject(code: number, now: number): void {
     const text = REJECT_TEXT[code] ?? '요청이 거절되었습니다.';
     if (code === RejectCode.ChatLimit || code === RejectCode.Muted) {
-      this.hud.chat.add('system', text);
-      if (code === RejectCode.ChatLimit) this.hud.chat.restore();
+      // 채금은 서버가 남은 시간을 먼저 알렸다.
+      if (code === RejectCode.ChatLimit) this.hud.chat.add('system', text);
+      this.hud.chat.restore();
     } else if (this.menu.rejected(code, text)) return;
     else if (this.combat.rejected(code, now)) this.hud.notice.show(text, now);
   }
