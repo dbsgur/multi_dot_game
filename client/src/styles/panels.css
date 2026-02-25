@@ -153,6 +153,40 @@ kbd {
   opacity: 1;
 }
 
+/* 비밀번호 칸 안의 "보기" 단추 */
+.field-secret {
+  position: relative;
+}
+
+.field-secret .field-input {
+  padding-right: 64px;
+}
+
+.field-input::-ms-reveal {
+  display: none;
+}
+
+.field-reveal {
+  position: absolute;
+  inset: 0 0 4px auto;
+  width: 60px;
+  padding: 0;
+  color: #5b5465;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--paper-dim);
+  cursor: pointer;
+}
+
+.field-reveal:hover {
+  color: var(--ink);
+}
+
+.field-reveal:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -6px;
+}
+
 .field-hint {
   color: var(--paper-dim);
   word-break: keep-all;
@@ -352,6 +386,15 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* 누른 단추 바로 아래. */
+.account-error {
+  color: var(--ember);
+}
+
+.account-error:empty {
+  display: none;
 }
 
 .fold + .account-form {

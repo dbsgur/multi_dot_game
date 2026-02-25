@@ -10,9 +10,20 @@ const saved = (page: Page) =>
 
 async function register(page: Page): Promise<void> {
   await account(page).getByLabel('아이디').fill('wanderer');
-  await account(page).getByLabel('비밀번호').fill('long enough');
+  await account(page).getByLabel('비밀번호', { exact: true }).fill('long enough');
   await account(page).getByRole('button', { name: '가입하기' }).click();
   await expect(account(page).getByRole('status')).toContainText('가입했습니다.');
+}
+
+/** 틀린 까닭이 누른 단추 바로 아래에 보인다. */
+async function expectRightBelow(page: Page, button: string, why: string): Promise<void> {
+  const message = account(page).getByRole('alert');
+  await expect(message).toHaveText(why);
+  await expect(message).toBeInViewport({ ratio: 1 });
+  const above = await account(page).getByRole('button', { name: button, exact: true }).boundingBox();
+  const gap = (await message.boundingBox())!.y - (above!.y + above!.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(16);
 }
 
 test('게임 안에서 가입해도 접속은 그대로이고, 다시 접속할 때 새 토큰을 쓴다', async ({ browser, server }) => {
@@ -25,7 +36,7 @@ test('게임 안에서 가입해도 접속은 그대로이고, 다시 접속할 
   await page.keyboard.type('hip');
   await expect(account(page)).toBeVisible();
   await account(page).getByRole('button', { name: '가입하기' }).click();
-  await expect(account(page).getByRole('status')).toHaveText('아이디는 영문 소문자, 숫자, _로 4~16자여야 합니다.');
+  await expect(account(page).getByRole('alert')).toHaveText('아이디는 영문 소문자, 숫자, _로 4~16자여야 합니다.');
   await register(page);
   await expect(account(page)).toContainText('아이디 wanderer');
   expect(server.received.filter(({ type }) => type === 'Hello')).toHaveLength(1);
@@ -45,10 +56,10 @@ test('서버의 오류 문구를 그대로 보여 준다', async ({ browser, ser
   await start(page, NAME);
   await page.keyboard.press('p');
   await account(page).getByLabel('아이디').fill('wanderer');
-  await account(page).getByLabel('비밀번호').fill('long enough');
+  await account(page).getByLabel('비밀번호', { exact: true }).fill('long enough');
   await page.keyboard.press('Enter');
-  await expect(account(page).getByRole('status')).toHaveText('이미 쓰고 있는 아이디입니다.');
-  await expect(account(page).getByLabel('비밀번호')).toHaveValue('long enough');
+  await expect(account(page).getByRole('alert')).toHaveText('이미 쓰고 있는 아이디입니다.');
+  await expect(account(page).getByLabel('비밀번호', { exact: true })).toHaveValue('long enough');
 });
 
 test('5레벨이 되면 싸움이 끝난 뒤 한 번만 가입을 권한다', async ({ browser, server }) => {
@@ -73,14 +84,15 @@ test('비밀번호를 바꾸고 로그아웃한 뒤 새 비밀번호로 들어�
   await page.keyboard.press('p');
   await register(page);
   await account(page).getByRole('button', { name: '비밀번호 바꾸기' }).click();
-  const old = account(page).getByLabel('지금 비밀번호');
-  const next = account(page).getByLabel('새 비밀번호');
+  const old = account(page).getByLabel('지금 비밀번호', { exact: true });
+  const next = account(page).getByLabel('새 비밀번호', { exact: true });
   await expect(old).toHaveAttribute('autocomplete', 'current-password');
   await expect(next).toHaveAttribute('autocomplete', 'new-password');
   await old.fill('wrong');
   await next.fill('even longer');
   await page.keyboard.press('Enter');
-  await expect(account(page).getByRole('status')).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  await expectRightBelow(page, '바꾸기', '지금 비밀번호가 맞지 않습니다.');
+  await expect(old).toBeFocused();
   await old.fill('long enough');
   await page.keyboard.press('Enter');
   await expect(account(page).getByRole('status')).toHaveText('비밀번호를 바꿨습니다.');
@@ -88,9 +100,9 @@ test('비밀번호를 바꾸고 로그아웃한 뒤 새 비밀번호로 들어�
   await account(page).getByRole('button', { name: '로그아웃' }).click();
   // 아이디를 채워 두고 비밀번호만 묻는다.
   await expect(page.getByLabel('아이디')).toHaveValue('wanderer');
-  await expect(page.getByLabel('비밀번호')).toBeFocused();
+  await expect(page.getByLabel('비밀번호', { exact: true })).toBeFocused();
   expect(await saved(page)).toBeNull();
-  await page.getByLabel('비밀번호').fill('even longer');
+  await page.getByLabel('비밀번호', { exact: true }).fill('even longer');
   await page.keyboard.press('Enter');
   await waitOnline(page);
 });
@@ -105,8 +117,8 @@ test('같은 브라우저의 다른 창에서 가입하고 비밀번호를 바�
   await other.keyboard.press('p');
   await register(other);
   await account(other).getByRole('button', { name: '비밀번호 바꾸기' }).click();
-  await account(other).getByLabel('지금 비밀번호').fill('long enough');
-  await account(other).getByLabel('새 비밀번호').fill('even longer');
+  await account(other).getByLabel('지금 비밀번호', { exact: true }).fill('long enough');
+  await account(other).getByLabel('새 비밀번호', { exact: true }).fill('even longer');
   await other.keyboard.press('Enter');
   await expect(account(other).getByRole('status')).toHaveText('비밀번호를 바꿨습니다.');
 
@@ -132,7 +144,7 @@ test('다른 기기에서 토큰이 무효가 되면 아이디를 채운 로그�
   server.kickAll(KickReason.BadToken, '');
   await expect(page.getByRole('alert')).toHaveText('로그인이 풀렸습니다. 다시 로그인해 주세요.');
   await expect(page.getByLabel('아이디')).toHaveValue('wanderer');
-  await expect(page.getByLabel('비밀번호')).toBeFocused();
+  await expect(page.getByLabel('비밀번호', { exact: true })).toBeFocused();
   // 가입하며 받은 토큰으로 한 번만 더 접속해 본다.
   const hellos = server.received.filter(({ type }) => type === 'Hello');
   expect(hellos).toHaveLength(2);
@@ -146,11 +158,11 @@ test('탈퇴는 되돌릴 수 없다고 알리고 비밀번호를 확인한다',
   await register(page);
   await account(page).getByRole('button', { name: '탈퇴' }).click();
   await expect(account(page)).toContainText('바로 지워지고 되돌릴 수 없습니다.');
-  const password = account(page).getByLabel('비밀번호 확인');
+  const password = account(page).getByLabel('비밀번호 확인', { exact: true });
   await password.fill('wrong');
   const submit = account(page).getByRole('button', { name: '캐릭터와 계정 지우기' });
   await submit.click();
-  await expect(account(page).getByRole('status')).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  await expectRightBelow(page, '캐릭터와 계정 지우기', '지금 비밀번호가 맞지 않습니다.');
   expect(server.api.accounts).toHaveLength(1);
   await password.fill('long enough');
   await submit.click();

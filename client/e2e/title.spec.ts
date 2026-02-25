@@ -12,7 +12,7 @@ test('닉네임과 무기만 고르면 바로 시작하고, 오류는 그 자리
   // 할 일이 한눈에 보여야 한다.
   await expect(page.getByRole('button', { name: '시작', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('이 브라우저에서만 이어집니다. 가입하면 어디서나 이어 할 수 있습니다.')).toBeInViewport();
-  await expect(page.getByLabel('비밀번호')).toHaveCount(0);
+  await expect(page.getByLabel('비밀번호', { exact: true })).toHaveCount(0);
 
   await page.keyboard.press('Enter');
   await expect(alert(page)).toHaveText('닉네임을 입력해 주세요.');
@@ -28,6 +28,51 @@ test('닉네임과 무기만 고르면 바로 시작하고, 오류는 그 자리
   await start(page, '나그네', '지팡이');
   expect(server.api.accounts).toMatchObject([{ name: '나그네', weapon: 6, id: null }]);
   expect(await saved(page)).toMatchObject({ name: '나그네', weapon: 6, account: null });
+});
+
+for (const viewport of [
+  { width: 1024, height: 640 },
+  { width: 1366, height: 620 },
+  { width: 1280, height: 580 },
+]) {
+  test(`${viewport.width}×${viewport.height}에서도 시작 단추와 로그인 링크가 내리지 않고 보인다`, async ({ browser, server }) => {
+    const page = await open(browser, server, { viewport });
+    const start = page.getByRole('button', { name: '시작', exact: true });
+    const login = page.getByRole('button', { name: '이미 아이디가 있어요' });
+    await expect(page.getByLabel('닉네임')).toBeInViewport({ ratio: 1 });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(login).toBeInViewport({ ratio: 1 });
+    const [above, below] = [await start.boundingBox(), await login.boundingBox()];
+    expect(below!.y - (above!.y + above!.height)).toBeGreaterThanOrEqual(0);
+    expect(below!.y - (above!.y + above!.height)).toBeLessThan(16);
+  });
+}
+
+test('자판만으로 쓴 비밀번호를 보고, 보내면 다시 가린다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await page.getByRole('button', { name: '이미 아이디가 있어요' }).click();
+  await page.getByLabel('아이디').fill('wanderer');
+  const password = page.getByLabel('비밀번호', { exact: true });
+  await password.focus();
+  await page.keyboard.type('long enoogh');
+  await expect(password).toHaveAttribute('type', 'password');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: '비밀번호 보기' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(password).toHaveAttribute('type', 'text');
+  await expect(page.getByRole('button', { name: '비밀번호 가리기' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(alert(page)).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  await expect(password).toHaveAttribute('type', 'password');
+
+  // 마우스로 눌러도 쓰던 자리를 잃지 않는다.
+  await password.fill('abc');
+  await page.keyboard.press('ArrowLeft');
+  await page.getByRole('button', { name: '비밀번호 보기' }).click();
+  await expect(password).toBeFocused();
+  await page.keyboard.type('X');
+  await expect(password).toHaveValue('abXc');
 });
 
 test('무기를 고르면 표시와 처음 두 스킬이 보인다', async ({ browser, server }) => {
@@ -74,13 +119,13 @@ test('다른 브라우저에서 아이디로 로그인해 이어 한다', async 
   Object.assign(account, { id: 'wanderer', password: 'long enough' });
   const page = await open(browser, server);
   await page.getByRole('button', { name: '이미 아이디가 있어요' }).click();
-  await expect(page.getByLabel('비밀번호')).toHaveAttribute('autocomplete', 'current-password');
+  await expect(page.getByLabel('비밀번호', { exact: true })).toHaveAttribute('autocomplete', 'current-password');
   await expect(page.getByText('비밀번호를 잊으면 초대해 준 사람이나 운영자에게 말하세요.')).toBeVisible();
   await page.getByLabel('아이디').fill('wanderer');
-  await page.getByLabel('비밀번호').fill('wrong password');
+  await page.getByLabel('비밀번호', { exact: true }).fill('wrong password');
   await page.keyboard.press('Enter');
   await expect(alert(page)).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
-  await page.getByLabel('비밀번호').fill('long enough');
+  await page.getByLabel('비밀번호', { exact: true }).fill('long enough');
   await page.keyboard.press('Enter');
   await waitOnline(page);
   // 로그인할 때는 모르던 무기를 접속한 뒤에 적어 둔다.
@@ -164,7 +209,7 @@ test('로그인해도 게스트를 잃으므로 똑같이 묻는다', async ({ b
   await page.reload();
   await page.getByRole('button', { name: '다른 아이디로 로그인' }).click();
   await page.getByLabel('아이디').fill('seaside');
-  await page.getByLabel('비밀번호').fill('long enough');
+  await page.getByLabel('비밀번호', { exact: true }).fill('long enough');
   await page.keyboard.press('Enter');
   const ask = page.getByRole('group', { name: '게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
   await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
@@ -189,7 +234,7 @@ test('토큰이 틀리면 처음 화면으로 돌아와 이유를 알린다', as
   await page.getByRole('button', { name: '이어하기' }).click();
   await expect(alert(page)).toHaveText('로그인이 풀렸습니다. 다시 로그인해 주세요.');
   await expect(page.getByLabel('아이디')).toHaveValue('ghost');
-  await expect(page.getByLabel('비밀번호')).toBeFocused();
+  await expect(page.getByLabel('비밀번호', { exact: true })).toBeFocused();
 });
 
 test('옛 캐릭터로 남아 있던 탭이 다른 탭에서 만든 캐릭터를 지우지 않는다', async ({ browser, server }) => {

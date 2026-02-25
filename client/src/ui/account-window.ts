@@ -1,6 +1,6 @@
-import type { Credentials } from '../net/api';
+import { ApiError, type Credentials } from '../net/api';
 import { CredentialFields, field, passwordProblem, submitting } from './account-form';
-import { h } from './dom';
+import { h, setText } from './dom';
 import { GameWindow } from './menu-window';
 
 /** 계정에 하는 일. 안 되면 화면에 그대로 보일 문구를 담아 던진다. */
@@ -113,7 +113,7 @@ export class AccountWindow extends GameWindow {
         if (old.input.value === '') throw focusing(old.input, '지금 비밀번호를 입력해 주세요.');
         const why = passwordProblem(next.input.value, account);
         if (why) throw focusing(next.input, why);
-        await this.actions.changePassword(old.input.value, next.input.value);
+        await confirming(old.input, this.actions.changePassword(old.input.value, next.input.value));
         this.opened = null;
         this.refresh(true);
         this.say('비밀번호를 바꿨습니다.', 'good');
@@ -144,7 +144,7 @@ export class AccountWindow extends GameWindow {
         if (password.input.value === '') {
           throw focusing(password.input, '비밀번호를 입력해 주세요.');
         }
-        await this.actions.withdraw(password.input.value);
+        await confirming(password.input, this.actions.withdraw(password.input.value));
       },
     );
   }
@@ -155,15 +155,18 @@ export class AccountWindow extends GameWindow {
     children: Node[],
     run: () => Promise<void>,
   ): HTMLFormElement {
+    const error = h('p', { className: 'account-error', attrs: { role: 'alert' } });
     const form = h(
       'form',
       { className: 'account-form', noValidate: true, attrs: { 'aria-label': label } },
       ...children,
       submit,
+      error,
     );
     form.onsubmit = (event) => {
       event.preventDefault();
-      void submitting(submit, (why) => this.say(why, 'bad'), run);
+      this.say('');
+      void submitting(submit, (why) => setText(error, why), run);
     };
     return form;
   }
@@ -205,6 +208,16 @@ function accountHint(account: string | null): HTMLInputElement {
     hidden: true,
     readOnly: true,
   });
+}
+
+/** 이미 로그인한 사람이라 틀릴 수 있는 것은 비밀번호뿐이다. */
+async function confirming(input: HTMLInputElement, request: Promise<void>): Promise<void> {
+  try {
+    await request;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== 'wrong_login') throw error;
+    throw focusing(input, '지금 비밀번호가 맞지 않습니다.');
+  }
 }
 
 function focusing(input: HTMLInputElement, why: string): Error {

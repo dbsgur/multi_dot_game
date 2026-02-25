@@ -308,6 +308,39 @@
   color: var(--gold-light);
 }
 
+/* 낮은 화면에서도 시작 단추와 로그인 링크가 내리지 않고 보이게 사이를 줄인다. */
+@media (max-height: 700px) {
+  .title {
+    padding-block: 8px;
+  }
+
+  .title h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .title-lead {
+    margin: 2px 0 8px;
+  }
+
+  .title-panel,
+  .title-form {
+    gap: 8px;
+  }
+
+  .title-links .button {
+    min-height: 30px;
+  }
+
+  .weapon-roles {
+    gap: 6px;
+  }
+
+  .weapon {
+    padding: 4px 2px 2px;
+  }
+}
+
 @media (max-width: 640px) {
   .weapon-choice {
     grid-template-columns: 1fr;

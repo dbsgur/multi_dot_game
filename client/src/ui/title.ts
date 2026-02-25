@@ -6,7 +6,7 @@ import { h, setText } from './dom';
 import { drawIcon } from './icon';
 import { type CameBack, type TitleScreen, firstScreen } from './title-first';
 import { loginForm } from './title-login';
-import { type TitlePart, startForm } from './title-start';
+import { type TitleHost, type TitlePart, startForm } from './title-start';
 import { isTouchOnly, touchNotice } from './title-touch';
 
 const CLOSED_TEXT = '지금은 새 캐릭터를 만들 수 없습니다. 로그인은 할 수 있습니다.';
@@ -50,14 +50,8 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
     /** 저절로 고른 화면. 유저가 스스로 옮겨 갔으면 null이고, 그 뒤로는 바꾸지 않는다. */
     let first: TitleScreen | null = null;
 
-    const show = ({ element, focus }: TitlePart, ...links: Link[]) => {
-      panel.replaceChildren(
-        reason,
-        closed,
-        ...(saved ? [leavingNote(saved)] : []),
-        element,
-        linkRow(links),
-      );
+    const show = ({ element, focus }: TitlePart) => {
+      panel.replaceChildren(reason, closed, ...(saved ? [leavingNote(saved)] : []), element);
       focus();
     };
     const go = (screen: TitleScreen) => () => {
@@ -66,12 +60,15 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
       setText(error, '');
       screens[screen]();
     };
-    const back: Link[] = saved ? [[`${saved.name} 이어하기`, go('resume')]] : [];
+    const host = (link: Link): TitleHost => ({
+      error,
+      links: linkRow([link, ...(saved ? [[`${saved.name} 이어하기`, go('resume')] as const] : [])]),
+      enter: finishNew,
+      resume: finish,
+    });
     const screens: Record<TitleScreen, () => void> = {
-      start: () =>
-        show(startForm(sheet, error, finishNew, finish), ['이미 아이디가 있어요', go('login')], ...back),
-      login: () =>
-        show(loginForm(error, finishNew, finish, loginAs ?? ''), ['처음이에요', go('start')], ...back),
+      start: () => show(startForm(sheet, host(['이미 아이디가 있어요', go('login')]))),
+      login: () => show(loginForm(host(['처음이에요', go('start')]), loginAs ?? '')),
       resume: () => {
         const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
         resume.onclick = () => finish(saved!);

@@ -33,10 +33,33 @@ export function field(
     'div',
     { className: 'field' },
     h('label', { className: 'field-label', htmlFor: id }, label),
-    input,
+    type === 'password' ? h('div', { className: 'field-secret' }, input, revealButton(input, label)) : input,
     ...(hint ? [h('p', { id: `${id}-hint`, className: 'field-hint' }, hint)] : []),
   );
   return { element, input };
+}
+
+/** 쓴 비밀번호를 눈으로 확인하는 단추. 보내면 다시 가린다. */
+function revealButton(input: HTMLInputElement, label: string): HTMLButtonElement {
+  const button = h('button', { className: 'field-reveal', type: 'button' });
+  const reveal = (shown: boolean) => {
+    const text = shown ? '가리기' : '보기';
+    input.type = shown ? 'text' : 'password';
+    button.textContent = text;
+    button.setAttribute('aria-label', `${label} ${text}`);
+  };
+  reveal(false);
+  button.onclick = () => {
+    const shown = input.type === 'password';
+    const { selectionStart, selectionEnd } = input;
+    reveal(shown);
+    // 종류를 바꾸면 쓰던 자리가 맨 앞으로 간다.
+    input.setSelectionRange(selectionStart, selectionEnd);
+    if (shown) input.form?.addEventListener('submit', () => reveal(false), { once: true });
+  };
+  // 쓰던 칸에서 초점을 뺏지 않는다.
+  button.onmousedown = (event) => event.preventDefault();
+  return button;
 }
 
 /** 아이디와 비밀번호 두 칸. */

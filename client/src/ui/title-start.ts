@@ -23,14 +23,20 @@ export interface TitlePart {
   focus(): void;
 }
 
-/** 닉네임과 무기만 고르면 시작한다. 가입은 접어 두고, 펴면 아이디까지 만들고 시작한다. */
-export function startForm(
-  sheet: Sheet,
+/** 처음 화면이 장면에 빌려주는 것. */
+export interface TitleHost {
   /** 잘못된 것을 알릴 줄. 단추와 함께 움직여야 늘 보인다. */
-  error: HTMLElement,
-  created: (character: SavedCharacter) => void,
-  resume: (character: SavedCharacter) => void,
-): TitlePart {
+  error: HTMLElement;
+  /** 단추 바로 아래에 두는, 다른 장면으로 가는 링크. */
+  links: HTMLElement;
+  /** 새로 만들었거나 로그인한 캐릭터를 저장하고 시작한다. */
+  enter(character: SavedCharacter): void;
+  /** 이미 저장된 캐릭터로 시작한다. */
+  resume(character: SavedCharacter): void;
+}
+
+/** 닉네임과 무기만 고르면 시작한다. 가입은 접어 두고, 펴면 아이디까지 만들고 시작한다. */
+export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHost): TitlePart {
   const nickname = h('input', {
     id: 'nickname',
     name: 'nickname',
@@ -98,6 +104,7 @@ export function startForm(
     weapons.element,
     account,
     h('div', { className: 'title-submit' }, error, guard.element, start),
+    links,
     note,
     toggle,
   );
@@ -121,7 +128,7 @@ export function startForm(
         (credentials ?? nickname).focus();
         throw error;
       }
-      created({ ...session, weapon: character.weapon, account: chosen?.id ?? null });
+      enter({ ...session, weapon: character.weapon, account: chosen?.id ?? null });
     });
   };
   return { element: form, focus: () => nickname.focus() };
