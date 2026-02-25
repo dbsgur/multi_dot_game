@@ -18,7 +18,8 @@ for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'st
     expect(await page.evaluate(() => window.__game!.stats)).toMatchObject({ level: 1, exp: 0 });
 
     await walk(page, async (at) => (isInTown(at.x, at.y) ? EAST_GATE : null));
-    await expect(guide).toContainText('Space를 누르고 있으면 공격');
+    const howToFight = guide.filter({ hasText: 'Space를 누르고 있으면 공격' });
+    await expect(howToFight).toBeVisible();
 
     const prey = async (at: { x: number; y: number }) => {
       const entities = await page.evaluate(() => window.__game!.entities);
@@ -35,7 +36,8 @@ for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'st
       .poll(() => page.evaluate(() => window.__game!.stats!.exp), { timeout: 30_000 })
       .toBeGreaterThan(0);
     await page.keyboard.up('Space');
-    await expect(guide).toBeHidden();
+    // 첫 몬스터가 장비를 떨어뜨리면 그 안내가 이어서 뜰 수 있다.
+    await expect(howToFight).toBeHidden();
     expect((await page.evaluate(() => window.__game!.self!)).dead).toBe(false);
     await page.context().close();
   });
