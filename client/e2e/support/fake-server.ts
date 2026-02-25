@@ -145,6 +145,12 @@ export class FakeServer implements Room {
     return uid;
   }
 
+  /** 화면이 모르게 장비를 없앤다. */
+  take(name: string, item: number): void {
+    const member = this.named(name);
+    member.items = member.items.filter((stack) => stack.item !== item);
+  }
+
   /** 효과를 건다. `value`는 0~1. */
   afflict(id: number, kind: string, value: number, ms: number, src = 0): void {
     const target = this.members.get(id) ?? this.foes.get(id);

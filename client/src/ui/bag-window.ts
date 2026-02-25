@@ -7,7 +7,7 @@ import { actionButtons, actionsFor } from './bag-actions';
 import { gearCard, gearSlot } from './bag-card';
 import { h } from './dom';
 import { drawIcon } from './icon';
-import { type MenuContext, OFFLINE_TEXT } from './menu-context';
+import type { MenuContext } from './menu-context';
 import { walkByArrows } from './menu-grid';
 import { GameWindow } from './menu-window';
 
@@ -136,12 +136,7 @@ export class BagWindow extends GameWindow {
       gearCard(sheet, world, stack),
       ...(stack.slot === Slot.Main && actions.length === 0
         ? [h('p', { className: 'dim' }, '손에 든 무기는 벗을 수 없습니다. 다른 무기를 들면 바뀝니다.')]
-        : [
-            actionButtons(actions, (msg) => {
-              if (this.context.send(msg)) this.say('');
-              else this.say(OFFLINE_TEXT, 'bad');
-            }),
-          ]),
+        : [actionButtons(actions, this.context, (...message) => this.say(...message))]),
     );
   }
 

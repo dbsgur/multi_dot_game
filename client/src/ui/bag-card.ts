@@ -11,11 +11,11 @@ import { josa } from './josa';
 const ICON_ZOOM = 2;
 
 /** 지금 어디에 끼고 있는지. 가방에 있으면 빈 글자. */
-const WORN_TEXT: Readonly<Record<number, string>> = {
-  [Slot.Main]: '손에 든 무기',
-  [Slot.Spare]: '예비 무기',
-  [Slot.Armor]: '입은 갑옷',
-  [Slot.Accessory]: '낀 장신구',
+export const WORN_TEXT: Readonly<Record<number, string>> = {
+  [Slot.Main]: '들고 있음',
+  [Slot.Spare]: '예비로 낌',
+  [Slot.Armor]: '입고 있음',
+  [Slot.Accessory]: '끼고 있음',
 };
 
 const SLOT_BADGES: Readonly<Record<number, string>> = {
@@ -97,7 +97,7 @@ export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElem
     ),
     h('dl', { className: 'stats' }, ...lines(world, stack).flatMap(statRow)),
     ...(rival
-      ? [h('p', { className: 'dim' }, `${josa(titleOf(rival), '과', '와')} 비교한 숫자입니다.`)]
+      ? [h('p', { className: 'dim' }, compareText(stack, rival))]
       : []),
     h(
       'p',
@@ -107,6 +107,15 @@ export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElem
         : `${item.level}레벨부터 · 팔면 ${goldText(item.sell_price)}`,
     ),
   );
+}
+
+function compareText(stack: ItemStack, rival: ItemStack): string {
+  if (rival.item === stack.item && rival.plus === stack.plus) return '지금 낀 것과 같습니다.';
+  const text = `${josa(titleOf(rival), '과', '와')} 비교한 숫자입니다.`;
+  // 카드는 장비만 견준다. 무기마다 다른 배율은 바꿔 들어야 보인다.
+  return itemOf(rival)?.weapon === itemOf(stack)?.weapon
+    ? text
+    : `${text} 무기 종류가 달라 바꿔 들면 체력과 공격력도 바뀝니다.`;
 }
 
 export function isTooHigh({ level }: Item, { stats }: World): boolean {

@@ -11,6 +11,7 @@ import { Nudge } from './account-nudge';
 import { AccountWindow } from './account-window';
 import { Toasts } from './bag-toasts';
 import { BagWindow } from './bag-window';
+import { GearLock } from './gear-lock';
 import { MenuBar } from './menu-bar';
 import { BlockedWindow } from './menu-blocked';
 import type { MenuContext } from './menu-context';
@@ -24,6 +25,8 @@ import { SmithWindow } from './smith-window';
 import { Tooltip } from './tooltip';
 
 const NUDGE_SHOW_MS = 40_000;
+/** 화면이 아는 것과 달라진 장비를 다루려 했다. */
+const STALE_TEXT = '이미 바뀐 장비입니다.';
 /** 장비를 다루다 나올 수 있는 거절. */
 const GEAR_REJECTS: ReadonlySet<number> = new Set([
   RejectCode.NotEnoughGold, RejectCode.InventoryFull, RejectCode.InCombat, RejectCode.LevelTooLow,
@@ -61,11 +64,12 @@ export class Menu {
   private readonly nudge: Nudge;
   /** 얻은 뒤 아직 가방에서 보지 않은 장비. */
   private readonly fresh = new Set<number>();
+  private readonly lock = new GearLock(() => this.lockChanged());
   private current: GameWindow | null = null;
 
   constructor(private readonly options: MenuOptions) {
     const { sheet, map, world, account, send } = options;
-    const context: MenuContext = { sheet, world, tooltip: this.tooltip, send };
+    const context: MenuContext = { sheet, world, tooltip: this.tooltip, lock: this.lock, send };
     const closed = () => this.closed();
     this.npcs = new Npcs(map);
     this.nudge = new Nudge(wasNudged(account.name));
@@ -165,10 +169,12 @@ export class Menu {
       case 'Welcome':
         account.guest = msg.guest;
         // 끊긴 동안의 답은 오지 않는다.
+        this.lock.answered();
         shop.rejected();
         smith.rejected();
         break;
       case 'Inventory': {
+        this.lock.answered();
         const held = world.worn(Slot.Main);
         if (held) account.carry(kindOf(held.item));
         this.toasts.checkBag(world.inventory);
@@ -201,15 +207,21 @@ export class Menu {
     }
   }
 
-  /** 창에서 한 일이 거절됐으면 그 창에 이유를 보이고 true. */
+  /** 창에서 한 일이 거절됐으면 이유를 보이고 true. */
   rejected(code: number, reason: string): boolean {
     const { bag, shop, smith } = this.windows;
-    const { current } = this;
+    const { current, lock } = this;
+    // 싸우다가도 나오는 이유라, 장비를 바꿔 달라고 하고 기다리던 중일 때만 장비의 것으로 본다.
+    const stale = code === RejectCode.NotFound && lock.waiting;
+    lock.answered();
     if (current === shop || current === smith) {
       if (!TRADE_REJECTS.has(code)) return false;
       (current as ShopWindow | SmithWindow).rejected();
-    } else if (current !== bag || !GEAR_REJECTS.has(code)) return false;
-    current.say(reason, 'bad');
+    } else if (stale && current !== bag) {
+      this.options.notify(STALE_TEXT);
+      return true;
+    } else if (current !== bag || !(stale || GEAR_REJECTS.has(code))) return false;
+    current.say(code === RejectCode.NotFound ? STALE_TEXT : reason, 'bad');
     return true;
   }
 
@@ -247,6 +259,11 @@ export class Menu {
 
   private refresh(): void {
     this.current?.refresh();
+  }
+
+  private lockChanged(): void {
+    const { bag, shop, smith } = this.windows;
+    if (this.current === bag || this.current === shop || this.current === smith) this.current.refresh(true);
   }
 
   private toggle(window: GameWindow): void {

@@ -97,13 +97,14 @@ export class ShopSell {
         className: 'button primary',
         type: 'button',
         disabled: chosen.length === 0 || this.selling !== null,
-        attrs: { 'data-key': 'sell' },
+        attrs: { 'data-key': 'sell', ...this.context.lock.attrs },
       },
       chosen.length === 0
         ? '팔 것을 고르세요'
         : `${chosen.length}개를 ${goldText(saleTotal(chosen))}에 팔기`,
     );
     sell.onclick = () => {
+      if (this.context.lock.locked) return;
       if (chosen.some(isPrecious)) {
         this.confirming = true;
         this.host.redraw();

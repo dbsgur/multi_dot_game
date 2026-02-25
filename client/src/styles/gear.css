@@ -177,6 +177,12 @@
   pointer-events: none;
 }
 
+/* 답을 기다리는 동안 잠근 단추 */
+.button[data-locked] {
+  opacity: 0.5;
+  cursor: progress;
+}
+
 /* 상점 */
 
 /* 화면이 낮으면 물건만 밀리고, 가진 골드와 사는 단추는 늘 보인다. */

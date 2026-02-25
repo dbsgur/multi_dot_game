@@ -50,7 +50,34 @@ test.describe('상점', () => {
     await expect(shop(page).getByRole('status')).toHaveText('무명옷을 샀습니다.');
     await shop(page).getByRole('button', { name: '끼우기' }).click();
     await expect.poll(() => sent(server, 'Equip')).toHaveLength(1);
+    // 입은 자리에서 못 산다는 말이 나오면 실패한 것처럼 보인다.
+    await expect(shop(page)).toContainText('무명옷을 입었습니다.');
+    await expect(shop(page)).not.toContainText('모자랍니다');
+    await expect(shop(page).getByRole('button', { name: /^무명옷/ })).toContainText('입고 있음');
+    await shop(page).getByRole('button', { name: /^무명옷/ }).click();
+    await expect(shop(page)).toContainText('지금 낀 것과 같습니다.');
     await expect(shop(page)).toContainText('25골드가 모자랍니다.');
+  });
+
+  test('산 무기를 손에 들거나 예비 칸에 끼우면 어디에 끼웠는지 알린다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 60 });
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: /^버들 활/ }).click();
+    await expect(shop(page)).toContainText('무기 종류가 달라 바꿔 들면 체력과 공격력도 바뀝니다.');
+    await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
+    await shop(page).getByRole('button', { name: '예비로 끼우기' }).click();
+    await expect(shop(page)).toContainText('버들 활을 예비 칸에 끼웠습니다.');
+    await expect(shop(page).getByRole('button', { name: /^버들 활/ })).toContainText('예비로 낌');
+    await expect(shop(page).getByRole('button', { name: /^나무 카타나/ })).toContainText('들고 있음');
+
+    await shop(page).getByRole('button', { name: /^유리 오브/ }).click();
+    await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
+    await shop(page).getByRole('button', { name: '손에 들기' }).click();
+    await expect(shop(page)).toContainText('유리 오브를 손에 들었습니다.');
+    await expect(shop(page)).not.toContainText('모자랍니다');
   });
 
   test('옷과 지금 든 종류의 무기가 앞에 있고, 자판만으로 산다', async ({ browser, server }) => {

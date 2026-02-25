@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { Slot } from '../src/net/protocol';
+import { RejectCode, Slot } from '../src/net/protocol';
 import { open, start, test } from './support/mock-page';
 import { self } from './support/player';
 
@@ -23,7 +23,7 @@ test('가방에서 지금 낀 것과 비교하고 끼운다', async ({ browser, 
   await expect(detail).toContainText('나무 카타나와 비교한 숫자입니다.');
   await expect(detail).toContainText('공격력9▲5');
   await detail.getByRole('button', { name: '손에 들기' }).click();
-  await expect(detail).toContainText('손에 든 무기');
+  await expect(detail).toContainText('들고 있음');
   await expect(detail).toContainText('손에 든 무기는 벗을 수 없습니다');
 
   await slot(page, /^나무 카타나/).click();
@@ -36,6 +36,52 @@ test('가방에서 지금 낀 것과 비교하고 끼운다', async ({ browser, 
   await expect(bag(page)).toContainText('0 / 30칸');
   await detail.getByRole('button', { name: '벗기' }).click();
   await expect(bag(page)).toContainText('1 / 30칸');
+});
+
+test('벗기를 두 번 눌러도 도로 입거나 다른 말이 뜨지 않는다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  const uid = server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
+  await page.keyboard.press('i');
+  await slot(page, /^무명옷/).click();
+  const [off, on] = [
+    bag(page).getByRole('button', { name: '벗기' }),
+    bag(page).getByRole('button', { name: '끼우기' }),
+  ];
+  for (let i = 0; i < 10; i++) {
+    const { x, y } = (await off.boundingBox())!;
+    await page.mouse.click(x + 20, y + 10);
+    await page.waitForTimeout(i * 30);
+    await page.mouse.click(x + 20, y + 10);
+    await expect(on).toBeEnabled();
+    await expect(bag(page).getByRole('status')).toHaveCount(0);
+    await on.click();
+    await expect(off).toBeEnabled();
+  }
+  const asked = server.received.filter(({ type }) => type === 'Equip' || type === 'Unequip');
+  expect(asked).toEqual(
+    Array.from({ length: 10 }, () => [
+      { type: 'Unequip', uid },
+      { type: 'Equip', uid, slot: Slot.Armor },
+    ]).flat(),
+  );
+  await expect(page.getByText('지금은 공격할 수 없는 대상입니다.')).toHaveCount(0);
+});
+
+test('그사이 바뀐 장비라 거절되면 창 안에 알린다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  server.give(NAME, COTTON_ROBE);
+  await page.keyboard.press('i');
+  await slot(page, /^무명옷/).click();
+  server.take(NAME, COTTON_ROBE);
+  await bag(page).getByRole('button', { name: '끼우기' }).click();
+  await expect(bag(page).getByRole('status')).toHaveText('이미 바뀐 장비입니다.');
+  await expect(page.getByText('지금은 공격할 수 없는 대상입니다.')).toHaveCount(0);
+
+  // 싸우다 온 것은 전투 문구 그대로다.
+  server.send(NAME, { type: 'Reject', code: RejectCode.NotFound });
+  await expect(page.getByText('지금은 공격할 수 없는 대상입니다.')).toBeVisible();
 });
 
 test('레벨이 모자라면 이유를 보이고 끼울 수 없다', async ({ browser, server }) => {

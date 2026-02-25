@@ -139,7 +139,11 @@ export class SmithWindow extends GameWindow {
         type: 'button',
         // 두드리는 동안에도 초점을 잃지 않아야 Enter로 이어서 할 수 있다.
         disabled: why !== null,
-        attrs: { 'data-key': 'enhance', 'aria-disabled': String(working || why !== null) },
+        attrs: {
+          'data-key': 'enhance',
+          'aria-disabled': String(working || why !== null),
+          ...this.context.lock.attrs,
+        },
       },
       working ? '두드리는 중' : `${goldText(cost)}로 강화하기`,
     );
@@ -170,7 +174,7 @@ export class SmithWindow extends GameWindow {
   }
 
   private enhance({ uid }: ItemStack): void {
-    if (this.strike) return;
+    if (this.strike || this.context.lock.locked) return;
     if (!this.context.send({ type: 'Enhance', uid })) {
       this.say(OFFLINE_TEXT, 'bad');
       return;

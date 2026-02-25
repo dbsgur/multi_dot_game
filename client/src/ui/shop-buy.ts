@@ -1,4 +1,5 @@
 import { SHOP, kindOf } from '../game/data';
+import { titleOf } from '../game/gear';
 import {
   type ShopEntry,
   goldText,
@@ -11,13 +12,20 @@ import type { ItemStack, Stats } from '../game/world';
 import { Slot } from '../net/protocol';
 import { itemIcon } from '../render/sheet';
 import { actionButtons, actionsFor } from './bag-actions';
-import { gearCard, gradeClass, isTooHigh } from './bag-card';
+import { WORN_TEXT, gearCard, gradeClass, isTooHigh } from './bag-card';
 import { h } from './dom';
 import { drawIcon } from './icon';
 import { josa } from './josa';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
 import type { Tone } from './menu-window';
 
+/** 산 것을 끼운 뒤에 하는 말. 이름 뒤에 붙는다. */
+const PUT_ON_TEXT: Readonly<Record<number, string>> = {
+  [Slot.Main]: '손에 들었습니다.',
+  [Slot.Spare]: '예비 칸에 끼웠습니다.',
+  [Slot.Armor]: '입었습니다.',
+  [Slot.Accessory]: '끼웠습니다.',
+};
 /** 물약을 고르면 처음에 놓이는 수. */
 const POTION_STEP = 5;
 const POTION_NAMES: Readonly<Record<string, string>> = {
@@ -42,7 +50,7 @@ export class ShopBuy {
   private count = 1;
   /** 답을 기다리는 구매. 새 장비나 늘어난 물약이 보이면 끝난 것이다. */
   private buying: { entry: ShopEntry; held: number; uids: Set<number> } | null = null;
-  /** 방금 산 장비. 바로 끼울 수 있게 단추를 함께 보인다. */
+  /** 방금 산 장비. 바로 끼울 수 있게 단추를 함께 보이고, 끼웠으면 그렇게 말한다. */
   private bought: number | null = null;
 
   constructor(
@@ -98,6 +106,9 @@ export class ShopBuy {
 
   private row(entry: ShopEntry, stats: Stats): HTMLElement {
     const item = itemFor(entry);
+    const worn = this.context.world.inventory.find(
+      (stack) => stack.slot !== Slot.Bag && stack.item === item?.id,
+    );
     const poor = stats.gold < entry.price;
     const locked = item !== null && isTooHigh(item, this.context.world);
     const button = h(
@@ -116,6 +127,7 @@ export class ShopBuy {
         {},
         h('span', { className: item ? gradeClass(item) : '' }, nameOf(entry)),
         h('span', { className: poor ? 'bad' : 'price' }, goldText(entry.price)),
+        ...(worn ? [h('span', { className: 'good' }, WORN_TEXT[worn.slot]!)] : []),
         ...(locked ? [h('span', { className: 'dim' }, `${item.level}레벨부터`)] : []),
       ),
     );
@@ -141,7 +153,7 @@ export class ShopBuy {
     }
     const box = h('div', { className: 'detail', attrs: { role: 'group', 'aria-label': '고른 물건' } });
     const { inventory } = this.context.world;
-    const bought = inventory.find(({ uid, slot }) => uid === this.bought && slot === Slot.Bag);
+    const bought = inventory.find(({ uid }) => uid === this.bought);
     const item = itemFor(picked);
     if (item) box.append(gearCard(this.context.sheet, this.context.world, bought ?? sample(item.id)));
     else {
@@ -152,11 +164,15 @@ export class ShopBuy {
       );
     }
     if (bought) {
+      const { world } = this.context;
       box.append(
-        actionButtons(actionsFor(bought, this.context.world), (msg) => {
-          if (this.context.send(msg)) this.host.say('');
-          else this.host.say(OFFLINE_TEXT, 'bad');
-        }),
+        bought.slot === Slot.Bag
+          ? actionButtons(actionsFor(bought, world), this.context, this.host.say)
+          : h(
+              'p',
+              { className: 'good', attrs: { role: 'status' } },
+              `${josa(titleOf(bought), '을', '를')} ${PUT_ON_TEXT[bought.slot]!}`,
+            ),
       );
       return box;
     }
@@ -167,7 +183,7 @@ export class ShopBuy {
         className: 'button primary',
         type: 'button',
         disabled: why !== null,
-        attrs: { 'data-key': 'buy' },
+        attrs: { 'data-key': 'buy', ...this.context.lock.attrs },
       },
       `${goldText(picked.price * this.count)}에 사기`,
     );
@@ -213,7 +229,8 @@ export class ShopBuy {
   private buy(): void {
     const { stats, inventory } = this.context.world;
     const { picked: entry, count } = this;
-    if (!entry || !stats || this.buying || whyNotBuy(entry, count, stats, inventory)) return;
+    if (!entry || !stats || this.buying || this.context.lock.locked) return;
+    if (whyNotBuy(entry, count, stats, inventory)) return;
     if (!this.context.send({ type: 'Buy', entry: entry.id, count })) {
       this.host.say(OFFLINE_TEXT, 'bad');
       return;

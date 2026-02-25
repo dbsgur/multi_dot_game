@@ -3,6 +3,8 @@ import type { ItemStack, World } from '../game/world';
 import { type ClientMsg, Slot } from '../net/protocol';
 import { isTooHigh } from './bag-card';
 import { h } from './dom';
+import { type MenuContext, OFFLINE_TEXT } from './menu-context';
+import type { Tone } from './menu-window';
 
 export interface Action {
   label: string;
@@ -40,7 +42,12 @@ export function actionsFor(stack: ItemStack, world: World): Action[] {
   }
 }
 
-export function actionButtons(actions: Action[], act: (msg: ClientMsg) => void): HTMLElement {
+/** 누르면 보내고, 답이 올 때까지 잠근다. `say`로 보내지 못한 것을 알린다. */
+export function actionButtons(
+  actions: Action[],
+  { lock, send }: MenuContext,
+  say: (text: string, tone?: Tone) => void,
+): HTMLElement {
   return h(
     'div',
     { className: 'window-actions' },
@@ -51,11 +58,16 @@ export function actionButtons(actions: Action[], act: (msg: ClientMsg) => void):
           className: index === 0 ? 'button primary' : 'button plain',
           type: 'button',
           disabled: blocked !== null,
-          attrs: { 'data-key': `act-${msg.type}-${index}` },
+          attrs: { 'data-key': `act-${msg.type}-${index}`, ...lock.attrs },
         },
         label,
       );
-      button.onclick = () => act(msg);
+      button.onclick = () => {
+        if (lock.locked) return;
+        if (!send(msg)) return say(OFFLINE_TEXT, 'bad');
+        say('');
+        lock.asked();
+      };
       return button;
     }),
   );
