@@ -82,6 +82,11 @@ impl Boss {
     pub fn altar(&self) -> Pos {
         Pos::new(self.x, self.y)
     }
+
+    /// 제단에서 내려치기가 닿을 수 있는 가장 먼 거리. 가장 멀리 있는 참여자를 노린 것도 그 둘레를 때린다.
+    pub fn slam_reach(&self) -> u8 {
+        self.arena_radius + self.far_slam_radius
+    }
 }
 
 /// 함께 잡았을 때 보상을 나누는 값. 식은 `docs/weapons.md`의 "보상 나누기"에 있다.

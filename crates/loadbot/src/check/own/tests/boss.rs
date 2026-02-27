@@ -126,9 +126,9 @@ fn slams_are_marked_for_those_near_the_altar_or_in_sight() {
         me.next(1, &[slam(0, 3)]);
         me.kinds()
     };
-    assert_eq!(marked(20, false), []);
-    assert_eq!(marked(21, true), []);
-    assert_eq!(marked(21, false), WRONG);
+    assert_eq!(marked(22, false), []);
+    assert_eq!(marked(23, true), []);
+    assert_eq!(marked(23, false), WRONG);
 }
 
 #[test]

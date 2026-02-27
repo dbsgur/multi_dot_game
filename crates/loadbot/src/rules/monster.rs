@@ -81,6 +81,11 @@ impl Boss {
         (self.x, self.y)
     }
 
+    /// 제단에서 이만큼 안에 있으면 보스가 보이지 않아도 내려치기 표시를 받는다.
+    pub fn slam_reach(&self) -> u8 {
+        self.arena_radius + self.far_slam_radius
+    }
+
     /// 한 명이 싸울 때와 `people`명이 싸울 때의 최대 체력 사이인지. 아무도 없으면 기본 체력이다.
     pub fn hp_fits(&self, max_hp: u32, people: u32) -> bool {
         let most = self.hp_per_level_sq * u32::from(MAX_LEVEL).pow(2) * people;

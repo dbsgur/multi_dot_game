@@ -312,7 +312,7 @@ impl<'a> Own<'a> {
             ServerMsg::Slam { .. } => {
                 let away = distance(self.at, self.rules.boss.altar());
                 out.check(
-                    view.boss().is_some() || away <= self.rules.boss.arena_radius,
+                    view.boss().is_some() || away <= self.rules.boss.slam_reach(),
                     Violation::BadBoss,
                     || format!("tick {tick}, 제단에서 {away}칸, 보이지 않는 보스의 {msg:?}"),
                 );

@@ -235,8 +235,9 @@ fn everyone_around_the_altar_is_warned_once_even_out_of_its_sight() {
     // 보스를 남쪽으로 끌고 가면 북쪽에 물러난 사람에게는 보스가 보이지 않는다.
     let tank = sturdy(&mut sim, "가", 228, 249);
     let north = sturdy(&mut sim, "나", 228, 221);
-    let outside = sturdy(&mut sim, "다", 228, 215);
-    let west = sturdy(&mut sim, "라", 200, 245);
+    let edge = sturdy(&mut sim, "다", 228, 214);
+    let outside = sturdy(&mut sim, "라", 228, 213);
+    let west = sturdy(&mut sim, "마", 200, 245);
     summon(&mut sim);
     let (imugi, since) = (boss(&sim).id, sim.world.boss.since.unwrap());
     let mut unseen = 0;
@@ -248,13 +249,45 @@ fn everyone_around_the_altar_is_warned_once_even_out_of_its_sight() {
         let elapsed = sim.world.tick - since;
         let due = (elapsed + WARNING).is_multiple_of(SLAM_EVERY);
         // 제단에서 멀어도 보스가 보이면 받는다.
-        for id in [tank, north, west] {
+        for id in [tank, north, edge, west] {
             assert_eq!(slams(sim.last(id)).len(), usize::from(due), "{elapsed}");
         }
         assert!(slams(sim.last(outside)).is_empty());
         unseen += usize::from(due && !sim.sees(north).contains(&imugi));
     }
     assert!(unseen >= 5, "{unseen}");
+}
+
+#[test]
+fn a_bystander_next_to_the_farthest_fighter_is_warned_of_every_blow() {
+    let mut sim = arena();
+    let fighter = sturdy(&mut sim, "가", 228, 216);
+    let bystander = sturdy(&mut sim, "나", 228, 214);
+    let outside = sturdy(&mut sim, "다", 228, 213);
+    // 남쪽으로 끌려가 있어 셋 모두에게 보이지 않는다.
+    let (slot, south) = (sim.world.boss.slot, Pos::new(228, 241));
+    sim.world.monsters.grid.relocate(slot, ALTAR, south);
+    boss_mut(&mut sim).pos = south;
+    boss_mut(&mut sim).move_at = u32::MAX;
+    let (mut warned, mut struck) = (Vec::new(), Vec::new());
+    for _ in 0..10 * SLAM_EVERY {
+        let by = slot_of(&sim, fighter);
+        sim.world.fight_boss(by);
+        sim.advance();
+        let now = sim.world.tick;
+        for mark in slams(sim.last(bystander)) {
+            assert_eq!(mark, (228, 216, 2, 1500));
+            warned.push(now + WARNING);
+        }
+        struck.extend(blows(sim.last(bystander), bystander).iter().map(|_| now));
+        assert!(slams(sim.last(outside)).is_empty());
+        assert!(blows(sim.last(outside), outside).is_empty());
+        for id in [fighter, bystander, outside] {
+            assert!(!sim.sees(id).contains(&boss(&sim).id));
+        }
+    }
+    assert_eq!(struck.len(), 10);
+    assert_eq!(warned, struck);
 }
 
 #[test]

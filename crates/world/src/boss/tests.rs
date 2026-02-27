@@ -278,7 +278,7 @@ fn the_real_altar_is_ready_for_a_fight() {
     assert!(map.reachable().contains(&ALTAR));
     let open = square(ALTAR, rules.roam_radius).filter(|&pos| can_stand(&map, pos));
     assert!(open.count() > 100, "움직일 자리가 있다");
-    for pos in square(ALTAR, rules.arena_radius) {
+    for pos in square(ALTAR, rules.slam_reach()) {
         assert!(crate::grid::in_sight(ALTAR, pos), "{pos:?}");
     }
     for pos in square(ALTAR, rules.aim_radius) {
