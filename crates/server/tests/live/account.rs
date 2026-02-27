@@ -22,6 +22,7 @@ on_both_stores!(
     wrong_passwords_are_limited,
     others_cannot_lock_the_owner_out_of_the_account,
     the_owner_too_can_be_wrong_only_so_often,
+    a_stolen_token_cannot_lock_the_owner_out,
 );
 
 async fn register(server: &Server, token: &str, id: &str) -> Response {
@@ -354,5 +355,37 @@ async fn the_owner_too_can_be_wrong_only_so_often(place: Place) {
         assert_eq!(ask(path, PASSWORD).await, limited, "{path}");
     }
     login(&server, "traveler", PASSWORD).await.token();
+    server.shutdown().await.unwrap();
+}
+
+async fn a_stolen_token_cannot_lock_the_owner_out(place: Place) {
+    let server = place.open().await;
+    let ask = async |path: &str, token: &str, password: &str| {
+        let body = json!({ "password": password, "old": password, "new": "another one" });
+        post(&server, path, token, body).await
+    };
+    let paths = ["/api/password", "/api/withdraw"];
+    for (name, id, path) in [("하나", "hero_1", paths[0]), ("둘이", "hero_2", paths[1])] {
+        let stolen = member(&server, name, id).await;
+        let mine = login(&server, id, PASSWORD).await.token();
+        for i in 0..10 {
+            let wrong = ask(paths[i % 2], &stolen, "틀린 비밀번호").await;
+            assert_eq!(wrong.error(), (401, "wrong_login".into()));
+        }
+        for path in paths {
+            let limited = ask(path, &stolen, PASSWORD).await;
+            assert_eq!(limited.error(), (429, "login_limit".into()), "{path}");
+        }
+        let done = ask(path, &mine, PASSWORD).await;
+        assert!(matches!(done.status, 200 | 204), "{path} {}", done.status);
+        // 훔친 토큰은 이제 쓸 수 없다.
+        let gone = ask(path, &stolen, PASSWORD).await;
+        assert_eq!(gone.error(), (401, "unauthorized".into()));
+    }
+
+    // 새로 로그인해도 바꾸고 탈퇴할 수 있다.
+    let fresh = login(&server, "hero_1", "another one").await.token();
+    let changed = ask(paths[0], &fresh, "another one").await.token();
+    assert_eq!(ask(paths[1], &changed, "another one").await.status, 204);
     server.shutdown().await.unwrap();
 }

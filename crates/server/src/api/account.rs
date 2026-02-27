@@ -334,7 +334,7 @@ async fn change_password(
     let (id, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
     check_password(&id, &new)?;
     let character = owner.character;
-    let claimant = Claimant::Owner(character);
+    let claimant = Claimant::Owner(used);
     check_known(&app, client, claimant, old, Some(&known)).await?;
     let password = app.passwords.hash(client, new).await??;
 
@@ -367,10 +367,10 @@ async fn withdraw(
     body: Body<Withdrawal>,
 ) -> Result<StatusCode, ApiError> {
     let Json(Withdrawal { password }) = body.map_err(|_| ApiError::BAD_REQUEST)?;
-    let (_, owner) = signed_in(&app, &headers).await?;
+    let (used, owner) = signed_in(&app, &headers).await?;
     let (_, known) = owner.account.ok_or(ApiError::SIGNED_OUT)?;
     let (character, name) = (owner.character, owner.name);
-    let claimant = Claimant::Owner(character);
+    let claimant = Claimant::Owner(used);
     check_known(&app, peer.ip().into(), claimant, password, Some(&known)).await?;
 
     finish(async move {

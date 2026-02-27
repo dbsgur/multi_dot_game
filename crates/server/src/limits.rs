@@ -6,7 +6,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::store::CharacterId;
+use crate::store::TokenHash;
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -111,8 +111,9 @@ pub fn new_characters(per_hour: u32, per_day: u32) -> Quota<ClientKey> {
 pub enum Claimant {
     /// 아이디만 댔다. 남일 수도 있고, 없는 아이디일 수도 있다.
     Login(String),
-    /// 토큰으로 이미 확인된 본인. 따로 세므로 남이 많이 틀려도 막히지 않는다.
-    Owner(CharacterId),
+    /// 토큰을 댔다. 토큰마다 따로 세므로, 남이 아이디나 훔친 토큰으로 많이 틀려도
+    /// 본인은 막히지 않는다.
+    Owner(TokenHash),
 }
 
 /// 비밀번호를 틀릴 수 있는 횟수. 아이디 하나를 여러 곳에서 맞혀 보는 것과,
@@ -292,6 +293,10 @@ mod tests {
         Claimant::Login(id.to_owned())
     }
 
+    fn owner(token: &str) -> Claimant {
+        Claimant::Owner(TokenHash::of(token))
+    }
+
     /// 틀린다. 막혀 있으면 `false`.
     fn fail(limiter: &LoginLimiter, client: ClientKey, claimant: Claimant, at: Instant) -> bool {
         let attempt = limiter.begin(client, claimant, at);
@@ -317,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_is_counted_apart_from_strangers_but_not_from_the_address() {
+    fn each_token_is_counted_apart_but_the_address_together() {
         let limiter = LoginLimiter::new(2, 3);
         let (home, elsewhere) = (key("10.0.0.1"), key("10.0.0.2"));
         let now = Instant::now();
@@ -326,10 +331,10 @@ mod tests {
         assert!(fail(elsewhere, login("hero")));
         assert!(!fail(elsewhere, login("hero")));
 
-        assert!(fail(home, Claimant::Owner(1)));
-        assert!(fail(home, Claimant::Owner(1)));
-        assert!(!fail(home, Claimant::Owner(1)), "본인도 한도가 있다");
-        assert!(fail(home, Claimant::Owner(2)));
+        assert!(fail(home, owner("stolen")));
+        assert!(fail(home, owner("stolen")));
+        assert!(!fail(home, owner("stolen")), "토큰이 있어도 한도가 있다");
+        assert!(fail(home, owner("mine")));
         assert!(!fail(home, login("other")), "주소는 함께 센다");
     }
 
@@ -339,18 +344,15 @@ mod tests {
         let (client, start) = (key("10.0.0.1"), Instant::now());
         let remembered = || limiter.by_claimant.lock().counts.len();
         for i in 0..1000 {
-            assert!(limiter.begin(client, Claimant::Owner(i), start).is_some());
-            assert!(
-                limiter
-                    .begin(client, login(&i.to_string()), start)
-                    .is_some()
-            );
+            let name = i.to_string();
+            assert!(limiter.begin(client, owner(&name), start).is_some());
+            assert!(limiter.begin(client, login(&name), start).is_some());
         }
         assert_eq!(remembered(), 0, "틀리지 않은 것은 남기지 않는다");
         assert!(limiter.by_client.lock().counts.is_empty());
 
         for i in 0..1000 {
-            assert!(fail(&limiter, client, Claimant::Owner(i), start));
+            assert!(fail(&limiter, client, owner(&i.to_string()), start));
         }
         assert_eq!(remembered(), 1000);
         let later = start + HOUR + LOGIN_WINDOW;
