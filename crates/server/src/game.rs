@@ -212,7 +212,7 @@ impl Game {
                 }
                 // 방금 맡긴 저장은 지워진 줄을 찾지 못하고 끝난다.
                 self.leaving.remove(&character);
-                self.world.forget_talk(&name);
+                self.world.forget_withdrawn(&name);
             }
             Command::Expel {
                 name,

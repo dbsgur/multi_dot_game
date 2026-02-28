@@ -75,6 +75,38 @@ fn everyone_with_thirty_seconds_is_paid_however_little_they_hurt_it() {
     assert_eq!(sim.world.boss.fighters.points("가"), None);
 }
 
+#[test]
+fn a_reused_name_gets_nothing_for_what_the_last_owner_did() {
+    let mut sim = arena();
+    let gone = sim.join_as("Gildong", KATANA, 30, EDGE.0, EDGE.1);
+    let killer = sim.join_as("가", KATANA, 20, 227, 236);
+    for id in [gone, killer] {
+        hit(&mut sim, id, 1035);
+        earn(&mut sim, id, 6);
+    }
+    let health = (boss(&sim).hp, boss(&sim).max_hp);
+    sim.leave(gone);
+    sim.world.forget_withdrawn("gildong");
+    let points = |sim: &Sim, name| sim.world.boss.fighters.points(name);
+    assert_eq!(points(&sim, "gildong"), None);
+    assert_eq!(points(&sim, "가"), Some(6), "남의 점수는 그대로다");
+    assert_eq!((boss(&sim).hp, boss(&sim).max_hp), health);
+
+    let heir = sim.join_as("GILDONG", KATANA, 20, 100, 100);
+    let msgs = sim.tick(heir);
+    assert!(
+        !msgs
+            .iter()
+            .any(|m| matches!(m, ServerMsg::BossPoints { .. }))
+    );
+    slay(&mut sim, killer);
+    let msgs = sim.tick(heir);
+    assert_eq!(rewards(&msgs), []);
+    assert!(loot(&msgs).is_empty());
+    assert!(notices(&msgs, channel::SYSTEM).is_empty(), "싸운 적이 없다");
+    assert_eq!(rewards(sim.last(killer)).len(), 1);
+}
+
 /// `level`인 사람이 보스를 잡고 받은 것과 그 뒤의 (레벨, 경험치, 골드).
 fn prize_of(level: u8) -> (Vec<ServerMsg>, (u8, u32, u32)) {
     let mut sim = arena();

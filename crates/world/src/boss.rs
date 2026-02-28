@@ -68,6 +68,11 @@ impl BossFight {
         }
     }
 
+    /// 탈퇴한 사람의 점수를 잊는다.
+    pub fn forget_points(&mut self, name: &str) {
+        self.fighters.forget_points(name);
+    }
+
     /// 죽었거나 사라졌다.
     fn end(&mut self) {
         self.since = None;

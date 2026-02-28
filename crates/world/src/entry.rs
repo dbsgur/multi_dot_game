@@ -189,6 +189,15 @@ impl World {
         Some(save)
     }
 
+    /// 탈퇴해서 나간 사람의 말, 대기 시간, 보스 점수를 잊는다. 같은 닉네임을 새로 쓰는 사람이
+    /// 물려받지 않게 한다.
+    pub fn forget_withdrawn(&mut self, name: &str) {
+        let key = name_key(name);
+        self.talks.forget(&key);
+        self.names.departed.remove(&key);
+        self.boss.forget_points(&key);
+    }
+
     /// 지금 저장할 상태.
     pub fn save(&self, id: u16) -> Option<CharacterSave> {
         Some(self.player(self.slot(id)?).save())

@@ -279,7 +279,7 @@ fn a_reused_name_does_not_inherit_what_was_said_before() {
     let id = sim.join_at("Tiger", 100, 100);
     sim.say(id, "앞사람의 말");
     sim.leave(id);
-    sim.world.forget_talk("tiger");
+    sim.world.forget_withdrawn("tiger");
     assert!(sim.world.chat_log("Tiger").is_empty());
 
     let id = sim.join_at("Tiger", 100, 100);

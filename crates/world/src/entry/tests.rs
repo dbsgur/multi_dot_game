@@ -1,9 +1,9 @@
-use protocol::{ItemStack, slot};
+use protocol::{ItemStack, reject, slot};
 
 use super::*;
 use crate::focus::Focus;
 use crate::map::Pos;
-use crate::world::testing::Sim;
+use crate::world::testing::{Sim, refusals};
 
 #[test]
 fn a_new_guest_holds_the_chosen_weapon_and_five_potions() {
@@ -147,4 +147,29 @@ fn signing_up_and_becoming_an_operator_are_saved() {
     // 이미 나간 번호는 조용히 무시한다.
     sim.world.set_guest(id, true);
     sim.world.set_admin(id, false);
+}
+
+#[test]
+fn a_reused_name_does_not_wait_for_what_the_last_owner_did() {
+    let mut sim = Sim::new();
+    let speak = |sim: &mut Sim, id| {
+        for _ in 0..5 {
+            sim.say(id, "안녕");
+        }
+        refusals(&sim.tick(id))
+    };
+    let id = sim.join_at("Tiger", 100, 100);
+    assert!(speak(&mut sim, id).is_empty());
+    let save = sim.leave(id);
+    let id = sim.join(save);
+    assert_eq!(
+        speak(&mut sim, id),
+        [reject::CHAT_LIMIT; 5],
+        "본인은 이어진다"
+    );
+    sim.leave(id);
+    sim.world.forget_withdrawn("tiger");
+    assert!(sim.world.names.remembers_nobody());
+    let id = sim.join_at("Tiger", 100, 100);
+    assert!(speak(&mut sim, id).is_empty());
 }

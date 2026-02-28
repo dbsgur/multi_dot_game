@@ -93,13 +93,22 @@ impl Fighters {
         rules.hp_base + extra.sum::<u32>()
     }
 
-    pub fn points(&self, name: &str) -> Option<u8> {
-        self.by_name.get(name).map(|fighter| fighter.points)
+    /// 점수만 지운다. 싸운 때와 몫은 남겨야 보스의 체력과 처음으로 되돌릴 때가 달라지지 않는다.
+    pub fn forget_points(&mut self, name: &str) {
+        if let Some(fighter) = self.by_name.get_mut(name) {
+            fighter.points = 0;
+        }
     }
 
-    /// 한 번이라도 싸운 사람마다 이름과 점수. 빠진 사람도 들어 있다.
+    /// 쌓은 점수. 없으면 `None`.
+    pub fn points(&self, name: &str) -> Option<u8> {
+        let fighter = self.by_name.get(name)?;
+        (fighter.points > 0).then_some(fighter.points)
+    }
+
+    /// 점수가 있는 사람마다 이름과 점수. 빠진 사람도 들어 있다.
     pub fn scores(self) -> impl Iterator<Item = (String, u8)> {
-        let all = self.by_name.into_iter();
-        all.map(|(name, fighter)| (name, fighter.points))
+        let scored = self.by_name.into_iter().filter(|(_, f)| f.points > 0);
+        scored.map(|(name, fighter)| (name, fighter.points))
     }
 }

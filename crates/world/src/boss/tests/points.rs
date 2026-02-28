@@ -305,6 +305,41 @@ fn starts_over_when_nobody_fights_for_ninety_seconds() {
 }
 
 #[test]
+fn starts_over_even_when_the_only_fighter_has_withdrawn() {
+    let mut sim = arena();
+    let id = sim.join_as("가", KATANA, 30, EDGE.0, EDGE.1);
+    hit(&mut sim, id, 5035);
+    let (hurt, max) = health(&sim);
+    assert!(hurt < max);
+    let since = sim.world.tick;
+    sim.leave(id);
+    sim.world.forget_withdrawn("가");
+    let heir = sim.join_as("가", KATANA, 1, 190, 236);
+    sim.advance_by(ACTIVE - 10);
+    assert_eq!(health(&sim), (hurt, max), "체력 짐은 30초 뒤에 빠진다");
+    let mut reset_at = None;
+    while reset_at.is_none() {
+        let msgs = sim.tick(heir);
+        let told = notices(&msgs, channel::SYSTEM);
+        assert!(
+            told.is_empty() && scored(&msgs).is_empty(),
+            "잃은 것이 없다"
+        );
+        let (hp, max_hp) = health(&sim);
+        reset_at = (hp == max_hp).then_some(sim.world.tick - since);
+    }
+    let reset_at = reset_at.unwrap();
+    assert!((RESET..RESET + 10).contains(&reset_at), "{reset_at}");
+    assert_eq!(health(&sim), (10_000, 10_000));
+
+    // 새 사람이 싸우면 처음부터 센다.
+    put(&mut sim, heir, EDGE.0, EDGE.1);
+    hit(&mut sim, heir, 1);
+    assert_eq!(boss(&sim).max_hp, max_hp(&[1]));
+    assert_eq!(scored(&sim.tick(heir)), [1]);
+}
+
+#[test]
 fn dying_or_reconnecting_keeps_the_points() {
     let mut sim = arena();
     let id = sim.join_as("Gildong", KATANA, 30, EDGE.0, EDGE.1);
