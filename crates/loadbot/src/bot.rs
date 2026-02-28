@@ -1,5 +1,6 @@
 //! 봇 하나의 접속부터 종료까지.
 
+mod peers;
 mod steps;
 
 use std::collections::VecDeque;
@@ -31,8 +32,6 @@ const ACT_EVERY: Duration = Duration::from_millis(100);
 const PING_EVERY: Duration = Duration::from_secs(5);
 /// 화면을 다른 봇들의 실제 자리와 견주는 간격.
 const AUDIT_EVERY: Duration = Duration::from_secs(5);
-/// 갑자기 나타난 뒤 모두의 화면에 보일 때까지 넉넉히 기다리는 시간.
-const LISTED_AFTER: Duration = Duration::from_secs(5);
 const MAX_UNACKED: usize = 3;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 /// 마을에서 바쁘게 지내는 봇이 1분에 하는 말. 가끔 채팅 제한에도 걸린다.
@@ -74,10 +73,7 @@ pub async fn run(shared: &Shared, id: usize, use_wt: bool, mut stop: watch::Rece
 
     shared.stats.joined.fetch_add(1, Relaxed);
     shared.stats.connected.fetch_add(1, Relaxed);
-    let ended = tokio::select! {
-        ended = bot.play(&mut conn) => ended,
-        _ = stop.changed() => Ok(()),
-    };
+    let ended = bot.play_until(&mut stop, &mut conn).await;
     shared.stats.connected.fetch_sub(1, Relaxed);
     shared.roster.remove(id);
     if let Err(e) = ended {
@@ -183,6 +179,20 @@ impl<'a> Bot<'a> {
         Ok(conn)
     }
 
+    /// 끊기거나 끄라는 신호가 올 때까지 한다. 끄는 동안에는 봇들이 차례로 사라져 화면이 실제와
+    /// 다르므로, 신호를 먼저 보고 그 뒤로는 견주지 않는다.
+    async fn play_until(
+        &mut self,
+        stop: &mut watch::Receiver<bool>,
+        conn: &mut Conn,
+    ) -> Result<()> {
+        tokio::select! {
+            biased;
+            _ = stop.changed() => Ok(()),
+            ended = self.play(conn) => ended,
+        }
+    }
+
     /// 끊길 때까지 돈다. 항상 끊긴 이유를 오류로 돌려준다.
     async fn play(&mut self, conn: &mut Conn) -> Result<()> {
         let mut steps = interval(STEP_EVERY);
@@ -274,60 +284,6 @@ impl<'a> Bot<'a> {
         for finding in self.found.drain() {
             self.shared.stats.violation(self.id, finding);
         }
-    }
-
-    fn audit(&mut self) {
-        self.stand(self.confirmed);
-        let others = self.shared.roster.others(self.id);
-        self.view.audit(
-            self.confirmed,
-            others,
-            &self.shared.sightings,
-            &mut self.found,
-        );
-        self.report_found();
-    }
-
-    /// 서버가 알려 준 내 자리를 다른 봇들이 볼 수 있게 적어 둔다.
-    fn stand(&mut self, at: Pos) {
-        self.confirmed = at;
-        if Instant::now() >= self.listed_at
-            && let Some(id) = self.view.self_id()
-        {
-            self.shared.roster.set(self.id, id, at);
-        }
-    }
-
-    /// 걷지 않고 나타난 자리. 남들의 화면에 나타날 때까지 견주지 않는다.
-    fn appear(&mut self, at: Pos) {
-        self.shared.roster.remove(self.id);
-        self.listed_at = Instant::now() + LISTED_AFTER;
-        self.stand(at);
-    }
-
-    /// 내 레벨과 체력도 다른 봇들이 볼 수 있게 적어 둔다.
-    fn show_vitals(&mut self, tick: u32) {
-        let Some(me) = self.own.stats() else {
-            return;
-        };
-        let mut now = PeerVitals {
-            level: me.level,
-            hp_pct: me.hp_pct(),
-            weapon: self.own.hand(),
-            dead: self.own.is_dead(),
-            since: tick,
-        };
-        if let Some(before) = self.shown
-            && (PeerVitals {
-                since: tick,
-                ..before
-            }) == now
-        {
-            now.since = before.since;
-        }
-        self.shown = Some(now);
-        self.shared.roster.set_vitals(self.id, now);
-        self.shared.stats.levels[self.id].store(me.level, Relaxed);
     }
 
     fn handle(&mut self, msg: ServerMsg) -> Result<()> {

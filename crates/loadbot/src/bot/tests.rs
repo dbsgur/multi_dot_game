@@ -1,6 +1,9 @@
 use std::collections::HashSet;
+use std::pin::pin;
 
 use protocol::{ItemStack, slot};
+use tokio::net::TcpListener;
+use tokio_tungstenite::accept_async;
 
 use super::*;
 use crate::map::tests::split_map;
@@ -234,4 +237,50 @@ async fn a_deal_without_an_answer_is_found() {
     bot.next_step();
     bot.next_step();
     assert!(found());
+}
+
+/// 붙어만 있고 아무 말도 하지 않는 서버. 두 번째 것을 들고 있는 동안 끊기지 않는다.
+async fn silent_server() -> (Conn, impl Sized) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let accept = async {
+        let (stream, _) = listener.accept().await.unwrap();
+        accept_async(stream).await.unwrap()
+    };
+    let (conn, server) = tokio::join!(Conn::websocket(&url), accept);
+    (conn.unwrap(), server)
+}
+
+#[tokio::test]
+async fn screens_are_compared_until_the_signal_to_stop_but_never_after() {
+    let mut shared = shared();
+    shared.roster = Roster::new(2);
+    // 바로 곁에 있는데 보이지 않는 사람. 견줄 때마다 위반이다.
+    shared.roster.set(1, 7, (51, 50));
+    let hidden = || {
+        let found = shared.stats.violations().into_iter();
+        let mut hidden = found.filter(|v| v.0 == Violation::HiddenPlayer);
+        hidden.next().map_or(0, |v| v.1)
+    };
+    let (mut conn, _server) = silent_server().await;
+    let mut bot = walking(&shared);
+    bot.receive(frame(1, &greeting(&shared))).unwrap();
+
+    tokio::time::pause();
+    let almost = AUDIT_EVERY - Duration::from_millis(1);
+    // 신호와 견줄 때가 함께 왔을 때 무엇을 먼저 할지 운에 맡기면 스무 번 안에 견주게 된다.
+    for _ in 0..20 {
+        let (send, mut stop) = watch::channel(false);
+        let mut playing = pin!(bot.play_until(&mut stop, &mut conn));
+        assert!(timeout(almost, &mut playing).await.is_err());
+        send.send_replace(true);
+        tokio::time::advance(Duration::from_millis(2)).await;
+        playing.await.unwrap();
+        assert_eq!(hidden(), 0);
+    }
+
+    let (_send, mut stop) = watch::channel(false);
+    let playing = bot.play_until(&mut stop, &mut conn);
+    assert!(timeout(AUDIT_EVERY, playing).await.is_err());
+    assert_eq!(hidden(), 1);
 }
