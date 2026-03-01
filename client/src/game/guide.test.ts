@@ -108,6 +108,32 @@ describe('첫 안내', () => {
     expect(firstHint({ level: 11 }, robe)).toBe('second_tier');
   });
 
+  it('11레벨에 더 좋은 장비가 가방에 있으면 사라고 하지 않고 바꿔 끼우라고 한다', () => {
+    const world = worldWith(Katana);
+    const guide = new Guide();
+    const textWith = (...having: ReturnType<typeof stack>[]) => {
+      const items = having.map((one, i) => ({ uid: i + 1, ...one }));
+      receive(world, 2000, stats({ level: 11 }), { type: 'Inventory', items });
+      guide.update(world);
+      return guide.hint?.text ?? null;
+    };
+    const shop = '마을 상점에 새 무기와 갑옷이 있습니다. 지금 장비로 중급 구역은 위험합니다.';
+    const bag = '가방(`I`)에 더 좋은 장비가 있습니다. 바꿔 끼우세요.';
+    const wood = stack('katana_1a', Slot.Main);
+    const bronze = (slot: number) => stack('katana_2a', slot);
+    const leather = (slot: number) => stack('leather_armor', slot);
+
+    expect(textWith(wood, robe)).toBe(shop);
+    // 종류가 다른 무기, 단계가 같은 것, 아직 낄 수 없는 것은 바꿔 끼울 것이 아니다.
+    expect(textWith(wood, robe, stack('bow_2a', Slot.Bag))).toBe(shop);
+    expect(textWith(wood, robe, stack('katana_1b', Slot.Bag))).toBe(shop);
+    expect(textWith(wood, robe, stack('katana_3a', Slot.Bag))).toBe(shop);
+    expect(textWith(wood, robe, bronze(Slot.Bag))).toBe(bag);
+    expect(textWith(bronze(Slot.Main), robe, stack('katana_1a', Slot.Bag))).toBe(shop);
+    expect(textWith(bronze(Slot.Main), leather(Slot.Bag))).toBe(bag);
+    expect(textWith(bronze(Slot.Main), leather(Slot.Armor))).toBeNull();
+  });
+
   it('체력이 절반 아래면 물약이 가장 먼저고, 가진 수를 넣어 알린다', () => {
     const world = worldWith(Katana, stats({ hp: 35, hp_potion: 5 }));
     const guide = new Guide();

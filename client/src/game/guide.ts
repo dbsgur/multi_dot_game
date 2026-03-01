@@ -1,5 +1,6 @@
 import { Slot } from '../net/protocol';
 import { ITEMS, SHOP, kindOf, powerOf } from './data';
+import { bagOf, isBetter } from './gear';
 import type { ItemStack, Stats, World } from './world';
 import { isInTown } from './zones';
 
@@ -55,6 +56,12 @@ const hasWearable = ({ stats, items }: Situation) =>
   items.some(
     (stack) =>
       stack.slot === Slot.Bag && slotOf(stack) === 'armor' && ITEMS.get(stack.item)!.level <= stats.level,
+  );
+/** 가방에 있고 지금 낄 수 있는, 낀 것보다 좋은 2단계 이상의 무기나 갑옷이 있는지. */
+const hasBetterTier = ({ stats, items }: Situation) =>
+  bagOf(items).some(
+    (stack) =>
+      tierOf(stack) >= 2 && ITEMS.get(stack.item)!.level <= stats.level && isBetter(items, stack),
   );
 const attackOf = ({ item, plus }: ItemStack) => powerOf(ITEMS.get(item)!, plus).atk;
 
@@ -163,8 +170,10 @@ const LESSONS: readonly Lesson[] = [
   {
     id: 'second_tier',
     title: '새 장비',
-    text: () =>
-      '마을 상점에 새 무기와 갑옷이 있습니다. 지금 장비로 중급 구역은 위험합니다.',
+    text: (now) =>
+      hasBetterTier(now)
+        ? '가방(`I`)에 더 좋은 장비가 있습니다. 바꿔 끼우세요.'
+        : '마을 상점에 새 무기와 갑옷이 있습니다. 지금 장비로 중급 구역은 위험합니다.',
     wants: ({ stats, main, armor }) => stats.level >= 11 && (tierOf(main) <= 1 || tierOf(armor) <= 1),
   },
 ];
