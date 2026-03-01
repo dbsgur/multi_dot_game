@@ -73,6 +73,20 @@ test('Q로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고 재사�
   await expect(mine.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
 });
 
+test('Q를 누르고 바로 누른 스킬은 새 무기의 같은 칸으로 나간다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
+  await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
+  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('Digit1');
+  await expect.poll(() => sent(server, 'Skill')).toEqual([
+    { type: 'Skill', skill: skillsOf(ORB)[0]!.id, target: 0 },
+  ]);
+  await expect(page.getByRole('button', { name: /^고양/ })).toHaveAccessibleName(/재사용 대기 중$/);
+  await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toHaveCount(0);
+});
+
 test('E와 R로 물약을 마시고 남은 수를 보여 준다', async ({ browser, server }) => {
   Object.assign(server.newcomer, { level: 10, mpPotion: 1 });
   const page = await open(browser, server);

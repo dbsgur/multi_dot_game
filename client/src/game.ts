@@ -177,10 +177,11 @@ export class Game {
     if (order) this.carryOut(order, now, skillsOf(this.heldKind)[slot]!.range);
   }
 
-  /** 조금 일찍 누른 스킬은 쓸 수 있게 된 때에 나간다. */
+  /** 조금 일찍 누른 스킬은 쓸 수 있게 된 때에, 무기를 바꾸는 동안 누른 스킬은 새 무기를 든 때에 나간다. */
   private castQueued(now: number): void {
+    const slot = this.combat.pressedSlot;
     const order = this.combat.flush(now);
-    if (order) this.carryOut(order, now);
+    if (order) this.carryOut(order, now, slot === null ? 0 : skillsOf(this.heldKind)[slot]!.range);
   }
 
   private swap(): void {
@@ -373,6 +374,7 @@ export class Game {
   private releaseAll(): void {
     this.keys.clear();
     this.attackKey.clear();
+    this.combat.halt();
   }
 
   private pointAt({ button, clientX, clientY }: PointerEvent): void {

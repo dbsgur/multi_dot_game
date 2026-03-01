@@ -12,6 +12,8 @@ const EARLY_MS = 2 * TICK_MS;
 const REST_EARLY_MS = TICK_MS;
 /** 곧 쓸 수 있거나 곧 닿을 스킬을 누르면 이만큼까지는 기다렸다가 내보낸다. */
 const QUEUE_MS = 600;
+/** 나갈 때가 됐는데 프레임이 밀렸으면 이만큼은 봐준다. 더 늦으면 잊고 있던 스킬이다. */
+const LATE_MS = 100;
 /** 프레임 경계 때문에 생긴 이 정도 틈은 메워서 공격 간격이 늘어지지 않게 한다. */
 const CONTINUOUS_GAP_MS = 50;
 /** 방금 움직인 대상은 서버가 1칸 더 봐준다. 요청이 가는 시간을 빼고 잡은 값이다. */
@@ -52,6 +54,16 @@ interface Queued {
   told: boolean;
 }
 
+/** 바꾸기를 보내고 새 무기를 기다리는 중. */
+interface Swapping {
+  /** 답을 포기할 때. */
+  until: number;
+  /** 싸우면 전념이 끝나는 무기면, 경고를 읽기 전에 나가지 않게 누른 칸을 잊는다. */
+  forgets: boolean;
+  /** 그동안 마지막으로 누른 스킬 칸. */
+  slot: number | null;
+}
+
 /** 내 공격. 무엇을 언제 때릴지 정하고, 되는지는 서버의 답을 따른다. */
 export class Combat {
   /** 스킬을 쓰고 모든 공격이 함께 쉬는 시간. */
@@ -64,6 +76,9 @@ export class Combat {
   private attackReadyAt = 0;
   private skillReadyAt = 0;
   private queued: Queued | null = null;
+  private swapping: Swapping | null = null;
+  /** 바꾸는 동안 누른 칸. 새 무기를 들었으니 이제 누른 것으로 친다. */
+  private pressed: { slot: number; until: number } | null = null;
   /** 몬스터가 나를 마지막으로 때린 때. */
   private readonly struckAt = new WeakMap<Monster, number>();
   /** 답을 기다리는 요청. 열쇠는 스킬 id나 `CooldownKey`, 값은 포기할 때. */
@@ -124,8 +139,14 @@ export class Combat {
   /** `slot`은 숫자 키의 순서(0~7). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
   skill(slot: number, now: number): Order | null {
     const { self, stats, focus } = this.world;
+    const { swapping } = this;
     this.queued = null;
     if (!self || !stats || self.dead) return null;
+    if (swapping && now < swapping.until) {
+      // 스킬 번호가 무기마다 달라 옛 무기의 것을 보내면 거절된다.
+      if (!swapping.forgets) swapping.slot = slot;
+      return null;
+    }
     const kind = kindOf(self.weapon);
     const skill = skillsOf(kind)[slot];
     if (!skill || now < (this.awaiting.get(skill.id) ?? 0)) return null;
@@ -142,20 +163,37 @@ export class Combat {
     return this.castOrWait({ skill, until, told: false }, now);
   }
 
+  /** 새 무기로 이제 누른 것이 될 칸. */
+  get pressedSlot(): number | null {
+    return this.pressed?.slot ?? null;
+  }
+
   /** 기다리던 스킬을 쓸 때가 됐으면 내보낸다. 프레임마다 부른다. */
   flush(now: number): Order | null {
-    const { queued, world } = this;
+    const { queued, pressed, world } = this;
+    if (pressed) {
+      this.pressed = null;
+      return now < pressed.until ? this.skill(pressed.slot, now) : null;
+    }
     if (!queued || now < this.readyAt(queued.skill)) return null;
     this.queued = null;
     if (!world.self || world.self.dead || this.isBarred(queued.skill)) return null;
-    if (queued.told && now >= queued.until) return null;
+    // 앞 스킬의 답이 늦어 더 기다리게 된 것은 오래된 것이 아니다.
+    const due = queued.told ? queued.until : Math.max(queued.until, this.readyAt(queued.skill)) + LATE_MS;
+    if (now >= due) return null;
     const order = this.castOrWait(queued, now);
     return order.type === 'Refused' && queued.told ? null : order;
   }
 
   swap(now: number): Order | null {
-    if (!this.world.worn(Slot.Spare)) return refused(Refusal.NoSpare);
-    return this.use(CooldownKey.Swap, { type: 'Swap' }, now);
+    const spare = this.world.worn(Slot.Spare);
+    if (!spare) return refused(Refusal.NoSpare);
+    const order = this.use(CooldownKey.Swap, { type: 'Swap' }, now);
+    if (order?.type === 'Swap') {
+      this.halt();
+      this.swapping = { until: now + ANSWER_MS, forgets: this.endsFocus(kindOf(spare.item)), slot: null };
+    }
+    return order;
   }
 
   /** 0은 체력 물약, 1은 마력 물약. */
@@ -182,6 +220,8 @@ export class Combat {
   /** 기다리던 스킬을 버린다. */
   halt(): void {
     this.queued = null;
+    this.pressed = null;
+    if (this.swapping) this.swapping.slot = null;
   }
 
   apply(msg: ServerMsg, now: number): void {
@@ -190,16 +230,22 @@ export class Combat {
       this.awaiting.clear();
       this.attackReadyAt = 0;
       this.skillReadyAt = 0;
-      this.queued = null;
+      this.swapping = null;
+      this.halt();
       this.rest = null;
       this.last = null;
-    } else if (msg.type === 'Weapon' && msg.id === this.world.self?.id) this.halt();
-    else if (msg.type === 'Hit') {
+    } else if (msg.type === 'Weapon' && msg.id === this.world.self?.id) {
+      this.queued = null;
+      this.swapped(now);
+    } else if (msg.type === 'Hit') {
       if (msg.dst !== this.world.self?.id || msg.kind === HitKind.Heal) return;
       const by = this.world.entities.get(msg.src);
       if (by?.kind === 'monster') this.struckAt.set(by, now);
-    }
-    else if (msg.type === 'Cooldown' && this.awaiting.delete(msg.skill) && SKILLS.has(msg.skill)) {
+    } else if (msg.type === 'Cooldown') {
+      const asked = this.awaiting.delete(msg.skill);
+      // 똑같은 무기끼리 바꾸면 `Weapon`이 오지 않는다.
+      if (msg.skill === CooldownKey.Swap) this.swapped(now);
+      if (!asked || !SKILLS.has(msg.skill)) return;
       // 서버가 기다렸다 받아들였으면 쉬는 시간도 그만큼 늦게 끝난다.
       const readyAt = now + SKILL_REST_MS - EARLY_MS;
       this.skillReadyAt = Math.max(this.skillReadyAt, readyAt);
@@ -213,6 +259,9 @@ export class Combat {
     // 고른 것 대신 때린 몬스터의 일은 고르지 않았을 때와 같다.
     const chosen = this.chosen && last?.target === this.picked;
     this.awaiting.clear();
+    if (code === RejectCode.NoSpare || (code === RejectCode.Cooldown && last?.type === 'Other')) {
+      this.swapping = null;
+    }
     if (code === RejectCode.NotFound && last?.target) {
       last.target.evadingUntil = now + EVADE_MS;
       if (!this.chosen) this.pick(null, false);
@@ -226,6 +275,14 @@ export class Combat {
     }
     if (code === RejectCode.Cooldown) return false;
     return chosen || (code !== RejectCode.OutOfRange && code !== RejectCode.NotFound);
+  }
+
+  /** 새 무기를 들었다. 그동안 누른 칸은 이제 이 무기로 누른 것으로 친다. */
+  private swapped(now: number): void {
+    const { swapping } = this;
+    this.swapping = null;
+    if (!swapping || swapping.slot === null || now >= swapping.until) return;
+    this.pressed = { slot: swapping.slot, until: now + QUEUE_MS };
   }
 
   /** 닿기를 기다리던 스킬은 대상을 바꾸면 버린다. */
@@ -319,8 +376,14 @@ export class Combat {
 
   /** 한 대 치면 이어 가던 전념이 끝나는지. 이때는 유저가 고른 대로만 싸운다. */
   private get isWary(): boolean {
-    const { self, stats, focus } = this.world;
-    return self !== null && stats !== null && wouldBreak(focus, stats.level, kindOf(self.weapon));
+    const { self } = this.world;
+    return self !== null && this.endsFocus(kindOf(self.weapon));
+  }
+
+  /** 이 종류의 무기로 싸우면 이어 가던 전념이 끝나는지. */
+  private endsFocus(kind: number): boolean {
+    const { stats, focus } = this.world;
+    return stats !== null && wouldBreak(focus, stats.level, kind);
   }
 
   private reaches(character: Character, range: number, now: number): boolean {
