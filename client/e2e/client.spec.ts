@@ -82,6 +82,59 @@ test('보내지 못한 말은 입력칸에 남는다', async ({ browser, server 
   await expect(input).toHaveValue('');
 });
 
+test('위로 올려 읽는 동안 온 말은 단추로 알리고, 내가 말하면 맨 아래로 간다', async ({ browser, server }) => {
+  const page = await open(browser, server, { viewport: { width: 1024, height: 640 } });
+  await start(page, '나그네');
+  server.addPlayer('달빛', 1, 130, 128);
+  const log = page.getByRole('log');
+  const unread = page.getByRole('button', { name: '새 말' });
+  const hears = (text: string) => server.actAs('달빛', { type: 'Chat', text });
+  for (let i = 1; i <= 20; i++) hears(`말 ${i}`);
+  await expect(log.locator('li').last()).toBeInViewport({ ratio: 1 });
+  await expect(unread).toBeHidden();
+
+  const scrollUp = async () => {
+    await log.hover();
+    await page.mouse.wheel(0, -60);
+    await expect.poll(() => gapBelow()).toBeGreaterThan(40);
+  };
+  const gapBelow = () => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await scrollUp();
+  await expect(unread).toBeHidden();
+  const top = await log.evaluate((el) => el.scrollTop);
+  hears('못 본 말');
+  await expect(unread).toBeInViewport({ ratio: 1 });
+  expect(await log.evaluate((el) => el.scrollTop)).toBe(top);
+  const [button, input] = [await unread.boundingBox(), await page.getByLabel('대화 입력').boundingBox()];
+  expect(button!.y + button!.height).toBeLessThanOrEqual(input!.y);
+
+  await unread.click();
+  await expect(unread).toBeHidden();
+  await expect(page.getByText('못 본 말')).toBeInViewport({ ratio: 1 });
+  // 누른 뒤의 Space는 공격이다.
+  await page.keyboard.press('Space');
+  await expect(page.getByText('마을에서는 공격할 수 없습니다.')).toBeVisible();
+
+  await scrollUp();
+  hears('또 못 본 말');
+  await expect(unread).toBeVisible();
+  await page.mouse.wheel(0, 500);
+  await expect(unread).toBeHidden();
+
+  await scrollUp();
+  hears('마지막 말');
+  await expect(unread).toBeVisible();
+  await say(page, '여기 있어요');
+  await expect(unread).toBeHidden();
+  const mine = log.locator('li').last();
+  await expect(mine).toHaveText('나그네 여기 있어요');
+  await expect(mine).toBeInViewport({ ratio: 1 });
+  const system = { type: 'Chat', channel: Channel.System, id: 0, name: '' } as const;
+  server.broadcast({ ...system, text: '명령의 답' });
+  await expect(page.getByText('명령의 답')).toBeInViewport({ ratio: 1 });
+  await expect(unread).toBeHidden();
+});
+
 test('두 사람이 서로의 움직임과 말을 본다', async ({ browser, server }) => {
   const [first, second] = [await open(browser, server), await open(browser, server)];
   await start(first, '가람');

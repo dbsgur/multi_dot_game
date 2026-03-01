@@ -1,4 +1,21 @@
-/* 대화창의 이름과 그 메뉴 */
+/* 대화창의 새 말 표시, 이름과 그 메뉴 */
+
+/* 입력칸 바로 위에서 맨 아랫줄에 겹쳐 뜬다. */
+.chat-unread {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  padding: 2px 12px;
+  color: var(--ink);
+  background: var(--gold-light);
+  border: 0;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.chat-unread:hover {
+  background: var(--paper);
+}
 
 .chat-name {
   padding: 0;

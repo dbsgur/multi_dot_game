@@ -30,12 +30,26 @@ export class ChatBox {
     attrs: { 'aria-label': '대화 입력', enterkeyhint: 'send' },
   });
 
+  /** 위로 올려 읽는 동안 온 말이 있다는 표시. 누르면 맨 아래로 간다. */
+  private readonly unread = h(
+    'button',
+    { className: 'chat-unread', type: 'button', hidden: true, onclick: () => this.toBottom() },
+    '새 말',
+  );
+
   private lastSent = '';
 
   constructor(private readonly actions: ChatActions) {
-    this.element = h('section', { className: 'chat', attrs: { 'aria-label': '채팅' } }, this.log, this.input);
-    keepFocusOnClick(this.log);
+    this.element = h(
+      'section',
+      { className: 'chat', attrs: { 'aria-label': '채팅' } },
+      this.log,
+      this.unread,
+      this.input,
+    );
+    keepFocusOnClick(this.element);
     this.log.addEventListener('keydown', (event) => this.pickName(event));
+    this.log.addEventListener('scroll', () => this.checkRead(), { passive: true });
     this.input.addEventListener('keydown', (event) => {
       // 한글 조합을 끝내는 Enter는 보내기가 아니다. Safari는 이때 isComposing 없이 229만 준다.
       if (event.isComposing || event.keyCode === 229) return;
@@ -44,8 +58,11 @@ export class ChatBox {
       event.preventDefault();
       const text = this.input.value.trim();
       if (text !== '') {
+        const sent = actions.send(text);
+        // 내 말과 그 답, 보내지 못한 까닭이 모두 맨 아래에 온다.
+        this.toBottom();
         // 못 보낸 말은 다시 쓰지 않아도 되게 그대로 둔다.
-        if (!actions.send(text)) return;
+        if (!sent) return;
         this.lastSent = text;
       }
       this.input.value = '';
@@ -64,14 +81,14 @@ export class ChatBox {
   }
 
   add(tone: ChatTone, text: string, name?: string): void {
-    const { log } = this;
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 4;
+    const { log, atBottom } = this;
     const line = h('li', { className: `chat-${tone}` });
     if (name !== undefined) line.append(tone === 'say' ? this.nameButton(name) : h('b', {}, name), ' ');
     line.append(text);
     log.append(line);
     if (log.childElementCount > MAX_LINES) log.firstElementChild!.remove();
-    if (atBottom) log.scrollTop = log.scrollHeight;
+    if (atBottom) this.toBottom();
+    else this.unread.hidden = false;
   }
 
   /** 차단한 사람이 이미 한 말도 지운다. */
@@ -79,6 +96,21 @@ export class ChatBox {
     for (const button of this.nameButtons()) {
       if (names.includes(button.textContent!)) button.closest('li')!.remove();
     }
+    this.checkRead();
+  }
+
+  private get atBottom(): boolean {
+    const { scrollHeight, scrollTop, clientHeight } = this.log;
+    return scrollHeight - scrollTop - clientHeight < 4;
+  }
+
+  private toBottom(): void {
+    this.log.scrollTop = this.log.scrollHeight;
+    this.unread.hidden = true;
+  }
+
+  private checkRead(): void {
+    if (this.atBottom) this.unread.hidden = true;
   }
 
   private nameButton(name: string): HTMLButtonElement {
