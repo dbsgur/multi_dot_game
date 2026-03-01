@@ -1,5 +1,5 @@
 import { BAG, ITEMS, type Item, SHOP } from './data';
-import { bagOf, isBagFull, isPrecious, itemOf } from './gear';
+import { bagOf, isBagFull, isBetter, isPrecious, itemOf } from './gear';
 import type { ItemStack, Stats } from './world';
 
 export type ShopEntry = (typeof SHOP.entries)[number];
@@ -47,7 +47,13 @@ export function saleTotal(stacks: readonly ItemStack[]): number {
   return stacks.reduce((sum, stack) => sum + (itemOf(stack)?.sell_price ?? 0), 0);
 }
 
-/** 한꺼번에 골라 팔아도 아깝지 않은 것. 강화하지 않은 일반 등급. */
-export function plainOnes(items: readonly ItemStack[]): ItemStack[] {
-  return bagOf(items).filter((stack) => itemOf(stack)?.grade === 0 && !isPrecious(stack));
+/** 강화하지 않은 일반 등급. 팔아도 아깝지 않은 `plain`과, 낀 것보다 좋아서 골라 주지 않는 `better`로 나눈다. */
+export function plainOnes(
+  items: readonly ItemStack[],
+): Record<'plain' | 'better', readonly ItemStack[]> {
+  const common = bagOf(items).filter((stack) => itemOf(stack)?.grade === 0 && !isPrecious(stack));
+  return {
+    plain: common.filter((stack) => !isBetter(items, stack)),
+    better: common.filter((stack) => isBetter(items, stack)),
+  };
 }

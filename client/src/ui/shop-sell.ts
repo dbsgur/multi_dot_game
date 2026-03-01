@@ -75,7 +75,7 @@ export class ShopSell {
   }
 
   private bill(chosen: ItemStack[]): HTMLElement {
-    const plain = plainOnes(this.context.world.inventory);
+    const { plain, better } = plainOnes(this.context.world.inventory);
     const all = h(
       'button',
       {
@@ -110,7 +110,13 @@ export class ShopSell {
         this.host.redraw();
       } else this.sell(chosen);
     };
-    return h('div', { className: 'detail' }, h('div', { className: 'window-actions' }, sell, all));
+    const kept = `낀 것보다 좋은 장비 ${better.length}개는 뺐습니다. 팔려면 직접 고르세요.`;
+    return h(
+      'div',
+      { className: 'detail' },
+      h('div', { className: 'window-actions' }, sell, all),
+      ...(better.length > 0 ? [h('p', { className: 'dim' }, kept)] : []),
+    );
   }
 
   private confirmation(chosen: ItemStack[]): HTMLElement {

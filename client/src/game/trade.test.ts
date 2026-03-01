@@ -34,10 +34,35 @@ describe('사기', () => {
 });
 
 describe('팔기', () => {
+  const picks = (items: ItemStack[]) => plainOnes(items).plain.map(({ item }) => item);
+  const left = (items: ItemStack[]) => plainOnes(items).better.map(({ item }) => item);
+  const worn = (item: number, slot: number, plus = 0): ItemStack => ({ uid: 90 + slot, item, plus, slot });
+
   it('일반 등급을 모두 골라도 강화한 것과 낀 것은 빠진다', () => {
-    const items = bag([1], [1, 2], [2], [61]);
-    items.push({ uid: 9, item: 55, plus: 0, slot: Slot.Armor });
-    expect(plainOnes(items).map(({ uid }) => uid)).toEqual([1]);
+    const items = [...bag([1], [1, 2], [2], [61]), worn(55, Slot.Armor)];
+    expect(picks(items)).toEqual([1]);
+    expect(left(items)).toEqual([]);
+  });
+
+  it('낀 것보다 좋은 같은 종류의 무기와 갑옷은 고르지 않는다', () => {
+    const [wood, bronze, twin, cotton, leather] = [7, 9, 15, 55, 57];
+    const loot = bag([bronze], [leather], [twin], [wood], [cotton]);
+    const items = [...loot, worn(wood, Slot.Main, 3), worn(cotton, Slot.Armor)];
+    expect(picks(items)).toEqual([twin, wood, cotton]);
+    expect(left(items)).toEqual([bronze, leather]);
+    // 예비로 낀 것과도 견준다.
+    expect(left([...items, worn(13, Slot.Spare)])).toEqual([bronze, leather, twin]);
+    // 바꿔 낀 뒤에 남은 같은 것은 골라도 된다.
+    expect(picks([...bag([bronze], [leather]), worn(bronze, Slot.Main), worn(leather, Slot.Armor)])).toEqual([
+      bronze, leather,
+    ]);
+  });
+
+  it('강화한 만큼 셈해 견주고, 갑옷을 입지 않았으면 갑옷은 모두 남긴다', () => {
+    const [wood, bronze, cotton] = [7, 9, 55];
+    expect(left([...bag([bronze]), worn(wood, Slot.Main, 9)])).toEqual([bronze]);
+    expect(picks([...bag([bronze]), worn(wood, Slot.Main, 10)])).toEqual([bronze]);
+    expect(left([...bag([cotton]), worn(wood, Slot.Main)])).toEqual([cotton]);
   });
 
   it('값은 고른 것의 판매가를 더한 것이다', () => {

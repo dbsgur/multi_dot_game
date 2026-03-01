@@ -40,6 +40,21 @@ export function rivalOf(items: readonly ItemStack[], stack: ItemStack): ItemStac
   return worn.find((other) => other && itemOf(other)?.weapon === item.weapon) ?? worn[0] ?? null;
 }
 
+/**
+ * 낀 것보다 좋은 무기나 갑옷인지. 레벨이 모자라 아직 못 끼는 것도 친다.
+ * 종류가 다른 무기는 바꿔 들면 스킬까지 달라져 견줄 수 없다.
+ */
+export function isBetter(items: readonly ItemStack[], stack: ItemStack): boolean {
+  const item = itemOf(stack);
+  if (!item || item.slot === 'accessory') return false;
+  const rival = rivalOf(items, stack);
+  const rivalItem = rival && itemOf(rival);
+  if (!rivalItem) return item.slot === 'armor';
+  if (rivalItem.weapon !== item.weapon) return false;
+  const key = item.slot === 'armor' ? 'def' : 'atk';
+  return powerOf(item, stack.plus)[key] > powerOf(rivalItem, rival.plus)[key];
+}
+
 export interface StatLine {
   label: string;
   value: number;

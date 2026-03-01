@@ -1,12 +1,12 @@
 import { type Page, expect } from '@playwright/test';
-import type { ClientMsg } from '../src/net/protocol';
+import { type ClientMsg, Slot } from '../src/net/protocol';
 import { pickZoom } from '../src/render/viewport';
 import { open, start, test } from './support/mock-page';
 
 const NAME = '나그네';
 const SHOP = { x: 121, y: 118 };
 const SMITH = { x: 135, y: 118 };
-const [IRON_GLAIVE, COTTON_ROBE, FIREFLY_RING] = [2, 55, 62];
+const [IRON_GLAIVE, BRONZE_KATANA, COTTON_ROBE, LEATHER_ARMOR, FIREFLY_RING] = [2, 9, 55, 57, 62];
 
 const shop = (page: Page) => page.getByRole('dialog', { name: '상점' });
 const smith = (page: Page) => page.getByRole('dialog', { name: '대장간' });
@@ -112,6 +112,7 @@ test.describe('상점', () => {
     const page = await open(browser, server);
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
     for (let i = 0; i < 25; i++) server.give(NAME, COTTON_ROBE);
     server.give(NAME, IRON_GLAIVE, 3);
     server.give(NAME, FIREFLY_RING);
@@ -132,6 +133,24 @@ test.describe('상점', () => {
     await shop(page).getByRole('button', { name: '2개를 300골드에 팔기' }).click();
     await shop(page).getByRole('button', { name: '2개 모두 팔기' }).click();
     await expect(shop(page)).toContainText('가방이 비어 있습니다.');
+  });
+
+  test('모두 고를 때 낀 것보다 좋은 장비는 빼고 알리며, 직접 고르면 판다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
+    for (const item of [BRONZE_KATANA, COTTON_ROBE, LEATHER_ARMOR]) server.give(NAME, item);
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: '팔기' }).click();
+    await expect(shop(page)).toContainText('낀 것보다 좋은 장비 2개는 뺐습니다. 팔려면 직접 고르세요.');
+    await shop(page).getByRole('button', { name: '일반 등급 모두 고르기 (1)' }).click();
+    await shop(page).getByRole('button', { name: '1개를 20골드에 팔기' }).click();
+    await expect(shop(page).getByRole('button', { name: '일반 등급 모두 고르기 (0)' })).toBeDisabled();
+    await shop(page).getByRole('button', { name: /^가죽 갑옷/ }).click();
+    await shop(page).getByRole('button', { name: '1개를 150골드에 팔기' }).click();
+    await expect(shop(page)).toContainText('낀 것보다 좋은 장비 1개는 뺐습니다.');
+    expect(sent(server, 'Sell')).toHaveLength(2);
   });
 
   test('상점 주인을 눌러 열고, 마을을 벗어나면 닫힌다', async ({ browser, server }) => {
