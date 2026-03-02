@@ -38,6 +38,22 @@ test.describe('상점', () => {
     await expect(shop(page).getByRole('button', { name: /에 사기$/ })).toBeDisabled();
   });
 
+  test('산 뒤에도 사기 단추가 그 자리에 있어 이어 누르면 계속 산다', async ({ browser, server }) => {
+    const page = await open(browser, server, { viewport: { width: 1280, height: 720 } });
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 500, hpPotion: 0 });
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: /^체력 물약/ }).click();
+    const buy = shop(page).getByRole('button', { name: '40골드에 사기' });
+    const { x, y, width, height } = (await buy.boundingBox())!;
+    for (const count of [5, 10, 15]) {
+      await page.mouse.click(x + width / 2, y + height / 2);
+      await expect(shop(page)).toContainText(`지금 ${count}개`);
+      expect((await buy.boundingBox())!.y).toBe(y);
+    }
+  });
+
   test('산 옷을 그 자리에서 입는다', async ({ browser, server }) => {
     const page = await open(browser, server);
     await start(page, NAME);
