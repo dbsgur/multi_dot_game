@@ -1,4 +1,5 @@
-export type BannerTone = 'zone' | 'danger' | 'levelup' | 'victory' | 'rare' | 'notice';
+/** `learned`는 새 스킬이 열리거나 전념이 쌓인 레벨업. */
+export type BannerTone = 'zone' | 'danger' | 'levelup' | 'learned' | 'victory' | 'rare' | 'notice';
 
 /** 배너 하나로 알릴 것. */
 export interface News {
@@ -18,6 +19,8 @@ export const TIMING: Readonly<Record<BannerTone, Timing>> = {
   zone: { showMs: 3200, patienceMs: 5000 },
   danger: { showMs: 3200, patienceMs: 15_000 },
   levelup: { showMs: 3200, patienceMs: 15_000 },
+  // 오래 기다린 새 스킬의 이름과 키를 읽을 시간.
+  learned: { showMs: 6000, patienceMs: 15_000 },
   victory: { showMs: 3200, patienceMs: 15_000 },
   rare: { showMs: 3200, patienceMs: 15_000 },
   // 싸우면서 100자를 읽을 시간. 놓쳐도 대화창에 남아 있다.

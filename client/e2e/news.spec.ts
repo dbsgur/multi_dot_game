@@ -27,6 +27,24 @@ test('겹친 배너는 덮이지 않고 차례로 뜬다', async ({ browser, ser
   await expect(title(page)).toBeHidden();
 });
 
+test('새 스킬이 열린 레벨업 배너는 여느 레벨업보다 오래 뜬다', async ({ browser, server }) => {
+  server.newcomer.level = 8;
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  await expect(title(page)).toHaveText('초급 사냥터');
+  const showing = () => page.locator('.banner > div').evaluate((el) => getComputedStyle(el).animationDuration);
+  server.setMember('나그네', { level: 9 });
+  await expect(title(page)).toHaveText('레벨 9');
+  expect(await showing()).toBe('3.2s');
+  server.setMember('나그네', { level: 10 });
+  await expect(title(page)).toHaveText('레벨 10');
+  const shownAt = Date.now();
+  expect(await showing()).toBe('6s');
+  await expect(page.locator('.banner p').first()).toContainText('새 스킬');
+  await expect(title(page)).toBeHidden({ timeout: 8000 });
+  expect(Date.now() - shownAt).toBeGreaterThan(5000);
+});
+
 test('보상을 받으며 보스를 잡으면 받은 것을 배너로 한 번 알린다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');

@@ -369,7 +369,8 @@ input {
   font-weight: 400;
 }
 
-.banner-levelup strong {
+.banner-levelup strong,
+.banner-learned strong {
   color: var(--gold-light);
 }
 

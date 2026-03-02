@@ -125,7 +125,7 @@ export class Hud {
     });
     const earned = earnedText(before.focus, focus);
     this.banner.show(
-      'levelup',
+      learned.length > 0 || earned ? 'learned' : 'levelup',
       `레벨 ${stats.level}`,
       learned.length > 0 ? `새 스킬 ${learned.join(', ')}` : '체력과 마력이 모두 찼습니다.',
       ...(earned ? [earned] : []),

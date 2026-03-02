@@ -22,6 +22,14 @@ describe('BannerQueue', () => {
     expect(shown).toEqual([first, first, second, second, third, null]);
   });
 
+  it('새 스킬이 열린 레벨업은 6초 뜨고, 그 뒤에 다음 배너가 이어서 뜬다', () => {
+    const queue = new BannerQueue();
+    const [first, learned, last] = [level(9), { ...level(10), tone: 'learned' } as const, level(11)];
+    for (const news of [first, learned, last]) queue.add(news, 1000);
+    const shown = [1000, 4100, 4200, 10_100, 10_200, 13_300, 13_400].map((now) => queue.current(now));
+    expect(shown).toEqual([first, first, learned, learned, last, last, null]);
+  });
+
   it('너무 밀린 소식은 버리고 그다음 것을 보여 준다', () => {
     const queue = new BannerQueue();
     for (let n = 1; n <= 9; n++) queue.add(level(n), 1000);
