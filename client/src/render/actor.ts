@@ -28,8 +28,6 @@ const FROZEN_TINT = 0x86b8e8;
 /** 뒤에 선 나를 가리는 동안의 불투명도. */
 const COVERING_ALPHA = 0.4;
 const NAME_GAP = 2;
-/** 마지막으로 때리거나 맞은 뒤 이만큼은 싸우는 중으로 본다. */
-const FIGHT_MS = 3000;
 
 const MONSTER_BAR = 0xd0594a;
 const PLAYER_BAR = 0x92cfad;
@@ -117,10 +115,7 @@ export class Actor {
       Math.round(headX - (this.name.width * pixelRatio) / 2) / pixelRatio,
       Math.round(top) / pixelRatio,
     );
-    // 바로 위 칸의 몬스터와 그 체력을 가리지 않게, 싸우는 동안에는 내 이름을 감춘다.
-    this.name.visible =
-      character.kind !== 'self' ||
-      now - Math.max(character.attackAt, character.hurtAt) >= FIGHT_MS;
+    this.name.visible = true;
     const scale = camera.zoom / pixelRatio;
     top -= this.marks.placeIcons(character, headX / pixelRatio, top / pixelRatio, scale, now) * pixelRatio;
     if (this.bubble && now >= this.bubble.until) this.clearBubble();
@@ -128,10 +123,6 @@ export class Actor {
       Math.round(headX) / pixelRatio,
       Math.round(top - NAME_GAP * pixelRatio) / pixelRatio,
     );
-  }
-
-  get showsName(): boolean {
-    return this.name.visible;
   }
 
   hideName(): void {

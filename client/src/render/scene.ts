@@ -8,6 +8,7 @@ import { Actor, type Layers } from './actor';
 import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
+import { isFighting, showsMyName } from './my-name';
 import { type Sheet, TARGET } from './sheet';
 import { Signs } from './signs';
 import { SlamMarks } from './slam-marks';
@@ -208,13 +209,15 @@ export class Scene {
     if (world?.self) {
       const me = world.me.pose(now);
       const mine = this.drawActor(world.self, me, false, now);
+      const fighting = isFighting(world.self, now);
+      if (!showsMyName(world, now)) mine.hideName();
       if (ally?.kind === 'self') this.mark(this.allyMark, me);
       for (const entity of world.entities.values()) {
         const pose = entity.motion.sample(now);
         const actor = this.drawActor(entity, pose, entity === target || entity === ally, now);
         if (entity.kind === 'monster' && entity.key === BOSS.key) actor.showBehind(pose, me, now);
-        // 싸우느라 내 이름을 감춘 동안, 같은 칸 사람의 이름이 내 그림에 붙어 보이지 않게 한다.
-        if (entity.kind === 'player' && !mine.showsName && overlaps(pose, me)) actor.hideName();
+        // 싸우는 동안 같은 칸 사람의 이름이 내 그림에 붙거나 내 이름과 겹쳐 보이지 않게 한다.
+        if (entity.kind === 'player' && fighting && overlaps(pose, me)) actor.hideName();
         if (entity === target) this.mark(this.targetMark, pose);
         if (entity === ally) this.mark(this.allyMark, pose);
       }
