@@ -1,4 +1,4 @@
-import { type Page, expect } from '@playwright/test';
+import { type Locator, type Page, expect } from '@playwright/test';
 import { type ClientMsg, Slot } from '../src/net/protocol';
 import { pickZoom } from '../src/render/viewport';
 import { open, start, test } from './support/mock-page';
@@ -168,6 +168,40 @@ test.describe('상점', () => {
     await expect(shop(page)).toContainText('낀 것보다 좋은 장비 1개는 뺐습니다.');
     expect(sent(server, 'Sell')).toHaveLength(2);
   });
+
+  for (const [width, height] of [[1024, 640], [1280, 720]] as const) {
+    test(`${width}x${height}: 장비 설명은 가방과 상점의 창을 가리지 않는다`, async ({ browser, server }) => {
+      const page = await open(browser, server, { viewport: { width, height } });
+      await start(page, NAME);
+      server.warp(NAME, SHOP.x, SHOP.y + 2);
+      server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
+      for (let i = 0; i < 27; i++) server.give(NAME, i % 2 ? LEATHER_ARMOR : BRONZE_KATANA);
+      const tip = page.locator('.tooltip');
+      const checkBeside = async (dialog: Locator) => {
+        await expect(tip).toBeInViewport({ ratio: 1 });
+        const [box, frame] = [await tip.boundingBox(), await dialog.boundingBox()];
+        expect(box!.x + box!.width).toBeLessThanOrEqual(frame!.x);
+      };
+      const checkAll = async (dialog: Locator) => {
+        for (const cell of await dialog.locator('.gear[data-uid]').all()) {
+          await cell.hover();
+          await checkBeside(dialog);
+        }
+        // 자판으로 골라도 같다.
+        await page.mouse.move(5, height - 5);
+        await expect(tip).toBeHidden();
+        await dialog.locator('.gear-grid .gear').first().focus();
+        await page.keyboard.press('ArrowDown');
+        await checkBeside(dialog);
+      };
+      await page.keyboard.press('i');
+      await checkAll(page.getByRole('dialog', { name: '가방' }));
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'F 상점 열기' }).click();
+      await shop(page).getByRole('button', { name: '팔기' }).click();
+      await checkAll(shop(page));
+    });
+  }
 
   test('상점 주인을 눌러 열고, 마을을 벗어나면 닫힌다', async ({ browser, server }) => {
     const page = await open(browser, server, { viewport: { width: 960, height: 640 } });

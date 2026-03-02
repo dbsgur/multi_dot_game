@@ -25,7 +25,7 @@ export class Tooltip {
       this.anchor = anchor;
       this.element.replaceChildren(content);
       this.element.hidden = false;
-      this.place(anchor.getBoundingClientRect());
+      this.place(anchor);
     };
     // 손가락으로 누르면 설명 칸이 따로 바뀌므로 띄우지 않는다.
     container.addEventListener('pointerover', (event) => {
@@ -49,12 +49,17 @@ export class Tooltip {
     this.element.hidden = true;
   }
 
-  /** 칸의 왼쪽에 두고, 자리가 없으면 오른쪽에 둔다. 창 밖으로 나가지 않게 밀어 넣는다. */
-  private place(anchor: DOMRect): void {
+  /**
+   * 고르던 칸과 단추를 덮지 않게, 칸이 든 창의 왼쪽 바깥에 둔다.
+   * 좁아서 자리가 없으면 칸의 왼쪽이나 오른쪽에 둔다. 화면 밖으로 나가지 않게 밀어 넣는다.
+   */
+  private place(anchor: HTMLElement): void {
     const { offsetWidth: width, offsetHeight: height } = this.element;
-    const left = anchor.left - GAP - width;
-    const x = left >= GAP ? left : Math.min(anchor.right + GAP, innerWidth - width - GAP);
-    const y = Math.max(GAP, Math.min(anchor.top, innerHeight - height - GAP));
+    const cell = anchor.getBoundingClientRect();
+    const frame = anchor.closest('.window')?.getBoundingClientRect() ?? cell;
+    const left = [frame.left, cell.left].map((edge) => edge - GAP - width).find((x) => x >= GAP);
+    const x = left ?? Math.min(cell.right + GAP, innerWidth - width - GAP);
+    const y = Math.max(GAP, Math.min(cell.top, innerHeight - height - GAP));
     this.element.style.transform = `translate(${Math.round(Math.max(GAP, x))}px, ${Math.round(y)}px)`;
   }
 }
