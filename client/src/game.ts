@@ -14,6 +14,7 @@ import { REJECT_TEXT } from './reject-text';
 import type { Scene } from './render/scene';
 import type { Sheet } from './render/sheet';
 import type { SavedCharacter } from './saved-character';
+import { COME_BACK_TEXT } from './ui/boss-panel';
 import { ConnectionOverlay } from './ui/connection-overlay';
 import { Hud } from './ui/hud';
 import { Menu, WITHDRAWN_TEXT } from './ui/menu';
@@ -257,6 +258,15 @@ export class Game {
       this.world.effects.add('levelup', now, { owner: self });
     }
     if (boss?.id === 0 && this.world.boss!.id !== 0) this.hud.bossAppeared(this.world);
+    const died = frame.msgs.some((msg) => msg.type === 'Death' && msg.id === self.id);
+    // 쓰러졌다는 칸은 3초면 사라지므로, 깨어난 뒤에도 남는 줄에 알린다.
+    if (died && this.isFightingBoss) this.hud.advise(COME_BACK_TEXT, now);
+  }
+
+  /** 나와 있는 보스에게 쌓은 점수가 있는지. */
+  private get isFightingBoss(): boolean {
+    const { boss, bossPoints } = this.world;
+    return boss !== null && boss.id !== 0 && bossPoints !== null && bossPoints.points > 0;
   }
 
   private showReject(code: number, now: number): void {

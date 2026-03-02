@@ -1,6 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import { BOSS, ITEMS, WEAPONS, skillsOf } from '../src/game/data';
-import { FocusBand, Slot } from '../src/net/protocol';
+import { BossState, FocusBand, type ServerMsg, Slot } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
 import { entity, self } from './support/player';
@@ -11,6 +11,10 @@ const BEADS = 9;
 const KATANA = 2;
 /** 동쪽 문 밖의 길. */
 const FIELD = { x: 160, y: 128 };
+const TOWN = { x: 128, y: 128 };
+const waitingBoss: ServerMsg = {
+  type: 'Boss', state: BossState.Waiting, next_in: 1500, id: 0, x: BOSS.x, y: BOSS.y, hp: 0, max_hp: 0,
+};
 
 const game = <K extends keyof NonNullable<Window['__game']>>(page: Page, key: K) =>
   page.evaluate((name) => window.__game![name], key);
@@ -319,6 +323,48 @@ test('보스 곁에서는 체력 막대와 점수를 보이고, 쓰러지면 다
   await page.keyboard.up('Space');
   await expect(page.getByLabel('지도').first()).toContainText('뒤 등장');
 });
+
+for (const [width, height] of [[1024, 640], [1280, 720]] as const) {
+  test(`${width}x${height}: 보스와 싸우다 쓰러지면 모여서 돌아가라고 깨어난 뒤까지 알린다`, async ({ browser, server }) => {
+    const page = await open(browser, server, { viewport: { width, height } });
+    await start(page, '나그네');
+    const advice = page.getByText('90초 안에 돌아가면 이어서 싸울 수 있습니다. 여럿이면 마을에서 모여 함께 가세요');
+    const panel = page.getByLabel('쓰러짐').locator('.panel');
+    const id = server.idOf('나그네');
+    const fall = async (...msgs: ServerMsg[]) => {
+      server.send('나그네', ...msgs, { type: 'Death', id });
+      await expect(panel).toBeVisible();
+    };
+    const revive = async () => {
+      server.warp('나그네', TOWN.x, TOWN.y);
+      await expect(panel).toBeHidden();
+    };
+    // 보스가 없거나, 있어도 아직 점수가 없을 때.
+    await fall();
+    await revive();
+    const boss = server.summonBoss();
+    await fall({ type: 'BossPoints', points: 0, need: 6 });
+    await revive();
+    await expect(advice).toHaveCount(0);
+
+    await fall({ type: 'BossPoints', points: 1, need: 6 });
+    await expect(advice).toBeVisible();
+    const shownAt = Date.now();
+    const boxes = [await advice.boundingBox(), await panel.boundingBox(), await page.locator('.skill-bar').boundingBox()];
+    const [line, death, skills] = boxes.map((box) => box!);
+    expect(line!.y).toBeGreaterThanOrEqual(death!.y + death!.height);
+    expect(line!.y + line!.height).toBeLessThanOrEqual(skills!.y);
+    await revive();
+    await page.waitForTimeout(6000 - (Date.now() - shownAt));
+    await expect(advice).toBeVisible();
+    await expect(advice).toHaveCount(0, { timeout: 4000 });
+
+    // 보스와 함께 쓰러졌으면 돌아갈 까닭이 없다.
+    server.endBoss(boss, '나그네', { type: 'Death', id: boss }, waitingBoss, { type: 'Death', id });
+    await expect(panel).toBeVisible();
+    await expect(advice).toHaveCount(0);
+  });
+}
 
 test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 넘지 않는다', async ({ browser, server }) => {
   server.newcomer.level = 30;

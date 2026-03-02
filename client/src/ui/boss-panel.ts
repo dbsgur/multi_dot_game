@@ -1,5 +1,6 @@
 import { BOSS } from '../game/data';
 import { directionTo } from '../game/direction';
+import { TICK_MS } from '../game/motion';
 import { distance } from '../game/targeting';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
@@ -9,6 +10,10 @@ import { josa } from './josa';
 import { StatusRow } from './status-row';
 
 export const BOSS_FELL = `${josa(BOSS.name, '을', '를')} 쓰러뜨렸습니다`;
+/** 점수가 있는 사람이 쓰러졌을 때. 한 사람씩 돌아가면 길에서 다시 쓰러지기 쉽다. */
+export const COME_BACK_TEXT =
+  `${(BOSS.reset_ticks * TICK_MS) / 1000}초 안에 돌아가면 이어서 싸울 수 있습니다. ` +
+  '여럿이면 마을에서 모여 함께 가세요';
 
 /** 함께 싸우는 사람에게 보이는 큰 체력 막대. */
 export class BossPanel {
