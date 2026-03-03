@@ -256,6 +256,7 @@ test.describe('상점', () => {
       server.warp(NAME, SHOP.x, SHOP.y + 2);
       server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
       for (let i = 0; i < 27; i++) server.give(NAME, i % 2 ? LEATHER_ARMOR : BRONZE_KATANA);
+      await expect.poll(() => page.evaluate(() => window.__game!.bag.length)).toBe(29);
       const tip = page.locator('.tooltip');
       const checkBeside = async (dialog: Locator) => {
         await expect(tip).toBeInViewport({ ratio: 1 });

@@ -60,6 +60,8 @@ test('Tab, 마우스, Esc로 대상을 고르고 푼다', async ({ browser, serv
   const far = server.addMonster(GOBLIN, FIELD.x - 4, FIELD.y);
   await start(page, '나그네');
   await expect.poll(() => page.evaluate(() => window.__game!.entities.length)).toBe(2);
+  // 한 번 그린 뒤라야 화면에 보이는 것을 고를 수 있다.
+  await expect(page.getByLabel('지도').first()).toContainText('초급 사냥터');
   const pressed = async (key: string) => {
     await page.keyboard.press(key);
     return target(page);
