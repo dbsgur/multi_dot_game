@@ -73,7 +73,10 @@ export abstract class GameWindow {
   /** 가진 것이 바뀌었을 수 있다. `force`가 아니면 달라졌을 때만 다시 그린다. */
   abstract refresh(force?: boolean): void;
 
-  /** 내용을 갈아 끼우되, 자판으로 고르던 자리는 잃지 않는다. 자리는 `data-key`로 찾는다. */
+  /**
+   * 내용을 갈아 끼우되, 자판으로 고르던 자리는 잃지 않는다. 자리는 `data-key`로 찾는다.
+   * 그 자리가 없어졌거나 잠겼으면 `data-next`가 붙은 곳으로, 그것도 없으면 창으로 간다.
+   */
   protected render(...children: Node[]): void {
     const { body } = this;
     const active = document.activeElement as HTMLElement | null;
@@ -82,8 +85,10 @@ export abstract class GameWindow {
     body.replaceChildren(...children);
     body.scrollTop = scrollTop;
     if (key === undefined) return;
-    const same = body.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
-    (same ?? this.element).focus({ preventScroll: true });
+    const same = body.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:enabled`);
+    const next = same ? null : body.querySelector<HTMLElement>('[data-next]:enabled');
+    if (next) next.focus();
+    else (same ?? this.element).focus({ preventScroll: true });
   }
 
   private keyDown(event: KeyboardEvent): void {

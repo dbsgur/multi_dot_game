@@ -17,6 +17,7 @@ import { h } from './dom';
 import { drawIcon } from './icon';
 import { josa } from './josa';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
+import { walkByArrows } from './menu-grid';
 import type { Tone } from './menu-window';
 
 /** 산 것을 끼운 뒤에 하는 말. 이름 뒤에 붙는다. */
@@ -98,10 +99,20 @@ export class ShopBuy {
   draw(stats: Stats): Node[] {
     const potions = SHOP.entries.filter((entry) => !itemFor(entry));
     return [
-      h('div', { className: 'shelf' }, ...potions.map((entry) => this.row(entry, stats))),
-      h('div', { className: 'shelf' }, ...this.gear.map((entry) => this.row(entry, stats))),
+      this.shelf('물약', potions, stats),
+      this.shelf('장비', this.gear, stats),
       this.detail(stats),
     ];
+  }
+
+  private shelf(label: string, entries: ShopEntry[], stats: Stats): HTMLElement {
+    const shelf = h(
+      'div',
+      { className: 'shelf', attrs: { role: 'group', 'aria-label': label } },
+      ...entries.map((entry) => this.row(entry, stats)),
+    );
+    walkByArrows(shelf, '.goods');
+    return shelf;
   }
 
   private row(entry: ShopEntry, stats: Stats): HTMLElement {
@@ -164,16 +175,15 @@ export class ShopBuy {
       );
     }
     if (bought) {
-      const { world } = this.context;
-      box.append(
-        bought.slot === Slot.Bag
-          ? actionButtons(actionsFor(bought, world), this.context, this.host.say)
-          : h(
-              'p',
-              { className: 'good', attrs: { role: 'status' } },
-              `${josa(titleOf(bought), '을', '를')} ${PUT_ON_TEXT[bought.slot]!}`,
-            ),
-      );
+      if (bought.slot === Slot.Bag) {
+        const buttons = actionButtons(actionsFor(bought, this.context.world), this.context, this.host.say);
+        // 사기 단추를 누르던 자판이 바로 끼우기로 이어진다.
+        buttons.querySelector('button')!.dataset['next'] = '';
+        box.append(buttons);
+      } else {
+        const text = `${josa(titleOf(bought), '을', '를')} ${PUT_ON_TEXT[bought.slot]!}`;
+        box.append(h('p', { className: 'good', attrs: { role: 'status' } }, text));
+      }
       return box;
     }
     const why = whyNotBuy(picked, this.count, stats, inventory);
@@ -182,8 +192,8 @@ export class ShopBuy {
       {
         className: 'button primary',
         type: 'button',
-        disabled: why !== null,
-        attrs: { 'data-key': 'buy', ...this.context.lock.attrs },
+        // `disabled`면 물약을 마지막으로 산 순간 초점을 잃고, 이어 누른 Enter가 대화창을 연다.
+        attrs: { 'data-key': 'buy', 'aria-disabled': String(why !== null), ...this.context.lock.attrs },
       },
       `${goldText(picked.price * this.count)}에 사기`,
     );
@@ -204,8 +214,11 @@ export class ShopBuy {
         {
           className: 'button plain',
           type: 'button',
-          disabled: next === this.count,
-          attrs: { 'aria-label': label, 'data-key': `count-${key}` },
+          attrs: {
+            'aria-label': label,
+            'data-key': `count-${key}`,
+            'aria-disabled': String(next === this.count),
+          },
         },
         text,
       );

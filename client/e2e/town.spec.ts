@@ -124,6 +124,86 @@ test.describe('상점', () => {
     await expect(shop(page)).toBeHidden();
   });
 
+  test('자판만으로 옷을 사서 입고, 판 뒤에도 초점이 창 안에 남는다', async ({ browser, server }) => {
+    const page = await open(browser, server, { viewport: { width: 1280, height: 720 } });
+    server.addMonster(1, SHOP.x, SHOP.y + 4);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    for (const item of [IRON_GLAIVE, COTTON_ROBE]) server.give(NAME, item);
+    await expect.poll(() => page.evaluate(() => window.__game!.bag.length)).toBe(3);
+    await page.keyboard.press('f');
+    const press = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.press(key);
+    };
+    const on = (name: string | RegExp) => shop(page).getByRole('button', { name });
+    // 닫기, 사기, 팔기, 물약 묶음, 장비 묶음.
+    await press('Tab', 'Tab', 'Tab', 'Tab', 'ArrowRight');
+    await expect(on(/^마력 물약/)).toBeFocused();
+    await press('Tab');
+    await expect(on(/^무명옷/)).toBeFocused();
+    await press('Enter', 'Tab');
+    await expect(on('30골드에 사기')).toBeFocused();
+    await press('Enter');
+    await expect(on('끼우기')).toBeFocused();
+    await press('Enter');
+    await expect(shop(page)).toContainText('무명옷을 입었습니다.');
+    await expect(page.getByLabel('대화 입력')).not.toBeFocused();
+    await expect(shop(page)).toBeFocused();
+
+    // 팔기에서 첫 칸을 골라 판다.
+    await press('Tab', 'Tab', 'Tab', 'Enter', 'Tab', 'Enter', 'Tab');
+    await expect(on('1개를 60골드에 팔기')).toBeFocused();
+    // 옷을 입은 뒤 두 번 누름을 막는 잠금이 풀려야 팔린다.
+    await expect(on('1개를 60골드에 팔기')).toBeEnabled();
+    await press('Enter');
+    await expect(shop(page).getByRole('status')).toHaveText('1개를 팔아 60골드를 받았습니다.');
+    await expect(on(/^무명옷/)).toBeFocused();
+    await press('Enter', 'Tab', 'Enter');
+    await expect(shop(page)).toContainText('가방이 비어 있습니다.');
+    await expect(shop(page)).toBeFocused();
+    await press('Tab');
+    await expect(on('상점 닫기')).toBeFocused();
+    expect(await page.evaluate(() => window.__game!.target)).toBeNull();
+  });
+
+  test('자판으로 개수를 최대로 늘린 뒤에도 이어서 물약을 산다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: /^체력 물약/ }).press('Enter');
+    const most = shop(page).getByRole('button', { name: '살 수 있는 만큼 12개' });
+    await most.press('Enter');
+    await expect(most).toBeDisabled();
+    await expect(most).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(shop(page).getByRole('button', { name: '96골드에 사기' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(shop(page).getByRole('status').last()).toHaveText('체력 물약 12개를 샀습니다.');
+    // 골드가 모자라 잠겨도 초점은 그 단추에 남아, 이어 누른 Enter가 대화창을 열지 않는다.
+    const buy = shop(page).getByRole('button', { name: /에 사기$/ });
+    await expect(buy).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await expect(buy).toBeFocused();
+    expect(sent(server, 'Buy')).toHaveLength(1);
+  });
+
+  test('마우스로 산 뒤의 Space는 공격이다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.warp(NAME, SHOP.x, SHOP.y + 2);
+    server.setMember(NAME, { gold: 100 });
+    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await shop(page).getByRole('button', { name: /^무명옷/ }).click();
+    await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
+    await expect(shop(page).getByRole('button', { name: '끼우기' })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('마을에서는 공격할 수 없습니다.')).toBeVisible();
+    expect(sent(server, 'Equip')).toHaveLength(0);
+  });
+
   test('여러 개를 골라 팔고, 강화한 것과 희귀는 한 번 더 묻는다', async ({ browser, server }) => {
     const page = await open(browser, server);
     await start(page, NAME);

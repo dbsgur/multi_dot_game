@@ -85,6 +85,7 @@ kbd {
 }
 
 .button.plain:disabled,
+.button.plain[aria-disabled='true']:not([data-locked]),
 .button.danger:disabled {
   color: var(--paper-dim);
   background: var(--ink-soft);

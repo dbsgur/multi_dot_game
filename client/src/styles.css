@@ -99,7 +99,8 @@ input {
   box-shadow: inset 0 4px 0 #c48434;
 }
 
-.button.primary:disabled {
+.button.primary:disabled,
+.shop .button.primary[aria-disabled='true']:not([data-locked]) {
   color: var(--paper-dim);
   background: var(--ink-line);
   box-shadow: none;

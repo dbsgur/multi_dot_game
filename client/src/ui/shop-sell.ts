@@ -65,6 +65,8 @@ export class ShopSell {
       }),
     );
     walkByArrows(grid, '.gear');
+    // 팔고 나면 팔기 단추가 잠기고 고르던 칸도 사라진다.
+    (grid.firstElementChild as HTMLElement).dataset['next'] = '';
     return [grid, this.bill(chosen)];
   }
 
