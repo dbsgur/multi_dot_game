@@ -298,7 +298,8 @@ export class Game {
     if (state.phase === 'ended' && state.reason === 'bad_token') {
       const { name, id, guest } = this.account;
       this.account.forget();
-      if (guest) this.leave(`${name} 캐릭터를 찾을 수 없습니다.`);
+      // 가입한 줄 모르는 옛 탭도, 오래되어 지워진 게스트도 같은 답을 받는다.
+      if (guest) this.leave(`${name} 캐릭터를 찾을 수 없습니다. 가입했다면 아이디로 로그인해 주세요.`);
       else this.leave('로그인이 풀렸습니다. 다시 로그인해 주세요.', id ?? '');
       return;
     }

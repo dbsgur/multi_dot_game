@@ -1,6 +1,11 @@
 import { type SavedCharacter, loadCharacter } from '../saved-character';
 import { h } from './dom';
 
+/** `goAhead`는 하려는 일. 새로 시작이나 로그인이다. */
+export function losingText(goAhead: string, guest: string): string {
+  return `${goAhead}하면 게스트 ${guest} 캐릭터로는 다시 돌아올 수 없습니다.`;
+}
+
 /**
  * 저장된 게스트를 덮어쓰기 직전에, 보내는 단추가 있던 자리에서 묻는다.
  * 게스트의 토큰은 이 브라우저에만 있어서 덮어쓰면 되찾을 수 없다.
@@ -12,7 +17,7 @@ export class GuestGuard {
 
   constructor(
     private readonly submit: HTMLButtonElement,
-    /** 그래도 하겠다는 단추의 글. */
+    /** 하려는 일. 그래도 하겠다는 단추의 글이기도 하다. */
     private readonly goAhead: string,
     private readonly resume: (character: SavedCharacter) => void,
   ) {}
@@ -28,11 +33,7 @@ export class GuestGuard {
   }
 
   private ask(guest: SavedCharacter): void {
-    const question = h(
-      'p',
-      { id: 'title-ask' },
-      `게스트 ${guest.name} 캐릭터로는 다시 돌아올 수 없습니다.`,
-    );
+    const question = h('p', { id: 'title-ask' }, losingText(this.goAhead, guest.name));
     const stay = h('button', { className: 'button primary', type: 'button' }, `${guest.name} 이어하기`);
     stay.onclick = () => this.resume(guest);
     // 보내는 단추로 두면 입력칸에서 누른 Enter가 허락이 된다.

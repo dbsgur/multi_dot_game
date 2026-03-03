@@ -156,10 +156,11 @@ export class Hud {
     this.banner.show('rare', `희귀! ${name}`);
   }
 
-  /** 운영자의 공지. 지나간 뒤에도 읽을 수 있게 대화창에도 남긴다. */
+  /** 운영자의 공지. 지나간 뒤에도 언제 것인지 알 수 있게 대화창에 시각과 함께 남긴다. */
   announce(text: string): void {
     this.banner.show('notice', '공지', text);
-    this.chat.add('notice', `[공지] ${text}`);
+    const at = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    this.chat.add('notice', `[공지 ${at}] ${text}`);
   }
 
   setOnline(count: number): void {

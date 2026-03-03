@@ -5,6 +5,7 @@ import { type SavedCharacter, saveCharacter } from '../saved-character';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
 import { type CameBack, type TitleScreen, firstScreen } from './title-first';
+import { losingText } from './title-guest';
 import { loginForm } from './title-login';
 import { type TitleHost, type TitlePart, startForm } from './title-start';
 import { isTouchOnly, touchNotice } from './title-touch';
@@ -50,8 +51,8 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
     /** 저절로 고른 화면. 유저가 스스로 옮겨 갔으면 null이고, 그 뒤로는 바꾸지 않는다. */
     let first: TitleScreen | null = null;
 
-    const show = ({ element, focus }: TitlePart) => {
-      panel.replaceChildren(reason, closed, ...(saved ? [leavingNote(saved)] : []), element);
+    const show = ({ element, focus }: TitlePart, goAhead: string) => {
+      panel.replaceChildren(reason, closed, ...(saved ? [leavingNote(saved, goAhead)] : []), element);
       focus();
     };
     const go = (screen: TitleScreen) => () => {
@@ -67,8 +68,8 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
       resume: finish,
     });
     const screens: Record<TitleScreen, () => void> = {
-      start: () => show(startForm(sheet, host(['이미 아이디가 있어요', go('login')]))),
-      login: () => show(loginForm(host(['처음이에요', go('start')]), loginAs ?? '')),
+      start: () => show(startForm(sheet, host(['이미 아이디가 있어요', go('login')])), '새로 시작'),
+      login: () => show(loginForm(host(['처음이에요', go('start')]), loginAs ?? ''), '로그인'),
       resume: () => {
         const resume = h('button', { className: 'button primary', type: 'button' }, '이어하기');
         resume.onclick = () => finish(saved!);
@@ -139,12 +140,12 @@ function card(sheet: Sheet, { name, weapon, account }: SavedCharacter): HTMLElem
 }
 
 /** 다른 캐릭터로 들어가면 지금 저장된 토큰을 잃는다. */
-function leavingNote({ name, account }: SavedCharacter): HTMLElement {
+function leavingNote({ name, account }: SavedCharacter, goAhead: string): HTMLElement {
   return account === null
     ? h(
         'p',
         { className: 'title-note bad' },
-        `게스트 ${name} 캐릭터로는 다시 돌아올 수 없습니다. 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`,
+        `${losingText(goAhead, name)} 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`,
       )
     : h('p', { className: 'title-note' }, `${name} 캐릭터는 아이디 ${account}로 다시 로그인하면 이어집니다.`);
 }

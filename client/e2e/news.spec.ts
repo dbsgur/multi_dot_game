@@ -102,13 +102,14 @@ test('보스가 떠나거나 보상을 받지 못하면 배너가 뜨지 않는�
 
 test('운영자 공지는 배너와 대화창에, 보스 소식은 대화창에만 뜬다', async ({ browser, server }) => {
   const page = await open(browser, server);
+  await page.clock.setFixedTime(new Date(2026, 0, 1, 0, 5));
   await start(page, '나그네');
   await expect(title(page)).toHaveText('초급 사냥터');
   const log = page.getByRole('log');
   server.broadcast({ ...NOTICE, name: '', text: '잿빛 이무기가 1분 뒤 떠납니다' });
   await expect(log).toHaveText('잿빛 이무기가 1분 뒤 떠납니다');
   server.broadcast({ ...NOTICE, name: '공지', text: '5분 뒤 서버를 껐다 켭니다' });
-  await expect(log).toContainText('[공지] 5분 뒤 서버를 껐다 켭니다');
+  await expect(log).toContainText('[공지 00:05] 5분 뒤 서버를 껐다 켭니다');
   // 먼저 떠 있던 배너를 덮지 않는다.
   await expect(title(page)).toHaveText('초급 사냥터');
   await expect(title(page)).toHaveText('공지');

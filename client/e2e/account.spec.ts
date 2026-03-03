@@ -107,6 +107,24 @@ test('비밀번호를 바꾸고 로그아웃한 뒤 새 비밀번호로 들어�
   await waitOnline(page);
 });
 
+test('다른 창에서 가입하고 로그아웃했으면, 게스트로 남은 옛 창은 로그인하라고 알린다', async ({ browser, server }) => {
+  const page = await open(browser, server, { viewport: { width: 1024, height: 640 } });
+  await start(page, NAME);
+  const old = await openTab(page.context(), server);
+  await expect(old.locator('.resume')).toContainText('게스트');
+  await page.keyboard.press('p');
+  await register(page);
+  await account(page).getByRole('button', { name: '로그아웃' }).click();
+  await expect(page.getByLabel('아이디')).toHaveValue('wanderer');
+
+  await old.getByRole('button', { name: '이어하기' }).click();
+  const why = old.getByRole('alert');
+  await expect(why).toHaveText(`${NAME} 캐릭터를 찾을 수 없습니다. 가입했다면 아이디로 로그인해 주세요.`);
+  await expect(why).toBeInViewport({ ratio: 1 });
+  await expect(old.getByLabel('닉네임')).toBeFocused();
+  await expect(old.getByRole('button', { name: '이미 아이디가 있어요' })).toBeInViewport({ ratio: 1 });
+});
+
 test('같은 브라우저의 다른 창에서 가입하고 비밀번호를 바꿔도 옛 창은 그대로 다시 접속한다', async ({ browser, server }) => {
   const old = await open(browser, server);
   await start(old, NAME);

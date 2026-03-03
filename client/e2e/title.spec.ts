@@ -143,7 +143,11 @@ test('게스트를 두고 새로 시작하기 전에 잃는다고 알린다', as
   await page.reload();
   await expect(page.locator('.resume')).toContainText('게스트');
   await page.getByRole('button', { name: '새로 시작' }).click();
-  await expect(page.getByText('게스트 나그네 캐릭터로는 다시 돌아올 수 없습니다.')).toBeVisible();
+  const note = (act: string) =>
+    page.getByText(`${act}하면 게스트 나그네 캐릭터로는 다시 돌아올 수 없습니다. 아끼는 캐릭터면 이어하기로 들어가 먼저 가입하세요.`);
+  await expect(note('새로 시작')).toBeVisible();
+  await page.getByRole('button', { name: '이미 아이디가 있어요' }).click();
+  await expect(note('로그인')).toBeVisible();
   await page.getByRole('button', { name: '나그네 이어하기' }).click();
   await expect(page.getByRole('button', { name: '이어하기' })).toBeFocused();
 });
@@ -155,7 +159,7 @@ test('다른 탭에서 방금 만든 게스트를 덮어쓰기 전에 묻고, �
 
   await second.getByLabel('닉네임').fill('바다');
   await second.keyboard.press('Enter');
-  const ask = second.getByRole('group', { name: '게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
+  const ask = second.getByRole('group', { name: '새로 시작하면 게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
   await expect(ask).toBeVisible();
   await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
   expect(server.api.accounts).toHaveLength(1);
@@ -211,7 +215,7 @@ test('로그인해도 게스트를 잃으므로 똑같이 묻는다', async ({ b
   await page.getByLabel('아이디').fill('seaside');
   await page.getByLabel('비밀번호', { exact: true }).fill('long enough');
   await page.keyboard.press('Enter');
-  const ask = page.getByRole('group', { name: '게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
+  const ask = page.getByRole('group', { name: '로그인하면 게스트 하늘 캐릭터로는 다시 돌아올 수 없습니다.' });
   await expect(ask.getByRole('button', { name: '하늘 이어하기' })).toBeFocused();
   await ask.getByRole('button', { name: '로그인', exact: true }).click();
   await waitOnline(page);
@@ -225,7 +229,7 @@ test('토큰이 틀리면 처음 화면으로 돌아와 이유를 알린다', as
   await keep({ token: 'x', name: '유령' });
   await page.reload();
   await page.getByRole('button', { name: '이어하기' }).click();
-  await expect(alert(page)).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
+  await expect(alert(page)).toHaveText('유령 캐릭터를 찾을 수 없습니다. 가입했다면 아이디로 로그인해 주세요.');
   await expect(page.getByLabel('닉네임')).toBeFocused();
   expect(await saved(page)).toBeNull();
 
@@ -253,7 +257,7 @@ test('옛 캐릭터로 남아 있던 탭이 다른 탭에서 만든 캐릭터를
   await waitOnline(tab);
 
   await old.getByRole('button', { name: '이어하기' }).click();
-  await expect(alert(old)).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
+  await expect(alert(old)).toHaveText('유령 캐릭터를 찾을 수 없습니다. 가입했다면 아이디로 로그인해 주세요.');
   await expect(old.locator('.resume')).toContainText('나그네');
 });
 
@@ -286,7 +290,7 @@ test('새 가입이 닫혀 있으면 로그인 화면을 먼저 열고, 돌아�
   );
   await page.reload();
   await page.getByRole('button', { name: '이어하기' }).click();
-  await expect(alert(page)).toHaveText('유령 캐릭터를 찾을 수 없습니다.');
+  await expect(alert(page)).toHaveText('유령 캐릭터를 찾을 수 없습니다. 가입했다면 아이디로 로그인해 주세요.');
   await expect(closed).toBeVisible();
   const [why, note] = [await alert(page).boundingBox(), await closed.boundingBox()];
   expect(why!.y).toBeLessThan(note!.y);
