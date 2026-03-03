@@ -220,6 +220,38 @@ test('대화창의 이름을 눌러 차단하고, 목록에서 푼다', async ({
   await expect(log).toContainText('다시 들리는 말');
 });
 
+test('차단한 사람 목록에서 신고해도 차단은 그대로다', async ({ browser, server }) => {
+  const [page, other] = [await open(browser, server), await open(browser, server)];
+  await start(page, NAME);
+  await start(other, '떠돌이');
+  await say(other, '나쁜 말');
+  await page.getByRole('log').getByRole('button', { name: '떠돌이' }).click();
+  await page.getByRole('menuitem', { name: '차단하기' }).click();
+  await expect(page.getByText('나쁜 말')).toHaveCount(0);
+
+  await page.keyboard.press('p');
+  await account(page).getByRole('button', { name: '차단한 사람 (1)' }).click();
+  const list = page.getByRole('dialog', { name: '차단한 사람' });
+  await expect(list.locator('li')).toHaveText('떠돌이신고풀기');
+  await list.getByRole('button', { name: '떠돌이 신고' }).click();
+  await expect(list).toBeHidden();
+  const report = page.getByRole('dialog', { name: '신고' });
+  await expect(report).toContainText('떠돌이 님을 신고합니다.');
+  await expect(report.getByRole('radio', { name: '욕설' })).toBeFocused();
+  await report.getByRole('button', { name: '신고하기' }).click();
+  await expect(report).toBeHidden();
+  await expect(page.getByRole('log')).toContainText('신고를 접수했습니다.');
+  expect(server.received.filter(({ type }) => type === 'Report')).toEqual([
+    { type: 'Report', name: '떠돌이', reason: 0, text: '' },
+  ]);
+
+  await say(other, '들리지 않는 말');
+  await expect(other.getByRole('log')).toContainText('들리지 않는 말');
+  await expect(page.getByText('들리지 않는 말')).toHaveCount(0);
+  await page.keyboard.press('p');
+  await expect(account(page).getByRole('button', { name: '차단한 사람 (1)' })).toBeVisible();
+});
+
 test('자판만으로 이름을 골라 신고한다', async ({ browser, server }) => {
   const [page, other] = [await open(browser, server), await open(browser, server)];
   await start(page, NAME);

@@ -79,7 +79,14 @@ export class Menu {
       shop: new ShopWindow(context, closed),
       smith: new SmithWindow(context, closed),
       help: new HelpWindow(closed),
-      blocked: new BlockedWindow(world, (name) => send({ type: 'Block', name, on: false }), closed),
+      blocked: new BlockedWindow(
+        world,
+        {
+          unblock: (name) => send({ type: 'Block', name, on: false }),
+          report: (name) => this.report(name),
+        },
+        closed,
+      ),
       report: new ReportWindow((name, reason, text) => send({ type: 'Report', name, reason, text }), closed),
       account: new AccountWindow(
         () => ({
@@ -110,11 +117,7 @@ export class Menu {
       block: (name, on) => {
         if (send({ type: 'Block', name, on })) options.notify(on ? `${name} 님의 말을 차단합니다.` : `${name} 님의 차단을 풉니다.`);
       },
-      report: (name) => {
-        this.closeCurrent();
-        this.current = this.windows.report;
-        this.windows.report.openFor(name);
-      },
+      report: (name) => this.report(name),
     });
     this.bar = new MenuBar(sheet, {
       bag: () => this.toggle(this.windows.bag),
@@ -279,6 +282,12 @@ export class Menu {
     window.open();
     this.prompt.update(null);
     if (window === this.windows.account) this.toasts.answered();
+  }
+
+  private report(name: string): void {
+    this.closeCurrent();
+    this.current = this.windows.report;
+    this.windows.report.openFor(name);
   }
 
   private closeCurrent(): void {

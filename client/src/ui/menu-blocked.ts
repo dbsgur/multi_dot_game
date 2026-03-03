@@ -6,13 +6,18 @@ import { GameWindow } from './menu-window';
 /** `docs/accounts.md`의 한도. */
 const MAX_BLOCKED = 100;
 
+interface BlockedActions {
+  /** 보내지 못했으면 false. */
+  unblock(name: string): boolean;
+  report(name: string): void;
+}
+
 export class BlockedWindow extends GameWindow {
   private drawn: readonly string[] | null = null;
 
   constructor(
     private readonly world: World,
-    /** 보내지 못했으면 false. */
-    private readonly unblock: (name: string) => boolean,
+    private readonly actions: BlockedActions,
     onClose: () => void,
   ) {
     super('blocked', '차단한 사람', onClose);
@@ -34,21 +39,21 @@ export class BlockedWindow extends GameWindow {
         'ul',
         { className: 'people' },
         ...blocked.map((name) => {
-          const button = h(
-            'button',
-            {
-              className: 'button plain',
-              type: 'button',
-              attrs: { 'aria-label': `${name} 차단 풀기`, 'data-key': `free-${name}` },
-            },
-            '풀기',
-          );
-          button.onclick = () => {
-            if (!this.unblock(name)) this.say(OFFLINE_TEXT, 'bad');
+          // 차단하면 대화창에서 이름이 사라져, 신고할 곳이 여기뿐이다.
+          const report = this.button('신고', `${name} 신고`, `report-${name}`);
+          report.onclick = () => this.actions.report(name);
+          const free = this.button('풀기', `${name} 차단 풀기`, `free-${name}`);
+          free.onclick = () => {
+            if (!this.actions.unblock(name)) this.say(OFFLINE_TEXT, 'bad');
           };
-          return h('li', {}, h('span', {}, name), button);
+          return h('li', {}, h('span', {}, name), report, free);
         }),
       ),
     );
+  }
+
+  private button(text: string, label: string, key: string): HTMLButtonElement {
+    const attrs = { 'aria-label': label, 'data-key': key };
+    return h('button', { className: 'button plain', type: 'button', attrs }, text);
   }
 }
