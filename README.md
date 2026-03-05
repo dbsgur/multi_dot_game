@@ -1,16 +1,122 @@
-# 도트 육성 RPG (가제)
+<div align="center">
 
-링크를 누르면 바로 들어가서, 모든 접속자가 한 맵에서 함께 사냥하는 웹 도트 RPG.
-광고와 결제가 없는 비영리 게임이다.
+# 도트 육성 RPG <sub>(가제)</sub>
 
-- [구조](docs/architecture.md)
-- [게임 규칙](docs/game-rules.md)
-- [무기, 스킬, 전념, 보상 나누기](docs/weapons.md)
-- [가입, 첫 안내, 신고와 차단, 운영자](docs/accounts.md)
-- [전투와 저장 규약](docs/combat.md)
-- [무엇을 왜 정했는지](docs/planning-log.md)
-- [관문 기록](docs/gates.md)
-- [에셋과 라이선스](docs/assets.md)
+**링크를 누르면 바로 들어가서, 모든 접속자가 한 맵에서 함께 사냥하는 웹 도트 RPG**
+
+![Rust](https://img.shields.io/badge/server-Rust%20%2B%20Tokio-b7410e?logo=rust&logoColor=white)
+![PixiJS](https://img.shields.io/badge/client-TypeScript%20%2B%20PixiJS%20v8-3178c6?logo=typescript&logoColor=white)
+![WebTransport](https://img.shields.io/badge/net-WebTransport%20%2F%20WebSocket-5b4b8a)
+![PostgreSQL](https://img.shields.io/badge/db-PostgreSQL-4169e1?logo=postgresql&logoColor=white)
+
+<img src="docs/images/boss.gif" width="800" alt="여덟 명이 함께 잿빛 이무기와 싸우는 화면">
+
+광고와 결제가 없는 비영리 게임이다. 설치도 가입도 없이 닉네임과 무기만 고르면 시작한다.
+
+[실행하기](#처음부터-실행하기) · [무기](#무기-9종) · [조작](#조작) · [구조](#구조) · [문서](#문서)
+
+</div>
+
+## 어떤 게임인가
+
+- **맵 하나, 모두 함께.** 채널도 방도 없다. 256×256칸 맵 하나에서 만난다. 둘이 함께 잡으면 보상을 두 배로 쳐서 나누므로 서로 손해가 없다.
+- **무기가 곧 직업.** 무기 9종을 언제든 바꿔 들 수 있고, 예비 무기를 하나 지녀 싸우다가 `Q`로 바꾼다.
+- **한 우물을 파면 전념.** 레벨 구간(5\~10, 10\~20, 20\~30)을 한 무기로만 싸워 끝내면 스킬이 하나 더 열리고 그 무기의 스킬이 모두 강해진다.
+- **30분마다 보스.** 잿빛 이무기의 체력은 모인 사람에 맞춰 늘어난다. 붉은 바닥을 보고 피한다.
+- **장비와 강화.** 몬스터가 떨어뜨린 장비를 대장간에서 +10까지 강화한다. 실패해도 장비는 그대로다.
+- **가입은 나중에.** 게스트로 하다가 아이디와 비밀번호만 정하면 하던 캐릭터를 어디서나 이어서 한다.
+
+| 처음 화면 | 마을 |
+|:---:|:---:|
+| <img src="docs/images/title.png" width="420" alt="닉네임과 무기를 고르는 처음 화면"> | <img src="docs/images/town.png" width="420" alt="마을 광장에 모여 이야기하는 사람들"> |
+| **사냥터** | **대장간** |
+| <img src="docs/images/hunt.png" width="420" alt="초급 사냥터에서 함께 사냥하는 네 사람"> | <img src="docs/images/smith.png" width="420" alt="카타나를 +9로 강화하는 대장간 창"> |
+
+## 무기 9종
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/weapons/glaive.png" width="64" alt="언월도"><br><b>언월도</b> · 근거리<br><sub>긴 자루로 두 칸 앞까지 넓게 벤다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/katana.png" width="64" alt="카타나"><br><b>카타나</b> · 근거리<br><sub>한 마리를 빠르고 날카롭게 벤다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/twin_blades.png" width="64" alt="조선쌍칼"><br><b>조선쌍칼</b> · 근거리<br><sub>쉬지 않고 베며 체력을 빼앗는다</sub></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="docs/images/weapons/great_shield.png" width="64" alt="큰 방패"><br><b>큰 방패</b> · 탱커<br><sub>방패와 주먹만으로 앞에서 버틴다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/sword_shield.png" width="64" alt="칼과 방패"><br><b>칼과 방패</b> · 탱커<br><sub>막고 때리는 균형 잡힌 전사</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/staff.png" width="64" alt="지팡이"><br><b>지팡이</b> · 원거리<br><sub>불, 얼음, 번개로 여럿을 공격한다</sub></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="docs/images/weapons/bow.png" width="64" alt="활"><br><b>활</b> · 원거리<br><sub>가장 먼 곳에서 한 마리를 노린다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/orb.png" width="64" alt="오브"><br><b>오브</b> · 원거리<br><sub>아군을 강하게, 적을 약하게 한다. 공격 스킬이 없다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/beads.png" width="64" alt="염주"><br><b>염주</b> · 원거리<br><sub>붙어서 주먹으로 싸우며 치유한다</sub></td>
+</tr>
+</table>
+
+무기마다 스킬이 8개다. 2개로 시작해 10, 20, 30레벨에 하나씩, 전념할 때마다 하나씩 더 열린다. 자세한 것은 [무기 문서](docs/weapons.md)에 있다.
+
+## 몬스터
+
+| 사냥터 | | | |
+|:---:|:---:|:---:|:---:|
+| 초급 1\~10 | <img src="docs/images/monsters/ink_drop.png" alt=""><br>먹물방울 Lv.2 | <img src="docs/images/monsters/acorn_sprite.png" alt=""><br>도토리 정령 Lv.5 | <img src="docs/images/monsters/pinecone_toad.png" alt=""><br>솔방울 두꺼비 Lv.8 |
+| 중급 11\~20 | <img src="docs/images/monsters/lantern_goblin.png" alt=""><br>등불 도깨비 Lv.12 | <img src="docs/images/monsters/reed_wolf.png" alt=""><br>갈대 늑대 Lv.15 | <img src="docs/images/monsters/stone_cairn.png" alt=""><br>돌탑지기 Lv.18 |
+| 고급 21\~30 | <img src="docs/images/monsters/frost_fox.png" alt=""><br>서리 여우 Lv.22 | <img src="docs/images/monsters/storm_warrior.png" alt=""><br>먹구름 무사 Lv.25 | <img src="docs/images/monsters/ebony_tiger.png" alt=""><br>칠흑 범 Lv.28 |
+
+<div align="center">
+<img src="docs/images/monsters/ashen_imugi.png" alt=""><br>
+<b>잿빛 이무기</b> · 보스, 20레벨 이상 추천
+</div>
+
+## 조작
+
+| 키 | 하는 일 | 키 | 하는 일 |
+|:---:|---|:---:|---|
+| 방향키, `W A S D` | 걷기 | `E` `R` | 체력 물약, 마력 물약 |
+| `Space` | 공격(누르고 있기) | `I` | 가방 |
+| `1`~`8` | 스킬 | `F` | 마을에서 상점과 대장간 |
+| `Q` | 예비 무기로 바꾸기 | `P` | 내 계정 |
+| `Tab` | 대상 고르기 | `Enter` | 대화 |
+| `Esc` | 창 닫기, 대상 풀기 | `H` | 도움말 |
+
+## 구조
+
+```mermaid
+flowchart LR
+  B["브라우저<br/>PixiJS v8 화면, DOM HUD"] <-->|"WebTransport<br/>안 되면 WebSocket"| N["접속 작업<br/>Tokio"]
+  subgraph S["서버 프로세스 하나"]
+    N <-->|명령 · 프레임| L["게임 루프<br/>전용 스레드, 초당 10번"]
+    L -->|30초마다 변경분| W["저장 작업"]
+    A["HTTP API<br/>게스트, 로그인, 운영"]
+  end
+  B --> A
+  W --> D[("PostgreSQL")]
+  A --> D
+```
+
+- 모든 판정은 서버의 게임 루프에서만 한다. 규칙을 담은 `crates/world`는 시계, 네트워크, DB를 쓰지 않아 시험에서 그대로 재현된다.
+- 맵과 수치는 `shared/`의 같은 파일을 서버와 브라우저가 함께 읽는다.
+- 그림은 모두 코드로 직접 그린 도트다(`client/art`).
+
+| 경로 | 내용 |
+|---|---|
+| `crates/world` | 맵, 시야, 이동, 전투 등 게임 규칙 |
+| `crates/server` | 접속, 게임 루프, HTTP API, 저장 |
+| `crates/protocol` | 바이너리 메시지 |
+| `crates/loadbot` | 봇 1,000개 부하 시험 |
+| `client` | 브라우저 화면 ([README](client/README.md)) |
+| `shared` | 맵, 게임 수치, 프로토콜 예시 |
+
+### 봇 1,000개를 붙였을 때
+
+게임 루프는 100ms마다 한 번 돈다. 같은 컴퓨터에서 서버와 봇을 60초씩 돌려, 한 번에 걸린 시간을 쟀다. 여러 번 잰 것은 나쁜 쪽을 적었다.
+
+| 상황 | 보통(p50) | 느린 1%(p99) |
+|---|---:|---:|
+| 맵에 흩어져 사냥 | 1.7ms | 4.9ms |
+| 모두 마을에 모임 | 3.4ms | 5.0ms |
+| 모두 보스 하나를 때림 | 2.9ms | 8.5ms |
+
+끊김과 저장 실패는 없었다. 실제 인터넷에서는 아직 재지 않았다. 재는 법과 전체 결과는 [관문 기록](docs/gates.md)에 있다.
 
 ## 처음부터 실행하기
 
@@ -55,3 +161,18 @@ cd client && pnpm typecheck && pnpm test && pnpm e2e
 | `cargo run --release -p world --example tick_bench` | 1,000명이 있을 때 틱 하나에 걸리는 시간을 잰다 |
 | `node client/art/build.mjs` | 그림을 다시 만든다 |
 | `scripts/backup.sh`, `scripts/restore.sh` | DB 백업과 복원 |
+
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [게임 규칙](docs/game-rules.md) | 맵, 성장, 전투, 몬스터, 보스 |
+| [무기](docs/weapons.md) | 무기, 스킬, 전념, 보상 나누기 |
+| [전투와 저장 규약](docs/combat.md) | 서버와 브라우저가 주고받는 것 |
+| [구조](docs/architecture.md) | 접속 순서, HTTP API, 저장 |
+| [계정](docs/accounts.md) | 가입, 첫 안내, 신고와 차단, 운영자 |
+| [기획 기록](docs/planning-log.md) | 무엇을 왜 정했는지 |
+| [관문 기록](docs/gates.md) | 부하 시험 결과와 남은 관문 |
+| [에셋](docs/assets.md) | 그림과 글꼴의 라이선스 |
+
+글꼴은 [Galmuri11](https://github.com/quiple/galmuri)(SIL OFL 1.1)이다.
