@@ -40,6 +40,8 @@ struct Lasting {
     from: u32,
     /// 이 틱이 되면 끝난다.
     until: u32,
+    /// 시간이 다 되기 전에 풀렸다고 들었는지.
+    lifted: bool,
 }
 
 /// 끝난 것도 다음에 같은 효과가 걸릴 때까지 남겨 둔다. 늦게 온 데이터그램을 그때의 상태로 판정한다.
@@ -54,10 +56,15 @@ impl Effects {
             .map(|at| self.0[at])
             .filter(|effect| tick < effect.until);
         if heard.ms == 0 {
-            if let Some(at) = old {
-                self.0[at].until = self.0[at].until.min(tick);
-            }
-            return running.is_some();
+            let Some(at) = old else {
+                return false;
+            };
+            let effect = &mut self.0[at];
+            // 틱 사이에 건 사람이 나가면 다음 프레임에 풀린다. 마침 저절로 끝나는 틱일 수 있다.
+            let ok = !effect.lifted && tick <= effect.until;
+            effect.until = effect.until.min(tick);
+            effect.lifted = true;
+            return ok;
         }
 
         let until = tick + u32::from(heard.ms) / TICK_MS;
@@ -95,6 +102,7 @@ impl Effects {
             src: heard.src,
             from: running.map_or(tick, |effect| effect.from),
             until,
+            lifted: false,
         };
         match old {
             Some(at) => self.0[at] = new,
@@ -236,6 +244,17 @@ mod tests {
         assert!(cast(25, &mut on, 15, heard(STUN, 0, 0)));
         assert!(!on.is_helpless(16));
         assert!(!cast(25, &mut on, 30, heard(STUN, 0, 0)), "이미 끝났다");
+    }
+
+    #[test]
+    fn an_effect_can_be_lifted_once_on_the_very_tick_it_ends() {
+        let lift = |on: &mut Effects, tick| on.hear(tick, heard(TAUNT, 0, 0), &KNOWN, &RULES);
+        for (tick, ok) in [(69, true), (70, true), (71, false)] {
+            let mut on = Effects::default();
+            assert!(cast(26, &mut on, 10, heard(TAUNT, 0, 6000)));
+            assert_eq!(lift(&mut on, tick), ok, "{tick}");
+            assert!(!lift(&mut on, tick), "두 번 풀리지 않는다");
+        }
     }
 
     #[test]
