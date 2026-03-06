@@ -11,7 +11,7 @@ const PATH: &str = concat!(
 fn client_samples() -> Vec<ClientMsg> {
     vec![
         ClientMsg::Hello {
-            version: 2,
+            version: 3,
             token: "abc123".into(),
         },
         ClientMsg::Step {
@@ -48,14 +48,18 @@ fn client_samples() -> Vec<ClientMsg> {
             reason: report::CHEATING,
             text: String::new(),
         },
-        ClientMsg::Swap {},
+        ClientMsg::Swap { slot: slot::EXTRA },
+        ClientMsg::Rebirth {
+            boon: boon::COOLDOWN,
+            weapon: 2,
+        },
     ]
 }
 
 fn server_samples() -> Vec<ServerMsg> {
     vec![
         ServerMsg::Welcome {
-            version: 2,
+            version: 3,
             self_id: 300,
             map_hash: 0xDEAD_BEEF,
             x: 128,
@@ -74,6 +78,8 @@ fn server_samples() -> Vec<ServerMsg> {
             hp_pct: 55,
             weapon: 4,
             flags: player_flag::DEAD | player_flag::ADMIN,
+            rebirths: 3,
+            step_ms: 200,
             name: "검객1".into(),
         },
         ServerMsg::EnterMonster {
@@ -207,7 +213,7 @@ fn server_samples() -> Vec<ServerMsg> {
         ServerMsg::Weapon { id: 5, item: 54 },
         ServerMsg::Focus {
             counts: vec![0, 2, 0, 0, 0, 0, 0, 0, 0],
-            band: 255,
+            band: 130,
         },
         ServerMsg::Slam {
             x: 228,
@@ -223,6 +229,17 @@ fn server_samples() -> Vec<ServerMsg> {
         },
         ServerMsg::Blocked {
             names: vec!["도배꾼".into(), "x1".into()],
+        },
+        ServerMsg::Reborn {
+            id: 300,
+            rebirths: 7,
+            step_ms: 150,
+        },
+        ServerMsg::Boons {
+            slots: 2,
+            speed: 1,
+            cooldowns: vec![0, 3, 0, 0, 0, 0, 0, 0, 1],
+            powers: vec![0, 300, 0, 0, 0, 0, 0, 0, 65535],
         },
     ]
 }

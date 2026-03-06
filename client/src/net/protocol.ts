@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
@@ -28,10 +28,13 @@ export const StatusKind = {
   reflect: 16,
   regen: 17,
 } as const;
-export const Slot = { Bag: 0, Main: 1, Spare: 2, Armor: 3, Accessory: 4 } as const;
+/** `Extra`는 추가 무기 칸의 첫 번호. 11까지다. */
+export const Slot = { Bag: 0, Main: 1, Spare: 2, Armor: 3, Accessory: 4, Extra: 5 } as const;
+/** 환생하며 고르는 은혜. */
+export const Boon = { Slot: 1, Cooldown: 2, Power: 3, Speed: 4 } as const;
 export const ReportReason = { Abuse: 0, Spam: 1, Cheating: 2, Other: 3 } as const;
-/** `Focus.band`의 특별한 값. */
-export const FocusBand = { None: 0, Broken: 255 } as const;
+/** `Focus.band`의 특별한 값. 나머지는 이번 구간에 싸운 무기마다 `1 << (무기 번호 - 1)`을 더한 것이다. */
+export const FocusBand = { None: 0, Broken: 0x1ff } as const;
 /** `Cooldown.skill`에서 스킬이 아닌 것. */
 export const CooldownKey = { Swap: 0, HpPotion: 254, MpPotion: 255 } as const;
 export const KickReason = {
@@ -65,6 +68,7 @@ export const RejectCode = {
   PotionFull: 16,
   AlreadyFull: 17,
   BlockLimit: 18,
+  MaxBoon: 19,
 } as const;
 
 export class DecodeError extends Error {
@@ -258,7 +262,8 @@ const clientMsg = messages({
   Ping: [0x0c, { t: u32 }],
   Block: [0x0d, { name: str, on: bool }],
   Report: [0x0e, { name: str, reason: u8, text: str }],
-  Swap: [0x0f, {}],
+  Swap: [0x0f, { slot: u8 }],
+  Rebirth: [0x10, { boon: u8, weapon: u8 }],
 });
 
 const serverMsg = messages({
@@ -287,6 +292,8 @@ const serverMsg = messages({
       hp_pct: u8,
       weapon: u8,
       flags: u8,
+      rebirths: u16,
+      step_ms: u16,
       name: str,
     },
   ],
@@ -328,11 +335,13 @@ const serverMsg = messages({
   Enhanced: [0x16, { uid: u32, ok: bool, plus: u8 }],
   Status: [0x17, { id: u16, status: u8, value: u8, ms: u16, src: u16 }],
   Weapon: [0x18, { id: u16, item: u8 }],
-  Focus: [0x19, { counts: list(u8), band: u8 }],
+  Focus: [0x19, { counts: list(u8), band: u16 }],
   Slam: [0x1a, { x: u8, y: u8, radius: u8, ms: u16 }],
   BossPoints: [0x1b, { points: u8, need: u8 }],
   AutoSold: [0x1c, { item: u8, plus: u8, gold: u32 }],
   Blocked: [0x1d, { names: list(str) }],
+  Reborn: [0x1e, { id: u16, rebirths: u16, step_ms: u16 }],
+  Boons: [0x1f, { slots: u8, speed: u8, cooldowns: list(u8), powers: list(u16) }],
 });
 
 type MsgOf<C> = C extends Codec<infer T> ? T : never;

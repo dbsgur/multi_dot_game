@@ -1,6 +1,6 @@
 {
   "client": [
-    { "hex": "01020600616263313233", "debug": "Hello { version: 2, token: \"abc123\" }" },
+    { "hex": "01030600616263313233", "debug": "Hello { version: 3, token: \"abc123\" }" },
     { "hex": "02efbe03", "debug": "Step { seq: 48879, dir: 3 }" },
     { "hex": "030c00ec9588eb85952120f09f9089", "debug": "Chat { text: \"안녕! 🐉\" }" },
     { "hex": "040102", "debug": "Attack { target: 513 }" },
@@ -14,11 +14,12 @@
     { "hex": "0c04030201", "debug": "Ping { t: 16909060 }" },
     { "hex": "0d0900eb8f84ebb0b0eabebc01", "debug": "Block { name: \"도배꾼\", on: true }" },
     { "hex": "0e0900eb8f84ebb0b0eabebc020000", "debug": "Report { name: \"도배꾼\", reason: 2, text: \"\" }" },
-    { "hex": "0f", "debug": "Swap" }
+    { "hex": "0f05", "debug": "Swap { slot: 5 }" },
+    { "hex": "100202", "debug": "Rebirth { boon: 2, weapon: 2 }" }
   ],
   "server": [
-    { "hex": "01022c01efbeadde807f0001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 2, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
-    { "hex": "022d0100ff021e3704030700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: 0, y: 255, dir: 2, level: 30, hp_pct: 55, weapon: 4, flags: 3, name: \"검객1\" }" },
+    { "hex": "01032c01efbeadde807f0001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 3, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
+    { "hex": "022d0100ff021e3704030300c8000700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: 0, y: 255, dir: 2, level: 30, hp_pct: 55, weapon: 4, flags: 3, rebirths: 3, step_ms: 200, name: \"검객1\" }" },
     { "hex": "0309000301020164", "debug": "EnterMonster { id: 9, kind: 3, x: 1, y: 2, dir: 1, hp_pct: 100 }" },
     { "hex": "040301000001ffff", "debug": "Leave { ids: [1, 256, 65535] }" },
     { "hex": "050201000203000110ff0003", "debug": "Moves { moves: [Move { id: 1, x: 2, y: 3, dir: 0 }, Move { id: 4097, x: 255, y: 0, dir: 3 }] }" },
@@ -41,10 +42,12 @@
     { "hex": "16010000000108", "debug": "Enhanced { uid: 1, ok: true, plus: 8 }" },
     { "hex": "1709000900d0070500", "debug": "Status { id: 9, status: 9, value: 0, ms: 2000, src: 5 }" },
     { "hex": "18050036", "debug": "Weapon { id: 5, item: 54 }" },
-    { "hex": "1909000200000000000000ff", "debug": "Focus { counts: [0, 2, 0, 0, 0, 0, 0, 0, 0], band: 255 }" },
+    { "hex": "19090002000000000000008200", "debug": "Focus { counts: [0, 2, 0, 0, 0, 0, 0, 0, 0], band: 130 }" },
     { "hex": "1ae4ec03dc05", "debug": "Slam { x: 228, y: 236, radius: 3, ms: 1500 }" },
     { "hex": "1b0306", "debug": "BossPoints { points: 3, need: 6 }" },
     { "hex": "1c01000a000000", "debug": "AutoSold { item: 1, plus: 0, gold: 10 }" },
-    { "hex": "1d020900eb8f84ebb0b0eabebc02007831", "debug": "Blocked { names: [\"도배꾼\", \"x1\"] }" }
+    { "hex": "1d020900eb8f84ebb0b0eabebc02007831", "debug": "Blocked { names: [\"도배꾼\", \"x1\"] }" },
+    { "hex": "1e2c0107009600", "debug": "Reborn { id: 300, rebirths: 7, step_ms: 150 }" },
+    { "hex": "1f0201090003000000000000010900002c01000000000000000000000000ffff", "debug": "Boons { slots: 2, speed: 1, cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 1], powers: [0, 300, 0, 0, 0, 0, 0, 0, 65535] }" }
   ]
 }

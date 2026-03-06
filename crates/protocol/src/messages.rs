@@ -71,6 +71,29 @@ pub mod slot {
     pub const SPARE: u8 = 2;
     pub const ARMOR: u8 = 3;
     pub const ACCESSORY: u8 = 4;
+    /// 추가 무기 칸의 첫 번호. 11까지다.
+    pub const EXTRA: u8 = 5;
+}
+
+/// 환생하며 고르는 은혜. `Rebirth`의 `boon`.
+pub mod boon {
+    /// 무기 칸과 함께 전념할 수 있는 무기를 하나씩 늘린다.
+    pub const SLOT: u8 = 1;
+    /// 고른 무기의 스킬 재사용 시간을 줄인다.
+    pub const COOLDOWN: u8 = 2;
+    /// 고른 무기의 공격력을 올린다.
+    pub const POWER: u8 = 3;
+    /// 이동 속도를 올린다.
+    pub const SPEED: u8 = 4;
+}
+
+/// `Focus`의 `band`에서 특별한 값. 나머지는 이번 구간에 싸운 무기마다
+/// `1 << (무기 번호 - 1)`을 더한 것이다.
+pub mod focus_band {
+    /// 아직 싸우지 않았다.
+    pub const NONE: u16 = 0;
+    /// 깨짐. 함께 전념할 수 있는 것은 많아야 여덟 종류라 아홉 비트가 모두 켜질 일이 없다.
+    pub const BROKEN: u16 = 0x1FF;
 }
 
 /// `Report`의 `reason`.
@@ -115,7 +138,7 @@ pub mod reject {
     pub const MUTED: u8 = 12;
     pub const NO_POTION: u8 = 13;
     pub const NOT_FOUND: u8 = 14;
-    /// 예비 무기가 없다.
+    /// 고른 칸에 바꿔 들 무기가 없다.
     pub const NO_SPARE: u8 = 15;
     /// 물약을 더 가질 수 없다.
     pub const POTION_FULL: u8 = 16;
@@ -123,6 +146,8 @@ pub mod reject {
     pub const ALREADY_FULL: u8 = 17;
     /// 차단은 100명까지다.
     pub const BLOCK_LIMIT: u8 = 18;
+    /// 이 은혜는 더 고를 수 없다.
+    pub const MAX_BOON: u8 = 19;
 }
 
 wire_messages! {
@@ -137,7 +162,7 @@ wire_messages! {
         0x04 => Attack { target: u16 },
         /// `skill`은 `shared/data/skills.json`의 `id`. 고른 대상이 없으면 `target`은 0.
         0x05 => Skill { skill: u8, target: u16 },
-        /// 무기는 `slot::MAIN`이나 `slot::SPARE`, 나머지는 맞는 칸에 낀다. 끼고 있던 것과 자리를 바꾼다.
+        /// 무기는 손, 예비, 열린 추가 칸에, 나머지는 맞는 칸에 낀다. 끼고 있던 것과 자리를 바꾼다.
         0x06 => Equip { uid: u32, slot: u8 },
         0x07 => Unequip { uid: u32 },
         0x08 => Sell { uid: u32 },
@@ -150,8 +175,11 @@ wire_messages! {
         0x0C => Ping { t: u32 },
         0x0D => Block { name: String, on: bool },
         0x0E => Report { name: String, reason: u8, text: String },
-        /// 손에 든 무기와 예비 무기를 바꾼다.
-        0x0F => Swap {},
+        /// `slot` 칸의 무기를 손에 든다. `slot::SPARE`나 추가 칸이다.
+        0x0F => Swap { slot: u8 },
+        /// 1레벨로 돌아가고 은혜 하나를 얻는다. `boon`은 `boon`의 값이고,
+        /// `weapon`은 `COOLDOWN`과 `POWER`일 때 무기 번호, 나머지는 0.
+        0x10 => Rebirth { boon: u8, weapon: u8 },
     }
 }
 
@@ -204,6 +232,10 @@ wire_messages! {
             /// 손에 든 무기의 item id.
             weapon: u8,
             flags: u8,
+            /// 환생한 횟수.
+            rebirths: u16,
+            /// 한 칸 걷는 데 걸리는 시간.
+            step_ms: u16,
             name: String,
         },
         0x03 => EnterMonster { id: u16, kind: u8, x: u8, y: u8, dir: u8, hp_pct: u8 },
@@ -255,8 +287,8 @@ wire_messages! {
         /// 보이는 사람(나 포함)이 손에 든 무기를 바꿈. `item`은 item id.
         0x18 => Weapon { id: u16, item: u8 },
         /// 전념 상태. `counts`는 무기 번호 순서로 쌓인 수 9개.
-        /// `band`는 이번 구간에 싸운 무기: 0은 아직 없음, 1~9는 무기 번호, 255는 깨짐.
-        0x19 => Focus { counts: Vec<u8>, band: u8 },
+        /// `band`는 이번 구간에 싸운 무기들. 값은 `focus_band`.
+        0x19 => Focus { counts: Vec<u8>, band: u16 },
         /// 보스가 곧 내려칠 자리. 가운데에서 `radius`칸까지.
         0x1A => Slam { x: u8, y: u8, radius: u8, ms: u16 },
         /// 보스와 함께 싸운 점수. `need`를 채우면 보상을 받는다.
@@ -265,5 +297,10 @@ wire_messages! {
         0x1C => AutoSold { item: u8, plus: u8, gold: u32 },
         /// 차단한 사람 전부. 접속할 때와 바뀔 때 온다.
         0x1D => Blocked { names: Vec<String> },
+        /// 보이는 사람(나 포함)이 환생함. 이제 1레벨이고, 같은 묶음의 나머지는 모두 환생한 뒤의 것이다.
+        0x1E => Reborn { id: u16, rebirths: u16, step_ms: u16 },
+        /// 내가 은혜마다 고른 횟수. 접속할 때와 환생할 때마다 온다.
+        /// 두 목록은 무기 번호 순서로 9개. 모두 더하면 환생한 횟수다.
+        0x1F => Boons { slots: u8, speed: u8, cooldowns: Vec<u8>, powers: Vec<u16> },
     }
 }
