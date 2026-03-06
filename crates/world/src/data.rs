@@ -2,6 +2,7 @@
 
 pub(crate) mod item;
 pub(crate) mod monster;
+pub(crate) mod rebirth;
 pub(crate) mod shop;
 pub(crate) mod skill;
 pub(crate) mod weapon;
@@ -14,6 +15,7 @@ use crate::TICK_MS;
 use crate::entry::REMEMBER_TICKS;
 use item::{Item, ItemKind};
 use monster::{Boss, Kind, Share};
+use rebirth::Rebirth;
 use shop::Shop;
 use skill::Skill;
 use weapon::{Weapon, Weapons};
@@ -35,6 +37,7 @@ pub(crate) struct GameData {
     pub share: Share,
     /// 등급(일반, 고급, 희귀)마다 장비가 나올 확률.
     pub drop_chance: [f64; 3],
+    pub rebirth: Rebirth,
 }
 
 #[derive(Clone, Copy)]
@@ -44,6 +47,7 @@ struct Files<'a> {
     items: &'a str,
     shop: &'a str,
     monsters: &'a str,
+    rebirth: &'a str,
 }
 
 const FILES: Files<'static> = Files {
@@ -52,6 +56,7 @@ const FILES: Files<'static> = Files {
     items: include_str!("../../../shared/data/items.json"),
     shop: include_str!("../../../shared/data/shop.json"),
     monsters: include_str!("../../../shared/data/monsters.json"),
+    rebirth: include_str!("../../../shared/data/rebirth.json"),
 };
 
 static DATA: LazyLock<GameData> =
@@ -68,6 +73,7 @@ impl GameData {
         let bag = item::parse(files.items)?;
         let shop = Shop::parse(files.shop, &bag.items)?;
         let monsters = monster::parse(files.monsters)?;
+        let rebirth = Rebirth::parse(files.rebirth, &skills, weapons.skill_rest_ticks)?;
         Ok(Self {
             weapons,
             skills,
@@ -79,6 +85,7 @@ impl GameData {
             boss: monsters.boss,
             share: monsters.share,
             drop_chance: monsters.grade_drop_chance,
+            rebirth,
         })
     }
 
