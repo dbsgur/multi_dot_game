@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use world::CharacterSave;
+use world::{Boons, CharacterSave};
 
 use super::{
     Account, CharacterId, Created, DAY, GUEST_LIFE, HOUR, LogEntry, LogLine, MAX_TOKENS,
@@ -202,7 +202,10 @@ impl MemoryStore {
     pub fn delete_stale_guests(&self, keep: &[CharacterId]) -> u64 {
         let mut data = self.lock();
         let is_stale = |character: &Character| {
-            let unused = character.save.level == 1 && character.save.exp == 0;
+            let CharacterSave {
+                level, exp, boons, ..
+            } = character.save;
+            let unused = level == 1 && exp == 0 && boons == Boons::default();
             let life = if unused {
                 UNUSED_GUEST_LIFE
             } else {

@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use protocol::ItemStack;
 use sqlx::{AssertSqlSafe, Connection, Executor};
-use world::CharacterSave;
+use world::{Boons, CharacterSave, Focus};
 
 use super::*;
 use crate::store::{
@@ -60,24 +60,7 @@ async fn set(conn: &mut PgConnection, id: CharacterId, assignment: &str) {
 async fn characters_from_before_weapons_get_one_that_suits_their_job() {
     let db = Database::new().await;
     let mut conn = db.connect().await;
-    let first = MIGRATOR.iter().next().unwrap();
-    conn.execute(first.sql.clone()).await.unwrap();
-    conn.execute(
-        "CREATE TABLE _sqlx_migrations (
-             version BIGINT PRIMARY KEY, description TEXT NOT NULL,
-             installed_on TIMESTAMPTZ NOT NULL DEFAULT now(), success BOOLEAN NOT NULL,
-             checksum BYTEA NOT NULL, execution_time BIGINT NOT NULL
-         )",
-    )
-    .await
-    .unwrap();
-    sqlx::query("INSERT INTO _sqlx_migrations VALUES ($1, $2, now(), true, $3, 1)")
-        .bind(first.version)
-        .bind(first.description.as_ref())
-        .bind(first.checksum.as_ref())
-        .execute(&mut conn)
-        .await
-        .unwrap();
+    MIGRATOR.run_to(1, &mut conn).await.unwrap();
     for (name, job) in [("검객", 0_i16), ("도사", 1)] {
         sqlx::query(
             "WITH old AS (
@@ -119,6 +102,87 @@ async fn characters_from_before_weapons_get_one_that_suits_their_job() {
     let registered = store.register(TokenHash::of("검객"), &account, TokenHash::of("x"));
     assert_eq!(registered.await.unwrap(), Registered::Yes);
     assert!(store.profile(member).await.unwrap().is_some());
+}
+
+#[tokio::test]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn characters_from_before_rebirth_keep_the_band_they_were_in() {
+    let db = Database::new().await;
+    let mut conn = db.connect().await;
+    MIGRATOR.run_to(2, &mut conn).await.unwrap();
+    // 0은 아직 없음, 1~9는 무기 번호, 255는 깨짐이었다.
+    let bands = [
+        (0_i16, 0),
+        (1, 1),
+        (2, 2),
+        (3, 4),
+        (4, 8),
+        (5, 16),
+        (6, 32),
+        (7, 64),
+        (8, 128),
+        (9, 256),
+        (255, 511),
+    ];
+    for (old, _) in bands {
+        sqlx::query(
+            r#"WITH old AS (
+                 INSERT INTO characters
+                     (name, level, exp, hp, mp, x, y, dir, guest, admin, save_seq, gold, hp_potion,
+                      mp_potion, items, next_uid, focus, focus_band, blocked)
+                 VALUES ($1, 12, 345, 100, 50, 7, 8, 2, true, false, 42, 900, 3,
+                     4, '[[1,7,2,1],[5,43,0,2]]', 6, '[0,1,0,0,0,0,0,2,0]', $2, '["철수"]')
+                 RETURNING id
+             ) INSERT INTO tokens SELECT $3, id FROM old"#,
+        )
+        .bind(format!("옛사람{old}"))
+        .bind(old)
+        .bind(TokenHash::of(&old.to_string()).0)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    }
+
+    let store = open(&db).await;
+    let stack = |uid, item, plus, slot| ItemStack {
+        uid,
+        item,
+        plus,
+        slot,
+    };
+    for (old, band) in bands {
+        let token = TokenHash::of(&old.to_string());
+        let (save, _) = store.load(token).await.unwrap().unwrap();
+        let expected = CharacterSave {
+            level: 12,
+            exp: 345,
+            hp: 100,
+            mp: 50,
+            pos: Some(world::Pos::new(7, 8)),
+            dir: 2,
+            gold: 900,
+            hp_potion: 3,
+            mp_potion: 4,
+            items: vec![stack(1, 7, 2, 1), stack(5, 43, 0, 2)],
+            next_uid: 6,
+            focus: Focus {
+                counts: [0, 1, 0, 0, 0, 0, 0, 2, 0],
+                band,
+            },
+            blocked: vec!["철수".to_owned()],
+            boons: Boons::default(),
+            ..CharacterSave::new_guest(format!("옛사람{old}"), 1)
+        };
+        assert_eq!(save, expected);
+    }
+    // 새 줄의 은혜는 서버가 언제나 적는다. 빠뜨리면 조용히 없는 것이 되지 않고 실패한다.
+    let copy = "INSERT INTO characters
+                    (name, level, exp, hp, mp, dir, guest, admin, gold, hp_potion, mp_potion,
+                     items, next_uid, focus, focus_band, blocked)
+                SELECT '새줄', level, exp, hp, mp, dir, guest, admin, gold, hp_potion, mp_potion,
+                     items, next_uid, focus, focus_band, blocked FROM characters LIMIT 1";
+    let refused = conn.execute(copy).await.unwrap_err().to_string();
+    assert!(refused.contains("boons"), "{refused}");
 }
 
 #[tokio::test]

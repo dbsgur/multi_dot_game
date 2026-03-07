@@ -5,10 +5,18 @@ on_both_stores!(
     a_late_save_does_not_undo_a_newer_one,
     rights_survive_a_save,
     guests_who_stay_away_are_deleted,
+    a_guest_who_was_just_reborn_is_not_one_who_never_played,
 );
 
 async fn everything_the_game_changes_comes_back(f: Fixture) {
-    let new = CharacterSave::new_guest("검객Aa1".to_owned(), 9);
+    let new = CharacterSave {
+        boons: Boons {
+            slots: 1,
+            powers: [0, 0, 0, 0, 0, 0, 0, 0, u16::MAX],
+            ..Boons::default()
+        },
+        ..CharacterSave::new_guest("검객Aa1".to_owned(), 9)
+    };
     f.store.create(token("a"), &new, None).await.unwrap();
     let id = f.store.find(token("a")).await.unwrap().unwrap();
     let load = async || f.store.load(token("a")).await.unwrap().unwrap().0;
@@ -92,4 +100,37 @@ async fn guests_who_stay_away_are_deleted(f: Fixture) {
     ] {
         assert_eq!(f.works(name).await, left, "{name}");
     }
+}
+
+async fn a_guest_who_was_just_reborn_is_not_one_who_never_played(f: Fixture) {
+    let none = Boons::default();
+    let cooldowns = [0, 0, 0, 0, 1, 0, 0, 0, 0];
+    let powers = [0, 0, 0, 0, 0, 0, 0, 0, 1];
+    let reborn = [
+        ("무기칸", Boons { slots: 1, ..none }),
+        ("이동", Boons { speed: 1, ..none }),
+        ("재사용", Boons { cooldowns, ..none }),
+        ("공격력", Boons { powers, ..none }),
+    ];
+    for (name, boons) in reborn {
+        let id = f.guest(name).await;
+        let mut request = played(id, 1, 1);
+        (request.save.exp, request.save.boons) = (0, boons);
+        f.store.save(&[&request]).await.unwrap();
+    }
+    // 저장된 적은 있어도 경험치를 얻은 적이 없다.
+    let id = f.guest("새내기").await;
+    let mut request = played(id, 1, 1);
+    (request.save.exp, request.save.boons) = (0, none);
+    f.store.save(&[&request]).await.unwrap();
+
+    let clean = async || f.store.delete_stale_guests(&[]).await.unwrap();
+    f.pass(2 * DAY).await;
+    assert_eq!(clean().await, 1);
+    assert!(!f.works("새내기").await);
+    for (name, _) in reborn {
+        assert!(f.works(name).await, "{name}");
+    }
+    f.pass(29 * DAY).await;
+    assert_eq!(clean().await, 4, "30일 규칙은 그대로다");
 }

@@ -2,7 +2,7 @@
 
 use protocol::ItemStack;
 use sqlx::{AssertSqlSafe, Executor};
-use world::{Focus, Pos};
+use world::{Boons, Focus, Pos};
 
 use super::*;
 use crate::test_database::Database;
@@ -145,9 +145,15 @@ fn played(character: CharacterId, seq: u64, level: u8) -> SaveRequest {
             next_uid: u32::MAX,
             focus: Focus {
                 counts: [6, 0, 1, 2, 3, 4, 5, 0, 1],
-                band: 255,
+                band: 511,
             },
             blocked: vec!["철수".to_owned(), "\"따옴표\"".to_owned()],
+            boons: Boons {
+                slots: 7,
+                speed: 2,
+                cooldowns: [0, 1, 2, 3, 4, 5, 6, 7, u8::MAX],
+                powers: [0, 300, 2, 3, 4, 5, 6, 7, u16::MAX],
+            },
         },
         since: Instant::now(),
     }

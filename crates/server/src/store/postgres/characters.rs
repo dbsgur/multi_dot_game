@@ -1,7 +1,7 @@
 use protocol::ItemStack;
 use serde::de::DeserializeOwned;
 use sqlx::{Connection, FromRow};
-use world::{CharacterSave, Focus, Pos};
+use world::{Boons, CharacterSave, Focus, Pos};
 
 use super::{CLEANUP_TIMEOUT, Postgres, QUERY_TIMEOUT, SAVE_TIMEOUT, SEQ_GAP};
 use crate::store::{
@@ -35,8 +35,9 @@ struct Row {
     next_uid: u32,
     focus: String,
     #[sqlx(try_from = "i16")]
-    focus_band: u8,
+    focus_band: u16,
     blocked: String,
+    boons: String,
     #[sqlx(flatten)]
     standing: StandingRow,
 }
@@ -101,6 +102,7 @@ impl TryFrom<Row> for (CharacterSave, Standing) {
                 band: row.focus_band,
             },
             blocked: read_json(&row.blocked)?,
+            boons: read_boons(&row.boons)?,
         };
         Ok((save, standing))
     }
@@ -114,6 +116,20 @@ fn items_json(save: &CharacterSave) -> String {
     let items = save.items.iter();
     let items: Vec<_> = items.map(|s| (s.uid, s.item, s.plus, s.slot)).collect();
     to_json(&items)
+}
+
+fn boons_json(boons: &Boons) -> String {
+    to_json(&(boons.slots, boons.speed, boons.cooldowns, boons.powers))
+}
+
+fn read_boons(text: &str) -> sqlx::Result<Boons> {
+    let (slots, speed, cooldowns, powers) = read_json(text)?;
+    Ok(Boons {
+        slots,
+        speed,
+        cooldowns,
+        powers,
+    })
 }
 
 /// jsonb는 `\0`이 든 글을 받지 않는다. 그런 이름 하나 때문에 캐릭터 전체가 저장되지 않으면 안 된다.
@@ -144,9 +160,9 @@ impl Postgres {
     ) -> sqlx::Result<Created> {
         let character = sqlx::query_scalar(
             "INSERT INTO characters (name, level, exp, hp, mp, x, y, dir, guest, admin, gold,
-                 hp_potion, mp_potion, items, next_uid, focus, focus_band, blocked)
+                 hp_potion, mp_potion, items, next_uid, focus, focus_band, blocked, boons)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-                 $12, $13, $14::jsonb, $15, $16::jsonb, $17, $18::jsonb)
+                 $12, $13, $14::jsonb, $15, $16::jsonb, $17, $18::jsonb, $19::jsonb)
              ON CONFLICT (lower(name)) DO NOTHING
              RETURNING id",
         )
@@ -166,8 +182,9 @@ impl Postgres {
         .bind(items_json(save))
         .bind(i64::from(save.next_uid))
         .bind(to_json(&save.focus.counts))
-        .bind(i16::from(save.focus.band))
-        .bind(blocked_json(save));
+        .bind(save.focus.band.cast_signed())
+        .bind(blocked_json(save))
+        .bind(boons_json(&save.boons));
 
         self.run(QUERY_TIMEOUT, async |conn| {
             let mut tx = conn.begin().await?;
@@ -204,7 +221,7 @@ impl Postgres {
              FROM tokens AS t WHERE t.hash = $1 AND c.id = t.character_id
              RETURNING name, level, exp, hp, mp, x, y, dir, gold, hp_potion, mp_potion,
                  items::text AS items, next_uid, focus::text AS focus, focus_band,
-                 blocked::text AS blocked, guest, admin,
+                 blocked::text AS blocked, boons::text AS boons, guest, admin,
                  extract(epoch FROM banned_until - now())::float8 AS ban_left, ban_reason,
                  extract(epoch FROM muted_until - now())::float8 AS mute_left, mute_reason",
         )
@@ -242,14 +259,14 @@ impl Postgres {
              SET level = s.level, exp = s.exp, hp = s.hp, mp = s.mp, x = s.x, y = s.y, dir = s.dir,
                  gold = s.gold, hp_potion = s.hp_potion, mp_potion = s.mp_potion,
                  items = s.items::jsonb, next_uid = s.next_uid, focus = s.focus::jsonb,
-                 focus_band = s.focus_band, blocked = s.blocked::jsonb,
+                 focus_band = s.focus_band, blocked = s.blocked::jsonb, boons = s.boons::jsonb,
                  last_seen_at = now(), save_seq = s.seq
              FROM unnest($1::bigint[], $2::bigint[], $3::smallint[], $4::bigint[], $5::integer[],
                          $6::integer[], $7::smallint[], $8::smallint[], $9::smallint[],
                          $10::bigint[], $11::smallint[], $12::smallint[], $13::text[],
-                         $14::bigint[], $15::text[], $16::smallint[], $17::text[])
+                         $14::bigint[], $15::text[], $16::smallint[], $17::text[], $18::text[])
                  AS s (id, seq, level, exp, hp, mp, x, y, dir, gold, hp_potion, mp_potion, items,
-                       next_uid, focus, focus_band, blocked)
+                       next_uid, focus, focus_band, blocked, boons)
              WHERE c.id = s.id AND c.save_seq < s.seq",
         )
         .bind(column(batch, |r| r.character))
@@ -267,23 +284,26 @@ impl Postgres {
         .bind(column(batch, |r| items_json(&r.save)))
         .bind(column(batch, |r| i64::from(r.save.next_uid)))
         .bind(column(batch, |r| to_json(&r.save.focus.counts)))
-        .bind(column(batch, |r| i16::from(r.save.focus.band)))
-        .bind(column(batch, |r| blocked_json(&r.save)));
+        .bind(column(batch, |r| r.save.focus.band.cast_signed()))
+        .bind(column(batch, |r| blocked_json(&r.save)))
+        .bind(column(batch, |r| boons_json(&r.save.boons)));
         self.run(SAVE_TIMEOUT, async |conn| query.execute(conn).await)
             .await?;
         Ok(())
     }
 
+    /// 갓 환생한 사람도 1레벨에 경험치가 없다. 은혜가 있으면 해 본 게스트다.
     pub async fn delete_stale_guests(&self, keep: &[CharacterId]) -> sqlx::Result<u64> {
         let query = sqlx::query(
             "DELETE FROM characters
              WHERE guest AND id <> ALL ($1)
                  AND last_seen_at < now() - make_interval(secs =>
-                     CASE WHEN level = 1 AND exp = 0 THEN $2 ELSE $3 END)",
+                     CASE WHEN level = 1 AND exp = 0 AND boons = $4::jsonb THEN $2 ELSE $3 END)",
         )
         .bind(keep)
         .bind(UNUSED_GUEST_LIFE.as_secs_f64())
-        .bind(GUEST_LIFE.as_secs_f64());
+        .bind(GUEST_LIFE.as_secs_f64())
+        .bind(boons_json(&Boons::default()));
         let deleted = self
             .run(CLEANUP_TIMEOUT, async |conn| query.execute(conn).await)
             .await?;
