@@ -12,6 +12,7 @@ use crate::help::HelpMarks;
 use crate::movement::StepQueue;
 use crate::output::new_frame;
 use crate::player::{CharacterSave, Player};
+use crate::rebirth::Boons;
 use crate::stats::Stats;
 use crate::status::Statuses;
 use crate::vitals::Regen;
@@ -64,6 +65,7 @@ impl World {
         let slot = self.free_slots.pop()?;
         let id = self.ids.take().expect("more ids than slots");
         let level = save.level.clamp(1, MAX_LEVEL);
+        let boons = Boons::restore(save.boons);
         let bag = Bag::restore(save.items, save.next_uid, level);
         let stats = Stats::of(level, &bag);
         let died = save.hp == 0;
@@ -99,7 +101,8 @@ impl World {
             mp_potion: save.mp_potion.min(potion_max),
             shown_weapon: bag.hand().item,
             bag,
-            focus: FocusTrack::restore(save.focus, level),
+            focus: FocusTrack::restore(save.focus, level, &boons),
+            boons,
             steps: StepQueue::new(limits.step_ready_at),
             moved_at: None,
             settle_at: None,

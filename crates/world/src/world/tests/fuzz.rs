@@ -6,6 +6,7 @@ use super::*;
 use crate::focus::Focus;
 use crate::growth::{self, MAX_LEVEL, exp_need};
 use crate::monster::Mood;
+use crate::rebirth::Boons;
 
 /// 실제 맵에서 아무 요청이나 마구 보내도 지켜져야 하는 것들.
 #[test]
@@ -202,7 +203,12 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
         next_uid: rng.below(6) as u32,
         focus: Focus {
             counts: std::array::from_fn(|_| rng.below(6) as u8),
-            band: rng.next() as u8,
+            band: rng.below(600) as u16,
+        },
+        boons: Boons {
+            slots: rng.below(10) as u8,
+            speed: rng.below(4) as u8,
+            ..Boons::default()
         },
         ..save
     }
@@ -243,7 +249,7 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
             1 => ClientMsg::Chat {
                 text: "안녕".into(),
             },
-            _ => ClientMsg::Swap {},
+            _ => ClientMsg::Swap { slot: slot::SPARE },
         },
         17 => ClientMsg::Buy {
             entry: byte(rng),

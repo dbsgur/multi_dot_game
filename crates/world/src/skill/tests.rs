@@ -93,7 +93,10 @@ fn every_skill_checks_unlock_mp_and_cooldown() {
         let (mut sim, me, targets) = arena(skill.weapon, &[(91, 90)]);
 
         let player = sim.player(me);
-        let full = std::mem::replace(&mut player.focus, FocusTrack::restore(Focus::default(), 1));
+        let full = std::mem::replace(
+            &mut player.focus,
+            FocusTrack::restore(Focus::default(), 1, &Default::default()),
+        );
         player.level = 1;
         sim.skill(me, id, targets[0]);
         let expected: &[u8] = match skill.unlock {

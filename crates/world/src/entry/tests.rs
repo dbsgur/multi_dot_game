@@ -59,14 +59,39 @@ fn everything_saved_comes_back_unchanged() {
         next_uid: 40,
         focus: Focus {
             counts: [0, 2, 0, 0, 0, 0, 0, 0, 0],
-            band: 255,
+            band: protocol::focus_band::BROKEN,
         },
         blocked: vec!["나쁜말".into(), "Spammer".into()],
+        boons: Boons {
+            slots: 7,
+            speed: 2,
+            cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 255],
+            powers: [0, 300, 0, 0, 0, 0, 0, 0, 65_535],
+        },
     };
     let mut sim = Sim::new();
     let id = sim.join(save.clone());
     assert_eq!(sim.world.save(id).as_ref(), Some(&save));
     assert_eq!(sim.leave(id), save);
+}
+
+#[test]
+fn boons_beyond_their_end_are_cut_when_joining() {
+    let mut sim = Sim::new();
+    let mut save = CharacterSave::new_guest("가".into(), 1);
+    save.boons = Boons {
+        slots: 8,
+        speed: 3,
+        cooldowns: [255; 9],
+        powers: [65_535; 9],
+    };
+    let id = sim.join(save.clone());
+    let cut = Boons {
+        slots: 7,
+        speed: 2,
+        ..save.boons
+    };
+    assert_eq!(sim.world.save(id).unwrap().boons, cut);
 }
 
 #[test]

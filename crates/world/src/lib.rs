@@ -25,6 +25,7 @@ mod output;
 mod path;
 mod player;
 mod potion;
+mod rebirth;
 mod reward;
 mod rng;
 mod shop;
@@ -42,6 +43,7 @@ pub use focus::Focus;
 pub use map::{MAP_SIZE, Map, MapError, Pos, Zone, fnv1a, zone_at};
 pub use output::Output;
 pub use player::{CharacterSave, WEAPON_KINDS};
+pub use rebirth::Boons;
 pub use words::WordFilter;
 pub use world::{Config, World};
 

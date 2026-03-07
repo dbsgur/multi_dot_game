@@ -3,11 +3,13 @@ use protocol::{ItemStack, ServerMsg, Wire, player_flag};
 use crate::bag::{Bag, starting_weapon};
 use crate::chat::{Blocklist, ChatLimiter};
 use crate::combat::Cooldowns;
+use crate::data::rebirth::STEP_MS;
 use crate::focus::{Focus, FocusTrack};
 use crate::growth::exp_need;
 use crate::help::HelpMarks;
 use crate::map::Pos;
 use crate::movement::StepQueue;
+use crate::rebirth::Boons;
 use crate::stats::Stats;
 use crate::status::Statuses;
 use crate::vitals::Regen;
@@ -42,6 +44,7 @@ pub struct CharacterSave {
     pub focus: Focus,
     /// 차단한 사람의 이름. 최대 100.
     pub blocked: Vec<String>,
+    pub boons: Boons,
 }
 
 impl CharacterSave {
@@ -64,6 +67,7 @@ impl CharacterSave {
             next_uid: 2,
             focus: Focus::default(),
             blocked: Vec::new(),
+            boons: Boons::default(),
         }
     }
 }
@@ -87,6 +91,7 @@ pub(crate) struct Player {
     /// 남들이 알고 있는, 손에 든 무기의 장비 번호.
     pub shown_weapon: u8,
     pub focus: FocusTrack,
+    pub boons: Boons,
     pub steps: StepQueue,
     /// 마지막으로 칸을 옮긴 틱.
     pub moved_at: Option<u32>,
@@ -179,6 +184,8 @@ impl Player {
             hp_pct: self.hp_pct(),
             weapon: self.bag.hand().item,
             flags,
+            rebirths: 0,
+            step_ms: STEP_MS,
             name: self.name.clone(),
         }
     }
@@ -201,6 +208,7 @@ impl Player {
             next_uid: self.bag.next_uid(),
             focus: self.focus.saved(),
             blocked: self.blocked.names(),
+            boons: self.boons,
         }
     }
 }

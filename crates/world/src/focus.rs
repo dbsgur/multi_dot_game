@@ -1,23 +1,22 @@
 use protocol::ServerMsg;
+use protocol::focus_band::{BROKEN, NONE};
 
 use crate::data::skill::{Skill, Unlock};
 use crate::data::weapon::FocusRules;
 use crate::data::{GameData, ticks};
 use crate::growth::MAX_LEVEL;
 use crate::player::WEAPON_KINDS;
+use crate::rebirth::Boons;
 use crate::vitals::CALM_TICKS;
 use crate::world::World;
-
-/// 이번 구간에 두 종류 이상으로 싸웠다.
-const BROKEN: u8 = 255;
 
 /// 저장되는 전념 상태.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Focus {
     /// 무기 번호 순서로 쌓인 전념.
     pub counts: [u8; WEAPON_KINDS as usize],
-    /// 이번 구간에 싸운 무기. 0은 아직 없음, 1~9는 무기 번호, 255는 깨짐.
-    pub band: u8,
+    /// 이번 구간에 싸운 무기들. `protocol::focus_band`에 있는 값이다.
+    pub band: u16,
 }
 
 /// 접속해 있는 사람의 전념.
@@ -39,21 +38,27 @@ fn is_border(rules: &FocusRules, level: u8) -> bool {
     level == rules.first_level || level.is_multiple_of(rules.levels_per_band)
 }
 
+/// `Focus::band`에서 `weapon`의 자리.
+fn bit(weapon: u8) -> u16 {
+    1 << (weapon - 1)
+}
+
 fn rules() -> &'static FocusRules {
     &GameData::load().weapons.focus
 }
 
 impl FocusTrack {
     /// 저장된 상태. 다시 접속하면 구간의 첫 1초는 이미 지난 것으로 본다.
-    pub fn restore(saved: Focus, level: u8) -> Self {
+    pub fn restore(saved: Focus, level: u8, boons: &Boons) -> Self {
         let rules = rules();
-        let known = saved.band <= WEAPON_KINDS || saved.band == BROKEN;
+        let most = 1 + u32::from(boons.slots);
         Self {
             saved: Focus {
                 counts: saved.counts.map(|count| count.min(rules.bands)),
-                band: match known && in_band(rules, level) {
-                    true => saved.band,
-                    false => 0,
+                band: match saved.band {
+                    band if band > BROKEN || !in_band(rules, level) => NONE,
+                    band if band.count_ones() > most => BROKEN,
+                    band => band,
                 },
             },
             counted_from: 0,
@@ -71,9 +76,9 @@ impl FocusTrack {
             return;
         }
         let band = match self.saved.band {
-            0 => weapon,
-            same if same == weapon => return,
-            BROKEN => return,
+            NONE => bit(weapon),
+            // 깨졌으면 모든 무기의 자리가 켜져 있다.
+            band if band & bit(weapon) != 0 => return,
             _ => BROKEN,
         };
         self.saved.band = band;
@@ -87,10 +92,12 @@ impl FocusTrack {
             return;
         }
         let band = std::mem::take(&mut self.saved.band);
-        if let weapon @ 1..=WEAPON_KINDS = band {
-            self.saved.counts[usize::from(weapon) - 1] += 1;
+        if band != BROKEN {
+            for (weapon, count) in (1..).zip(&mut self.saved.counts) {
+                *count += u8::from(band & bit(weapon) != 0);
+            }
         }
-        self.changed |= band != 0;
+        self.changed |= band != NONE;
         self.counted_from = now + ticks(rules.grace_ms);
     }
 
@@ -147,6 +154,7 @@ mod tests {
 
     const GLAIVE: u8 = 1;
     const KATANA: u8 = 2;
+    const ORB: u8 = 8;
     const INK: u8 = 1;
 
     /// 레벨마다 `weapons`로 차례로 싸우고 다음 레벨로 올린다. 레벨 하나에 100틱이 걸린다.
@@ -161,7 +169,7 @@ mod tests {
     }
 
     fn fresh() -> FocusTrack {
-        FocusTrack::restore(Focus::default(), 1)
+        FocusTrack::restore(Focus::default(), 1, &Boons::default())
     }
 
     #[test]
@@ -170,16 +178,18 @@ mod tests {
         band(&mut track, 1..5, &[KATANA, GLAIVE]);
         assert_eq!(track.saved(), Focus::default(), "5레벨 전에는 세지 않는다");
         band(&mut track, 5..10, &[GLAIVE]);
-        assert_eq!((track.count(GLAIVE), track.saved().band), (1, 0));
-        band(&mut track, 10..20, &[KATANA]);
-        assert_eq!((track.count(GLAIVE), track.count(KATANA)), (1, 1));
+        assert_eq!((track.count(GLAIVE), track.saved().band), (1, NONE));
+        band(&mut track, 10..19, &[ORB]);
+        assert_eq!(track.saved().band, 128, "여덟째 무기의 비트");
+        band(&mut track, 19..20, &[ORB]);
+        assert_eq!((track.count(GLAIVE), track.count(ORB)), (1, 1));
         band(&mut track, 20..29, &[GLAIVE]);
         assert_eq!(track.count(GLAIVE), 1, "구간이 끝나야 쌓인다");
         band(&mut track, 29..30, &[GLAIVE]);
         assert_eq!(track.count(GLAIVE), 2);
 
         track.fought(KATANA, 30, 100_000);
-        assert_eq!(track.saved().band, 0, "30레벨에는 구간이 없다");
+        assert_eq!(track.saved().band, NONE, "30레벨에는 구간이 없다");
     }
 
     #[test]
@@ -202,15 +212,15 @@ mod tests {
             let mut track = fresh();
             track.level_up(level, 100);
             track.fought(KATANA, level, 109);
-            assert_eq!(track.saved().band, 0);
+            assert_eq!(track.saved().band, NONE);
             track.fought(GLAIVE, level, 110);
-            assert_eq!(track.saved().band, GLAIVE);
+            assert_eq!(track.saved().band, bit(GLAIVE));
         }
         // 구간 중간의 레벨업은 세는 것을 멈추지 않는다.
         let mut track = fresh();
         track.level_up(7, 100);
         track.fought(GLAIVE, 7, 100);
-        assert_eq!(track.saved().band, GLAIVE);
+        assert_eq!(track.saved().band, bit(GLAIVE));
     }
 
     #[test]
@@ -225,21 +235,30 @@ mod tests {
 
     #[test]
     fn impossible_saves_are_brought_into_range() {
-        let odd = |band, level| {
+        let odd = |band, level, slots| {
             let counts = [9; 9];
-            FocusTrack::restore(Focus { counts, band }, level).saved()
+            let boons = Boons {
+                slots,
+                ..Boons::default()
+            };
+            FocusTrack::restore(Focus { counts, band }, level, &boons).saved()
         };
         assert_eq!(
-            odd(BROKEN, 15),
+            odd(BROKEN, 15, 0),
             Focus {
                 counts: [3; 9],
                 band: BROKEN
             }
         );
-        assert_eq!(odd(9, 5).band, 9);
-        assert_eq!(odd(10, 15).band, 0);
-        assert_eq!(odd(3, 4).band, 0);
-        assert_eq!(odd(3, 30).band, 0);
+        let last = bit(WEAPON_KINDS);
+        assert_eq!(odd(last, 5, 0).band, last);
+        assert_eq!(odd(BROKEN + 1, 15, 7).band, NONE);
+        assert_eq!(odd(last, 4, 0).band, NONE);
+        assert_eq!(odd(last, 30, 0).band, NONE);
+
+        // 함께 전념할 수 있는 것보다 많으면 깨진 것이다.
+        let two = bit(KATANA) | last;
+        assert_eq!([0, 1].map(|slots| odd(two, 15, slots).band), [BROKEN, two]);
     }
 
     #[test]
@@ -284,18 +303,18 @@ mod tests {
         assert_eq!(refusals(&msgs), [reject::NOT_FOUND]);
         assert_eq!(focus(&msgs), None, "거절된 요청은 싸운 것이 아니다");
         sim.attack(id, target);
-        assert_eq!(focus(&sim.tick(id)), Some((0, GLAIVE)));
+        assert_eq!(focus(&sim.tick(id)), Some((0, bit(GLAIVE))));
         sim.advance_by(20);
         sim.attack(id, target);
         assert_eq!(focus(&sim.tick(id)), None, "바뀔 때만 알린다");
 
         let slot = sim.world.slot(id).unwrap();
         sim.world.reward(slot, exp_need(9), 0, false);
-        assert_eq!(focus(&sim.tick(id)), Some((1, 0)));
+        assert_eq!(focus(&sim.tick(id)), Some((1, NONE)));
         let save = sim.leave(id);
         assert_eq!(save.focus.counts[0], 1);
         let id = sim.join(save.clone());
-        assert_eq!(focus(&sim.tick(id)), Some((1, 0)), "접속하면 알려 준다");
+        assert_eq!(focus(&sim.tick(id)), Some((1, NONE)), "접속하면 알려 준다");
         assert_eq!(sim.world.save(id).unwrap().focus, save.focus);
     }
 }

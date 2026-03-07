@@ -37,7 +37,7 @@ pub struct Client {
     pub cooldowns: BTreeMap<u8, u32>,
     pub items: Vec<ItemStack>,
     /// (무기마다 쌓인 전념, 이번 구간)
-    pub focus: (Vec<u8>, u8),
+    pub focus: (Vec<u8>, u16),
     pub blocked: Vec<String>,
     pub statuses: Effects,
     pub others: HashMap<u16, Seen>,

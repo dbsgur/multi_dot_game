@@ -5,7 +5,7 @@ mod client;
 use std::collections::HashMap;
 
 pub use client::{Client, Effects, Seen};
-use protocol::{ClientMsg, ItemStack, ServerMsg};
+use protocol::{ClientMsg, ItemStack, ServerMsg, slot};
 
 use super::*;
 use crate::data::skill::EffectKind;
@@ -162,7 +162,7 @@ impl Sim {
     }
 
     pub fn swap(&mut self, id: u16) {
-        self.world.handle(id, ClientMsg::Swap {});
+        self.world.handle(id, ClientMsg::Swap { slot: slot::SPARE });
     }
 
     pub fn block(&mut self, id: u16, name: &str, on: bool) {

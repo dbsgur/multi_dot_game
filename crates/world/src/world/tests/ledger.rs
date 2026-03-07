@@ -38,7 +38,7 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
             // 끼고 벗는 것은 칸만 바꾼다.
             assert!(matches!(
                 msg,
-                ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } | ClientMsg::Swap {}
+                ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } | ClientMsg::Swap { .. }
             ));
             *seen.entry("칸 바꿈").or_default() += 1;
         }
@@ -150,7 +150,7 @@ fn random_request(rng: &mut Rng, save: &CharacterSave, target: u16) -> ClientMsg
         18 => ClientMsg::UsePotion {
             kind: rng.below(3) as u8,
         },
-        19 => ClientMsg::Swap {},
+        19 => ClientMsg::Swap { slot: slot::SPARE },
         20 => ClientMsg::Step {
             seq: 0,
             dir: rng.below(4) as u8,

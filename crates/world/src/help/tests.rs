@@ -127,7 +127,8 @@ fn healing_and_mana_count_only_when_they_filled_something() {
 #[test]
 fn a_weaker_effect_that_did_not_stick_is_still_help() {
     let (mut sim, ids, target) = party(&[ORB, ORB, KATANA]);
-    sim.player(ids[1]).focus = crate::focus::FocusTrack::restore(Focus::default(), 30);
+    sim.player(ids[1]).focus =
+        crate::focus::FocusTrack::restore(Focus::default(), 30, &Default::default());
     for skill in [INSPIRE, WEAKEN] {
         sim.cast(ids[0], skill, target);
         sim.cast(ids[1], skill, target);

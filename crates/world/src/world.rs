@@ -127,7 +127,7 @@ impl World {
             ClientMsg::Chat { text } => self.say(slot, &text),
             ClientMsg::Attack { target } => self.ask_attack(slot, target),
             ClientMsg::Skill { skill, target } => self.ask_skill(slot, skill, target),
-            ClientMsg::Swap {} => self.swap(slot),
+            ClientMsg::Swap { .. } => self.swap(slot),
             ClientMsg::Block { name, on } => self.block(slot, &name, on),
             ClientMsg::Equip { uid, slot: to } => self.answer(slot, |w| w.equip(slot, uid, to)),
             ClientMsg::Unequip { uid } => self.answer(slot, |w| w.unequip(slot, uid)),
