@@ -41,6 +41,7 @@
     { "hex": "1505", "debug": "Reject { code: 5 }" },
     { "hex": "16010000000108", "debug": "Enhanced { uid: 1, ok: true, plus: 8 }" },
     { "hex": "1709000900d0070500", "debug": "Status { id: 9, status: 9, value: 0, ms: 2000, src: 5 }" },
+    { "hex": "170500120010270500", "debug": "Status { id: 5, status: 18, value: 0, ms: 10000, src: 5 }" },
     { "hex": "18050036", "debug": "Weapon { id: 5, item: 54 }" },
     { "hex": "19090002000000000000008200", "debug": "Focus { counts: [0, 2, 0, 0, 0, 0, 0, 0, 0], band: 130 }" },
     { "hex": "1ae4ec03dc05", "debug": "Slam { x: 228, y: 236, radius: 3, ms: 1500 }" },

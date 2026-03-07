@@ -60,6 +60,8 @@ pub mod status {
     pub const SHIELD: u8 = 15;
     pub const REFLECT: u8 = 16;
     pub const REGEN: u8 = 17;
+    /// `effects`가 아니라 필살기 독의 비가 쓴 사람에게 건다.
+    pub const RAIN: u8 = 18;
 }
 
 /// 장비 칸. `ItemStack`과 `Equip`의 `slot`.

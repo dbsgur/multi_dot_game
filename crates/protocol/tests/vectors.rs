@@ -210,6 +210,13 @@ fn server_samples() -> Vec<ServerMsg> {
             ms: 2000,
             src: 5,
         },
+        ServerMsg::Status {
+            id: 5,
+            status: status::RAIN,
+            value: 0,
+            ms: 10_000,
+            src: 5,
+        },
         ServerMsg::Weapon { id: 5, item: 54 },
         ServerMsg::Focus {
             counts: vec![0, 2, 0, 0, 0, 0, 0, 0, 0],

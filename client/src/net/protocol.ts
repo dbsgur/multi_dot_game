@@ -27,6 +27,8 @@ export const StatusKind = {
   shield: 15,
   reflect: 16,
   regen: 17,
+  /** `effects`가 아니라 필살기 독의 비가 쓴 사람에게 건다. */
+  rain: 18,
 } as const;
 /** `Extra`는 추가 무기 칸의 첫 번호. 11까지다. */
 export const Slot = { Bag: 0, Main: 1, Spare: 2, Armor: 3, Accessory: 4, Extra: 5 } as const;
