@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FocusBand } from '../net/protocol';
+import { bandOf } from './focus';
 import { FocusWatch } from './focus-watch';
 import { ME, Weapon, focus, holding, receive, spare, stats, weaponItem, welcome, worldWith } from './testing';
 
@@ -8,7 +9,7 @@ const hold = (kind: number) => ({ type: 'Weapon', id: ME, item: weaponItem(kind)
 
 /** 오브로 이어 가다 언월도로 바꿔 경고를 띄운 때. */
 function warned(level = 7) {
-  const world = worldWith(Orb, stats({ level }), focus(Orb));
+  const world = worldWith(Orb, stats({ level }), focus(bandOf(Orb)));
   const watch = new FocusWatch();
   watch.update(world);
   receive(world, 2000, hold(Glaive));
@@ -40,14 +41,14 @@ describe('싸움을 멈추고 알릴 때', () => {
       return watch.update(world)?.type === 'break';
     };
     const glaive = weaponItem(Glaive);
-    expect(swapped(Orb, glaive)).toBe(true);
-    expect(swapped(Orb, weaponItem(Orb) + 1)).toBe(false);
+    expect(swapped(bandOf(Orb), glaive)).toBe(true);
+    expect(swapped(bandOf(Orb), weaponItem(Orb) + 1)).toBe(false);
     expect(swapped(FocusBand.Broken, glaive)).toBe(false);
     expect(swapped(FocusBand.None, glaive)).toBe(false);
   });
 
   it('바꾸기를 누른 순간에도 같은 말을 미리 알 수 있다', () => {
-    const world = worldWith(Orb, stats({ level: 7 }), focus(Orb), holding(Orb, spare(Glaive)));
+    const world = worldWith(Orb, stats({ level: 7 }), focus(bandOf(Orb)), holding(Orb, spare(Glaive)));
     const watch = new FocusWatch();
     watch.update(world);
     const early = watch.beforeSwap(world);

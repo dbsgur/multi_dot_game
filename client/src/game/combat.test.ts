@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CooldownKey, Dir, HitKind, RejectCode, type ServerMsg, StatusKind } from '../net/protocol';
+import {
+  CooldownKey, Dir, HitKind, RejectCode, type ServerMsg, Slot, StatusKind,
+} from '../net/protocol';
 import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
+import { bandOf } from './focus';
 import {
   FIELD, ME, TOWN, Weapon, focus, holding, inkDrop, monsterOf, receive, spare, stats, visitor, weaponItem,
   welcome, worldWith,
@@ -177,9 +180,9 @@ describe('고른 몬스터가 멀 때', () => {
   });
 
   it('전념을 이어 가다 바꿔 든 무기로는 고르지 않은 것을 때리지 않는다', () => {
-    hear(2000, stats({ level: 7, mp: 99 }), focus(Glaive), struckBy(20));
+    hear(2000, stats({ level: 7, mp: 99 }), focus(bandOf(Glaive)), struckBy(20));
     expect(combat.attack(2100)).toEqual(refused(Refusal.TargetFar));
-    hear(2200, focus(Katana));
+    hear(2200, focus(bandOf(Katana)));
     expect(combat.attack(2300)).toEqual(attack(20));
   });
 });
@@ -233,7 +236,7 @@ describe('닿기 전에 누른 스킬', () => {
   });
 
   it('전념을 이어 가다 바꿔 든 무기로는 기다리지 않는다', () => {
-    hear(1900, focus(Glaive));
+    hear(1900, focus(bandOf(Glaive)));
     expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NoTarget));
     comes(2300);
     expect(combat.flush(2300)).toBeNull();
@@ -269,7 +272,7 @@ describe('스킬', () => {
   beforeEach(() => enterAs(Staff, inkDrop(20, 4)));
 
   it('손에 든 무기의 스킬을 숫자 키 순서대로 쓴다', () => {
-    receive(world, 1500, stats({ level: 10, mp: 99 }), focus(Staff, { [Staff]: 1 }));
+    receive(world, 1500, stats({ level: 10, mp: 99 }), focus(bandOf(Staff), { [Staff]: 1 }));
     // 4번 키는 전념 1로 여는 스킬이다.
     expect(combat.skill(3, 2000)).toEqual(cast(Staff, 3, 20));
     expect(skillsOf(Staff)[3]!.unlock).toBe('focus1');
@@ -403,12 +406,12 @@ describe('무기 교체와 물약', () => {
     enterAs(Katana);
     expect(combat.swap(2000)).toEqual(refused(Refusal.NoSpare));
     receive(world, 2000, holding(Katana, spare(Bow)));
-    expect(combat.swap(2000)).toEqual({ type: 'Swap' });
+    expect(combat.swap(2000)).toEqual({ type: 'Swap', slot: Slot.Spare });
     // 답을 기다리는 동안 두 번 누른 것은 보내지 않는다.
     expect(combat.swap(2050)).toBeNull();
     hear(2100, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 });
     expect(combat.swap(3000)).toEqual(refused(Refusal.Cooldown));
-    expect(combat.swap(3600)).toEqual({ type: 'Swap' });
+    expect(combat.swap(3600)).toEqual({ type: 'Swap', slot: Slot.Spare });
   });
 
   it('물약은 있고, 덜 찼고, 기다림이 끝났을 때만 마신다', () => {

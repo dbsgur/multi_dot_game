@@ -1,6 +1,7 @@
-import { Dir, FocusBand, type ServerMsg, type ServerMsgOf, Slot } from '../net/protocol';
+import { Dir, FocusBand, PROTOCOL_VERSION, type ServerMsg, type ServerMsgOf, Slot } from '../net/protocol';
 import { ITEMS, type Item, WEAPONS } from './data';
 import { MAP_SIZE, WorldMap } from './map';
+import { STEP_MS } from './motion';
 import { type ItemStack, type Monster, World } from './world';
 
 /** 시험에서 내 캐릭터의 번호. */
@@ -15,8 +16,8 @@ export const Weapon = { Glaive: 1, Katana: 2, Staff: 6, Bow: 7, Orb: 8, Beads: 9
 
 export function welcome(at = FIELD): ServerMsg {
   return {
-    type: 'Welcome', version: 2, self_id: ME, map_hash: 1, ...at, dir: Dir.Down, guest: true,
-    admin: false, name: '나그네',
+    type: 'Welcome', version: PROTOCOL_VERSION, self_id: ME, map_hash: 1, ...at, dir: Dir.Down,
+    guest: true, admin: false, name: '나그네',
   };
 }
 
@@ -43,7 +44,7 @@ export function spare(kind: number): Omit<ItemStack, 'uid'> {
   return { item: weaponItem(kind), plus: 0, slot: Slot.Spare };
 }
 
-/** `counts`는 무기의 종류마다 쌓인 전념의 수. */
+/** `band`는 `bandOf`로 만든다. `counts`는 무기의 종류마다 쌓인 전념의 수. */
 export function focus(
   band: number = FocusBand.None,
   counts: Record<number, number> = {},
@@ -61,7 +62,7 @@ export function inkDrop(id: number, dx: number, dy = 0): ServerMsg {
 export function visitor(id: number, dx = -1, weapon: number = Weapon.Katana, flags = 0): ServerMsg {
   return {
     type: 'EnterPlayer', id, x: FIELD.x + dx, y: FIELD.y, dir: Dir.Down, level: 3, hp_pct: 100,
-    weapon: weaponItem(weapon), flags, name: `손님${id}`,
+    weapon: weaponItem(weapon), flags, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
   };
 }
 

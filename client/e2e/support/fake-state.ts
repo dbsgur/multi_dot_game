@@ -1,6 +1,7 @@
 import type { WebSocketRoute } from '@playwright/test';
 import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
 import { BOSS, ITEMS, MONSTERS, kindOf, powerOf, weaponOf } from '../../src/game/data';
+import { STEP_MS } from '../../src/game/motion';
 import type { ItemStack } from '../../src/game/world';
 import { PlayerFlag, type ServerMsg, Slot, StatusKind } from '../../src/net/protocol';
 
@@ -24,6 +25,7 @@ export interface Member {
   mpPotion: number;
   items: ItemStack[];
   nextUid: number;
+  /** `band`는 `Focus.band`와 같다. */
   focus: { counts: number[]; band: number };
   blocked: string[];
   admin: boolean;
@@ -113,7 +115,7 @@ export function enterPlayer(member: Member): ServerMsg {
   const { id, x, y, dir, level, name, hp, admin, revivesAt } = member;
   return {
     type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), name,
-    hp_pct: percentOf(hp, fullOf(member).hp),
+    hp_pct: percentOf(hp, fullOf(member).hp), rebirths: 0, step_ms: STEP_MS,
     flags: (revivesAt === null ? 0 : PlayerFlag.Dead) | (admin ? PlayerFlag.Admin : 0),
   };
 }

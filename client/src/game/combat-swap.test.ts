@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CooldownKey, FocusBand, RejectCode, type ServerMsg } from '../net/protocol';
+import { CooldownKey, FocusBand, RejectCode, type ServerMsg, Slot } from '../net/protocol';
 import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
+import { bandOf } from './focus';
 import {
   ME, Weapon, focus, holding, inkDrop, receive, spare, stats, weaponItem, welcome, worldWith,
 } from './testing';
@@ -80,14 +81,14 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
     combat = new Combat(world);
     expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0));
     expect(combat.skill(1, 2200)).toBeNull();
-    expect(combat.swap(2300)).toEqual({ type: 'Swap' });
+    expect(combat.swap(2300)).toEqual({ type: 'Swap', slot: Slot.Spare });
     expect(combat.flush(2700)).toBeNull();
     armed(2800);
     expect(combat.flush(2810)).toBeNull();
   });
 
   it('싸우면 전념이 끝나는 무기로 바꿀 때는 기억하지 않고 조용히 버린다', () => {
-    hear(5000, focus(Katana));
+    hear(5000, focus(bandOf(Katana)));
     combat.swap(5000);
     expect(combat.skill(0, 5080)).toBeNull();
     armed(5200);

@@ -1,5 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import { BOSS, ITEMS, WEAPONS, skillsOf } from '../src/game/data';
+import { bandOf } from '../src/game/focus';
 import { BossState, FocusBand, type ServerMsg, Slot } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
@@ -117,7 +118,7 @@ test('E와 R로 물약을 마시고 남은 수를 보여 준다', async ({ brows
 });
 
 test('체력 경고, 거절 안내, 전념 경고, 가입 권유, 첫 안내가 함께 떠도 서로 겹치지 않는다', async ({ browser, server }) => {
-  Object.assign(server.newcomer, { level: 7, focus: { counts: noFocus(), band: KATANA } });
+  Object.assign(server.newcomer, { level: 7, focus: { counts: noFocus(), band: bandOf(KATANA) } });
   for (const [width, height] of [[1024, 640], [1280, 720], [1280, 580]] as const) {
     const page = await open(browser, server, { viewport: { width, height } });
     const name = `폭${width}${height}`;
@@ -126,6 +127,8 @@ test('체력 경고, 거절 안내, 전념 경고, 가입 권유, 첫 안내가 
     server.setMember(name, { hp: 12 });
     await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
     await expect(page.getByRole('button', { name: '가입하기' })).toBeVisible();
+    // 이 둘은 0.2초마다 다시 그려서, 체력이 낮아진 뒤에도 잠깐은 보이지 않는다.
+    for (const part of ['.guide', '.low-hp-line']) await expect(page.locator(part)).toBeVisible();
     await page.keyboard.press('KeyQ');
     await expect(page.getByText(/^오브로 싸우면/)).toBeVisible();
     await page.keyboard.press('Digit4');
@@ -159,7 +162,7 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
   const page = await open(browser, server);
   const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   server.foes.get(foe)!.hp = 1e6;
-  await start(page, '나그네');
+  await start(page, '나그네', '염주');
   server.setMember('나그네', { level: 4 });
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
@@ -170,7 +173,7 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
   // 누르고 있던 것이 멈췄으므로 그 까닭도 적는다.
   await expect(
     page.getByText(
-      /지금 든 무기: 카타나\. 이제 한 종류 무기로만 싸우면 10레벨에 스킬이 두 개 열립니다\. 공격을 멈췄습니다/,
+      /지금 든 무기: 염주\. 이제 한 종류 무기로만 싸우면 10레벨에 스킬이 두 개 열립니다\. 공격을 멈췄습니다/,
     ),
   ).toBeVisible();
   await expect(page.getByText('전념 1번: 처음 싸우는 무기로 정해집니다')).toBeVisible();
@@ -182,11 +185,13 @@ test('5레벨이 되면 누르던 공격을 멈추고 전념을 알린다', asyn
   await page.keyboard.up('Space');
   await page.keyboard.press('Space');
   await expect(page.getByText('전념 1번: 이어 가는 중, 10레벨에 열림')).toBeVisible();
+  await expect(page.locator('.focus-line')).toHaveClass(/\bgoing\b/);
+  expect((await game(page, 'focus')).band).toBe(bandOf(BEADS));
 });
 
 test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리 알린다', async ({ browser, server }) => {
   server.newcomer.level = 7;
-  server.newcomer.focus = { counts: noFocus(), band: KATANA };
+  server.newcomer.focus = { counts: noFocus(), band: bandOf(KATANA) };
   const page = await open(browser, server);
   const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   server.foes.get(foe)!.hp = 1e6;
@@ -201,7 +206,7 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await expect(warning).toBeVisible();
   await expect(page.getByText('전념 1번: 이번엔 카타나로 이어 가는 중')).toBeVisible();
   await page.waitForTimeout(1500);
-  expect((await game(page, 'focus')).band).toBe(KATANA);
+  expect((await game(page, 'focus')).band).toBe(bandOf(KATANA));
   await page.keyboard.up('Space');
 
   // 싸우지 않고 되돌리면 경고가 바로 사라지고, 바꿔 싸우면 끝났다는 말로 바뀐다.
@@ -222,7 +227,7 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
 });
 
 test('열린 스킬의 카드에 지금 내 값을 적고, 전념이 쌓이면 얼마나 강해졌는지 알린다', async ({ browser, server }) => {
-  Object.assign(server.newcomer, { level: 9, exp: 1619, focus: { counts: noFocus(), band: KATANA } });
+  Object.assign(server.newcomer, { level: 9, exp: 1619, focus: { counts: noFocus(), band: bandOf(KATANA) } });
   const page = await open(browser, server);
   const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   server.foes.get(foe)!.hp = 1;

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
 import { CooldownKey, Dir, PlayerFlag, type ServerMsg, Slot } from '../net/protocol';
+import { bandOf } from './focus';
 import { MAP_SIZE, WorldMap, fnv1a } from './map';
+import { STEP_MS } from './motion';
 import { Weapon, focus, holding, spare, weaponItem, welcome } from './testing';
 import { World } from './world';
 import { ZONES, isDangerous, zoneIndexAt } from './zones';
@@ -10,7 +12,7 @@ const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
 const here = welcome({ x: 128, y: 127 });
 const enter = (id: number, x = 130, y = 127): ServerMsg => ({
   type: 'EnterPlayer', id, x, y, dir: Dir.Left, level: 3, hp_pct: 100, weapon: 1,
-  flags: PlayerFlag.Admin, name: `손님${id}`,
+  flags: PlayerFlag.Admin, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
 });
 
 describe('World', () => {
@@ -41,11 +43,11 @@ describe('World', () => {
 
   it('전념, 차단, 재사용 대기를 서버가 알려 준 대로 갖는다', () => {
     const msgs: ServerMsg[] = [
-      focus(Weapon.Bow, { [Weapon.Bow]: 2 }), { type: 'Blocked', names: ['심술'] },
+      focus(bandOf(Weapon.Bow), { [Weapon.Bow]: 2 }), { type: 'Blocked', names: ['심술'] },
       { type: 'Cooldown', skill: 9, ms: 3000 }, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 },
     ];
     world.apply({ tick: 101, msgs }, 1100);
-    expect(world.focus).toMatchObject({ band: Weapon.Bow, counts: [0, 0, 0, 0, 0, 0, 2, 0, 0] });
+    expect(world.focus).toMatchObject({ band: bandOf(Weapon.Bow), counts: [0, 0, 0, 0, 0, 0, 2, 0, 0] });
     expect(world.blocked).toEqual(['심술']);
     expect([...world.cooldowns]).toEqual([
       [9, { start: 1100, ms: 3000 }], [CooldownKey.Swap, { start: 1100, ms: 1500 }],

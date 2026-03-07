@@ -1,6 +1,6 @@
 import { FocusBand, Slot } from '../net/protocol';
 import { kindOf } from './data';
-import { bandAt, bandStartText, breakText, brokenText, wouldBreak } from './focus';
+import { bandAt, bandStartText, breakText, brokenText, kindsIn, wouldBreak } from './focus';
 import type { Self, World } from './world';
 
 /** `start`와 `break`는 싸움을 멈추고 알릴 말, `broken`은 알리기만 할 말, `clear`는 알린 말을 거둘 때. */
@@ -35,8 +35,9 @@ export class FocusWatch {
     if (now && now.index !== bandAt(before.level)?.index) {
       return { type: 'start', text: bandStartText(level, kind) };
     }
-    if (band === FocusBand.Broken && before.band !== band && before.band !== FocusBand.None) {
-      return { type: 'broken', text: brokenText(level, before.band) };
+    const [ended] = kindsIn(before.band);
+    if (band === FocusBand.Broken && ended !== undefined) {
+      return { type: 'broken', text: brokenText(level, ended) };
     }
     if (risky && kind !== before.kind) return { type: 'break', text: breakText(focus, level, kind) };
     return before.risky && !risky ? { type: 'clear' } : null;

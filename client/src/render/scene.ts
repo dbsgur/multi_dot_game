@@ -1,7 +1,7 @@
 import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
 import { BOSS, SKILLS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
-import type { Pose } from '../game/motion';
+import { type Pose, STEP_MS } from '../game/motion';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type Layers } from './actor';
@@ -124,7 +124,10 @@ export class Scene {
             name: '가',
           },
           { type: 'EnterMonster', id: 2, kind: 1, ...at, hp_pct: 100 },
-          { type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, name: '나' },
+          {
+            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, rebirths: 0,
+            step_ms: STEP_MS, name: '나',
+          },
           { type: 'Hit', ...damage, kind: HitKind.Normal },
           { type: 'Hit', ...damage, kind: HitKind.Skill },
           { type: 'Hit', ...damage, kind: HitKind.OverTime },

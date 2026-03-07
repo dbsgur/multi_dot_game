@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { FocusBand } from '../net/protocol';
 import { SKILLS, WEAPONS, skillsOf } from './data';
 import {
-  bandAt, bandStartText, breakText, brokenText, earnedText, focusState, isOutOfReach, lockText, lostSkill, wouldBreak,
+  bandAt, bandOf, bandStartText, breakText, brokenText, earnedText, focusState, isOutOfReach, kindsIn, lockText,
+  lostSkill, wouldBreak,
 } from './focus';
 import { LOST_SKILLS } from './server-numbers';
 import { Weapon, focus } from './testing';
 
-const { Glaive, Orb, Bow } = Weapon;
+const { Glaive, Katana, Orb, Bow } = Weapon;
 
 describe('전념 구간', () => {
   it('5~10, 10~20, 20~30레벨 셋이고 그 밖은 세지 않는다', () => {
@@ -21,14 +22,29 @@ describe('전념 구간', () => {
   });
 });
 
+describe('이번 구간에 싸운 무기들', () => {
+  it('무기마다 한 비트이고, 그대로 되읽는다', () => {
+    expect(WEAPONS.map(({ id }) => bandOf(id))).toEqual([1, 2, 4, 8, 16, 32, 64, 128, 256]);
+    expect(bandOf(Katana, Orb)).toBe(130);
+    expect(kindsIn(130)).toEqual([Katana, Orb]);
+    for (const { id } of WEAPONS) expect(kindsIn(bandOf(id))).toEqual([id]);
+  });
+
+  it('아직 싸우지 않았거나 깨졌으면 이어 가는 무기가 없다', () => {
+    expect(kindsIn(FocusBand.None)).toEqual([]);
+    expect(kindsIn(FocusBand.Broken)).toEqual([]);
+    expect(FocusBand.Broken).toBe(bandOf(...WEAPONS.map(({ id }) => id)));
+  });
+});
+
 describe('첫째 전념 칸의 말', () => {
   it.each([
     [1, focus(), 1, '5레벨부터'],
     [12, focus(), 1, '처음 싸우는 무기로 정해집니다'],
-    [12, focus(Orb), 1, '이어 가는 중, 20레벨에 열림'],
-    [12, focus(Glaive), 1, '이번엔 언월도로 이어 가는 중'],
+    [12, focus(bandOf(Orb)), 1, '이어 가는 중, 20레벨에 열림'],
+    [12, focus(bandOf(Glaive)), 1, '이번엔 언월도로 이어 가는 중'],
     [12, focus(FocusBand.Broken), 1, '이번엔 끝남, 20레벨부터 다시'],
-    [12, focus(Orb, { [Orb]: 1 }), 2, '이어 가는 중, 20레벨에 열림'],
+    [12, focus(bandOf(Orb), { [Orb]: 1 }), 2, '이어 가는 중, 20레벨에 열림'],
   ])('%i레벨, %o', (level, state, slot, text) => {
     expect(focusState(state, level, Orb)).toEqual({ slot, text });
   });
@@ -44,9 +60,9 @@ describe('열 수 없는 칸', () => {
     const reachable = (level: number, state: ReturnType<typeof focus>) =>
       [1, 2, 3].filter((slot) => !isOutOfReach(state, level, Orb, slot));
     expect(reachable(1, focus())).toEqual([1, 2, 3]);
-    expect(reachable(7, focus(Orb))).toEqual([1, 2, 3]);
-    expect(reachable(7, focus(Glaive))).toEqual([1, 2]);
-    expect(reachable(15, focus(Orb, { [Orb]: 1 }))).toEqual([1, 2, 3]);
+    expect(reachable(7, focus(bandOf(Orb)))).toEqual([1, 2, 3]);
+    expect(reachable(7, focus(bandOf(Glaive)))).toEqual([1, 2]);
+    expect(reachable(15, focus(bandOf(Orb), { [Orb]: 1 }))).toEqual([1, 2, 3]);
     expect(reachable(15, focus(FocusBand.Broken))).toEqual([1]);
     expect(reachable(25, focus())).toEqual([1]);
     expect(reachable(30, focus(FocusBand.None, { [Orb]: 1 }))).toEqual([1]);
@@ -73,18 +89,18 @@ describe('전념 안내', () => {
 
   it('이어 가는 중에 다른 종류로 싸울 때만 깨진다', () => {
     const breaks = (state: ReturnType<typeof focus>, level = 7) => wouldBreak(state, level, Orb);
-    expect(breaks(focus(Glaive))).toBe(true);
-    expect([focus(Orb), focus(), focus(FocusBand.Broken)].map((state) => breaks(state))).toEqual([
+    expect(breaks(focus(bandOf(Glaive)))).toBe(true);
+    expect([focus(bandOf(Orb)), focus(), focus(FocusBand.Broken)].map((state) => breaks(state))).toEqual([
       false, false, false,
     ]);
-    expect(breaks(focus(Glaive), 30)).toBe(false);
+    expect(breaks(focus(bandOf(Glaive)), 30)).toBe(false);
   });
 
   it('바꾸면 영영 잃는 스킬을 말하고, 마지막 구간이면 다시 할 수 있다는 말을 뺀다', () => {
-    expect(breakText(focus(Glaive), 6, Bow)).toBe(
+    expect(breakText(focus(bandOf(Glaive)), 6, Bow)).toBe(
       '활로 싸우면 언월도 전념이 끝나고 8번 스킬(월광참)은 앞으로 열 수 없습니다. 새 전념은 10레벨부터 할 수 있습니다',
     );
-    expect(breakText(focus(Glaive), 25, Orb)).toBe(
+    expect(breakText(focus(bandOf(Glaive)), 25, Orb)).toBe(
       '오브로 싸우면 언월도 전념이 끝나고 4번 스킬(발목 베기)은 앞으로 열 수 없습니다',
     );
   });
@@ -92,7 +108,7 @@ describe('전념 안내', () => {
   it.each([[6, 0, 8], [15, 1, 8], [15, 0, 6], [25, 0, 4], [25, 1, 6], [25, 2, 8]])(
     '%i레벨에 쌓인 전념이 %i이면 %i번 칸을 잃는다',
     (level, count, key) => {
-      expect(lostSkill(focus(Glaive, { [Glaive]: count }), level).key).toBe(key);
+      expect(lostSkill(focus(bandOf(Glaive), { [Glaive]: count }), level).key).toBe(key);
     },
   );
 
@@ -102,7 +118,7 @@ describe('전념 안내', () => {
         skillsOf(kind).filter((skill) => lockText(skill, state, level) === '열 수 없음');
       for (const [start, count, lost] of LOST_SKILLS[kind - 1]!) {
         for (let level = start; level < bandAt(start)!.end; level++) {
-          const going = focus(kind, { [kind]: count });
+          const going = focus(bandOf(kind), { [kind]: count });
           const broken = focus(FocusBand.Broken, { [kind]: count });
           expect(lostSkill(going, level).skill).toBe(SKILLS.get(lost));
           const before = unreachable(going, level);

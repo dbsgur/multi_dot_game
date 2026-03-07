@@ -10,7 +10,7 @@ import {
   skillsOf,
   weaponOf,
 } from '../game/data';
-import { focusOf, focusState, lockText } from '../game/focus';
+import { focusOf, focusState, kindsIn, lockText } from '../game/focus';
 import type { Stats, World } from '../game/world';
 import { CooldownKey, Slot as GearSlot } from '../net/protocol';
 import { type Sheet, itemIcon, skillIcon, uiIcon } from '../render/sheet';
@@ -137,7 +137,7 @@ export class SkillBar {
       });
     });
     this.showPotions(stats, world, now);
-    this.showFocus(goal, focus.band === kind);
+    this.showFocus(goal, kindsIn(focus.band).includes(kind));
     const pointed = this.pointed && this.described.get(this.pointed);
     if (pointed) this.card.show(this.pointed!, pointed.card);
   }

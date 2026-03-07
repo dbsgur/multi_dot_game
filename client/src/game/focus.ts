@@ -1,15 +1,26 @@
 import { FocusBand } from '../net/protocol';
-import { FOCUS, MAX_LEVEL, type Skill, isUnlocked, skillsOf, unlockOf, weaponOf } from './data';
+import { FOCUS, MAX_LEVEL, type Skill, WEAPONS, isUnlocked, skillsOf, unlockOf, weaponOf } from './data';
 
 /** 서버가 알려 준 전념 상태. */
 export interface Focus {
   /** 무기 번호 순서로 쌓인 전념의 수. */
   counts: readonly number[];
-  /** 이번 구간에 싸운 무기의 번호, 없음, 깨짐. */
+  /** 이번 구간에 싸운 무기들. 값은 `FocusBand`, 읽을 때는 `kindsIn`. */
   band: number;
 }
 
 export const NO_FOCUS: Focus = { counts: [], band: FocusBand.None };
+
+/** 이 무기들로 싸운 구간의 `band`. */
+export function bandOf(...kinds: number[]): number {
+  return kinds.reduce<number>((band, kind) => band | (1 << (kind - 1)), FocusBand.None);
+}
+
+/** 이번 구간에 이어 가는 무기의 번호. 아직 안 싸웠거나 깨졌으면 비어 있다. */
+export function kindsIn(band: number): number[] {
+  if (band === FocusBand.Broken) return [];
+  return WEAPONS.map(({ id }) => id).filter((kind) => (band & bandOf(kind)) !== 0);
+}
 
 /** 전념을 세는 구간. 첫 구간만 5레벨부터 짧게 시작한다. */
 interface Band {
@@ -39,7 +50,8 @@ function bandsLeft(level: number): number {
 
 /** 남은 구간을 다 채워도 `slot`번째(1~3) 전념 칸을 열 수 없는지. */
 export function isOutOfReach(focus: Focus, level: number, kind: number, slot: number): boolean {
-  const open = bandAt(level) !== null && (focus.band === FocusBand.None || focus.band === kind);
+  const mine = focus.band === FocusBand.None || kindsIn(focus.band).includes(kind);
+  const open = bandAt(level) !== null && mine;
   return focusOf(focus, kind) + bandsLeft(level) + (open ? 1 : 0) < slot;
 }
 
@@ -55,8 +67,9 @@ export function focusState(
   if (!band) return { slot, text: `${FOCUS.first_level}레벨부터` };
   if (focus.band === FocusBand.None) return { slot, text: '처음 싸우는 무기로 정해집니다' };
   if (focus.band === FocusBand.Broken) return { slot, text: `이번엔 끝남, ${band.end}레벨부터 다시` };
-  if (focus.band === kind) return { slot, text: `이어 가는 중, ${band.end}레벨에 열림` };
-  return { slot, text: `이번엔 ${weaponOf(focus.band).name}로 이어 가는 중` };
+  const going = kindsIn(focus.band);
+  if (going.includes(kind)) return { slot, text: `이어 가는 중, ${band.end}레벨에 열림` };
+  return { slot, text: `이번엔 ${weaponOf(going[0]!).name}로 이어 가는 중` };
 }
 
 /** 새 구간이 시작됐을 때 띄우는 말. */
@@ -66,14 +79,15 @@ export function bandStartText(level: number, kind: number): string {
 
 /** 이 무기로 싸우면 이어 가던 전념이 끝나는지. */
 export function wouldBreak(focus: Focus, level: number, kind: number): boolean {
-  const { band } = focus;
-  return bandAt(level) !== null && band !== FocusBand.None && band !== FocusBand.Broken && band !== kind;
+  const going = kindsIn(focus.band);
+  return bandAt(level) !== null && going.length > 0 && !going.includes(kind);
 }
 
 /** 이어 가던 전념이 끝나면 영영 열 수 없게 되는 스킬. 이어 갔다면 열 수 있었던 칸이 꼭 하나다. */
 export function lostSkill(focus: Focus, level: number): { key: number; skill: Skill } {
-  const count = focusOf(focus, focus.band) + bandsLeft(level) + 1;
-  const skills = skillsOf(focus.band);
+  const kind = kindsIn(focus.band)[0]!;
+  const count = focusOf(focus, kind) + bandsLeft(level) + 1;
+  const skills = skillsOf(kind);
   const at = skills.findIndex((skill) => {
     const unlock = unlockOf(skill);
     return unlock.by === 'focus' && unlock.count === count;
@@ -85,7 +99,7 @@ export function lostSkill(focus: Focus, level: number): { key: number; skill: Sk
 export function breakText(focus: Focus, level: number, kind: number): string {
   const { key, skill } = lostSkill(focus, level);
   const losing =
-    `${weaponOf(kind).name}로 싸우면 ${weaponOf(focus.band).name} 전념이 끝나고 ` +
+    `${weaponOf(kind).name}로 싸우면 ${weaponOf(skill.weapon).name} 전념이 끝나고 ` +
     `${key}번 스킬(${skill.name})은 앞으로 열 수 없습니다`;
   return isLastBand(level) ? losing : `${losing}. 새 전념은 ${bandAt(level)!.end}레벨부터 할 수 있습니다`;
 }

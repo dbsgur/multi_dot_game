@@ -298,7 +298,7 @@ export class FakeServer implements Room {
     } else if (msg.type === 'Step') {
       if (revivesAt === null) member.steps.push(msg);
       else member.outbox.push({ type: 'StepAck', seq: msg.seq, x, y, ok: false });
-    } else if (revivesAt !== null || msg.type === 'Hello') return;
+    } else if (revivesAt !== null || msg.type === 'Hello' || msg.type === 'Rebirth') return;
     else if (msg.type === 'Attack') attack(this, member, msg.target);
     else if (msg.type === 'Skill') cast(this, member, msg.skill, msg.target);
     else handleBag(this, member, msg);

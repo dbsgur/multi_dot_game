@@ -8,6 +8,7 @@ import {
   isUnlocked,
   weaponOf,
 } from '../../src/game/data';
+import { bandOf, kindsIn } from '../../src/game/focus';
 import { distance } from '../../src/game/targeting';
 import { isInTown } from '../../src/game/zones';
 import { FocusBand, HitKind, RejectCode, StatusKind } from '../../src/net/protocol';
@@ -173,9 +174,8 @@ function fight(member: Member): void {
   const kind = weaponKind(member);
   const { band } = member.focus;
   if (member.level < FOCUS.first_level || member.level >= MAX_LEVEL) return;
-  const next = band === FocusBand.None ? kind : band === kind ? band : FocusBand.Broken;
-  if (next === band) return;
-  member.focus.band = next;
+  if (band === FocusBand.Broken || kindsIn(band).includes(kind)) return;
+  member.focus.band = band === FocusBand.None ? bandOf(kind) : FocusBand.Broken;
   member.outbox.push({ type: 'Focus', ...member.focus });
 }
 
@@ -304,6 +304,6 @@ function settle(room: Room, member: Member, hits: Foe[]): void {
 /** 10, 20, 30레벨이 되면 이번 구간을 끝낸다. */
 function finishBand({ level, focus }: Member): void {
   if (level % FOCUS.levels_per_band !== 0) return;
-  if (focus.band !== FocusBand.None && focus.band !== FocusBand.Broken) focus.counts[focus.band - 1]! += 1;
+  for (const kind of kindsIn(focus.band)) focus.counts[kind - 1]! += 1;
   focus.band = FocusBand.None;
 }

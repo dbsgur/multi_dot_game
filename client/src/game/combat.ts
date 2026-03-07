@@ -188,7 +188,7 @@ export class Combat {
   swap(now: number): Order | null {
     const spare = this.world.worn(Slot.Spare);
     if (!spare) return refused(Refusal.NoSpare);
-    const order = this.use(CooldownKey.Swap, { type: 'Swap' }, now);
+    const order = this.use(CooldownKey.Swap, { type: 'Swap', slot: Slot.Spare }, now);
     if (order?.type === 'Swap') {
       this.halt();
       this.swapping = { until: now + ANSWER_MS, forgets: this.endsFocus(kindOf(spare.item)), slot: null };

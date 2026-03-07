@@ -24,7 +24,9 @@ export function actionsFor(stack: ItemStack, world: World): Action[] {
     blocked: isTooHigh(item, world) ? '레벨이 모자랍니다.' : null,
   });
   const takeOff: Action = { label: '벗기', msg: { type: 'Unequip', uid }, blocked: null };
-  const swap: Action = { label: '손의 무기와 바꾸기 (Q)', msg: { type: 'Swap' }, blocked: null };
+  const swap: Action = {
+    label: '손의 무기와 바꾸기 (Q)', msg: { type: 'Swap', slot: Slot.Spare }, blocked: null,
+  };
   switch (slot) {
     case Slot.Main:
       return world.worn(Slot.Spare)
