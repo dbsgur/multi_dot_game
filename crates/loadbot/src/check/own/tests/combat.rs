@@ -58,7 +58,7 @@ fn only_open_skills_of_the_weapon_in_hand_are_accepted() {
         if (5..30).contains(&level) {
             msgs.push(ServerMsg::Focus {
                 counts: vec![0; 9],
-                band: GLAIVE,
+                band: 1,
             });
         }
         me.then(1, &msgs, |t| t.mp -= mp);
@@ -104,7 +104,7 @@ fn my_own_blessing_is_exactly_as_strong_as_my_focus() {
         let [cooldown, shown] = accepted(7);
         let focus = ServerMsg::Focus {
             counts: vec![2, 0, 0, 0, 0, 0, 0, 0, 0],
-            band: GLAIVE,
+            band: 1,
         };
         me.next(1, &[cooldown, shown, status, focus, stats]);
         me.kinds()
@@ -145,6 +145,23 @@ fn swapping_changes_the_hand_and_waits() {
     assert_eq!(me.kinds(), []);
     swap(&mut me, 14, 7);
     assert_eq!(me.kinds(), [Violation::TooSoon]);
+}
+
+#[test]
+fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
+    let mut me = Me::at(FIELD, Truth::new(6));
+    me.next(1, &[monster_at(FOE, (91, 128), 100)]);
+    let hold = |item| ServerMsg::Weapon { id: ME, item };
+    let blow = strike(RULES.ability(6, &me.truth.items).unwrap().atk - 2);
+    me.next(1, &[hold(99), blow.clone()]);
+    assert_eq!(me.kinds(), [Violation::WrongGear]);
+    // 다시 아는 무기로 때린 것은 전념으로 센다.
+    let focus = ServerMsg::Focus {
+        counts: vec![0; 9],
+        band: 1,
+    };
+    me.next(20, &[hold(GLAIVE), blow, focus]);
+    assert_eq!(me.kinds(), [Violation::WrongGear]);
 }
 
 #[test]

@@ -112,7 +112,7 @@ impl Arms {
             return None;
         }
         self.swapping = Some(Instant::now());
-        Some(ClientMsg::Swap {})
+        Some(ClientMsg::Swap { slot: slot::SPARE })
     }
 
     /// `target`과 싸운다. 아무도 없어도 치유는 한다.
@@ -365,7 +365,7 @@ mod tests {
         me.arms.swaps = true;
         me.fake.items.push(stack(2, 7, slot::SPARE));
         me.fake.update();
-        assert_eq!(me.act(FOE), Some(ClientMsg::Swap {}));
+        assert_eq!(me.act(FOE), Some(ClientMsg::Swap { slot: slot::SPARE }));
         assert_eq!(me.act(FOE), None, "답을 기다린다");
         me.arms.accepted(SWAP, Duration::from_millis(1500));
         assert_eq!(me.act(FOE), skill(1, 9));
@@ -373,7 +373,7 @@ mod tests {
         tokio::time::advance(Duration::from_secs(1)).await;
         assert!(me.arms.can_deal(me.fake.scene()));
         tokio::time::advance(Duration::from_secs(15)).await;
-        assert_eq!(me.act(FOE), Some(ClientMsg::Swap {}));
+        assert_eq!(me.act(FOE), Some(ClientMsg::Swap { slot: slot::SPARE }));
         me.arms.rejected(reject::COOLDOWN);
         assert!(me.act(FOE).is_some());
     }

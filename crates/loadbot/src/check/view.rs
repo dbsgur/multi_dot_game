@@ -311,6 +311,7 @@ impl<'a> View<'a> {
                 weapon,
                 flags,
                 ref name,
+                ..
             } => {
                 self.check_hand(tick, id, weapon, level, out);
                 out.check(

@@ -128,6 +128,8 @@ impl Fake {
             hp_pct,
             weapon: first_weapon(1),
             flags: 0,
+            rebirths: 0,
+            step_ms: 300,
             name: format!("봇{id}"),
         });
     }

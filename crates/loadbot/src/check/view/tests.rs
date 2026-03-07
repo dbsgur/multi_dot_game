@@ -270,6 +270,8 @@ fn people_enter_alive_or_marked_dead_with_a_weapon_they_can_hold() {
         hp_pct,
         weapon,
         flags,
+        rebirths: 0,
+        step_ms: 300,
         name: "봇".into(),
     };
     let one = |msg| {

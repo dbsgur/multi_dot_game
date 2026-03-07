@@ -1,15 +1,15 @@
 //! 전념. 어떤 무기로 싸웠고 언제 레벨이 올랐는지로 다시 세어 서버가 알려 준 것과 견준다.
 
+use protocol::focus_band::{BROKEN, NONE};
+
 use super::{Findings, Violation};
 use crate::rules::{MAX_LEVEL, Rules, WEAPON_KINDS, ticks};
-
-/// 이번 구간에 두 종류 이상으로 싸웠다.
-const BROKEN: u8 = 255;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct State {
     counts: Vec<u8>,
-    band: u8,
+    /// 이번 구간에 싸운 무기들. `protocol::focus_band`에 있는 값이다.
+    band: u16,
 }
 
 #[derive(Default)]
@@ -22,12 +22,12 @@ pub struct Focus {
 /// 프레임 하나에서 전념을 바꿀 수 있는 일.
 #[derive(Debug, Default)]
 pub struct Practice {
-    /// 싸웠으면 손에 든 무기의 종류.
+    /// 싸웠으면 손에 든 무기의 종류. 모르는 무기는 세지 않는다.
     pub fought: Option<u8>,
     /// 이 프레임의 앞과 뒤의 레벨.
     pub levels: (u8, u8),
     /// 서버가 알려 준 새 상태.
-    pub told: Option<(Vec<u8>, u8)>,
+    pub told: Option<(Vec<u8>, u16)>,
 }
 
 impl Focus {
@@ -37,18 +37,26 @@ impl Focus {
     }
 
     /// 접속하자마자 받은 상태.
-    pub fn start(&mut self, counts: &[u8], band: u8, level: u8, rules: &Rules, out: &mut Findings) {
+    pub fn start(
+        &mut self,
+        counts: &[u8],
+        band: u16,
+        level: u8,
+        rules: &Rules,
+        out: &mut Findings,
+    ) {
         self.state = State {
             counts: counts.to_vec(),
             band,
         };
         self.counted_from = 0;
         let bands = &rules.weapons.focus;
-        let known = band <= WEAPON_KINDS || band == BROKEN;
+        // 한 번에 한 종류로만 전념한다.
+        let known = band <= BROKEN && (band.count_ones() <= 1 || band == BROKEN);
         let ok = counts.len() == usize::from(WEAPON_KINDS)
             && counts.iter().all(|&count| count <= bands.bands)
             && known
-            && (band == 0 || in_band(rules, level));
+            && (band == NONE || in_band(rules, level));
         out.check(ok, Violation::BadFocus, || {
             format!("레벨 {level}, {counts:?}, 이번 구간 {band}")
         });
@@ -104,9 +112,10 @@ impl Focus {
             if is_border(rules, level) {
                 crossed = true;
                 let band = std::mem::take(&mut state.band);
-                let count = state.counts.get_mut(usize::from(band).wrapping_sub(1));
-                if let Some(count) = count {
-                    *count += 1;
+                if band != BROKEN {
+                    for (weapon, count) in (1..=WEAPON_KINDS).zip(&mut state.counts) {
+                        *count += u8::from(band & bit(weapon) != 0);
+                    }
                 }
             }
         }
@@ -124,11 +133,17 @@ impl Focus {
 impl State {
     fn fight(&mut self, weapon: u8) {
         self.band = match self.band {
-            0 => weapon,
-            same if same == weapon => weapon,
+            NONE => bit(weapon),
+            // 깨졌으면 모든 무기의 자리가 켜져 있다.
+            band if band & bit(weapon) != 0 => band,
             _ => BROKEN,
         };
     }
+}
+
+/// `Focus`의 `band`에서 `weapon`의 자리.
+fn bit(weapon: u8) -> u16 {
+    1 << (weapon - 1)
 }
 
 /// `level`이 전념을 세는 구간 안에 있는지.
@@ -148,7 +163,7 @@ mod tests {
     use crate::rules::tests::RULES;
 
     const GLAIVE: u8 = 1;
-    const KATANA: u8 = 2;
+    const ORB: u8 = 8;
 
     struct Track {
         focus: Focus,
@@ -157,7 +172,7 @@ mod tests {
     }
 
     impl Track {
-        fn at(level: u8, band: u8) -> Self {
+        fn at(level: u8, band: u16) -> Self {
             let mut track = Self {
                 focus: Focus::default(),
                 tick: 100,
@@ -170,7 +185,7 @@ mod tests {
         }
 
         /// 지금까지 나온 위반의 수를 돌려준다.
-        fn next(&mut self, fought: Option<u8>, levels: (u8, u8), told: Option<(u8, u8)>) -> usize {
+        fn next(&mut self, fought: Option<u8>, levels: (u8, u8), told: Option<(u8, u16)>) -> usize {
             self.tick += 1;
             let told = told.map(|(glaives, band)| {
                 let mut counts = vec![0; 9];
@@ -191,30 +206,36 @@ mod tests {
     #[test]
     fn the_first_weapon_sets_the_band_and_a_second_breaks_it() {
         let mut track = Track::at(6, 0);
-        assert_eq!(track.next(Some(GLAIVE), (6, 6), Some((0, GLAIVE))), 0);
+        assert_eq!(track.next(Some(GLAIVE), (6, 6), Some((0, bit(GLAIVE)))), 0);
         assert_eq!(track.next(Some(GLAIVE), (6, 6), None), 0);
-        assert_eq!(track.next(Some(KATANA), (6, 6), Some((0, BROKEN))), 0);
+        assert_eq!(track.next(Some(ORB), (6, 6), Some((0, BROKEN))), 0);
         assert_eq!(track.next(Some(GLAIVE), (6, 6), None), 0);
-        assert_eq!(track.next(Some(GLAIVE), (6, 6), Some((0, GLAIVE))), 1);
+        assert_eq!(track.next(Some(GLAIVE), (6, 6), Some((0, bit(GLAIVE)))), 1);
     }
 
     #[test]
     fn a_fight_that_changes_nothing_or_goes_untold_is_found() {
         assert_eq!(Track::at(6, 0).next(Some(GLAIVE), (6, 6), None), 1);
-        assert_eq!(Track::at(6, 0).next(None, (6, 6), Some((0, GLAIVE))), 1);
+        assert_eq!(
+            Track::at(6, 0).next(None, (6, 6), Some((0, bit(GLAIVE)))),
+            1
+        );
         assert_eq!(Track::at(4, 0).next(Some(GLAIVE), (4, 4), None), 0);
         assert_eq!(Track::at(30, 0).next(Some(GLAIVE), (30, 30), None), 0);
     }
 
     #[test]
     fn a_whole_band_earns_one_focus_and_the_next_second_is_not_counted() {
-        let mut track = Track::at(9, GLAIVE);
+        let mut track = Track::at(9, bit(GLAIVE));
         assert_eq!(track.next(Some(GLAIVE), (9, 10), Some((1, 0))), 0);
         for _ in 0..9 {
-            assert_eq!(track.next(Some(KATANA), (10, 10), None), 0);
+            assert_eq!(track.next(Some(ORB), (10, 10), None), 0);
         }
-        assert_eq!(track.next(Some(KATANA), (10, 10), Some((1, KATANA))), 0);
-        assert_eq!(Track::at(9, GLAIVE).next(None, (9, 10), Some((2, 0))), 1);
+        assert_eq!(track.next(Some(ORB), (10, 10), Some((1, 128))), 0);
+        assert_eq!(
+            Track::at(9, bit(GLAIVE)).next(None, (9, 10), Some((2, 0))),
+            1
+        );
         assert_eq!(Track::at(9, BROKEN).next(None, (9, 10), Some((1, 0))), 1);
         assert_eq!(Track::at(9, BROKEN).next(None, (9, 10), Some((0, 0))), 0);
     }
@@ -222,17 +243,19 @@ mod tests {
     #[test]
     fn levelling_up_and_fighting_in_one_tick_may_come_in_either_order() {
         for told in [Some((0, 0)), Some((1, 0))] {
-            let mut track = Track::at(9, GLAIVE);
+            let mut track = Track::at(9, bit(GLAIVE));
             let broken = told == Some((0, 0));
-            let weapon = if broken { KATANA } else { GLAIVE };
+            let weapon = if broken { ORB } else { GLAIVE };
             assert_eq!(track.next(Some(weapon), (9, 10), told), 0);
         }
     }
 
     #[test]
     fn impossible_states_are_found_on_joining() {
-        assert_eq!(Track::at(6, 12).out.kinds(), [Violation::BadFocus]);
-        assert_eq!(Track::at(3, GLAIVE).out.kinds(), [Violation::BadFocus]);
+        for band in [bit(GLAIVE) | bit(ORB), BROKEN + 1] {
+            assert_eq!(Track::at(6, band).out.kinds(), [Violation::BadFocus]);
+        }
+        assert_eq!(Track::at(3, bit(GLAIVE)).out.kinds(), [Violation::BadFocus]);
         assert_eq!(Track::at(3, 0).out.kinds(), []);
     }
 }

@@ -75,9 +75,9 @@ impl Own<'_> {
         });
 
         self.check_rewards(tick, &notes, before.level..=now.level, out);
+        let fought = notes.struck || !notes.accepted.is_empty();
         let practice = Practice {
-            fought: (notes.struck || !notes.accepted.is_empty())
-                .then(|| self.weapon().map_or(0, |weapon| weapon.id)),
+            fought: self.weapon().filter(|_| fought).map(|weapon| weapon.id),
             levels: (before.level, now.level),
             told: notes.focus,
         };

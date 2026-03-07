@@ -27,6 +27,8 @@ pub fn at_level(id: u16, level: u8) -> ServerMsg {
         hp_pct: 100,
         weapon: GLAIVE,
         flags: 0,
+        rebirths: 0,
+        step_ms: 300,
         name: "봇".into(),
     }
 }

@@ -66,7 +66,7 @@ struct Notes {
     /// 보스 점수를 잃었는지와, 나에게만 보이는 안내를 받았는지.
     lost_points: bool,
     told: bool,
-    focus: Option<(Vec<u8>, u8)>,
+    focus: Option<(Vec<u8>, u16)>,
     rejects: Vec<u8>,
 }
 

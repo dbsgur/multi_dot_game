@@ -138,7 +138,7 @@ async fn a_townie_keeps_doing_everything_the_rules_allow() {
         };
         done.insert(std::mem::discriminant(&msg));
         match msg {
-            ClientMsg::Swap {} => {
+            ClientMsg::Swap { .. } => {
                 assert!(in_slot(&fake, slot::SPARE).is_some());
                 assert_eq!(townie.next_act(fake.scene()), None, "답을 기다린다");
                 townie

@@ -381,7 +381,7 @@ impl<'a> Bot<'a> {
         let counter = match act {
             ClientMsg::Attack { .. } => &stats.hunting.attacks,
             ClientMsg::Skill { .. } => &stats.hunting.skills,
-            ClientMsg::Swap {} => &stats.trading.swaps,
+            ClientMsg::Swap { .. } => &stats.trading.swaps,
             ClientMsg::UsePotion { .. } => &stats.trading.potions,
             ClientMsg::Enhance { .. } => &stats.trading.enhances,
             ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } => &stats.trading.fittings,
