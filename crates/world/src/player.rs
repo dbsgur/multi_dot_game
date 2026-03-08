@@ -3,7 +3,6 @@ use protocol::{ItemStack, ServerMsg, Wire, player_flag};
 use crate::bag::{Bag, starting_weapon};
 use crate::chat::{Blocklist, ChatLimiter};
 use crate::combat::Cooldowns;
-use crate::data::rebirth::STEP_MS;
 use crate::focus::{Focus, FocusTrack};
 use crate::growth::exp_need;
 use crate::help::HelpMarks;
@@ -184,8 +183,8 @@ impl Player {
             hp_pct: self.hp_pct(),
             weapon: self.bag.hand().item,
             flags,
-            rebirths: 0,
-            step_ms: STEP_MS,
+            rebirths: self.boons.rebirths(),
+            step_ms: self.boons.step_ms(),
             name: self.name.clone(),
         }
     }

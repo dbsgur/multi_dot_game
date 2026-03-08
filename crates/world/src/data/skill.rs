@@ -9,8 +9,11 @@ use crate::player::WEAPON_KINDS;
 const PER_WEAPON: u8 = 8;
 /// 필살기는 있던 번호가 바뀌지 않게 이 번호 뒤에 무기마다 하나씩 덧붙였다.
 const COMMON: u8 = WEAPON_KINDS * PER_WEAPON;
-/// 줄이거나 막는 비율은 아무리 세져도 이만큼까지다.
+/// 줄이거나 막는 비율과, 공격력과 보호막은 아무리 세져도 이만큼까지다. 공격력 은혜에 끝이 없어
+/// 묶지 않으면 보호막이 최대 체력을 넘는다.
 const MAX_RATIO: f64 = 0.75;
+/// 나머지 효과의 끝. 세기를 `u8` 백분율로 알리므로 더 세지면 알리는 값과 어긋난다.
+const MAX_VALUE: f64 = 2.55;
 
 pub(crate) struct Skill {
     pub id: u8,
@@ -112,6 +115,9 @@ pub(crate) enum EffectKind {
     Heal,
     Mana,
     Lifesteal,
+    /// 나를 따라다니며 1초마다 때리는 독의 비. 표에는 효과가 아니라 `lasts_ms`로 적는다.
+    #[serde(skip_deserializing)]
+    Rain,
 }
 
 impl EffectKind {
@@ -135,6 +141,7 @@ impl EffectKind {
             Self::Shield => status::SHIELD,
             Self::Reflect => status::REFLECT,
             Self::Regen => status::REGEN,
+            Self::Rain => status::RAIN,
             Self::Heal | Self::Mana | Self::Lifesteal => return None,
         })
     }
@@ -157,8 +164,10 @@ impl EffectKind {
     pub fn capped(self, value: f64) -> f64 {
         use EffectKind::*;
         match self {
-            Reduce | Reflect | Slow | Haste | Lifesteal | AtkDown | DefDown => value.min(MAX_RATIO),
-            _ => value,
+            AtkUp | AtkDown | DefDown | Shield | Reduce | Reflect | Slow | Haste | Lifesteal => {
+                value.min(MAX_RATIO)
+            }
+            _ => value.min(MAX_VALUE),
         }
     }
 

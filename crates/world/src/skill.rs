@@ -1,6 +1,6 @@
 use protocol::{ServerMsg, hit_kind, reject};
 
-use crate::combat::{Refusal, boosted};
+use crate::combat::{Blow, Refusal, boosted};
 use crate::data::skill::{EffectKind, Shape, Skill, Target, To};
 use crate::data::{floor, ticks};
 use crate::effect::Casting;
@@ -9,6 +9,7 @@ use crate::map::{Pos, Zone, zone_at};
 use crate::world::World;
 
 mod dash;
+mod rain;
 
 impl World {
     /// 스킬을 받아들일 수 있는지 보고, 받아들였으면 값을 치르고 효과를 낸다.
@@ -35,16 +36,21 @@ impl World {
             Shape::Dash => Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?),
             _ => None,
         };
+        // 헛되이 체력을 버리고 몇 분을 기다리지 않게 한다.
+        let here = self.player(slot).pos;
+        if skill.shape == Shape::Screen && self.monsters.hittable_on_screen(here).is_empty() {
+            return Err(reject::OUT_OF_RANGE);
+        }
 
         let rest = self.data.weapons.skill_rest_ticks;
         let player = self.player_mut(slot);
         player.mp -= skill.mp;
-        let ready_at = now + ticks(skill.cooldown_ms);
-        player.cooldowns.start(skill.id, now, ready_at);
+        let ms = player.boons.cooldown_ms(skill);
+        player.cooldowns.start(skill.id, now, now + ticks(ms));
         player.cooldowns.rest(now + rest);
         player.send(&ServerMsg::Cooldown {
             skill: skill.id,
-            ms: skill.cooldown_ms,
+            ms,
         });
         let src = player.id;
         self.face(slot, center);
@@ -57,12 +63,34 @@ impl World {
                 y: center.y,
             },
         );
+        if let Some(left) = skill.hp_left {
+            self.pay_with_health(slot, left);
+        }
         if let Some(to) = landing {
             self.leap(slot, to, center);
         }
         self.fought(slot);
         self.apply_skill(slot, skill, on);
         Ok(())
+    }
+
+    /// 체력을 최대 체력의 `left`만큼으로 떨어뜨리고 알린다. 이미 그보다 적으면 그대로고, 죽지는 않는다.
+    fn pay_with_health(&mut self, slot: u16, left: f64) {
+        let player = self.player_mut(slot);
+        let left = floor(f64::from(player.stats.max_hp) * left) as u16;
+        let paid = player.hp.saturating_sub(left.max(1));
+        if paid == 0 {
+            return;
+        }
+        player.hp -= paid;
+        let msg = ServerMsg::Hit {
+            src: player.id,
+            dst: player.id,
+            amount: paid,
+            kind: hit_kind::OVER_TIME,
+            hp_pct: player.hp_pct(),
+        };
+        self.events.push(Audience::seeing(Who::Player(slot)), msg);
     }
 
     /// 치유할 사람. 사람을 골랐으면 그 사람, 아니면 사거리 안에서 체력 비율이 가장 낮은 사람.
@@ -102,13 +130,20 @@ impl World {
     /// 받아들인 스킬의 피해와 효과. `on`은 고른 대상이고, `Target::Me`면 쓴 사람이다.
     fn apply_skill(&mut self, slot: u16, skill: &'static Skill, on: Who) {
         let player = self.player(slot);
-        let blow = boosted(player.atk(), skill.power * player.focus.scale(skill.weapon));
+        let blow = Blow {
+            weapon: skill.weapon,
+            power: boosted(player.atk(), skill.power * player.focus.scale(skill.weapon)),
+            kind: hit_kind::SKILL,
+        };
         let foes = self.foes_in_reach(slot, skill, on);
         let mut dealt = 0;
         for _ in 0..skill.hits {
             for &foe in &foes {
-                dealt += self.hurt_monster(slot, foe, blow, hit_kind::SKILL);
+                dealt += self.hurt_monster(slot, foe, blow);
             }
+        }
+        if let Some(ms) = skill.lasts_ms {
+            self.call_rain(slot, blow, ms);
         }
 
         let scale = self.effect_scale(slot);

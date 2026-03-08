@@ -26,7 +26,7 @@ pub(crate) const REMEMBER_TICKS: u32 = 180 * TICKS_PER_SEC;
 struct Limits {
     chat: ChatLimiter,
     /// [`StepQueue::ready_at`]
-    step_ready_at: u32,
+    step_ready_at: u64,
     cooldowns: Cooldowns,
     /// [`Regen::hp_from`]
     regen_hp_from: u32,
@@ -66,8 +66,8 @@ impl World {
         let id = self.ids.take().expect("more ids than slots");
         let level = save.level.clamp(1, MAX_LEVEL);
         let boons = Boons::restore(save.boons);
-        let bag = Bag::restore(save.items, save.next_uid, level);
-        let stats = Stats::of(level, &bag);
+        let bag = Bag::restore(save.items, save.next_uid, level, &boons);
+        let stats = Stats::of(level, &bag, &boons);
         let died = save.hp == 0;
         let pos = save
             .pos
@@ -149,6 +149,7 @@ impl World {
         player.send_stats_if_changed();
         player.send(&player.bag.msg());
         player.send(&player.focus.msg());
+        player.send(&player.boons.msg());
         player.send(&player.blocked.msg());
         for msg in player.cooldowns.left(sent_at) {
             player.send(&msg);

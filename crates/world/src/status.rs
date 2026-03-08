@@ -10,7 +10,8 @@ pub(crate) struct Lasting {
     pub kind: EffectKind,
     /// 적용되는 비율. 기절처럼 세기가 없는 것은 0.
     pub value: f64,
-    /// 지속 피해는 1초마다 깎는 체력, 보호막은 아직 막을 수 있는 피해. 나머지는 0.
+    /// 지속 피해는 1초마다 깎는 체력, 비는 1초마다 때리는 힘, 보호막은 아직 막을 수 있는 피해.
+    /// 나머지는 0.
     pub amount: u32,
     /// 건 사람의 번호. 이미 나간 사람일 수 있다.
     pub by: u16,
@@ -18,11 +19,13 @@ pub(crate) struct Lasting {
     pub until: u32,
     /// 1초마다 일어나는 효과가 다음에 일어날 틱.
     pub next_at: u32,
+    /// 비를 부른 무기의 종류. 때리는 동안 다른 무기를 들 수 있다. 나머지는 0.
+    pub weapon: u8,
 }
 
 impl Lasting {
     pub fn new(kind: EffectKind, value: f64, amount: u32, by: u16, now: u32, ticks: u32) -> Self {
-        let repeats = kind.is_over_time() || kind == Regen;
+        let repeats = kind.is_over_time() || matches!(kind, Regen | Rain);
         Self {
             kind,
             value,
@@ -33,6 +36,7 @@ impl Lasting {
                 true => now + TICKS_PER_SEC,
                 false => u32::MAX,
             },
+            weapon: 0,
         }
     }
 
@@ -99,11 +103,13 @@ impl Statuses {
         Some(kept.msg(target, now))
     }
 
-    /// 한 틱이 지났다. 지금 일어날 지속 피해와 지속 회복을 돌려주고 시간이 다 된 것을 지운다.
+    /// 한 틱이 지났다. 지금 일어날 지속 피해와 지속 회복, 비를 돌려주고 시간이 다 된 것을 지운다.
     pub fn advance(&mut self, now: u32) -> Vec<Lasting> {
         let mut due = Vec::new();
         for effect in &mut self.0 {
-            if effect.next_at <= now {
+            // 비는 부른 순간에 처음 때리므로 그치는 틱에는 때리지 않는다.
+            let stopped = effect.kind == Rain && effect.until <= now;
+            if effect.next_at <= now && !stopped {
                 effect.next_at += TICKS_PER_SEC;
                 due.push(*effect);
             }

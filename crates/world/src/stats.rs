@@ -6,6 +6,7 @@ use crate::data::shop::Enhance;
 use crate::data::{GameData, floor};
 use crate::events::{Audience, Who};
 use crate::player::Player;
+use crate::rebirth::Boons;
 use crate::world::World;
 
 /// 레벨, 손에 든 무기, 낀 장비로 정해지는 능력치.
@@ -18,8 +19,9 @@ pub(crate) struct Stats {
 }
 
 impl Stats {
-    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 장비`. 예비 무기는 더하지 않는다.
-    pub fn of(level: u8, bag: &Bag) -> Self {
+    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 장비`. 손에 들지 않은 무기는 더하지 않는다.
+    /// 공격력에는 손에 든 무기의 은혜를 마지막에 곱한다(내림).
+    pub fn of(level: u8, bag: &Bag, boons: &Boons) -> Self {
         let data = GameData::load();
         let (base, weapon) = (&data.weapons.base, bag.weapon());
         let at = |[start, per_level]: [f64; 2], scale: f64| {
@@ -31,7 +33,7 @@ impl Stats {
             atk: at(base.atk, weapon.atk),
             def: at(base.def, weapon.def),
         };
-        bag.worn().fold(bare, |sum, stack| {
+        let sum = bag.worn().fold(bare, |sum, stack| {
             let gear = data.item(stack.item).expect("the bag holds known items");
             let gear = gear.stats(stack.plus);
             Self {
@@ -40,7 +42,12 @@ impl Stats {
                 atk: sum.atk + gear.atk,
                 def: sum.def + gear.def,
             }
-        })
+        });
+        let atk = u64::from(sum.atk) * u64::from(boons.power_percent(weapon.id)) / 100;
+        Self {
+            atk: atk.min(u16::MAX.into()) as u16,
+            ..sum
+        }
     }
 }
 
@@ -72,7 +79,8 @@ fn keep_ratio(now: u16, old_max: u16, new_max: u16) -> u16 {
 impl Player {
     /// 능력치를 다시 계산하고 체력과 마력의 비율을 지킨다.
     fn refresh_stats(&mut self) {
-        let old = std::mem::replace(&mut self.stats, Stats::of(self.level, &self.bag));
+        let new = Stats::of(self.level, &self.bag, &self.boons);
+        let old = std::mem::replace(&mut self.stats, new);
         self.mp = keep_ratio(self.mp, old.max_mp, self.stats.max_mp);
         if !self.is_dead() {
             self.hp = keep_ratio(self.hp, old.max_hp, self.stats.max_hp).max(1);
@@ -114,7 +122,12 @@ mod tests {
                 plus,
                 slot,
             });
-        Bag::restore(items.collect(), 100, 30)
+        Bag::restore(items.collect(), 100, 30, &Boons::default())
+    }
+
+    /// 은혜가 없는 사람의 능력치.
+    fn plain(level: u8, bag: &Bag) -> Stats {
+        Stats::of(level, bag, &Boons::default())
     }
 
     fn numbers(stats: Stats) -> [u16; 4] {
@@ -125,7 +138,7 @@ mod tests {
     fn stats_are_level_times_weapon_plus_gear() {
         // 1레벨 언월도: (59, 34, 10.1, 1.7) × (1.05, 1, 1, 1) + 나무 언월도 4.
         let bag = wearing(&[(1, 0, slot::MAIN)]);
-        assert_eq!(numbers(Stats::of(1, &bag)), [61, 34, 14, 1]);
+        assert_eq!(numbers(plain(1, &bag)), [61, 34, 14, 1]);
         // 30레벨 큰 방패: (320, 150, 71, 22) × (1.5, 1, 0.85, 1.8) + 서리 대방패, 솜털, 비늘.
         let bag = wearing(&[
             (23, 0, slot::MAIN),
@@ -133,7 +146,7 @@ mod tests {
             (65, 0, slot::ACCESSORY),
         ]);
         assert_eq!(
-            numbers(Stats::of(30, &bag)),
+            numbers(plain(30, &bag)),
             [480 + 90 + 100, 150, 60 + 18 + 15, 39 + 14 + 18]
         );
     }
@@ -146,7 +159,7 @@ mod tests {
             (12, 10, slot::SPARE),
             (65, 0, slot::BAG),
         ]);
-        assert_eq!(Stats::of(30, &alone), Stats::of(30, &loaded));
+        assert_eq!(plain(30, &alone), plain(30, &loaded));
     }
 
     #[test]

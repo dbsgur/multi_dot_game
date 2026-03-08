@@ -1,7 +1,11 @@
+use std::cmp::Reverse;
+
 use protocol::{ItemStack, ServerMsg, slot};
 
 use crate::data::GameData;
+use crate::data::item::{ItemKind, holds_weapon};
 use crate::data::weapon::Weapon;
+use crate::rebirth::Boons;
 
 /// `Inventory`에 담을 수 있는 수.
 const MOST_ITEMS: usize = u8::MAX as usize;
@@ -18,7 +22,7 @@ pub(crate) struct Bag {
 
 impl Bag {
     /// 저장된 장비. 있을 수 없는 것은 버리지 않고 고칠 수 있는 만큼 고친다.
-    pub fn restore(items: Vec<ItemStack>, next_uid: u32, level: u8) -> Self {
+    pub fn restore(items: Vec<ItemStack>, next_uid: u32, level: u8, boons: &Boons) -> Self {
         let data = GameData::load();
         let mut bag = Self {
             items,
@@ -30,11 +34,11 @@ impl Bag {
             stack.plus = stack.plus.min(data.shop.enhance.max);
         }
         bag.fix_uids();
-        bag.fix_slots(level);
+        bag.fix_slots(level, boons);
         bag.fill_hand(level);
         while bag.items.len() > MOST_ITEMS {
             let spare = bag.items.iter().rposition(|s| s.slot == slot::BAG);
-            bag.items.remove(spare.expect("only five slots are worn"));
+            bag.items.remove(spare.expect("only a few are worn"));
         }
         bag
     }
@@ -57,20 +61,21 @@ impl Bag {
         }
     }
 
-    /// 맞지 않는 칸, 이미 찬 칸, 아직 낄 수 없는 레벨이면 가방으로 옮긴다.
-    fn fix_slots(&mut self, level: u8) {
+    /// 맞지 않거나 열리지 않은 칸, 이미 찬 칸, 아직 낄 수 없는 레벨이면 가방으로 옮긴다.
+    fn fix_slots(&mut self, level: u8, boons: &Boons) {
         let data = GameData::load();
         for i in 0..self.items.len() {
             let ItemStack { item, slot, .. } = self.items[i];
             let gear = data.item(item).expect("unknown items were dropped");
             let taken = self.items[..i].iter().any(|stack| stack.slot == slot);
-            if !gear.fits(slot) || taken || level < gear.level {
+            if !gear.fits(slot) || !boons.opens(slot) || taken || level < gear.level {
                 self.items[i].slot = slot::BAG;
             }
         }
     }
 
-    /// 손이 비었으면 가진 무기 가운데 예비 무기, 가장 센 것 순서로 들고, 하나도 없으면 새로 얻는다.
+    /// 손이 비었으면 칸 번호가 가장 작은 낀 무기, 그다음 가방의 가장 센 무기를 들고,
+    /// 하나도 없으면 새로 얻는다.
     fn fill_hand(&mut self, level: u8) {
         if self.in_slot(slot::MAIN).is_some() {
             return;
@@ -78,7 +83,8 @@ impl Bag {
         let data = GameData::load();
         let strength = |stack: &ItemStack| {
             let gear = data.item(stack.item).filter(|gear| gear.fits(slot::MAIN))?;
-            (gear.level <= level).then(|| (stack.slot, gear.stats(stack.plus).atk))
+            let worn = (stack.slot != slot::BAG).then_some(Reverse(stack.slot));
+            (gear.level <= level).then(|| (worn, gear.stats(stack.plus).atk))
         };
         let usable = self.items.iter_mut().filter(|s| strength(s).is_some());
         match usable.max_by_key(|stack| strength(stack)) {
@@ -119,7 +125,7 @@ impl Bag {
         weapon.expect("only weapons fit the hand")
     }
 
-    /// 능력치에 들어가는 장비. 예비 무기는 뺀다.
+    /// 능력치에 들어가는 장비. 손에 들지 않은 무기는 뺀다.
     pub fn worn(&self) -> impl Iterator<Item = &ItemStack> {
         let counts = |s: u8| matches!(s, slot::MAIN | slot::ARMOR | slot::ACCESSORY);
         self.items.iter().filter(move |stack| counts(stack.slot))
@@ -176,17 +182,53 @@ impl Bag {
         }
     }
 
-    /// 손에 든 무기와 예비 무기를 바꾼다. 예비 무기가 있어야 한다.
-    pub fn swap_hands(&mut self) {
-        debug_assert!(self.in_slot(slot::SPARE).is_some());
+    /// 손이 아닌 `from` 칸에 바꿔 들 무기가 있는지.
+    pub fn has_spare(&self, from: u8) -> bool {
+        from != slot::MAIN && holds_weapon(from) && self.in_slot(from).is_some()
+    }
+
+    /// 무기 칸 `from`의 무기가 손에 오도록 찬 무기 칸들을 차례를 지켜 돌린다.
+    /// 둘뿐이면 서로 바꾸는 것이다.
+    pub fn turn_to(&mut self, from: u8) {
+        let slots = self.items.iter().map(|stack| stack.slot);
+        let mut full: Vec<u8> = slots.filter(|&slot| holds_weapon(slot)).collect();
+        full.sort_unstable();
+        let place = |slot: u8| full.iter().position(|&own| own == slot);
+        let by = place(from).expect("only a filled weapon slot can come to the hand");
         for stack in &mut self.items {
-            stack.slot = match stack.slot {
-                slot::MAIN => slot::SPARE,
-                slot::SPARE => slot::MAIN,
-                other => other,
-            };
+            if let Some(at) = place(stack.slot) {
+                stack.slot = full[(at + full.len() - by) % full.len()];
+            }
         }
         self.changed = true;
+    }
+
+    /// 환생해서 1레벨이 된 뒤의 장비. 낄 수 없게 된 것은 가방으로 가고, 손에는 들고 있던 종류의
+    /// 1레벨 무기 가운데 가장 센 것을 든다. 하나도 없으면 새로 얻는다.
+    pub fn reborn(&self) -> Self {
+        let data = GameData::load();
+        let kind = self.weapon().id;
+        let mut bag = self.clone();
+        for stack in &mut bag.items {
+            if data.item(stack.item).is_none_or(|gear| gear.level > 1) {
+                stack.slot = slot::BAG;
+            }
+        }
+        let usable = bag.items.iter().filter_map(|stack| {
+            let gear = data.item(stack.item)?;
+            let fits = gear.kind == ItemKind::Weapon(kind) && gear.level == 1;
+            fits.then(|| (gear.stats(stack.plus).atk, Reverse(stack.uid)))
+        });
+        match usable.max() {
+            Some((_, Reverse(uid))) => bag.put(uid, slot::MAIN),
+            None => {
+                let uid = bag.new_uid();
+                bag.items.push(starting_weapon(uid, kind));
+            }
+        }
+        // 달라진 것이 없어도 환생하면 가방을 다시 알린다.
+        bag.changed = true;
+        bag
     }
 
     pub fn msg(&self) -> ServerMsg {
@@ -227,7 +269,7 @@ mod tests {
     /// (uid, item, plus, slot)
     fn restored(items: &[(u32, u8, u8, u8)], next_uid: u32, level: u8) -> Vec<(u32, u8, u8, u8)> {
         let items = items.iter().map(|&(u, i, p, s)| stack(u, i, p, s));
-        let bag = Bag::restore(items.collect(), next_uid, level);
+        let bag = Bag::restore(items.collect(), next_uid, level, &Boons::default());
         let all = bag.items().iter();
         let mut uids: Vec<u32> = all.clone().map(|s| s.uid).collect();
         uids.sort_unstable();
@@ -247,7 +289,8 @@ mod tests {
             (7, 60, 0, slot::BAG),
         ];
         assert_eq!(restored(&items, 12, 1), items);
-        let bag = Bag::restore(vec![stack(1, 1, 0, slot::MAIN)], 12, 1);
+        let one = vec![stack(1, 1, 0, slot::MAIN)];
+        let bag = Bag::restore(one, 12, 1, &Boons::default());
         assert_eq!(bag.next_uid(), 12, "판 장비의 번호는 다시 쓰지 않는다");
     }
 
@@ -303,6 +346,57 @@ mod tests {
         assert_eq!(hand(&[weak, strong], 30), 11);
         assert_eq!(hand(&[weak, strong], 20), 7, "낄 수 있는 것만 든다");
         assert_eq!(hand(&[weak, strong, spare], 30), 13, "예비 무기가 먼저다");
+    }
+
+    #[test]
+    fn filled_weapon_slots_turn_together_in_order() {
+        // 카타나, 오브, 쌍칼, 활. 숫자는 (칸, uid)다.
+        let turned = |before: &[(u8, u32)], from: u8| {
+            let mut items = vec![stack(90, 55, 0, slot::ARMOR), stack(91, 1, 0, slot::BAG)];
+            let weapon = |uid: u32| [7, 43, 13, 37][uid as usize - 1];
+            items.extend(before.iter().map(|&(s, uid)| stack(uid, weapon(uid), 0, s)));
+            let boons = Boons {
+                slots: 7,
+                ..Boons::default()
+            };
+            let mut bag = Bag::restore(items, 100, 30, &boons);
+            assert!(bag.has_spare(from));
+            bag.turn_to(from);
+            assert_eq!((bag.items[0].slot, bag.items[1].slot), (slot::ARMOR, 0));
+            let mut after: Vec<_> = bag.items[2..].iter().map(|s| (s.slot, s.uid)).collect();
+            after.sort_unstable();
+            after
+        };
+        assert_eq!(turned(&[(1, 1), (2, 2)], 2), [(1, 2), (2, 1)]);
+        let four = [(1, 1), (2, 2), (5, 3), (6, 4)];
+        assert_eq!(turned(&four, 2), [(1, 2), (2, 3), (5, 4), (6, 1)]);
+        assert_eq!(turned(&four, 5), [(1, 3), (2, 4), (5, 1), (6, 2)]);
+        assert_eq!(turned(&four, 6), [(1, 4), (2, 1), (5, 2), (6, 3)]);
+        let gaps = [(1, 1), (5, 3), (7, 4)];
+        assert_eq!(turned(&gaps, 5), [(1, 3), (5, 4), (7, 1)]);
+    }
+
+    #[test]
+    fn weapons_in_closed_slots_go_to_the_bag() {
+        let items = |hand: u8| {
+            let worn = [(1, 7, hand), (2, 9, 5), (3, 11, 6), (4, 13, 7), (5, 55, 5)];
+            worn.map(|(uid, item, slot)| stack(uid, item, 0, slot))
+        };
+        let slots = |hand: u8, level: u8, slots: u8| {
+            let boons = Boons {
+                slots,
+                ..Boons::default()
+            };
+            let bag = Bag::restore(items(hand).to_vec(), 9, level, &boons);
+            bag.items.iter().map(|s| s.slot).collect::<Vec<u8>>()
+        };
+        assert_eq!(slots(1, 30, 3), [1, 5, 6, 7, 0]);
+        assert_eq!(slots(1, 30, 1), [1, 5, 0, 0, 0]);
+        assert_eq!(slots(1, 30, 0), [1, 0, 0, 0, 0]);
+        assert_eq!(slots(1, 11, 3), [1, 5, 0, 7, 0], "레벨도 맞아야 한다");
+        // 손이 비었으면 더 센 것이 있어도 칸 번호가 작은 낀 무기를 든다.
+        assert_eq!(slots(0, 30, 3), [0, 1, 6, 7, 0]);
+        assert_eq!(slots(0, 1, 3), [0, 0, 0, 1, 0]);
     }
 
     #[test]

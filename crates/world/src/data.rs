@@ -93,6 +93,11 @@ impl GameData {
         self.skills.get(usize::from(id).checked_sub(1)?)
     }
 
+    /// `weapon`(1~9)의 스킬들.
+    pub fn skills_of(&self, weapon: u8) -> impl Iterator<Item = &Skill> {
+        self.skills.iter().filter(move |s| s.weapon == weapon)
+    }
+
     pub fn item(&self, id: u8) -> Option<&Item> {
         self.items.get(usize::from(id).checked_sub(1)?)
     }

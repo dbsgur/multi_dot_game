@@ -1,6 +1,7 @@
 use protocol::slot;
 use serde::Deserialize;
 
+use super::rebirth::MOST_SLOTS;
 use super::{Check, ensure, read};
 use crate::growth::MAX_LEVEL;
 use crate::player::WEAPON_KINDS;
@@ -9,6 +10,8 @@ const TIERS: u8 = 3;
 /// 단계마다 일반과 고급이 하나씩.
 const PER_TIER: u8 = 2;
 const WEAPON_ITEMS: u8 = WEAPON_KINDS * TIERS * PER_TIER;
+/// 추가 무기 칸의 마지막 번호.
+const LAST_EXTRA: u8 = slot::EXTRA + MOST_SLOTS - 1;
 
 pub(crate) struct Item {
     pub id: u8,
@@ -35,14 +38,20 @@ pub(crate) enum ItemKind {
 }
 
 impl Item {
-    /// `protocol::slot`의 칸에 낄 수 있는지.
+    /// `protocol::slot`의 칸에 낄 수 있는지. 추가 칸이 열려 있는지는
+    /// [`crate::Boons::opens`]로 따로 본다.
     pub fn fits(&self, slot: u8) -> bool {
         match self.kind {
-            ItemKind::Weapon(_) => slot == slot::MAIN || slot == slot::SPARE,
+            ItemKind::Weapon(_) => holds_weapon(slot),
             ItemKind::Armor => slot == slot::ARMOR,
             ItemKind::Accessory => slot == slot::ACCESSORY,
         }
     }
+}
+
+/// 무기를 끼우는 칸인지: 손, 예비, 추가.
+pub(crate) fn holds_weapon(slot: u8) -> bool {
+    matches!(slot, slot::MAIN | slot::SPARE | slot::EXTRA..=LAST_EXTRA)
 }
 
 #[derive(Deserialize)]

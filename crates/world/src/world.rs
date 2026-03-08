@@ -127,7 +127,7 @@ impl World {
             ClientMsg::Chat { text } => self.say(slot, &text),
             ClientMsg::Attack { target } => self.ask_attack(slot, target),
             ClientMsg::Skill { skill, target } => self.ask_skill(slot, skill, target),
-            ClientMsg::Swap { .. } => self.swap(slot),
+            ClientMsg::Swap { slot: from } => self.swap(slot, from),
             ClientMsg::Block { name, on } => self.block(slot, &name, on),
             ClientMsg::Equip { uid, slot: to } => self.answer(slot, |w| w.equip(slot, uid, to)),
             ClientMsg::Unequip { uid } => self.answer(slot, |w| w.unequip(slot, uid)),
@@ -135,7 +135,11 @@ impl World {
             ClientMsg::Sell { uid } => self.answer(slot, |w| w.sell(slot, uid)),
             ClientMsg::Enhance { uid } => self.answer(slot, |w| w.enhance(slot, uid)),
             ClientMsg::UsePotion { kind } => self.answer(slot, |w| w.use_potion(slot, kind)),
-            _ => {}
+            ClientMsg::Rebirth { boon, weapon } => {
+                self.answer(slot, |w| w.rebirth(slot, boon, weapon));
+            }
+            // 나머지를 `_`로 받으면 새 요청을 빠뜨려도 컴파일된다.
+            ClientMsg::Hello { .. } | ClientMsg::Ping { .. } | ClientMsg::Report { .. } => {}
         }
     }
 
@@ -144,8 +148,9 @@ impl World {
         self.tick += 1;
         self.show_landings();
         self.advance_steps();
-        self.update_vitals();
+        // 끝난 약화가 비에 한 번 더 듣지 않게 몬스터의 효과부터 지운다.
         self.update_ailments();
+        self.update_vitals();
         self.run_actions();
         self.run_monsters();
         self.run_boss();

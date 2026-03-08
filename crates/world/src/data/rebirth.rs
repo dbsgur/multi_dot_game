@@ -5,9 +5,9 @@ use super::{ensure, read};
 use crate::TICK_MS;
 
 /// 은혜 없이 한 칸 걷는 데 걸리는 시간.
-pub(crate) const STEP_MS: u16 = 300;
+const STEP_MS: u16 = 300;
 /// 추가 무기 칸은 5~11번뿐이다.
-const MOST_SLOTS: u8 = 7;
+pub(super) const MOST_SLOTS: u8 = 7;
 
 /// 환생하며 고르는 은혜의 세기와 끝.
 #[derive(Deserialize)]

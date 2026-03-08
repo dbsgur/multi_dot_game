@@ -21,7 +21,7 @@ impl Player {
 
 impl World {
     /// 상점과 대장간은 마을 안에만 있다.
-    fn check_in_town(&self, slot: u16) -> Result<(), Refusal> {
+    pub(crate) fn check_in_town(&self, slot: u16) -> Result<(), Refusal> {
         match zone_at(self.player(slot).pos) {
             Zone::Town => Ok(()),
             _ => Err(reject::OUT_OF_RANGE),

@@ -2,6 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::data::monster::Boss;
 
+/// 보스 체력의 끝. 이만큼까지는 체력의 비율을 지키는 계산이 `u64`를 넘지 않는다.
+const MOST_HP: u32 = u32::MAX / 2;
+
 /// 보스와 싸운 사람들. 이름([`crate::entry::name_key`])으로 기억해서 죽거나 다시 접속해도 이어진다.
 /// 보상을 줄 때 난수를 쓰므로 언제나 같은 순서로 꺼내야 한다.
 #[derive(Default)]
@@ -12,6 +15,9 @@ pub(super) struct Fighters {
 struct Fighter {
     /// 참여를 시작한 때의 레벨.
     level: u8,
+    /// 이번 참여 동안 들고 싸운 무기의 공격력 비율(%) 가운데 가장 큰 것. 큰 은혜를 든 무기를
+    /// 나중에 꺼내 몫을 피하지 못하게 하고, 작은 무기로 바꿔도 줄지 않는다.
+    power: u32,
     /// 마지막으로 싸운 틱.
     last_at: u32,
     /// 참여 중인지. 빠져도 점수는 남는다.
@@ -24,20 +30,29 @@ struct Fighter {
 /// 싸워서 달라진 것.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct News {
-    /// 새로 참여했거나 빠졌다가 돌아왔다.
-    pub joined: bool,
+    /// 새로 참여했거나, 빠졌다가 돌아왔거나, 더 큰 은혜를 든 무기를 꺼내 몫이 달라졌다.
+    pub reweighed: bool,
     /// 점수가 올랐으면 새 점수.
     pub points: Option<u8>,
 }
 
 impl Fighters {
     /// `window`번째 구간에 싸웠다. 점수는 구간마다 1점이고 `need`까지만 센다.
-    pub fn fought(&mut self, name: String, level: u8, now: u32, window: u32, need: u8) -> News {
+    /// `power`는 손에 든 무기의 공격력 비율(%).
+    pub fn fought(
+        &mut self,
+        name: String,
+        (level, power): (u8, u32),
+        now: u32,
+        window: u32,
+        need: u8,
+    ) -> News {
         let mut first = false;
         let fighter = self.by_name.entry(name).or_insert_with(|| {
             first = true;
             Fighter {
                 level,
+                power,
                 last_at: now,
                 active: false,
                 points: 0,
@@ -45,16 +60,20 @@ impl Fighters {
             }
         });
         let joined = !fighter.active;
+        let reweighed = joined || power > fighter.power;
         if joined {
             fighter.active = true;
             fighter.level = level;
+        }
+        if reweighed {
+            fighter.power = power;
         }
         fighter.last_at = now;
         let scored = (first || fighter.window != window) && fighter.points < need;
         fighter.window = window;
         fighter.points += u8::from(scored);
         News {
-            joined,
+            reweighed,
             points: scored.then_some(fighter.points),
         }
     }
@@ -69,6 +88,12 @@ impl Fighters {
             }
         }
         dropped
+    }
+
+    /// 한 사람을 바로 뺀다. 점수는 남는다. 참여 중이었으면 `true`.
+    pub fn drop_out(&mut self, name: &str) -> bool {
+        let fighter = self.by_name.get_mut(name);
+        fighter.is_some_and(|fighter| std::mem::take(&mut fighter.active))
     }
 
     pub fn is_active(&self, name: &str) -> bool {
@@ -89,8 +114,12 @@ impl Fighters {
     /// 지금 참여 중인 사람들과 싸울 때 보스의 최대 체력.
     pub fn boss_hp(&self, rules: &Boss) -> u32 {
         let active = self.by_name.values().filter(|fighter| fighter.active);
-        let extra = active.map(|f| rules.hp_per_level_sq * u32::from(f.level).pow(2));
-        rules.hp_base + extra.sum::<u32>()
+        let extra = active.map(|fighter| {
+            let weight = rules.hp_per_level_sq * u32::from(fighter.level).pow(2);
+            u64::from(weight) * u64::from(fighter.power) / 100
+        });
+        let hp = u64::from(rules.hp_base) + extra.sum::<u64>();
+        hp.min(MOST_HP.into()) as u32
     }
 
     /// 점수만 지운다. 싸운 때와 몫은 남겨야 보스의 체력과 처음으로 되돌릴 때가 달라지지 않는다.

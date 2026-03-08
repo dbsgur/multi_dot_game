@@ -51,13 +51,12 @@ impl FocusTrack {
     /// 저장된 상태. 다시 접속하면 구간의 첫 1초는 이미 지난 것으로 본다.
     pub fn restore(saved: Focus, level: u8, boons: &Boons) -> Self {
         let rules = rules();
-        let most = 1 + u32::from(boons.slots);
         Self {
             saved: Focus {
-                counts: saved.counts.map(|count| count.min(rules.bands)),
+                counts: saved.counts.map(|count| count.min(rules.max)),
                 band: match saved.band {
                     band if band > BROKEN || !in_band(rules, level) => NONE,
-                    band if band.count_ones() > most => BROKEN,
+                    band if band.count_ones() > boons.most_focused() => BROKEN,
                     band => band,
                 },
             },
@@ -70,18 +69,20 @@ impl FocusTrack {
         self.saved
     }
 
-    /// `weapon`으로 싸웠다.
-    pub fn fought(&mut self, weapon: u8, level: u8, now: u32) {
+    /// `weapon`으로 싸웠다. `most`는 함께 전념할 수 있는 무기의 수.
+    pub fn fought(&mut self, weapon: u8, level: u8, now: u32, most: u32) {
         if !in_band(rules(), level) || now < self.counted_from {
             return;
         }
-        let band = match self.saved.band {
-            NONE => bit(weapon),
-            // 깨졌으면 모든 무기의 자리가 켜져 있다.
-            band if band & bit(weapon) != 0 => return,
-            _ => BROKEN,
+        let band = self.saved.band;
+        // 깨졌으면 모든 무기의 자리가 켜져 있다.
+        if band & bit(weapon) != 0 {
+            return;
+        }
+        self.saved.band = match band.count_ones() < most {
+            true => band | bit(weapon),
+            false => BROKEN,
         };
-        self.saved.band = band;
         self.changed = true;
     }
 
@@ -94,11 +95,18 @@ impl FocusTrack {
         let band = std::mem::take(&mut self.saved.band);
         if band != BROKEN {
             for (weapon, count) in (1..).zip(&mut self.saved.counts) {
-                *count += u8::from(band & bit(weapon) != 0);
+                let earned = band & bit(weapon) != 0 && *count < rules.max;
+                *count += u8::from(earned);
             }
         }
         self.changed |= band != NONE;
         self.counted_from = now + ticks(rules.grace_ms);
+    }
+
+    /// 환생했다. 쌓인 전념은 남고 이번 구간만 비운다. 달라진 것이 없어도 다시 알린다.
+    pub fn start_over(&mut self) {
+        self.saved.band = NONE;
+        self.changed = true;
     }
 
     /// `weapon`에 쌓인 전념.
@@ -140,7 +148,8 @@ impl World {
         let player = self.player_mut(slot);
         player.cooldowns.calm_at = now + CALM_TICKS;
         let weapon = player.bag.weapon().id;
-        player.focus.fought(weapon, player.level, now);
+        let most = player.boons.most_focused();
+        player.focus.fought(weapon, player.level, now, most);
     }
 }
 
@@ -162,7 +171,7 @@ mod tests {
         for level in levels {
             let start = u32::from(level) * 100;
             for &weapon in weapons {
-                track.fought(weapon, level, start + 50);
+                track.fought(weapon, level, start + 50, 1);
             }
             track.level_up(level + 1, start + 99);
         }
@@ -188,7 +197,7 @@ mod tests {
         band(&mut track, 29..30, &[GLAIVE]);
         assert_eq!(track.count(GLAIVE), 2);
 
-        track.fought(KATANA, 30, 100_000);
+        track.fought(KATANA, 30, 100_000, 1);
         assert_eq!(track.saved().band, NONE, "30레벨에는 구간이 없다");
     }
 
@@ -196,9 +205,9 @@ mod tests {
     fn a_second_weapon_breaks_only_that_band() {
         let mut track = fresh();
         band(&mut track, 5..9, &[GLAIVE]);
-        track.fought(KATANA, 9, 1000);
+        track.fought(KATANA, 9, 1000, 1);
         assert_eq!(track.saved().band, BROKEN);
-        track.fought(GLAIVE, 9, 1001);
+        track.fought(GLAIVE, 9, 1001, 1);
         assert_eq!(track.saved().band, BROKEN, "되돌릴 수 없다");
         track.level_up(10, 1002);
         assert_eq!(track.saved(), Focus::default());
@@ -211,15 +220,15 @@ mod tests {
         for level in [5, 10, 20] {
             let mut track = fresh();
             track.level_up(level, 100);
-            track.fought(KATANA, level, 109);
+            track.fought(KATANA, level, 109, 1);
             assert_eq!(track.saved().band, NONE);
-            track.fought(GLAIVE, level, 110);
+            track.fought(GLAIVE, level, 110, 1);
             assert_eq!(track.saved().band, bit(GLAIVE));
         }
         // 구간 중간의 레벨업은 세는 것을 멈추지 않는다.
         let mut track = fresh();
         track.level_up(7, 100);
-        track.fought(GLAIVE, 7, 100);
+        track.fought(GLAIVE, 7, 100, 1);
         assert_eq!(track.saved().band, bit(GLAIVE));
     }
 
@@ -246,7 +255,7 @@ mod tests {
         assert_eq!(
             odd(BROKEN, 15, 0),
             Focus {
-                counts: [3; 9],
+                counts: [6; 9],
                 band: BROKEN
             }
         );

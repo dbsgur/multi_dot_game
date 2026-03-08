@@ -4,7 +4,7 @@ mod client;
 
 use std::collections::HashMap;
 
-pub use client::{Client, Effects, Seen};
+pub use client::{Client, Effects, Life, Seen};
 use protocol::{ClientMsg, ItemStack, ServerMsg, slot};
 
 use super::*;
@@ -18,6 +18,14 @@ use crate::status::Lasting;
 /// 무기의 종류. 한 칸 앞 하나만 때리는 무기와 멀리서 쏘는 무기다.
 pub const KATANA: u8 = 2;
 pub const STAFF: u8 = 6;
+
+/// `weapon`의 스킬 아홉 가운데 아무거나. 필살기는 다른 스킬과 번호가 떨어져 있다.
+pub fn random_skill(rng: &mut Rng, weapon: u8) -> u8 {
+    match rng.below(9) as u8 {
+        8 => 72 + weapon,
+        order => (weapon - 1) * 8 + order + 1,
+    }
+}
 
 /// 풀밭만 있는 맵과 WebSocket 클라이언트들.
 pub struct Sim {
@@ -161,8 +169,18 @@ impl Sim {
         msgs
     }
 
+    /// 예비 무기를 손에 든다.
     pub fn swap(&mut self, id: u16) {
-        self.world.handle(id, ClientMsg::Swap { slot: slot::SPARE });
+        self.swap_to(id, slot::SPARE);
+    }
+
+    /// 무기 칸 `slot`의 무기를 손에 든다.
+    pub fn swap_to(&mut self, id: u16, slot: u8) {
+        self.world.handle(id, ClientMsg::Swap { slot });
+    }
+
+    pub fn rebirth(&mut self, id: u16, boon: u8, weapon: u8) {
+        self.world.handle(id, ClientMsg::Rebirth { boon, weapon });
     }
 
     pub fn block(&mut self, id: u16, name: &str, on: bool) {
@@ -225,6 +243,28 @@ impl Sim {
         ids.sort_unstable();
         ids
     }
+}
+
+/// 장비에 대해 언제나 맞아야 하는 것.
+pub fn check_gear(player: &Player) {
+    let items = player.bag.items();
+    for (i, stack) in items.iter().enumerate() {
+        let item = GameData::load().item(stack.item).unwrap();
+        let fits = item.fits(stack.slot) && player.boons.opens(stack.slot);
+        assert!(stack.slot == slot::BAG || (fits && item.level <= player.level));
+        assert!(stack.uid < player.bag.next_uid());
+        for other in &items[..i] {
+            assert_ne!(other.uid, stack.uid, "번호가 겹침");
+            assert!(
+                stack.slot == slot::BAG || stack.slot != other.slot,
+                "한 칸에 둘"
+            );
+        }
+    }
+    assert_eq!(
+        player.stats,
+        crate::stats::Stats::of(player.level, &player.bag, &player.boons)
+    );
 }
 
 /// 메시지에 담긴 거절 이유들.

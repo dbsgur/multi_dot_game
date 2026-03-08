@@ -21,7 +21,8 @@ pub(crate) struct Casting {
 }
 
 impl World {
-    /// 효과의 `value`에 곱할 배율. 오브와 염주는 손에 든 무기가 좋을수록 버프와 치유가 세진다.
+    /// 효과의 `value`에 곱할 배율. 오브와 염주는 손에 든 무기가 좋을수록 버프와 치유가 세지고,
+    /// 공격력 은혜도 그 무기의 공격력에 똑같이 듣는다.
     pub(crate) fn effect_scale(&self, slot: u16) -> f64 {
         let player = self.player(slot);
         let (weapon, hand) = (player.bag.weapon(), player.bag.hand());
@@ -33,7 +34,9 @@ impl World {
             .data
             .item(hand.item)
             .expect("the bag holds known items");
-        focus + self.data.weapons.support_per_atk * f64::from(item.stats(hand.plus).atk)
+        let atk = f64::from(item.stats(hand.plus).atk);
+        let boon = f64::from(player.boons.power_percent(weapon.id)) / 100.0;
+        focus + self.data.weapons.support_per_atk * atk * boon
     }
 
     /// 사람에게 이로운 효과를 일으킨다.

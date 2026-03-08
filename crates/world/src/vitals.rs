@@ -1,7 +1,7 @@
 use protocol::{ServerMsg, hit_kind};
 
 use crate::TICKS_PER_SEC;
-use crate::data::skill::EffectKind;
+use crate::data::skill::EffectKind::{Rain, Shield};
 use crate::data::{ceil, floor};
 use crate::events::{Audience, Who};
 use crate::map::{Zone, zone_at};
@@ -63,7 +63,7 @@ impl Player {
 }
 
 impl World {
-    /// 회복과 부활.
+    /// 회복과 부활, 그리고 부른 사람을 따라다니는 비.
     pub(crate) fn update_vitals(&mut self) {
         let now = self.tick;
         for slot in 0..self.players.len() as u16 {
@@ -78,12 +78,24 @@ impl World {
             }
             let before = (player.hp, player.hp_pct());
             player.regenerate(now);
-            for regen in player.statuses.advance(now) {
-                let gained = floor(f64::from(player.stats.max_hp) * regen.value);
+            // 마을에서는 싸울 수 없으므로 들어서자마자 비가 그친다.
+            let dried = zone_at(player.pos) == Zone::Town && player.statuses.remove(Rain);
+            let dried = dried.then(|| ended(player.id, Rain));
+            let mut rain = None;
+            for effect in player.statuses.advance(now) {
+                if effect.kind == Rain {
+                    rain = Some(effect);
+                    continue;
+                }
+                let gained = floor(f64::from(player.stats.max_hp) * effect.value);
                 let room = player.stats.max_hp - player.hp;
                 player.hp += gained.min(room.into()) as u16;
             }
             self.show_recovery(slot, slot, before);
+            self.tell_status(Who::Player(slot), dried);
+            if let Some(rain) = rain {
+                self.pour(slot, rain);
+            }
         }
     }
 
@@ -110,8 +122,9 @@ impl World {
     /// 피해를 줄인 다음 보호막이 막고, 남은 만큼 체력이 깎인다.
     pub(crate) fn hurt_player(&mut self, monster: u16, slot: u16, atk: u16) {
         let by_boss = monster == self.boss.slot;
-        if by_boss {
-            self.fight_boss(slot);
+        if by_boss && self.in_arena(slot) {
+            let weapon = self.player(slot).bag.weapon().id;
+            self.fight_boss(slot, weapon);
         }
         let now = self.tick;
         let id = self.player(slot).id;
@@ -150,7 +163,7 @@ impl World {
             msg,
         );
         if shield_broke {
-            let msg = ended(id, EffectKind::Shield);
+            let msg = ended(id, Shield);
             self.tell_status(Who::Player(slot), Some(msg));
         }
         if died {

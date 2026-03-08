@@ -18,9 +18,18 @@ pub struct Seen {
     pub monster: Option<u8>,
     /// 손에 든 무기의 장비 번호. 몬스터면 0.
     pub weapon: u8,
+    pub life: Life,
     pub statuses: Effects,
     /// 마지막으로 위치를 적용한 틱.
     tick: u32,
+}
+
+/// 사람의 이름표와 걸음에 보이는 것. 몬스터면 모두 0이다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Life {
+    pub level: u8,
+    pub rebirths: u16,
+    pub step_ms: u16,
 }
 
 /// 걸린 효과마다 (백분율, 끝나는 틱). 열쇠는 `protocol::status`이고, 다 된 것도 남아 있다.
@@ -38,6 +47,8 @@ pub struct Client {
     pub items: Vec<ItemStack>,
     /// (무기마다 쌓인 전념, 이번 구간)
     pub focus: (Vec<u8>, u16),
+    /// 마지막으로 받은 `Boons`.
+    pub boons: Option<ServerMsg>,
     pub blocked: Vec<String>,
     pub statuses: Effects,
     pub others: HashMap<u16, Seen>,
@@ -71,6 +82,32 @@ impl Client {
             }
             ServerMsg::Inventory { ref items } => self.items.clone_from(items),
             ServerMsg::Focus { ref counts, band } => self.focus = (counts.clone(), band),
+            ServerMsg::Boons { .. } => self.boons = Some(msg.clone()),
+            ServerMsg::Reborn {
+                id,
+                rebirths,
+                step_ms,
+            } => {
+                if let Some(seen) = self.others.get_mut(&id) {
+                    assert_eq!(seen.life.level, 30, "30레벨이 아닌데 환생함");
+                    assert!(!seen.dead, "쓰러진 사람이 환생함");
+                    seen.life = Life {
+                        level: 1,
+                        rebirths,
+                        step_ms,
+                    };
+                } else {
+                    assert_eq!(id, self.id, "모르는 번호의 환생");
+                }
+            }
+            ServerMsg::LevelUp { id, level } => {
+                if let Some(seen) = self.others.get_mut(&id) {
+                    assert!(level > seen.life.level);
+                    seen.life.level = level;
+                } else {
+                    assert_eq!(id, self.id, "모르는 번호의 레벨");
+                }
+            }
             ServerMsg::Blocked { ref names } => self.blocked.clone_from(names),
             ServerMsg::Weapon { id, item } => {
                 if let Some(seen) = self.others.get_mut(&id) {
@@ -85,14 +122,22 @@ impl Client {
                 x,
                 y,
                 dir,
+                level,
                 hp_pct,
                 weapon,
                 flags,
+                rebirths,
+                step_ms,
                 ..
             } => {
                 let dead = flags & player_flag::DEAD != 0;
                 assert_eq!(dead, hp_pct == 0);
-                self.enter(id, tick, Pos::new(x, y), dir, hp_pct, Err(weapon));
+                let life = Life {
+                    level,
+                    rebirths,
+                    step_ms,
+                };
+                self.enter(id, tick, Pos::new(x, y), dir, hp_pct, Err((weapon, life)));
             }
             ServerMsg::EnterMonster {
                 id,
@@ -185,15 +230,25 @@ impl Client {
         }
     }
 
-    /// `look`은 몬스터의 종류나, 플레이어가 손에 든 무기.
-    fn enter(&mut self, id: u16, tick: u32, pos: Pos, dir: u8, hp_pct: u8, look: Result<u8, u8>) {
+    /// `look`은 몬스터의 종류나, 플레이어가 손에 든 무기와 이름표에 보이는 것.
+    fn enter(
+        &mut self,
+        id: u16,
+        tick: u32,
+        pos: Pos,
+        dir: u8,
+        hp_pct: u8,
+        look: Result<u8, (u8, Life)>,
+    ) {
+        let (weapon, life) = look.err().unwrap_or_default();
         let seen = Seen {
             pos,
             dir,
             hp_pct,
             dead: hp_pct == 0,
             monster: look.ok(),
-            weapon: look.err().unwrap_or(0),
+            weapon,
+            life,
             statuses: Effects::new(),
             tick,
         };
@@ -232,6 +287,7 @@ fn check_order(msgs: &[ServerMsg]) {
                 | ServerMsg::Stats { .. }
                 | ServerMsg::Inventory { .. }
                 | ServerMsg::Focus { .. }
+                | ServerMsg::Boons { .. }
                 | ServerMsg::Blocked { .. }
                 | ServerMsg::Cooldown { .. }
                 | ServerMsg::Boss { .. }
@@ -253,22 +309,24 @@ fn check_order(msgs: &[ServerMsg]) {
     let ranks: Vec<u8> = msgs[greeted..]
         .iter()
         .filter_map(|msg| match msg {
-            ServerMsg::Weapon { .. } => Some(0),
+            ServerMsg::Reborn { .. } => Some(0),
+            ServerMsg::Weapon { .. } => Some(1),
             ServerMsg::SkillFx { .. } | ServerMsg::Slam { .. } | ServerMsg::Teleport { .. } => {
-                Some(1)
+                Some(2)
             }
-            ServerMsg::Hit { .. } => Some(2),
+            ServerMsg::Hit { .. } => Some(3),
             ServerMsg::Status { id, .. } if entered.contains(id) => None,
-            ServerMsg::Status { .. } => Some(3),
-            ServerMsg::Death { .. } => Some(4),
-            ServerMsg::Reward { .. } => Some(5),
-            ServerMsg::LevelUp { .. } => Some(6),
+            ServerMsg::Status { .. } => Some(4),
+            ServerMsg::Death { .. } => Some(5),
+            ServerMsg::Reward { .. } => Some(6),
+            ServerMsg::LevelUp { .. } => Some(7),
             ServerMsg::Inventory { .. } => Some(INVENTORY),
             ServerMsg::Loot { .. } | ServerMsg::AutoSold { .. } | ServerMsg::Enhanced { .. } => {
                 Some(9)
             }
-            ServerMsg::Focus { .. } | ServerMsg::Boss { .. } | ServerMsg::BossPoints { .. } => {
-                Some(10)
+            ServerMsg::Focus { .. } => Some(10),
+            ServerMsg::Boons { .. } | ServerMsg::Boss { .. } | ServerMsg::BossPoints { .. } => {
+                Some(11)
             }
             ServerMsg::Stats { .. } => Some(STATS),
             _ => None,
@@ -282,4 +340,4 @@ fn check_order(msgs: &[ServerMsg]) {
 }
 
 const INVENTORY: u8 = 8;
-const STATS: u8 = 11;
+const STATS: u8 = 12;

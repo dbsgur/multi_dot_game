@@ -122,6 +122,17 @@ impl Cooldowns {
 /// `reject`의 이유.
 pub(crate) type Refusal = u8;
 
+/// 몬스터를 때리는 한 대.
+#[derive(Clone, Copy)]
+pub(crate) struct Blow {
+    /// 때린 무기의 종류. 비는 부른 무기의 것이라 손에 든 것과 다를 수 있다.
+    pub weapon: u8,
+    /// 방어력을 빼기 전의 공격력.
+    pub power: u32,
+    /// `hit_kind`.
+    pub kind: u8,
+}
+
 impl World {
     /// 기본 공격 요청. 다음 틱에 걸음을 처리한 뒤 판정한다.
     pub(crate) fn ask_attack(&mut self, slot: u16, target: u16) {
@@ -176,14 +187,19 @@ impl World {
         let now = self.tick;
         self.check_outside_town(slot)?;
         let player = self.player(slot);
-        let (weapon, atk) = (player.bag.weapon(), u32::from(player.atk()));
+        let weapon = player.bag.weapon();
+        let blow = Blow {
+            weapon: weapon.id,
+            power: player.atk().into(),
+            kind: hit_kind::NORMAL,
+        };
         let interval = player.statuses.attack_ticks(weapon.attack_ticks);
         let monster = self.aim(slot, target, weapon.range)?;
 
         self.player_mut(slot).cooldowns.attack_at = now + interval;
         self.face(slot, self.monsters.all[usize::from(monster)].pos);
         self.fought(slot);
-        self.hurt_monster(slot, monster, atk, hit_kind::NORMAL);
+        self.hurt_monster(slot, monster, blow);
         Ok(())
     }
 
@@ -231,16 +247,15 @@ impl World {
         }
     }
 
-    /// `power`(방어력을 빼기 전의 공격력)로 몬스터를 때린다. `kind`는 `hit_kind`.
-    /// 실제로 깎은 체력을 돌려준다.
-    pub(crate) fn hurt_monster(&mut self, slot: u16, target: u16, power: u32, kind: u8) -> u32 {
+    /// 몬스터를 때린다. 실제로 깎은 체력을 돌려준다.
+    pub(crate) fn hurt_monster(&mut self, slot: u16, target: u16, blow: Blow) -> u32 {
         if target == self.boss.slot {
-            self.fight_boss(slot);
+            self.fight_boss(slot, blow.weapon);
         }
         let monster = &self.monsters.all[usize::from(target)];
         let def = monster.statuses.def(self.data.monsters[monster.kind].def);
-        let amount = power.saturating_sub(def.into()).max(1);
-        self.wound(slot, target, amount, kind)
+        let amount = blow.power.saturating_sub(def.into()).max(1);
+        self.wound(slot, target, amount, blow.kind)
     }
 
     /// 방어력과 상관없이 `amount`만큼 다치게 한다. 실제로 깎은 체력을 돌려준다.

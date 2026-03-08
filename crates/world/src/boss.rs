@@ -184,22 +184,22 @@ impl World {
         }
     }
 
-    /// `slot`이 보스를 때리거나, 보스에게 맞거나, 함께 싸우는 사람을 도왔다. 제단에서 멀리 있으면
-    /// 세지 않는다. 새로 참여하면 보스의 체력이 늘어나므로 피해를 넣기 전에 부른다.
-    pub(crate) fn fight_boss(&mut self, slot: u16) {
+    /// `slot`이 `weapon`으로 보스를 때리거나, 그것을 들고 제단 근처에서 맞거나 도왔다.
+    /// 새로 참여하거나 더 센 무기를 꺼내면 보스의 체력이 늘어나므로 피해를 넣기 전에 부른다.
+    /// 화면 전체를 때리는 스킬은 멀리서도 닿으므로 때리는 것은 어디서든 센다. 세지 않으면 멀리서
+    /// 여럿이 때려 둔 보스가, 싸우러 온 사람이 보상을 받기도 전에 쓰러진다.
+    pub(crate) fn fight_boss(&mut self, slot: u16, weapon: u8) {
         let (now, rules) = (self.tick, &self.data.boss);
         let Some(since) = self.boss.since else {
             return;
         };
-        if !self.in_arena(slot) {
-            return;
-        }
         let player = self.player(slot);
-        let (key, level) = (name_key(&player.name), player.level);
+        let power = player.boons.power_percent(weapon);
+        let (key, weight) = (name_key(&player.name), (player.level, power));
         let window = (now - since) / rules.reward_window_ticks;
         let need = rules.reward_min_windows;
-        let news = self.boss.fighters.fought(key, level, now, window, need);
-        if news.joined {
+        let news = self.boss.fighters.fought(key, weight, now, window, need);
+        if news.reweighed {
             self.resize_boss();
         }
         if let Some(points) = news.points {
@@ -208,8 +208,17 @@ impl World {
         }
     }
 
-    /// `by`가 `to`에게 도움 표시를 붙였다. 보스에게 붙이거나, 제단 근처에서 참여 중인 다른 사람에게
-    /// 붙인 것만 함께 싸운 것이다.
+    /// `slot`이 환생했다. 그 사람의 몫을 바로 뺀다. 점수는 남고, 다시 싸우면 1레벨로 참여한다.
+    pub(crate) fn boss_forgets_weight(&mut self, slot: u16) {
+        let key = name_key(&self.player(slot).name);
+        // 보스가 없으면 최대 체력이 0일 수 있어 비율을 셈할 수 없다.
+        if self.boss.since.is_some() && self.boss.fighters.drop_out(&key) {
+            self.resize_boss();
+        }
+    }
+
+    /// `by`가 `to`에게 도움 표시를 붙였다. 제단 근처에서, 보스에게 붙이거나 역시 제단 근처에서
+    /// 참여 중인 다른 사람에게 붙인 것만 함께 싸운 것이다.
     pub(crate) fn boss_helped(&mut self, by: u16, to: Who) {
         let counts = match to {
             Who::Monster(target) => target == self.boss.slot,
@@ -220,13 +229,14 @@ impl World {
                     && self.boss.fighters.is_active(&name_key(name))
             }
         };
-        if counts {
-            self.fight_boss(by);
+        if counts && self.in_arena(by) {
+            let weapon = self.player(by).bag.weapon().id;
+            self.fight_boss(by, weapon);
         }
     }
 
     /// 제단에서 함께 싸우는 것으로 치는 거리 안에 있는지.
-    fn in_arena(&self, slot: u16) -> bool {
+    pub(crate) fn in_arena(&self, slot: u16) -> bool {
         let rules = &self.data.boss;
         self.player(slot).pos.distance(rules.altar()) <= rules.arena_radius
     }

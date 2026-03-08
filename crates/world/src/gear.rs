@@ -31,16 +31,20 @@ impl World {
         let player = self.player(slot);
         let stack = player.bag.get(uid).ok_or(reject::NOT_FOUND)?;
         let gear = self.data.item(stack.item).ok_or(reject::NOT_FOUND)?;
-        if !gear.fits(to) {
+        if !gear.fits(to) || !player.boons.opens(to) {
             return Err(reject::NOT_FOUND);
         }
         if stack.slot == to {
             return Ok(());
         }
-        if stack.slot != slot::BAG {
-            // 이미 낀 것이 갈 수 있는 다른 칸은 반대쪽 손뿐이다. `Q`로 바꾸는 것과 같다.
-            self.swap(slot);
-            return Ok(());
+        // 이미 낀 무기는 손과 다른 칸 사이에서만 옮기고, 그 칸을 골라 바꾸는 것과 같다.
+        match (stack.slot, to) {
+            (slot::BAG, _) => {}
+            (slot::MAIN, other) | (other, slot::MAIN) => {
+                self.swap(slot, other);
+                return Ok(());
+            }
+            _ => return Err(reject::NOT_FOUND),
         }
         if player.level < gear.level {
             return Err(reject::LEVEL_TOO_LOW);

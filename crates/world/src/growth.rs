@@ -29,7 +29,7 @@ impl Player {
         if self.level == before {
             return false;
         }
-        self.stats = Stats::of(self.level, &self.bag);
+        self.stats = Stats::of(self.level, &self.bag, &self.boons);
         // 죽어 있을 때 오른 레벨은 부활하면서 채운다.
         if !self.is_dead() {
             self.fill();
