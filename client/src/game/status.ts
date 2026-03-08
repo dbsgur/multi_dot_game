@@ -30,6 +30,7 @@ const INFO: Readonly<Record<keyof typeof StatusKind, readonly [name: string, goo
   shield: ['보호막', true],
   reflect: ['피해 반사', true],
   regen: ['지속 회복', true],
+  rain: ['독의 비', true],
 };
 
 const KEYS = new Map(

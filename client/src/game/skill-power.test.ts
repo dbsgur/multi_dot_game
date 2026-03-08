@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { powerOfSkill } from '../ui/skill-card';
-import { ITEMS, SKILLS, powerOf } from './data';
+import { ITEMS, SKILLS, WEAPONS, powerOf } from './data';
 import { percentOf, percentText, supportOf } from './gear';
 import { ATTACK, HELD, SKILL_NUMBERS } from './server-numbers';
 import { type Caster, blowOf, overTimeOf, ratioOf } from './skill-power';
@@ -19,8 +19,8 @@ function casterOf(weapon: number, focus: number): Caster {
 }
 
 describe('지금 내 값', () => {
-  it('스킬 72개를 전념 0~3으로 쓴 피해와 효과가 서버와 똑같다', () => {
-    expect(SKILL_NUMBERS).toHaveLength(SKILLS.size);
+  it('필살기를 뺀 스킬 72개를 전념 0~3으로 쓴 피해와 효과가 서버와 똑같다', () => {
+    expect(SKILL_NUMBERS).toHaveLength(SKILLS.size - WEAPONS.length);
     for (const [index, rows] of SKILL_NUMBERS.entries()) {
       const skill = SKILLS.get(index + 1)!;
       for (const [focus, [damage, ...effects]] of rows.entries()) {

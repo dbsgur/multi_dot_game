@@ -31,6 +31,10 @@ export interface Skill {
   hits: number;
   power: number;
   effects: SkillEffect[];
+  /** 쓰면 내 체력이 최대 체력의 이만큼으로 떨어진다. */
+  hp_left?: number;
+  /** 이 시간 동안 1초마다 다시 때린다. */
+  lasts_ms?: number;
   desc: string;
 }
 
@@ -94,7 +98,7 @@ export function kindOf(item: number): number {
   return ITEMS.get(item)?.weapon ?? 1;
 }
 
-/** 숫자 키 1~8의 순서대로. */
+/** 숫자 키 1~9의 순서대로. 아홉째가 필살기다. */
 export function skillsOf(kind: number): readonly Skill[] {
   return SKILLS_BY_WEAPON.get(weaponOf(kind).id)!;
 }

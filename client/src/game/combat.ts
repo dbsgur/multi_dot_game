@@ -136,7 +136,7 @@ export class Combat {
     return { type: 'Attack', target: target.id };
   }
 
-  /** `slot`은 숫자 키의 순서(0~7). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
+  /** `slot`은 숫자 키의 순서(0~8). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
   skill(slot: number, now: number): Order | null {
     const { self, stats, focus } = this.world;
     const { swapping } = this;

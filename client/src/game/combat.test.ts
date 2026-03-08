@@ -276,7 +276,8 @@ describe('스킬', () => {
     // 4번 키는 전념 1로 여는 스킬이다.
     expect(combat.skill(3, 2000)).toEqual(cast(Staff, 3, 20));
     expect(skillsOf(Staff)[3]!.unlock).toBe('focus1');
-    expect(combat.skill(8, 3000)).toBeNull();
+    expect(combat.skill(8, 3000)).toEqual(refused(Refusal.SkillLocked));
+    expect(combat.skill(9, 3000)).toBeNull();
   });
 
   it('쓰고 나면 0.7초 동안 다른 스킬과 기본 공격을 모두 쉰다', () => {

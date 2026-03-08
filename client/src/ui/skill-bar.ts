@@ -19,12 +19,12 @@ import { drawIcon } from './icon';
 import { type CardText, SkillCard, factsOf, lockSentence, powerOfSkill } from './skill-card';
 import { Slot } from './slot';
 
-const SKILL_SLOTS = 8;
+const SKILL_SLOTS = 9;
 
 export interface SkillBarActions {
   /** 공격 단추를 누르고 있는 동안. */
   holdAttack(held: boolean): void;
-  /** `slot`은 숫자 키의 순서(0~7). */
+  /** `slot`은 숫자 키의 순서(0~8). */
   skill(slot: number): void;
   swap(): void;
   /** 0은 체력 물약, 1은 마력 물약. */

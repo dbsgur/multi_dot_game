@@ -285,6 +285,16 @@ export const SHOWS: Readonly<Record<string, Show>> = {
     },
     ally: ['heal'],
   },
+
+  glaive_ultimate: {},
+  katana_ultimate: {},
+  twin_ultimate: {},
+  great_ultimate: {},
+  guard_ultimate: {},
+  staff_ultimate: {},
+  bow_ultimate: {},
+  orb_ultimate: {},
+  beads_ultimate: {},
 };
 
 /** 기본 공격이 날아가는 무기. 나머지는 붙어서 때린다. */

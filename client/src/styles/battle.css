@@ -14,7 +14,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 544px;
+  width: 588px;
 }
 
 .deck-notes {
@@ -63,6 +63,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 12px;
+  max-width: 100%;
 }
 
 .focus-line {
@@ -385,11 +386,11 @@
 }
 
 .chat {
-  width: min(380px, calc(50% - 284px));
+  width: min(380px, calc(50% - 306px));
 }
 
 /* 채팅창이 너무 좁아지기 시작하는 너비. 칸을 오른쪽으로 민다. */
-@media (max-width: 1080px) {
+@media (max-width: 1130px) {
   .deck {
     left: auto;
     right: 0;
@@ -397,7 +398,7 @@
   }
 
   .chat {
-    width: calc(100% - 556px);
+    width: calc(100% - 600px);
   }
 
   /* 오른쪽 아래에 뜨는 알림이 칸을 가리지 않게 위로 올리고, 안내는 왼쪽으로 비킨다. */
@@ -426,18 +427,20 @@
     order: -1;
   }
 
+  /* 가장 좁은 화면에서는 칸이 조금씩 줄어 아홉이 한 줄에 들어간다. */
   .slots.skills {
     flex-basis: 100%;
+    min-width: 0;
     justify-content: center;
   }
 
   .slots.arms {
     margin-right: auto;
-    margin-left: calc(50% - 172px);
+    margin-left: max(0px, 50% - 196px);
   }
 
   .slots.potions {
-    margin-right: calc(50% - 172px);
+    margin-right: max(0px, 50% - 196px);
   }
 
   .chat {

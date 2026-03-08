@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ITEMS, SKILLS, WEAPONS, isUnlocked, kindOf, powerOf, skillsOf, unlockOf } from './data';
+import { FOCUS, ITEMS, SKILLS, WEAPONS, isUnlocked, kindOf, powerOf, skillsOf, unlockOf } from './data';
 import { SHOWS } from './skill-show';
 
 const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === key)!;
 
 describe('무기와 스킬', () => {
-  it('무기마다 스킬이 여덟 개고, 숫자 키 순서가 열리는 순서와 같다', () => {
+  it('무기마다 스킬 여덟 개와 필살기가 있고, 숫자 키 순서가 열리는 순서와 같다', () => {
     for (const { id } of WEAPONS) {
       expect(skillsOf(id).map(({ unlock }) => unlock)).toEqual([
-        'base', 'base', 'level1', 'focus1', 'level2', 'focus2', 'level3', 'focus3',
+        'base', 'base', 'level1', 'focus1', 'level2', 'focus2', 'level3', 'focus3', 'focus6',
       ]);
     }
   });
@@ -21,6 +21,9 @@ describe('무기와 스킬', () => {
     const open = (level: number, focus: number) =>
       skills.filter((skill) => isUnlocked(skill, level, focus)).length;
     expect([open(1, 0), open(9, 0), open(10, 1), open(20, 1), open(30, 3)]).toEqual([2, 2, 4, 5, 8]);
+    // 넷째와 다섯째 전념은 스킬을 열지 않고, 여섯째는 필살기를 연다.
+    expect([open(1, 3), open(1, 5), open(1, 6)]).toEqual([5, 5, 6]);
+    expect(isUnlocked(skills[8]!, 30, FOCUS.max - 1)).toBe(false);
   });
 
   it('무기 item의 번호로 종류를 안다', () => {

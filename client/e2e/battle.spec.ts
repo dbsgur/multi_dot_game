@@ -29,7 +29,7 @@ test.beforeEach(({ server }) => {
 });
 
 for (const { id, name, range } of WEAPONS) {
-  test(`${name}: 스킬 여덟 개가 숫자 키 순서대로 나간다`, async ({ browser, server }) => {
+  test(`${name}: 스킬 여덟 개가 숫자 키 순서대로 나가고, 아홉째 필살기는 잠겨 있다`, async ({ browser, server }) => {
     server.newcomer.level = 30;
     server.newcomer.focus = { counts: WEAPONS.map(() => 3), band: FocusBand.None };
     const page = await open(browser, server);
@@ -38,7 +38,8 @@ for (const { id, name, range } of WEAPONS) {
     const foe = server.addMonster(GOBLIN, FIELD.x + Math.min(range, 3), FIELD.y);
     server.foes.get(foe)!.hp = 1e6;
     await start(page, '나그네', name);
-    const skills = skillsOf(id);
+    const skills = skillsOf(id).slice(0, 8);
+    const ultimate = skillsOf(id)[8]!;
     for (const [i, skill] of skills.entries()) {
       server.setMember('나그네', { hp: 200, mp: 100 });
       await page.keyboard.press(`Digit${i + 1}`);
@@ -47,6 +48,9 @@ for (const { id, name, range } of WEAPONS) {
         /재사용 대기 중$/,
       );
     }
+    await expect(page.getByRole('button', { name: new RegExp(`^${ultimate.name}, .*잠김`) })).toBeVisible();
+    await page.keyboard.press('Digit9');
+    await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
     expect(sent(server, 'Skill').map((msg) => msg.type === 'Skill' && msg.skill)).toEqual(
       skills.map((skill) => skill.id),
     );
@@ -373,7 +377,7 @@ for (const [width, height] of [[1024, 640], [1280, 720]] as const) {
 
 test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 넘지 않는다', async ({ browser, server }) => {
   server.newcomer.level = 30;
-  for (const width of [360, 390, 700, 960, 1280, 1920]) {
+  for (const width of [360, 390, 700, 801, 960, 1131, 1280, 1920]) {
     const page = await open(browser, server, { viewport: { width, height: width < 700 ? 844 : 720 } });
     await start(page, `폭${width}`, '오브');
     const boxes = await page.evaluate(() =>
@@ -394,6 +398,22 @@ test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 �
       ),
     );
     expect(overlaps).toEqual([]);
+    const slots = await page.locator('.skill-bar .slot').evaluateAll((all) =>
+      all.map((slot) => {
+        const { left, right, top, bottom } = slot.getBoundingClientRect();
+        return { left, right, top, bottom };
+      }),
+    );
+    expect(slots).toHaveLength(13);
+    const [bar] = boxes.filter(({ name }) => name === '.skill-bar');
+    for (const [i, a] of slots.entries()) {
+      expect(a.left, `${width} ${i}번째 칸`).toBeGreaterThanOrEqual(bar!.left);
+      expect(a.right, `${width} ${i}번째 칸`).toBeLessThanOrEqual(bar!.right);
+      const covered = slots.slice(i + 1).filter(
+        (b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+      );
+      expect(covered, `${width} ${i}번째 칸`).toEqual([]);
+    }
     await page.context().close();
   }
 });

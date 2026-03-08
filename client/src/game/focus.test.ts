@@ -72,10 +72,10 @@ describe('열 수 없는 칸', () => {
     const locks = (level: number, state: ReturnType<typeof focus>) =>
       skillsOf(Orb).map((skill) => lockText(skill, state, level));
     expect(locks(1, focus())).toEqual([
-      null, null, '10레벨', '전념 1번', '20레벨', '전념 2번', '30레벨', '전념 3번',
+      null, null, '10레벨', '전념 1번', '20레벨', '전념 2번', '30레벨', '전념 3번', '열 수 없음',
     ]);
     expect(locks(20, focus(FocusBand.None, { [Orb]: 1 }))).toEqual([
-      null, null, null, null, null, '전념 2번', '30레벨', '열 수 없음',
+      null, null, null, null, null, '전념 2번', '30레벨', '열 수 없음', '열 수 없음',
     ]);
   });
 });

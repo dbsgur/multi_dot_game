@@ -31,8 +31,8 @@ const STOPPED_TEXT = '공격을 멈췄습니다. `Space`를 다시 누르면 싸
 /** 닿지 않아 쓰지 못했을 때 사거리를 보여 주는 시간. */
 const REACH_MS = 1200;
 
-/** `Digit1`이나 `Numpad1`부터 여덟까지. 스킬 칸의 순서와 같다. */
-const SKILL_CODE = /^(?:Digit|Numpad)([1-8])$/;
+/** `Digit1`이나 `Numpad1`부터 아홉까지. 스킬 칸의 순서와 같다. */
+const SKILL_CODE = /^(?:Digit|Numpad)([1-9])$/;
 const TOO_FAR: ReadonlySet<number> = new Set([
   Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
 ]);
