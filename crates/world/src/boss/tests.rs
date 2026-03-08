@@ -3,11 +3,13 @@ mod crowd;
 mod fuzz;
 mod points;
 mod prize;
+mod rebirth;
 mod skills;
 
 use protocol::{channel, reject};
 
 use super::*;
+use crate::combat::Blow;
 use crate::data::GameData;
 use crate::map::{MAP_SIZE, Map, Pos, Zone, zone_at};
 use crate::monster::{Monster, can_stand};
@@ -74,8 +76,12 @@ fn put(sim: &mut Sim, id: u16, x: u8, y: u8) {
 /// `id`가 방어력을 빼기 전 공격력 `power`로 보스를 때린다.
 fn hit(sim: &mut Sim, id: u16, power: u32) {
     let (slot, target) = (slot_of(sim, id), sim.world.boss.slot);
-    sim.world
-        .hurt_monster(slot, target, power, hit_kind::NORMAL);
+    let blow = Blow {
+        weapon: sim.player(id).bag.weapon().id,
+        power,
+        kind: hit_kind::NORMAL,
+    };
+    sim.world.hurt_monster(slot, target, blow);
 }
 
 /// `id`가 보스를 쓰러뜨린다.

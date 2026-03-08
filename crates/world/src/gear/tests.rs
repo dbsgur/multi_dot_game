@@ -151,6 +151,106 @@ fn the_weapon_in_hand_cannot_be_taken_off() {
     assert_eq!(places(&mut sim, id)[0], (1, slot::MAIN));
 }
 
+/// 추가 칸이 둘 열린 10레벨. 장비는 (장비 번호, 칸)이고 uid는 1부터다.
+fn with_extra_slots(items: &[(u8, u8)]) -> (Sim, u16) {
+    let (mut sim, id) = wearing(items);
+    let mut save = sim.leave(id);
+    save.boons.slots = 2;
+    for (stack, &(_, slot)) in save.items.iter_mut().zip(items) {
+        stack.slot = slot;
+    }
+    let id = sim.join(save);
+    sim.advance();
+    (sim, id)
+}
+
+#[test]
+fn open_extra_slots_hold_any_weapon_but_add_no_strength() {
+    let (extra, next) = (slot::EXTRA, slot::EXTRA + 1);
+    let (mut sim, id) = with_extra_slots(&[
+        (GLAIVE, slot::MAIN),
+        (KATANA, slot::BAG),
+        (KATANA, slot::BAG),
+        (BRONZE_KATANA, slot::BAG),
+        (ROBE, slot::BAG),
+    ]);
+    let stats = sim.player(id).stats;
+    // 닫힌 칸, 없는 칸, 무기가 아닌 것, 아직 못 드는 것.
+    for (msg, code) in [
+        (equip(2, next + 1), reject::NOT_FOUND),
+        (equip(2, 12), reject::NOT_FOUND),
+        (equip(5, extra), reject::NOT_FOUND),
+        (equip(4, extra), reject::LEVEL_TOO_LOW),
+    ] {
+        assert_eq!(refusals(&sim.ask(id, msg.clone())), [code], "{msg:?}");
+    }
+    // 같은 종류를 둘 끼워도 된다.
+    sim.ask(id, equip(2, extra));
+    sim.ask(id, equip(3, next));
+    assert_eq!(places(&mut sim, id)[1..3], [(2, extra), (3, next)]);
+    assert_eq!(sim.player(id).stats, stats);
+
+    let save = sim.leave(id);
+    let id = sim.join(save.clone());
+    assert_eq!(sim.world.save(id).unwrap().items, save.items);
+
+    sim.ask(id, Unequip { uid: 2 });
+    assert_eq!(places(&mut sim, id)[1], (2, slot::BAG));
+    stuff(&mut sim, id);
+    assert_eq!(
+        refusals(&sim.ask(id, Unequip { uid: 3 })),
+        [reject::INVENTORY_FULL]
+    );
+}
+
+#[test]
+fn extra_slots_wait_for_the_end_of_a_fight_too() {
+    let extra = slot::EXTRA;
+    let (mut sim, id) = with_extra_slots(&[
+        (GLAIVE, slot::MAIN),
+        (KATANA, slot::BAG),
+        (WAND, slot::EXTRA + 1),
+    ]);
+    let target = sim.monster(0).id;
+    sim.attack(id, target);
+    sim.advance();
+    for msg in [equip(2, extra), Unequip { uid: 3 }] {
+        assert_eq!(refusals(&sim.ask(id, msg)), [reject::IN_COMBAT]);
+    }
+    // 손에 드는 것은 싸우는 중에도 된다.
+    sim.ask(id, equip(3, slot::MAIN));
+    let turned = [(1, slot::EXTRA + 1), (2, slot::BAG), (3, slot::MAIN)];
+    assert_eq!(places(&mut sim, id), turned);
+}
+
+#[test]
+fn worn_weapons_move_only_to_and_from_the_hand() {
+    let (extra, next) = (slot::EXTRA, slot::EXTRA + 1);
+    let (mut sim, id) =
+        with_extra_slots(&[(GLAIVE, slot::MAIN), (KATANA, slot::SPARE), (WAND, extra)]);
+    let before = places(&mut sim, id);
+    for msg in [
+        equip(2, extra),
+        equip(3, slot::SPARE),
+        equip(3, next),
+        equip(3, next + 1),
+    ] {
+        assert_eq!(refusals(&sim.ask(id, msg)), [reject::NOT_FOUND]);
+    }
+    assert!(sim.ask(id, equip(3, extra)).is_empty(), "이미 꼈다");
+    assert_eq!(
+        refusals(&sim.ask(id, equip(1, next))),
+        [reject::NO_SPARE],
+        "빈 칸으로는 손의 무기를 옮길 수 없다"
+    );
+    assert_eq!(places(&mut sim, id), before);
+
+    // 손의 무기를 5번 칸으로 옮기는 것은 5번 칸의 무기를 드는 것과 같다.
+    sim.ask(id, equip(1, extra));
+    let turned = [(1, slot::SPARE), (2, extra), (3, slot::MAIN)];
+    assert_eq!(places(&mut sim, id), turned);
+}
+
 #[test]
 fn a_full_bag_stops_taking_off_but_not_trading_places() {
     let (mut sim, id) = wearing(&[

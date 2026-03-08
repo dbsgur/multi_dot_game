@@ -69,7 +69,7 @@ fn a_newcomer_and_a_blow_in_one_tick_are_told_once() {
     hit(&mut sim, id, 1);
     assert_eq!(boss(&sim).hp_pct(), 52);
     let slot = slot_of(&sim, newcomer);
-    sim.world.fight_boss(slot);
+    sim.world.fight_boss(slot, KATANA);
     assert_eq!(boss(&sim).hp_pct(), 53);
     sim.advance();
     let last = summary(&sim);

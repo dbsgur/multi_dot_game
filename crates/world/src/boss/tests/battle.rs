@@ -244,7 +244,7 @@ fn everyone_around_the_altar_is_warned_once_even_out_of_its_sight() {
     for _ in 0..10 * SLAM_EVERY {
         hit(&mut sim, tank, 100);
         let slot = slot_of(&sim, north);
-        sim.world.fight_boss(slot);
+        sim.world.fight_boss(slot, KATANA);
         sim.advance();
         let elapsed = sim.world.tick - since;
         let due = (elapsed + WARNING).is_multiple_of(SLAM_EVERY);
@@ -272,7 +272,7 @@ fn a_bystander_next_to_the_farthest_fighter_is_warned_of_every_blow() {
     let (mut warned, mut struck) = (Vec::new(), Vec::new());
     for _ in 0..10 * SLAM_EVERY {
         let by = slot_of(&sim, fighter);
-        sim.world.fight_boss(by);
+        sim.world.fight_boss(by, KATANA);
         sim.advance();
         let now = sim.world.tick;
         for mark in slams(sim.last(bystander)) {

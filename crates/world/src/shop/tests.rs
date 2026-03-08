@@ -267,7 +267,7 @@ fn success_comes_as_often_as_promised() {
             save.items[0].plus = plus;
             let player = sim.world.player_mut(slot);
             player.gold = 1000;
-            player.bag = crate::bag::Bag::restore(save.items, save.next_uid, 30);
+            player.bag = crate::bag::Bag::restore(save.items, save.next_uid, 30, &save.boons);
             sim.world.enhance(slot, 1).unwrap();
             wins += u32::from(sim.world.player(slot).bag.hand().plus > plus);
         }

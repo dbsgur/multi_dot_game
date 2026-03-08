@@ -1,13 +1,17 @@
-use protocol::hit_kind;
+use protocol::{ItemStack, hit_kind, slot};
 
 use super::*;
+use crate::Boons;
+use crate::map::Pos;
+use crate::player::CharacterSave;
 use crate::world::testing::{Sim, hits, refusals};
 
 const FOX: u8 = 7;
-/// 나무 언월도와 서리 대방패, 버들 지팡이.
+/// 나무 언월도와 서리 대방패, 버들 지팡이, 버들 활.
 const GLAIVE: u8 = 1;
 const SHIELD: u8 = 23;
 const STAFF_ITEM: u8 = 31;
+const BOW_ITEM: u8 = 37;
 
 /// 30레벨. 언월도를 들고 `spare`를 예비로 꼈다.
 fn carrying(spare: u8) -> (Sim, u16) {
@@ -15,6 +19,36 @@ fn carrying(spare: u8) -> (Sim, u16) {
     sim.hold_monsters();
     let gear = [(GLAIVE, slot::MAIN), (spare, slot::SPARE)];
     let id = sim.join_with("가", 30, &gear, 90, 90);
+    sim.advance_by(5);
+    (sim, id)
+}
+
+/// 손에 언월도, 예비에 대방패, 5번과 6번 칸에 지팡이와 활을 낀 사람. 추가 칸은 셋이 열려 있다.
+fn four_weapons() -> (Sim, u16) {
+    let mut sim = Sim::with_monsters(&[(FOX, 91, 90)]);
+    sim.hold_monsters();
+    let gear = [
+        (GLAIVE, slot::MAIN),
+        (SHIELD, slot::SPARE),
+        (STAFF_ITEM, slot::EXTRA),
+        (BOW_ITEM, slot::EXTRA + 1),
+    ];
+    let items = gear.iter().zip(1..).map(|(&(item, slot), uid)| ItemStack {
+        uid,
+        item,
+        plus: 0,
+        slot,
+    });
+    let id = sim.join(CharacterSave {
+        level: 30,
+        pos: Some(Pos::new(90, 90)),
+        items: items.collect(),
+        boons: Boons {
+            slots: 3,
+            ..Boons::default()
+        },
+        ..CharacterSave::new_guest("가".into(), 1)
+    });
     sim.advance_by(5);
     (sim, id)
 }
@@ -92,6 +126,42 @@ fn nothing_happens_without_a_spare_or_while_dead() {
     sim.swap(id);
     assert!(sim.tick(id).is_empty());
     assert_eq!(hand(&mut sim, id), GLAIVE);
+}
+
+#[test]
+fn the_next_weapon_comes_in_turn_and_all_come_around() {
+    let (mut sim, id) = four_weapons();
+    let mut held = Vec::new();
+    for _ in 0..5 {
+        sim.swap(id);
+        let weapon = hand(&mut sim, id);
+        held.push(weapon);
+        let msgs = sim.tick(id);
+        assert!(msgs.contains(&ServerMsg::Weapon { id, item: weapon }));
+        assert!(msgs.contains(&ServerMsg::Cooldown { skill: 0, ms: 1500 }));
+        sim.advance_by(14);
+    }
+    assert_eq!(held, [SHIELD, STAFF_ITEM, BOW_ITEM, GLAIVE, SHIELD]);
+    // 고른 칸의 것을 바로 들 수도 있다.
+    sim.swap_to(id, slot::EXTRA + 1);
+    assert_eq!(hand(&mut sim, id), GLAIVE);
+}
+
+#[test]
+fn only_a_filled_weapon_slot_can_be_chosen() {
+    let (mut sim, id) = four_weapons();
+    let before = sim.world.save(id);
+    // 빈 칸과 닫힌 칸, 무기 칸이 아닌 것, 없는 칸.
+    for from in [0, 1, 3, 4, 7, 8, 11, 12, 255] {
+        sim.swap_to(id, from);
+        assert_eq!(refusals(&sim.tick(id)), [reject::NO_SPARE], "{from}번 칸");
+    }
+    assert_eq!(sim.world.save(id), before);
+    sim.swap_to(id, slot::EXTRA);
+    sim.swap_to(id, 0);
+    sim.swap_to(id, slot::EXTRA);
+    let codes = refusals(&sim.tick(id));
+    assert_eq!(codes, [reject::NO_SPARE, reject::COOLDOWN]);
 }
 
 #[test]

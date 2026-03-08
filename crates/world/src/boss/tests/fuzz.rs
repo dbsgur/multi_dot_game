@@ -1,21 +1,24 @@
 use std::collections::HashMap;
 
+use protocol::{ItemStack, boon, slot};
+
 use super::*;
 use crate::player::{CharacterSave, WEAPON_KINDS};
 use crate::rng::Rng;
+use crate::world::testing::random_skill;
 
 /// 아무나 들어오고, 나가고, 싸우고, 도와도 보스에 대해 언제나 맞아야 하는 것들.
 #[test]
 fn random_fights_never_break_the_rules() {
-    let mut fallen = 0;
-    for seed in 0..3 {
-        fallen += fight(seed);
-    }
+    let (fallen, ultimates) = (0..3)
+        .map(fight)
+        .fold((0, 0), |all, one| (all.0 + one.0, all.1 + one.1));
     assert!(fallen > 10, "쓰러진 보스 {fallen}");
+    assert!(ultimates > 50, "필살기 {ultimates}");
 }
 
-/// 쓰러진 보스의 수를 돌려준다.
-fn fight(seed: u64) -> usize {
+/// (쓰러진 보스, 나간 필살기)의 수를 돌려준다.
+fn fight(seed: u64) -> (usize, usize) {
     let mut rng = Rng::new(seed);
     let mut sim = Sim::new();
     let rules = &GameData::load().boss;
@@ -29,10 +32,17 @@ fn fight(seed: u64) -> usize {
     let mut online: Vec<u16> = Vec::new();
     let mut offline: Vec<CharacterSave> = (0..40)
         .map(|i| CharacterSave {
-            level: 1 + rng.below(30) as u8,
+            level: match rng.below(4) {
+                0 => 30,
+                _ => 1 + rng.below(30) as u8,
+            },
             focus: crate::Focus {
-                counts: [rng.below(4) as u8; 9],
+                counts: [rng.below(10).min(6) as u8; 9],
                 band: 0,
+            },
+            boons: crate::Boons {
+                powers: std::array::from_fn(|_| rng.below(30) as u16),
+                ..crate::Boons::default()
             },
             ..CharacterSave::new_guest(
                 format!("p{i}"),
@@ -40,9 +50,21 @@ fn fight(seed: u64) -> usize {
             )
         })
         .collect();
+    for save in &mut offline {
+        // 공격력 은혜가 다른 무기로 바꿔 가며 싸운다.
+        let other = GameData::load().starter(1 + rng.below(9) as u8).id;
+        save.items.push(ItemStack {
+            uid: 2,
+            item: other,
+            plus: 0,
+            slot: slot::SPARE,
+        });
+        save.next_uid = 3;
+    }
+    let mut rebirths = 0;
     // 화면이 아는 점수. 보스가 없어지면 잊는다.
     let mut shown: HashMap<u16, u8> = HashMap::new();
-    let mut fallen = 0;
+    let (mut fallen, mut ultimates) = (0, 0);
     summon(&mut sim);
 
     for round in 0..2000 {
@@ -60,7 +82,7 @@ fn fight(seed: u64) -> usize {
             offline.push(sim.leave(id));
         }
         // 봇들만으로는 오래 걸리므로 가끔 크게 다치게 한다.
-        if sim.world.boss.since.is_some() && rng.below(60) == 0 && !online.is_empty() {
+        if sim.world.boss.since.is_some() && rng.below(40) == 0 && !online.is_empty() {
             let id = online[rng.below(online.len())];
             hit(&mut sim, id, 60_000);
         }
@@ -75,15 +97,24 @@ fn fight(seed: u64) -> usize {
                 let (x, y) = (near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng));
                 put(&mut sim, id, x, y);
             }
-            match rng.below(8) {
+            if sim.player(id).level == 30 && rng.below(200) == 0 {
+                // 마을에 가서 환생하고 다음 틱에 돌아온다.
+                let weapon = sim.player(id).bag.weapon().id;
+                put(&mut sim, id, 128, 128);
+                sim.rebirth(id, boon::POWER, weapon);
+                assert_eq!(sim.player(id).level, 1);
+                rebirths += 1;
+            }
+            match rng.below(9) {
                 0..2 => sim.step(id, round as u16, rng.below(4) as u8),
                 2..5 => sim.attack(id, target),
                 5 => {
                     let weapon = sim.player(id).bag.weapon().id;
-                    let skill = (weapon - 1) * 8 + rng.below(8) as u8 + 1;
+                    let skill = random_skill(&mut rng, weapon);
                     let friend = online[rng.below(online.len())];
                     sim.skill(id, skill, [target, friend][rng.below(2)]);
                 }
+                6 => sim.swap(id),
                 _ => {}
             }
         }
@@ -97,6 +128,9 @@ fn fight(seed: u64) -> usize {
                         state: boss_state::WAITING,
                         ..
                     } => drop(shown.remove(&id)),
+                    ServerMsg::SkillFx { src, skill, .. } if src == id && skill > 72 => {
+                        ultimates += 1;
+                    }
                     _ => {}
                 }
             }
@@ -125,5 +159,6 @@ fn fight(seed: u64) -> usize {
             }
         }
     }
-    fallen
+    assert!(rebirths > 0);
+    (fallen, ultimates)
 }

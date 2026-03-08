@@ -95,6 +95,49 @@ fn boons_beyond_their_end_are_cut_when_joining() {
 }
 
 #[test]
+fn more_slots_and_focus_than_the_boons_allow_are_put_right() {
+    let stacks = [slot::MAIN, slot::EXTRA, slot::EXTRA + 1].into_iter();
+    let items: Vec<_> = stacks
+        .zip(1..)
+        .map(|(slot, uid)| ItemStack {
+            uid,
+            item: 7,
+            plus: 0,
+            slot,
+        })
+        .collect();
+    let mut sim = Sim::new();
+    for (slots, left, band) in [
+        (0, [slot::MAIN, slot::BAG, slot::BAG], 511),
+        (1, [slot::MAIN, slot::EXTRA, slot::BAG], 130),
+        (2, [slot::MAIN, slot::EXTRA, slot::EXTRA + 1], 130),
+    ] {
+        let id = sim.join(CharacterSave {
+            level: 12,
+            items: items.clone(),
+            next_uid: 4,
+            focus: Focus {
+                counts: [7; 9],
+                band: 130,
+            },
+            boons: Boons {
+                slots,
+                ..Boons::default()
+            },
+            ..CharacterSave::new_guest("가".into(), 2)
+        });
+        let save = sim.leave(id);
+        let worn: Vec<u8> = save.items.iter().map(|stack| stack.slot).collect();
+        assert_eq!(worn, left, "무기 칸 {slots}번");
+        let focus = Focus {
+            counts: [6; 9],
+            band,
+        };
+        assert_eq!(save.focus, focus);
+    }
+}
+
+#[test]
 fn the_first_frame_greets_in_the_agreed_order() {
     let mut sim = Sim::new();
     let save = CharacterSave {
@@ -130,6 +173,7 @@ fn the_first_frame_greets_in_the_agreed_order() {
                 ServerMsg::Stats { .. },
                 ServerMsg::Inventory { .. },
                 ServerMsg::Focus { .. },
+                ServerMsg::Boons { .. },
                 ServerMsg::Blocked { names },
                 ServerMsg::Cooldown {
                     skill: 0,

@@ -70,7 +70,6 @@ fn onlookers_and_far_away_helpers_do_not_make_it_tougher() {
 
     help(&mut sim, outside, Some(fighter));
     help(&mut sim, outside, None);
-    hit(&mut sim, outside, 100);
     help(&mut sim, in_town, Some(fighter));
     help(&mut sim, fighter, Some(fighter));
     help(&mut sim, watcher, Some(watcher));
@@ -123,7 +122,7 @@ fn the_share_of_health_left_is_kept_as_people_come_and_go() {
         sim.world
             .boss
             .fighters
-            .fought("p0".into(), 30, sim.world.tick, 0, 6);
+            .fought("p0".into(), (30, 100), sim.world.tick, 0, 6);
         sim.advance();
         let left = sim.world.tick - since;
         match left {
@@ -196,13 +195,19 @@ fn points_outlive_a_break_but_the_weight_returns_with_the_fighter() {
     let mut sim = arena();
     let steady = sim.join_as("가", KATANA, 30, 190, 236);
     let tourist = sim.join_as("나", KATANA, 20, EDGE.0, EDGE.1);
-    sim.world.boss.fighters.fought("가".into(), 30, 0, 0, 6);
+    sim.world
+        .boss
+        .fighters
+        .fought("가".into(), (30, 100), 0, 0, 6);
     hit(&mut sim, tourist, 1);
     assert_eq!(boss(&sim).max_hp, max_hp(&[30, 20]));
     put(&mut sim, tourist, 190, 236);
     for _ in 0..ACTIVE + 10 {
         let now = sim.world.tick;
-        sim.world.boss.fighters.fought("가".into(), 30, now, 0, 6);
+        sim.world
+            .boss
+            .fighters
+            .fought("가".into(), (30, 100), now, 0, 6);
         sim.advance();
     }
     assert_eq!(boss(&sim).max_hp, max_hp(&[30]));

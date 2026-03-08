@@ -1,0 +1,258 @@
+//! 은혜의 계산. 브라우저와 부하 봇도 같은 답을 내야 한다.
+
+use protocol::status;
+
+use super::*;
+use crate::data::skill::EffectKind;
+use crate::data::ticks;
+use crate::focus::Focus;
+use crate::stats::Stats;
+use crate::status::Lasting;
+use crate::world::testing::{effects, hits};
+
+const FOX: u8 = 7;
+/// 카타나의 여덟 스킬은 9~16번이다.
+const DRAW: u8 = 9;
+/// 오브의 고양.
+const INSPIRE: u8 = 57;
+
+/// `level`인 사람이 `items`를 끼고 `power`번 고른 카타나의 공격력.
+fn atk(level: u8, items: &[(u8, u8, u8)], power: u16) -> u16 {
+    let boons = chosen(KATANA, 0, power);
+    let mut sim = Sim::new();
+    let save = CharacterSave {
+        level,
+        ..elder(items, boons)
+    };
+    let id = sim.join(save);
+    let player = sim.player(id);
+    let bare = Stats::of(level, &player.bag, &Boons::default());
+    let now = player.stats;
+    assert_eq!(
+        (now.max_hp, now.max_mp, now.def),
+        (bare.max_hp, bare.max_mp, bare.def),
+        "공격력만 오른다"
+    );
+    now.atk
+}
+
+#[test]
+fn power_multiplies_the_whole_attack_and_rounds_down() {
+    let wood = [(7, 0, slot::MAIN)];
+    let storm = [(12, 6, slot::MAIN), (65, 0, slot::ACCESSORY)];
+    let times = [0, 1, 2, 10, 30];
+    assert_eq!(times.map(|n| atk(1, &wood, n)), [15, 16, 18, 30, 60]);
+    assert_eq!(times.map(|n| atk(30, &storm, n)), [142, 156, 170, 284, 568]);
+    let last = [4604, 4605, 4606, 4607, u16::MAX];
+    assert_eq!(
+        last.map(|n| atk(30, &storm, n)),
+        [65_518, 65_533, 65_535, 65_535, 65_535]
+    );
+    // 다른 무기를 들면 듣지 않는다.
+    assert_eq!(
+        atk(1, &[(1, 0, slot::MAIN)], 30),
+        atk(1, &[(1, 0, slot::MAIN)], 0)
+    );
+}
+
+#[test]
+fn the_boon_follows_the_weapon_in_hand() {
+    let mut sim = Sim::new();
+    let gear = [(7, 0, slot::MAIN), (1, 0, slot::SPARE)];
+    let id = sim.join(CharacterSave {
+        level: 1,
+        ..elder(&gear, chosen(KATANA, 0, 10))
+    });
+    sim.advance();
+    assert_eq!(sim.player(id).stats.atk, 30);
+    sim.swap(id);
+    assert_eq!(sim.player(id).stats.atk, 14, "언월도에는 고르지 않았다");
+}
+
+#[test]
+fn blows_never_wrap_around() {
+    let mut sim = Sim::with_monsters(&[(FOX, 91, 90)]);
+    sim.hold_monsters();
+    let id = sim.join(CharacterSave {
+        pos: Some(Pos::new(90, 90)),
+        ..elder(&[(12, 10, slot::MAIN)], chosen(KATANA, 0, u16::MAX))
+    });
+    sim.advance_by(5);
+    let fox = &mut sim.world.monsters.all[0];
+    (fox.hp, fox.max_hp) = (1_000_000, 1_000_000);
+    let now = sim.world.tick;
+    let buff = Lasting::new(EffectKind::AtkUp, 0.75, 0, id, now, 1000);
+    sim.player(id).statuses.put(buff, id, now);
+    assert_eq!(sim.player(id).atk(), u16::MAX);
+    let fox = sim.monster(0).id;
+    sim.attack(id, fox);
+    let blow = hits(&sim.tick(id))[0].2;
+    let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
+    assert_eq!(blow, u16::MAX - def);
+    sim.advance_by(10);
+    sim.skill(id, DRAW, fox);
+    assert_eq!(hits(&sim.tick(id))[0].2, u16::MAX);
+}
+
+#[test]
+fn an_orb_shares_its_boon_through_its_buffs() {
+    let mut sim = Sim::new();
+    for (power, percent) in [(0, 39), (1, 40), (2, 41), (10, 49), (u16::MAX, 75)] {
+        let mut save = elder(&[(48, 8, slot::MAIN)], chosen(ORB, 0, power));
+        save.focus.counts[index_of(ORB)] = 3;
+        let id = sim.join(save);
+        sim.advance();
+        let scale = sim.world.effect_scale(sim.world.slot(id).unwrap());
+        if power <= 10 {
+            assert!((0.2 * scale - f64::from(percent) / 100.0).abs() < 1e-9);
+        }
+        let msgs = sim.cast(id, INSPIRE, 0);
+        let told = effects(&msgs)
+            .into_iter()
+            .find(|e| e.1 == status::ATK_UP)
+            .unwrap();
+        assert_eq!(told.2, percent, "{power}번");
+        sim.leave(id);
+    }
+}
+
+#[test]
+fn only_the_weapons_that_help_others_scale_effects_with_power() {
+    // 공격력이 3인 버들 염주와, 배율이 전념으로만 정해지는 카타나.
+    for (weapon, item, scales) in [(BEADS, 49, [1.03, 1.06]), (KATANA, 7, [1.0, 1.0])] {
+        let mut sim = Sim::new();
+        for (power, expected) in [0, 10].into_iter().zip(scales) {
+            let id = sim.join(elder(&[(item, 0, slot::MAIN)], chosen(weapon, 0, power)));
+            let scale = sim.world.effect_scale(sim.world.slot(id).unwrap());
+            assert!((scale - expected).abs() < 1e-9, "무기 {weapon}: {scale}");
+            sim.leave(id);
+        }
+    }
+}
+
+fn skills_of(weapon: u8) -> Vec<&'static Skill> {
+    GameData::load().skills_of(weapon).collect()
+}
+
+/// `times`번 고른 `weapon`의 스킬마다 재사용(ms). 필살기는 맨 뒤다.
+fn cooldowns(weapon: u8, times: u8) -> Vec<u32> {
+    let boons = chosen(weapon, times, 0);
+    let skills = skills_of(weapon);
+    skills
+        .iter()
+        .map(|skill| boons.cooldown_ms(skill))
+        .collect()
+}
+
+#[test]
+fn cooldowns_shrink_a_second_at_a_time_down_to_half() {
+    for (times, seconds) in [
+        (0, [4., 6., 8., 11., 22., 16., 11., 28., 180.]),
+        (1, [3., 5., 7., 10., 21., 15., 10., 27., 179.]),
+        (2, [2., 4., 6., 9., 20., 14., 9., 26., 178.]),
+        (14, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 166.]),
+        (90, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 90.]),
+        (255, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 90.]),
+    ] {
+        let ms = seconds.map(|second: f64| (second * 1000.0) as u32);
+        assert_eq!(cooldowns(KATANA, times), ms, "{times}번");
+    }
+    let shrunk = (1..=14).map(|times| {
+        let (before, now) = (cooldowns(KATANA, times - 1), cooldowns(KATANA, times));
+        let both = before[..8].iter().zip(&now[..8]);
+        both.filter(|(before, now)| now < before).count()
+    });
+    let expected = [8, 8, 7, 6, 5, 5, 3, 3, 2, 2, 2, 1, 1, 1];
+    assert_eq!(shrunk.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_cooldown_can_be_chosen_while_any_skill_still_shrinks() {
+    let most = |weapon: u8| {
+        let mut boons = Boons::default();
+        while let Ok(next) = boons.with_one_more(boon::COOLDOWN, weapon) {
+            boons = next;
+        }
+        boons.cooldowns[index_of(weapon)]
+    };
+    let all: Vec<u8> = (1..=WEAPON_KINDS).map(most).collect();
+    assert_eq!(all, [90, 90, 90, 90, 90, 60, 60, 90, 60]);
+    let common = |weapon: u8| {
+        let shrinks = |times: &u8| {
+            let (before, now) = (cooldowns(weapon, times - 1), cooldowns(weapon, *times));
+            before[..8] != now[..8]
+        };
+        (1..=255).filter(shrinks).max().unwrap()
+    };
+    let all: Vec<u8> = (1..=WEAPON_KINDS).map(common).collect();
+    assert_eq!(all, [14, 14, 14, 15, 14, 14, 14, 16, 15]);
+}
+
+#[test]
+fn the_other_boons_end_where_the_table_says() {
+    let count = |boon: u8, weapon: u8| {
+        let mut boons = Boons::default();
+        let mut times = 0u32;
+        while let Ok(next) = boons.with_one_more(boon, weapon) {
+            (boons, times) = (next, times + 1);
+            assert_eq!(u32::from(boons.rebirths()), times);
+            if times == 1000 {
+                break;
+            }
+        }
+        times
+    };
+    assert_eq!((count(boon::SLOT, 0), count(boon::SPEED, 0)), (7, 2));
+    assert_eq!(count(boon::POWER, KATANA), 1000, "공격력은 끝이 없다");
+    let full = chosen(KATANA, 0, u16::MAX);
+    assert_eq!(full.with_one_more(boon::POWER, KATANA), Ok(full));
+    let more = full.with_one_more(boon::POWER, GLAIVE).unwrap();
+    assert_eq!(more.rebirths(), u16::MAX, "횟수는 넘치지 않는다");
+    let steps = [0, 1, 2].map(|speed| {
+        let boons = Boons {
+            speed,
+            ..Boons::default()
+        };
+        boons.step_ms()
+    });
+    assert_eq!(steps, [300, 200, 150]);
+}
+
+#[test]
+fn the_cooldown_that_is_told_is_the_one_that_is_kept() {
+    let kinds = [(KATANA, 7), (BOW, 37), (ORB, 43)].into_iter();
+    let cases = kinds.flat_map(|kind| [0, 1, 2, 7, 14, 90].map(|times| (kind, times)));
+    for ((weapon, item), times) in cases {
+        for skill in skills_of(weapon) {
+            let mut sim = Sim::with_monsters(&[(FOX, 91, 90)]);
+            sim.hold_monsters();
+            let id = sim.join(CharacterSave {
+                pos: Some(Pos::new(90, 90)),
+                focus: Focus {
+                    counts: [6; 9],
+                    band: 0,
+                },
+                ..elder(&[(item, 0, slot::MAIN)], chosen(weapon, times, 0))
+            });
+            sim.advance_by(5);
+            let fox = sim.monster(0).id;
+            let mut used = Vec::new();
+            for tick in 0..=ticks(skill.cooldown_ms) {
+                sim.player(id).mp = skill.mp;
+                sim.world.monsters.all[0].hp = 10_000;
+                sim.skill(id, skill.id, fox);
+                let told = sim.tick(id).into_iter().find_map(|msg| match msg {
+                    ServerMsg::Cooldown { skill, ms } => Some((skill, ms)),
+                    _ => None,
+                });
+                used.extend(told.map(|told| (tick, told)));
+                if used.len() == 2 {
+                    break;
+                }
+            }
+            let ms = chosen(weapon, times, 0).cooldown_ms(skill);
+            let told = (skill.id, ms);
+            assert_eq!(used, [(0, told), (ms / 100, told)], "{times}번");
+        }
+    }
+}

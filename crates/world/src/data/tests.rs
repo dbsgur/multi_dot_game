@@ -101,9 +101,9 @@ fn gear_fits_only_its_own_slots() {
     let data = GameData::load();
     let slots = |id: u8| {
         let item = data.item(id).unwrap();
-        (0..=5).filter(|&s| item.fits(s)).collect::<Vec<u8>>()
+        (0..=255).filter(|&s| item.fits(s)).collect::<Vec<u8>>()
     };
-    assert_eq!(slots(1), [slot::MAIN, slot::SPARE]);
+    assert_eq!(slots(1), [1, 2, 5, 6, 7, 8, 9, 10, 11]);
     assert_eq!(slots(55), [slot::ARMOR]);
     assert_eq!(slots(61), [slot::ACCESSORY]);
 }

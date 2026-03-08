@@ -11,7 +11,7 @@ fn earn(sim: &mut Sim, id: u16, points: u8) {
     let (name, level) = (name_key(&player.name), player.level);
     for window in 0..points {
         let fighters = &mut sim.world.boss.fighters;
-        fighters.fought(name.clone(), level, now, u32::from(window), 6);
+        fighters.fought(name.clone(), (level, 100), now, u32::from(window), 6);
     }
 }
 

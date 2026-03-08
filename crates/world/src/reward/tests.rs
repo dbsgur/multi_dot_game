@@ -270,7 +270,10 @@ fn a_big_reward_can_raise_several_levels() {
     assert!(msgs.contains(&ServerMsg::LevelUp { id, level: 3 }));
     let player = sim.player(id);
     assert_eq!((player.level, player.exp, player.gold), (3, 7, 5));
-    assert_eq!(player.stats, crate::stats::Stats::of(3, &player.bag));
+    assert_eq!(
+        player.stats,
+        crate::stats::Stats::of(3, &player.bag, &player.boons)
+    );
     assert_eq!(player.hp, player.stats.max_hp, "체력과 마력을 모두 채운다");
     assert_eq!(player.mp, player.stats.max_mp);
     let ServerMsg::Stats { exp, exp_need, .. } = msgs[msgs.len() - 1] else {
