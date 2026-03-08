@@ -59,7 +59,7 @@ pub struct Bot<'a> {
     step_at: u32,
     rest_until: u32,
     /// 스킬마다, 다시 쓸 수 있는 때. `order` 순서.
-    ready_at: [u32; 8],
+    ready_at: [u32; 9],
     drink_at: [u32; 2],
     /// 때릴 수 없다고 거절당한 몬스터와, 다시 노려도 되는 때.
     avoid: Option<(u16, u32)>,
@@ -86,7 +86,7 @@ impl<'a> Bot<'a> {
             seq: 0,
             step_at: 0,
             rest_until: 0,
-            ready_at: [0; 8],
+            ready_at: [0; 9],
             drink_at: [0; 2],
             avoid: None,
             rolls: seed,

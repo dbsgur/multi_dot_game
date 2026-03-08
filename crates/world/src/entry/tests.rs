@@ -175,6 +175,27 @@ fn signing_up_and_becoming_an_operator_are_saved() {
 }
 
 #[test]
+fn a_cooldown_of_three_minutes_outlasts_leaving() {
+    const RAIN: u8 = 80;
+    const THREE_MINUTES: u32 = 1800;
+    let mut sim = Sim::new();
+    let id = sim.join_at("가", 90, 90);
+    // 오래전에 나간 사람을 잊는 틱에 나가면 가장 일찍 잊힌다.
+    sim.advance_by(REMEMBER_TICKS);
+    let now = sim.world.tick;
+    let cooldowns = &mut sim.player(id).cooldowns;
+    cooldowns.start(RAIN, now, now + THREE_MINUTES);
+    let save = sim.leave(id);
+    sim.advance_by(THREE_MINUTES - 10);
+    let id = sim.join(save);
+    let left = ServerMsg::Cooldown {
+        skill: RAIN,
+        ms: 900,
+    };
+    assert!(sim.tick(id).contains(&left));
+}
+
+#[test]
 fn a_reused_name_does_not_wait_for_what_the_last_owner_did() {
     let mut sim = Sim::new();
     let speak = |sim: &mut Sim, id| {

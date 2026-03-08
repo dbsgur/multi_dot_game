@@ -22,7 +22,7 @@ fn skill_of(id: u8) -> &'static Skill {
     GameData::load().skill(id).unwrap()
 }
 
-/// 모든 스킬이 열린 사람.
+/// 필살기를 뺀 모든 스킬이 열린 사람.
 fn master(name: &str, weapon: u8, x: u8, y: u8) -> CharacterSave {
     veteran(name, weapon, 3, x, y)
 }
@@ -125,13 +125,52 @@ fn every_skill_checks_unlock_mp_and_cooldown() {
 }
 
 #[test]
+fn an_ultimate_stays_locked_while_focus_stops_at_three() {
+    for weapon in 1..=WEAPON_KINDS {
+        let (mut sim, id, targets) = arena(weapon, &[(91, 90)]);
+        let ultimate = WEAPON_KINDS * 8 + weapon;
+        assert_eq!(skill_of(ultimate).weapon, weapon);
+        let before = sim.world.save(id);
+        sim.skill(id, ultimate, targets[0]);
+        let msgs = sim.tick(id);
+        assert_eq!(refusals(&msgs), [reject::SKILL_LOCKED], "스킬 {ultimate}");
+        assert!(accepted(&msgs).is_empty() && hits(&msgs).is_empty());
+        assert_eq!(sim.world.save(id), before, "아무것도 치르지 않는다");
+    }
+}
+
+#[test]
+fn a_screen_reaches_32_tiles_sideways_and_16_up_and_down() {
+    let inside = [(92, 60), (28, 60), (60, 76), (60, 44), (92, 76), (28, 44)];
+    let outside = [(93, 60), (27, 60), (60, 77), (60, 43), (93, 76), (28, 43)];
+    let foxes: Vec<_> = inside
+        .iter()
+        .chain(&outside)
+        .map(|&(x, y)| (FOX, x, y))
+        .collect();
+    let mut sim = Sim::with_monsters(&foxes);
+    let id = sim.join(master("가", KATANA, 60, 60));
+    let reached = |sim: &Sim| {
+        let slot = sim.world.slot(id).unwrap();
+        let on = Who::Player(slot);
+        let mut foes = sim.world.foes_in_reach(slot, skill_of(74), on);
+        foes.sort_unstable();
+        foes
+    };
+    assert_eq!(reached(&sim), [0, 1, 2, 3, 4, 5]);
+    // 돌아가는 중이면 때릴 수 없다.
+    sim.world.monsters.all[2].mood = crate::monster::Mood::Return;
+    assert_eq!(reached(&sim), [0, 1, 3, 4, 5]);
+}
+
+#[test]
 fn only_the_weapon_in_hand_counts() {
     let (mut sim, id, targets) = arena(KATANA, &[(91, 90)]);
-    for other in (1..=72).filter(|&other| skill_of(other).weapon != KATANA) {
+    for other in (1..=81).filter(|&other| skill_of(other).weapon != KATANA) {
         sim.skill(id, other, targets[0]);
         assert_eq!(refusals(&sim.tick(id)), [reject::SKILL_LOCKED], "{other}");
     }
-    for unknown in [0, 73, 254, 255] {
+    for unknown in [0, 82, 254, 255] {
         sim.skill(id, unknown, targets[0]);
         assert_eq!(refusals(&sim.tick(id)), [reject::SKILL_LOCKED]);
     }

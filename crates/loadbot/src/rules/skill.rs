@@ -44,6 +44,7 @@ pub enum Shape {
     Line,
     Circle,
     Dash,
+    Screen,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -56,6 +57,7 @@ pub enum Unlock {
     Focus1,
     Focus2,
     Focus3,
+    Focus6,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +178,7 @@ impl Rules {
             Unlock::Focus1 => focused(1),
             Unlock::Focus2 => focused(2),
             Unlock::Focus3 => focused(3),
+            Unlock::Focus6 => focused(6),
         }
     }
 
@@ -243,18 +246,23 @@ mod tests {
 
     fn open(weapon: u8, level: u8, counts: [u8; 9]) -> Vec<u8> {
         let skills = RULES.open_skills(weapon, level, &counts);
-        skills.iter().map(|skill| (skill.id - 1) % 8).collect()
+        skills.iter().map(|skill| skill.id).collect()
     }
 
     #[test]
     fn skills_open_by_level_for_all_and_by_focus_for_one_weapon() {
         let mut counts = [0; 9];
-        assert_eq!(open(1, 9, counts), [0, 1]);
-        assert_eq!(open(1, 10, counts), [0, 1, 2]);
-        assert_eq!(open(1, 30, counts), [0, 1, 2, 3, 4]);
+        assert_eq!(open(1, 9, counts), [1, 2]);
+        assert_eq!(open(1, 10, counts), [1, 2, 3]);
+        assert_eq!(open(1, 30, counts), [1, 2, 3, 4, 5]);
         counts[1] = 2;
-        assert_eq!(open(2, 20, counts), [0, 1, 2, 3, 5, 6]);
-        assert_eq!(open(1, 20, counts), [0, 1, 2, 3]);
+        assert_eq!(open(2, 20, counts), [9, 10, 11, 12, 14, 15]);
+        assert_eq!(open(1, 20, counts), [1, 2, 3, 4]);
+        // 넷째와 다섯째 전념은 스킬을 열지 않고, 여섯째는 필살기를 연다.
+        for (count, last) in [(3, 8), (5, 8), (6, 73)] {
+            counts[0] = count;
+            assert_eq!(open(1, 1, counts).last(), Some(&last), "전념 {count}");
+        }
     }
 
     #[test]

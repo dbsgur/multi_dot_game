@@ -56,6 +56,7 @@ pub enum Shape {
     Line,
     Circle,
     Dash,
+    Screen,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -143,6 +144,7 @@ impl Skill {
             "focus1" => focus >= 1,
             "focus2" => focus >= 2,
             "focus3" => focus >= 3,
+            "focus6" => focus >= 6,
             other => panic!("unknown unlock {other}"),
         }
     }

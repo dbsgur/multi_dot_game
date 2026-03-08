@@ -18,7 +18,7 @@ fn rounding_ignores_float_noise() {
 #[test]
 fn the_real_tables_say_what_the_rules_say() {
     let data = GameData::load();
-    assert_eq!((data.skills.len(), data.items.len()), (72, 66));
+    assert_eq!((data.skills.len(), data.items.len()), (81, 66));
     let ranges = (1..=9).map(|kind| data.weapons.kind(kind).range);
     assert_eq!(ranges.collect::<Vec<_>>(), [2, 1, 1, 1, 1, 5, 6, 4, 1]);
     let supporters = (1..=9).filter(|&kind| data.weapons.kind(kind).supports);
@@ -40,6 +40,28 @@ fn the_real_tables_say_what_the_rules_say() {
     );
     let levels = [3, 4, 5].map(|id| data.skill(id).unwrap().unlock);
     assert_eq!(levels, [10, 20, 30].map(Unlock::Level));
+
+    // 필살기는 73번부터 무기마다 하나씩이다.
+    let ultimate = |weapon: u8| data.skill(72 + weapon).unwrap();
+    assert_eq!((data.weapons.focus.bands, data.weapons.focus.max), (3, 6));
+    for weapon in 1..=9 {
+        let skill = ultimate(weapon);
+        assert_eq!((skill.weapon, skill.unlock), (weapon, Unlock::Focus(6)));
+        assert_eq!((skill.mp, skill.hits), (30, 1));
+        assert!(skill.effects.is_empty());
+        let (power, cooldown, shape, target) = match weapon {
+            1..=5 => (8.0, 180_000, Shape::Screen, Target::Me),
+            6 | 7 => (4.0, 120_000, Shape::Circle(8), Target::Enemy),
+            8 => (2.0, 180_000, Shape::Screen, Target::Me),
+            _ => (4.0, 120_000, Shape::Circle(8), Target::Me),
+        };
+        assert_eq!((skill.power, skill.cooldown_ms), (power, cooldown));
+        assert_eq!((skill.shape, skill.target), (shape, target));
+        let hp_left = (weapon <= 5).then_some(0.1);
+        let lasts_ms = (weapon == 8).then_some(10_000);
+        assert_eq!((skill.hp_left, skill.lasts_ms), (hp_left, lasts_ms));
+    }
+    assert_eq!((ultimate(6).range, ultimate(7).range), (5, 6));
 
     let boss = data.monsters.last().unwrap();
     assert!(boss.is_boss() && boss.id == 10 && boss.count == 0);
@@ -64,7 +86,7 @@ fn the_real_tables_say_what_the_rules_say() {
 #[test]
 fn numbers_outside_the_tables_find_nothing() {
     let data = GameData::load();
-    for id in [0, 73, 255] {
+    for id in [0, 82, 255] {
         assert!(data.skill(id).is_none());
     }
     for id in [0, 67, 255] {
@@ -112,6 +134,7 @@ fn bad_weapons_are_refused_at_start() {
         (r#""hp": [50, 9]"#, r#""hp": [0, 0]"#, "hp must be positive"),
         (r#""atk": [8, 2.1]"#, r#""atk": [8, 9999]"#, "fit in u16"),
         (r#""bands": 3"#, r#""bands": 2"#, "focus bands"),
+        (r#""max": 6"#, r#""max": 2"#, "every band of one life"),
         (
             r#""swap_cooldown_ms": 1500"#,
             r#""swap_cooldown_ms": 0"#,
@@ -154,14 +177,78 @@ fn bad_skills_are_refused_at_start() {
             "wrong side",
         ),
         (
+            "[0, 1, 2, 5, 3, 6, 4, 7, 8]",
             "[0, 1, 2, 5, 3, 6, 4, 7]",
-            "[0, 1, 2, 5, 3, 6, 4, 4]",
             "key_order",
+        ),
+        ("4, 7, 8]", "4, 7, 7]", "key_order"),
+    ] {
+        let skills = &broken(FILES.skills, from, to);
+        refuses(Files { skills, ..FILES }, why);
+    }
+}
+
+#[test]
+fn bad_ultimates_are_refused_at_start() {
+    let last = r#""weapon": 9, "order": 8"#;
+    let screen = r#""range": 0, "shape": "screen", "size": 0"#;
+    let price = r#""hp_left": 0.1"#;
+    let length = r#""lasts_ms": 10000"#;
+    for (from, to, why) in [
+        (
+            last,
+            r#""weapon": 8, "order": 8"#,
+            "skill 81: id, weapon and order",
+        ),
+        (
+            last,
+            r#""weapon": 9, "order": 7"#,
+            "skill 81: id, weapon and order",
+        ),
+        (r#""focus6""#, r#""focus4""#, "skill 73: unlock"),
+        (
+            r#""cooldown_ms": 180000"#,
+            r#""cooldown_ms": 180100"#,
+            "remembers",
+        ),
+        (
+            screen,
+            r#""range": 0, "shape": "screen", "size": 8"#,
+            "size",
+        ),
+        (
+            r#""range": 5, "shape": "circle", "size": 8"#,
+            r#""range": 5, "shape": "screen", "size": 0"#,
+            "only the caster",
+        ),
+        (price, r#""hp_left": 0"#, "between 0 and 1"),
+        (price, r#""hp_left": 1"#, "between 0 and 1"),
+        // 천벌은 적을 고르고, 기세는 피해가 없다.
+        (
+            r#""power": 4, "effects": []"#,
+            r#""power": 4, "effects": [], "hp_left": 0.1"#,
+            "needs power and self",
+        ),
+        (
+            r#""name": "기세","#,
+            r#""name": "기세", "hp_left": 0.1,"#,
+            "needs power and self",
+        ),
+        (length, r#""lasts_ms": 0"#, "whole seconds"),
+        (length, r#""lasts_ms": 1500"#, "whole seconds"),
+        (length, r#""lasts_ms": 66000"#, "whole seconds"),
+        (
+            r#""name": "회전참","#,
+            r#""name": "회전참", "lasts_ms": 1000,"#,
+            "only a screen",
         ),
     ] {
         let skills = &broken(FILES.skills, from, to);
         refuses(Files { skills, ..FILES }, why);
     }
+    // 여섯째 전념에 필살기가 열리므로, 한쪽만 바꾸면 안 된다.
+    let weapons = &broken(FILES.weapons, r#""max": 6"#, r#""max": 5"#);
+    refuses(Files { weapons, ..FILES }, "skill 73: unlock");
 }
 
 #[test]

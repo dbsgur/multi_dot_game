@@ -4,7 +4,7 @@
   "swap_cooldown_ms": 1500,
   "skill_rest_ms": 700,
   "support_per_atk": 0.01,
-  "focus": {"first_level": 5, "grace_ms": 1000, "levels_per_band": 10, "bands": 3, "power_per_band": 0.15},
+  "focus": {"first_level": 5, "grace_ms": 1000, "levels_per_band": 10, "bands": 3, "max": 6, "power_per_band": 0.15},
   "weapons": [
     {"id": 1, "key": "glaive", "name": "언월도", "role": "melee", "tag": "처음이면 추천", "desc": "긴 자루로 두 칸 앞까지 넓게 벤다", "range": 2, "attack_ticks": 11, "hp": 1.05, "mp": 1.0, "atk": 1.0, "def": 1.0},
     {"id": 2, "key": "katana", "name": "카타나", "role": "melee", "tag": "처음이면 추천", "desc": "한 마리를 빠르고 날카롭게 벤다", "range": 1, "attack_ticks": 9, "hp": 1.0, "mp": 1.0, "atk": 1.1, "def": 0.9},

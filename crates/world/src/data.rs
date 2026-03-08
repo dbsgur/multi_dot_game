@@ -69,7 +69,7 @@ impl GameData {
 
     fn parse(files: Files<'_>) -> Result<Self, String> {
         let weapons = Weapons::parse(files.weapons)?;
-        let skills = skill::parse(files.skills, weapons.focus.levels_per_band)?;
+        let skills = skill::parse(files.skills, &weapons.focus)?;
         let bag = item::parse(files.items)?;
         let shop = Shop::parse(files.shop, &bag.items)?;
         let monsters = monster::parse(files.monsters)?;

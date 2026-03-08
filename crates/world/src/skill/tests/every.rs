@@ -126,6 +126,8 @@ impl Stage {
             Shape::Arc(size) => ahead >= 0 && far(at, (0, 0)) <= size.into(),
             Shape::Line(size) => aside == 0 && (0..=size.into()).contains(&ahead),
             Shape::Circle(size) => far(at, self.center) <= size.into(),
+            // 몬스터를 깔아 둔 곳은 모두 화면 안이다.
+            Shape::Screen => true,
         }
     }
 

@@ -18,8 +18,8 @@ use crate::status::Statuses;
 use crate::vitals::Regen;
 use crate::world::{NO_SLOT, World};
 
-/// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한보다 짧으면 안 된다.
-pub(crate) const REMEMBER_TICKS: u32 = 60 * TICKS_PER_SEC;
+/// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한인 필살기의 재사용보다 짧으면 안 된다.
+pub(crate) const REMEMBER_TICKS: u32 = 180 * TICKS_PER_SEC;
 
 /// 너무 자주 하지 못하게 막는 상태. 나갔다 바로 들어와도 이어진다.
 #[derive(Default)]

@@ -32,7 +32,10 @@ pub(crate) struct FocusRules {
     /// 구간이 시작되고 이 시간 안에 싸운 것은 세지 않는다.
     pub grace_ms: u32,
     pub levels_per_band: u8,
+    /// 한 삶의 구간 수.
     pub bands: u8,
+    /// 여러 삶을 합쳐 무기 하나에 쌓을 수 있는 전념. 다 채우면 필살기가 열린다.
+    pub max: u8,
     /// 전념 하나마다 스킬이 세지는 비율.
     pub power_per_band: f64,
 }
@@ -87,6 +90,10 @@ impl Weapons {
                 && u16::from(focus.bands) * u16::from(focus.levels_per_band)
                     == u16::from(MAX_LEVEL),
             "weapons: focus bands must cover every level up to the last",
+        )?;
+        ensure(
+            focus.bands <= focus.max,
+            "weapons: focus max must hold every band of one life",
         )?;
         ensure(
             file.swap_cooldown_ms > 0 && file.skill_rest_ms > 0,

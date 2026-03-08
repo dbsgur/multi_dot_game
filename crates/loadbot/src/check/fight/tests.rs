@@ -110,7 +110,8 @@ fn others_use_the_skills_of_the_weapon_in_their_hand() {
         "10레벨부터"
     );
     assert_eq!(cast(monster(2), 1), [Violation::WrongSkill]);
-    assert_eq!(cast(mage(2), 73), [Violation::UnknownKind]);
+    assert_eq!(cast(mage(2), 73), [Violation::WrongSkill]);
+    assert_eq!(cast(mage(2), 82), [Violation::UnknownKind]);
 }
 
 #[test]

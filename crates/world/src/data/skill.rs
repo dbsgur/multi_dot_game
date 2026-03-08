@@ -1,12 +1,14 @@
 use protocol::status;
 use serde::Deserialize;
 
-use super::weapon::LONGEST_REACH;
+use super::weapon::{FocusRules, LONGEST_REACH};
 use super::{Check, ensure, read};
 use crate::player::WEAPON_KINDS;
 
-/// 무기마다 가진 스킬 수.
+/// 필살기를 뺀, 무기마다 가진 스킬 수. 필살기의 `order`이기도 하다.
 const PER_WEAPON: u8 = 8;
+/// 필살기는 있던 번호가 바뀌지 않게 이 번호 뒤에 무기마다 하나씩 덧붙였다.
+const COMMON: u8 = WEAPON_KINDS * PER_WEAPON;
 /// 줄이거나 막는 비율은 아무리 세져도 이만큼까지다.
 const MAX_RATIO: f64 = 0.75;
 
@@ -25,6 +27,10 @@ pub(crate) struct Skill {
     pub hits: u8,
     pub power: f64,
     pub effects: Vec<Effect>,
+    /// 쓰면 내 체력이 최대 체력의 이만큼으로 떨어진다.
+    pub hp_left: Option<f64>,
+    /// 이 시간 동안 1초마다 다시 때린다.
+    pub lasts_ms: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +64,8 @@ pub(crate) enum Shape {
     Circle(u8),
     /// 대상 옆으로 뛰어든 뒤 때린다.
     Dash,
+    /// 쓴 사람의 화면 전체.
+    Screen,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -162,7 +170,7 @@ impl EffectKind {
 
 #[derive(Deserialize)]
 struct File {
-    /// 숫자 키 1~8에 놓을 `order`. 브라우저만 쓴다.
+    /// 숫자 키 1~9에 놓을 `order`. 브라우저만 쓴다.
     key_order: Vec<u8>,
     skills: Vec<Row>,
 }
@@ -182,6 +190,8 @@ struct Row {
     hits: u8,
     power: f64,
     effects: Vec<Effect>,
+    hp_left: Option<f64>,
+    lasts_ms: Option<u32>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -192,43 +202,47 @@ enum ShapeName {
     Line,
     Circle,
     Dash,
+    Screen,
 }
 
-pub(super) fn parse(text: &str, levels_per_band: u8) -> Result<Vec<Skill>, String> {
+pub(super) fn parse(text: &str, focus: &FocusRules) -> Result<Vec<Skill>, String> {
     let file: File = read("skills", text)?;
     let mut keys = file.key_order;
     keys.sort_unstable();
     ensure(
-        keys.into_iter().eq(0..PER_WEAPON),
+        keys.into_iter().eq(0..=PER_WEAPON),
         "skills: key_order must name every order once",
     )?;
     ensure(
-        file.skills.len() == usize::from(WEAPON_KINDS * PER_WEAPON),
-        "skills: every weapon needs eight skills",
+        file.skills.len() == usize::from(COMMON + WEAPON_KINDS),
+        "skills: every weapon needs eight skills and an ultimate",
     )?;
     let rows = file.skills.into_iter().zip(0..);
-    rows.map(|(row, index)| row.check(index, levels_per_band))
-        .collect()
+    rows.map(|(row, index)| row.check(index, focus)).collect()
 }
 
 impl Row {
-    fn check(self, index: u8, levels_per_band: u8) -> Result<Skill, String> {
+    fn check(self, index: u8, focus: &FocusRules) -> Result<Skill, String> {
         let check = Check {
             what: "skill",
             id: self.id,
         };
+        let (weapon, order) = match index.checked_sub(COMMON) {
+            None => (index / PER_WEAPON + 1, index % PER_WEAPON),
+            Some(ultimate) => (ultimate + 1, PER_WEAPON),
+        };
         check.ensure(
-            (self.id, self.weapon, self.order)
-                == (index + 1, index / PER_WEAPON + 1, index % PER_WEAPON),
+            (self.id, self.weapon, self.order) == (index + 1, weapon, order),
             "id, weapon and order must count up together",
         )?;
-        // 열리는 때는 순서로 정해져 있다: 처음 둘, 레벨 셋, 전념 셋.
+        // 열리는 때는 순서로 정해져 있다: 처음 둘, 레벨 셋, 전념 셋, 전념을 다 채우면 필살기.
         let (name, unlock) = match self.order {
             0 | 1 => ("base".to_owned(), Unlock::Base),
             n @ 2..=4 => (
                 format!("level{}", n - 1),
-                Unlock::Level((n - 1) * levels_per_band),
+                Unlock::Level((n - 1) * focus.levels_per_band),
             ),
+            PER_WEAPON => (format!("focus{}", focus.max), Unlock::Focus(focus.max)),
             n => (format!("focus{}", n - 4), Unlock::Focus(n - 4)),
         };
         check.ensure(self.unlock == name, "unlock does not match order")?;
@@ -247,15 +261,20 @@ impl Row {
             ShapeName::Line => Shape::Line(self.size),
             ShapeName::Circle => Shape::Circle(self.size),
             ShapeName::Dash => Shape::Dash,
+            ShapeName::Screen => Shape::Screen,
         };
         check.ensure(
-            (self.size > 0) != matches!(shape, Shape::Single | Shape::Dash),
+            (self.size > 0) != matches!(shape, Shape::Single | Shape::Dash | Shape::Screen),
             "size does not fit the shape",
         )?;
         check.ensure(
             self.target == Target::Enemy
                 || !matches!(shape, Shape::Dash | Shape::Arc(_) | Shape::Line(_)),
             "dash, arc and line need an enemy",
+        )?;
+        check.ensure(
+            self.target == Target::Me || shape != Shape::Screen,
+            "screen surrounds only the caster",
         )?;
         check.ensure(
             self.power >= 0.0 && (self.power > 0.0) == (self.hits > 0),
@@ -272,7 +291,7 @@ impl Row {
         for effect in &self.effects {
             effect.check(&check, self.target, self.power)?;
         }
-        Ok(Skill {
+        let skill = Skill {
             id: self.id,
             weapon: self.weapon,
             unlock,
@@ -284,7 +303,34 @@ impl Row {
             hits: self.hits,
             power: self.power,
             effects: self.effects,
-        })
+            hp_left: self.hp_left,
+            lasts_ms: self.lasts_ms,
+        };
+        skill.check_price_and_length(&check)?;
+        Ok(skill)
+    }
+}
+
+impl Skill {
+    fn check_price_and_length(&self, check: &Check<'_>) -> Result<(), String> {
+        check.ensure(
+            self.hp_left.is_none_or(|left| 0.0 < left && left < 1.0),
+            "hp_left must be between 0 and 1",
+        )?;
+        check.ensure(
+            self.hp_left.is_none() || (self.target == Target::Me && self.power > 0.0),
+            "hp_left needs power and self",
+        )?;
+        // 상태의 남은 시간으로도 보내므로 u16을 넘지 않아야 한다.
+        check.ensure(
+            self.lasts_ms
+                .is_none_or(|ms| ms > 0 && ms.is_multiple_of(1000) && ms <= u32::from(u16::MAX)),
+            "lasts_ms must be whole seconds that fit in u16",
+        )?;
+        check.ensure(
+            self.lasts_ms.is_none() || self.shape == Shape::Screen,
+            "only a screen can last",
+        )
     }
 }
 

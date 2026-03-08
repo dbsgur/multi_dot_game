@@ -153,6 +153,7 @@ impl World {
         let mut foes = match skill.shape {
             Shape::Single | Shape::Dash => Vec::new(),
             Shape::Circle(size) => self.monsters.hittable(self.pos_of(on), size),
+            Shape::Screen => self.monsters.hittable_on_screen(here),
             Shape::Arc(size) | Shape::Line(size) => {
                 let is_line = matches!(skill.shape, Shape::Line(_));
                 let mut near = self.monsters.hittable(here, size);

@@ -19,6 +19,9 @@ pub(crate) const LEASH: u8 = 12;
 /// 새로 나오거나 추격을 포기한 뒤 먼저 공격하지 않는 틱 수.
 /// 화면에 나타나기도 전에 때리거나, 갈 수 없는 곳의 사람을 두고 오락가락하지 않게 한다.
 const REST_TICKS: u32 = 20;
+/// 화면 전체를 쓰는 스킬이 가로와 세로로 닿는 칸 수. 화면이 보여 주는 가장 넓은 범위이고,
+/// 화면 크기를 속여 이득을 보지 못하게 누구나 같다.
+const SCREEN: [u8; 2] = [32, 16];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mood {
@@ -149,9 +152,20 @@ impl Monsters {
 
     /// `center`에서 `radius` 안에 있는, 때릴 수 있는 몬스터들.
     pub fn hittable(&self, center: Pos, radius: u8) -> Vec<u16> {
+        self.hittable_in(center, [radius, radius])
+    }
+
+    /// `center`에 선 사람의 화면에 들어오는, 때릴 수 있는 몬스터들.
+    pub fn hittable_on_screen(&self, center: Pos) -> Vec<u16> {
+        self.hittable_in(center, SCREEN)
+    }
+
+    /// `center`에서 가로 `across`칸, 세로 `along`칸 안에 있는, 때릴 수 있는 몬스터들.
+    fn hittable_in(&self, center: Pos, [across, along]: [u8; 2]) -> Vec<u16> {
+        let near = |at: Pos| at.x.abs_diff(center.x) <= across && at.y.abs_diff(center.y) <= along;
         self.grid
             .around(center)
-            .filter(|entry| entry.pos.distance(center) <= radius)
+            .filter(|entry| near(entry.pos))
             .map(|entry| entry.slot)
             .filter(|&slot| self.all[usize::from(slot)].can_be_hurt())
             .collect()

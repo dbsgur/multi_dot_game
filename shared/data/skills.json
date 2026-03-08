@@ -1,5 +1,5 @@
 {
-  "key_order": [0, 1, 2, 5, 3, 6, 4, 7],
+  "key_order": [0, 1, 2, 5, 3, 6, 4, 7, 8],
   "skills": [
     {"id": 1, "key": "glaive_sweep", "name": "베어넘기기", "weapon": 1, "order": 0, "unlock": "base", "mp": 5, "cooldown_ms": 4000, "target": "enemy", "range": 2, "shape": "arc", "size": 2, "hits": 1, "power": 1.4, "effects": [], "desc": "앞쪽 두 칸을 넓게 벤다"},
     {"id": 2, "key": "glaive_thrust", "name": "찌르기", "weapon": 1, "order": 1, "unlock": "base", "mp": 6, "cooldown_ms": 5000, "target": "enemy", "range": 3, "shape": "line", "size": 3, "hits": 1, "power": 1.8, "effects": [], "desc": "앞으로 세 칸을 꿰뚫는다"},
@@ -72,6 +72,15 @@
     {"id": 69, "key": "beads_mercy", "name": "대자비", "weapon": 9, "order": 4, "unlock": "level3", "mp": 30, "cooldown_ms": 30000, "target": "self", "range": 0, "shape": "circle", "size": 5, "hits": 0, "power": 0, "effects": [{"kind": "heal", "to": "allies", "value": 0.45, "ms": 0}], "desc": "주변 다섯 칸 아군의 체력을 45% 회복시킨다"},
     {"id": 70, "key": "beads_diamond_fist", "name": "금강권", "weapon": 9, "order": 5, "unlock": "focus1", "mp": 11, "cooldown_ms": 7000, "target": "enemy", "range": 1, "shape": "single", "size": 0, "hits": 1, "power": 2.8, "effects": [], "desc": "힘을 모아 한 번에 내지른다"},
     {"id": 71, "key": "beads_diamond_body", "name": "금강불괴", "weapon": 9, "order": 6, "unlock": "focus2", "mp": 14, "cooldown_ms": 20000, "target": "self", "range": 0, "shape": "single", "size": 0, "hits": 0, "power": 0, "effects": [{"kind": "def_up", "to": "self", "value": 0.6, "ms": 8000}], "desc": "8초 동안 방어력이 60% 오른다"},
-    {"id": 72, "key": "beads_hundred_eight", "name": "백팔번뇌", "weapon": 9, "order": 7, "unlock": "focus3", "mp": 24, "cooldown_ms": 25000, "target": "self", "range": 0, "shape": "circle", "size": 2, "hits": 2, "power": 1.4, "effects": [{"kind": "heal", "to": "self", "value": 0.15, "ms": 0}], "desc": "주변 두 칸을 치고 내 체력을 15% 회복한다"}
+    {"id": 72, "key": "beads_hundred_eight", "name": "백팔번뇌", "weapon": 9, "order": 7, "unlock": "focus3", "mp": 24, "cooldown_ms": 25000, "target": "self", "range": 0, "shape": "circle", "size": 2, "hits": 2, "power": 1.4, "effects": [{"kind": "heal", "to": "self", "value": 0.15, "ms": 0}], "desc": "주변 두 칸을 치고 내 체력을 15% 회복한다"},
+    {"id": 73, "key": "glaive_ultimate", "name": "천지개벽", "weapon": 1, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 8, "effects": [], "hp_left": 0.1, "desc": "보이는 모든 적을 벤다. 체력이 10%로 떨어진다"},
+    {"id": 74, "key": "katana_ultimate", "name": "천하일섬", "weapon": 2, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 8, "effects": [], "hp_left": 0.1, "desc": "보이는 모든 적을 한 번에 벤다. 체력이 10%로 떨어진다"},
+    {"id": 75, "key": "twin_ultimate", "name": "천검난무", "weapon": 3, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 8, "effects": [], "hp_left": 0.1, "desc": "보이는 모든 적을 난도질한다. 체력이 10%로 떨어진다"},
+    {"id": 76, "key": "great_ultimate", "name": "태산붕괴", "weapon": 4, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 8, "effects": [], "hp_left": 0.1, "desc": "땅을 무너뜨려 보이는 모든 적을 친다. 체력이 10%로 떨어진다"},
+    {"id": 77, "key": "guard_ultimate", "name": "천군만마", "weapon": 5, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 8, "effects": [], "hp_left": 0.1, "desc": "보이는 모든 적에게 돌격을 퍼붓는다. 체력이 10%로 떨어진다"},
+    {"id": 78, "key": "staff_ultimate", "name": "천벌", "weapon": 6, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 5, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 벼락을 쏟는다"},
+    {"id": 79, "key": "bow_ultimate", "name": "만천화우", "weapon": 7, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 6, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 화살을 쏟아붓는다"},
+    {"id": 80, "key": "orb_ultimate", "name": "독의 비", "weapon": 8, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 2, "effects": [], "lasts_ms": 10000, "desc": "10초 동안 나를 따라다니며 보이는 모든 적에게 독의 비를 내린다"},
+    {"id": 81, "key": "beads_ultimate", "name": "천수관음", "weapon": 9, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "self", "range": 0, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "천 개의 손으로 둘레 여덟 칸을 친다"}
   ]
 }
