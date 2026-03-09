@@ -34,12 +34,12 @@ fn joining_sends_what_is_mine_then_everyone_nearby() {
     );
     assert_eq!(map_hash, sim.world.map.hash());
     assert!(matches!(msgs[1], ServerMsg::Stats { level: 1, .. }));
-    // 1, 2, 3, 4, 5번은 `Stats`, `Inventory`, `Focus`, `Blocked`, `Boss`.
+    // 1~6번은 `Stats`, `Inventory`, `Focus`, `Boons`, `Blocked`, `Boss`.
     assert!(
-        matches!(&msgs[6], ServerMsg::EnterPlayer { id, name, weapon: 7, .. } if *id == a && name == "가"),
+        matches!(&msgs[7], ServerMsg::EnterPlayer { id, name, weapon: 7, .. } if *id == a && name == "가"),
         "{msgs:?}"
     );
-    assert_eq!(msgs.len(), 7);
+    assert_eq!(msgs.len(), 8);
 
     for _ in 0..VIEW_PERIOD {
         sim.advance();

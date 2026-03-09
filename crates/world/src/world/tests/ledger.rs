@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 
 use protocol::ItemStack;
 
-use super::fuzz::check_gear;
+use super::super::testing::{check_gear, random_skill};
 use super::*;
+use crate::Boons;
 use crate::data::shop::Goods;
+use crate::focus::Focus;
 
 /// 캐릭터가 가진 것.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,9 +40,16 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
             // 끼고 벗는 것은 칸만 바꾼다.
             assert!(matches!(
                 msg,
-                ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } | ClientMsg::Swap { .. }
+                ClientMsg::Equip { .. }
+                    | ClientMsg::Unequip { .. }
+                    | ClientMsg::Swap { .. }
+                    | ClientMsg::Rebirth { .. }
             ));
             *seen.entry("칸 바꿈").or_default() += 1;
+        }
+        if before.boons != now.boons {
+            assert!(matches!(msg, ClientMsg::Rebirth { .. }));
+            *seen.entry("환생").or_default() += 1;
         }
         return;
     }
@@ -78,6 +87,15 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
         ClientMsg::UsePotion { kind } => {
             expected.potions[usize::from(kind)] -= 1;
             "물약"
+        }
+        ClientMsg::Rebirth { .. } => {
+            // 들 무기가 없으면 들고 있던 종류의 나무 무기 하나를 받는다. 다른 것은 늘지 않는다.
+            let held = before.items.iter().find(|s| s.slot == slot::MAIN).unwrap();
+            let kind = data.weapon_of(held.item).unwrap().id;
+            expected
+                .gear
+                .insert(before.next_uid, (data.starter(kind).id, 0));
+            "환생하며 무기를 받음"
         }
         _ => panic!("{msg:?}가 가진 것을 바꿈"),
     };
@@ -126,7 +144,7 @@ fn check_tick(msgs: &[ServerMsg], book: &Purse, now: &Purse, seen: &mut Seen) {
     assert_eq!(expected, *now);
 }
 
-fn random_request(rng: &mut Rng, save: &CharacterSave, target: u16) -> ClientMsg {
+fn random_request(rng: &mut Rng, save: &CharacterSave, weapon: u8, target: u16) -> ClientMsg {
     let uid = match rng.below(10) {
         0 => rng.below(200) as u32,
         _ => save.items[rng.below(save.items.len())].uid,
@@ -135,7 +153,12 @@ fn random_request(rng: &mut Rng, save: &CharacterSave, target: u16) -> ClientMsg
         0 => rng.next() as u8,
         _ => 1,
     };
-    match rng.below(24) {
+    let kind = match save.level {
+        // 환생할 수 있으면 다른 것을 많이 하기 전에 한다.
+        30 if rng.below(4) == 0 => 22,
+        _ => rng.below(25),
+    };
+    match kind {
         0..5 => ClientMsg::Buy {
             entry: rng.below(24) as u8,
             count,
@@ -143,21 +166,27 @@ fn random_request(rng: &mut Rng, save: &CharacterSave, target: u16) -> ClientMsg
         5..7 => ClientMsg::Sell { uid },
         7..12 => ClientMsg::Equip {
             uid,
-            slot: rng.below(6) as u8,
+            slot: rng.below(13) as u8,
         },
         12..14 => ClientMsg::Unequip { uid },
         14..18 => ClientMsg::Enhance { uid },
         18 => ClientMsg::UsePotion {
             kind: rng.below(3) as u8,
         },
-        19 => ClientMsg::Swap { slot: slot::SPARE },
+        19 => ClientMsg::Swap {
+            slot: rng.below(13) as u8,
+        },
         20 => ClientMsg::Step {
             seq: 0,
             dir: rng.below(4) as u8,
         },
         21 => ClientMsg::Skill {
-            skill: 1 + rng.below(72) as u8,
+            skill: random_skill(rng, weapon),
             target,
+        },
+        22 => ClientMsg::Rebirth {
+            boon: 1 + rng.below(4) as u8,
+            weapon: rng.below(10) as u8,
         },
         _ => ClientMsg::Attack { target },
     }
@@ -171,7 +200,7 @@ fn random_place(rng: &mut Rng) -> Pos {
     }
 }
 
-/// 사고팔기, 끼우기, 강화, 물약, 사냥, 죽음, 재접속을 마구 섞어도 장비가 복제되거나 사라지지 않고
+/// 사고팔기, 끼우기, 강화, 물약, 사냥, 죽음, 환생, 재접속을 마구 섞어도 장비가 복제되거나 사라지지 않고
 /// 골드는 쓰고 번 만큼만 바뀐다.
 #[test]
 fn gear_and_gold_change_only_as_announced() {
@@ -186,6 +215,16 @@ fn gear_and_gold_change_only_as_announced() {
                 level: 4 + 5 * i,
                 pos: Some(random_place(&mut rng)),
                 gold: 30_000,
+                focus: Focus {
+                    counts: [6; 9],
+                    band: 0,
+                },
+                boons: Boons {
+                    slots: i,
+                    // 필살기를 자주 쓴다.
+                    cooldowns: [90; 9],
+                    ..Boons::default()
+                },
                 ..CharacterSave::new_guest(format!("p{i}"), 1 + i)
             })
         })
@@ -198,6 +237,7 @@ fn gear_and_gold_change_only_as_announced() {
         for id in &mut ids {
             for _ in 0..rng.below(9) {
                 let before = sim.world.save(*id).unwrap();
+                let weapon = sim.player(*id).bag.weapon().id;
                 let targets = sim.world.monsters.hittable(before.pos.unwrap(), 2);
                 let target = targets.first().map_or(0, |&slot| {
                     let monster = &mut sim.world.monsters.all[usize::from(slot)];
@@ -207,7 +247,7 @@ fn gear_and_gold_change_only_as_announced() {
                     }
                     monster.id
                 });
-                let msg = random_request(&mut rng, &before, target);
+                let msg = random_request(&mut rng, &before, weapon, target);
                 sim.world.handle(*id, msg.clone());
                 check_request(&msg, &before, &sim.world.save(*id).unwrap(), &mut seen);
                 requests += 1;
@@ -235,10 +275,27 @@ fn gear_and_gold_change_only_as_announced() {
             let who = rng.below(ids.len());
             let mut save = sim.world.save(ids[who]).unwrap();
             assert_eq!(sim.leave(ids[who]), save);
-            books[who] = Purse::of(&save);
             // 다쳐서 들어오면 물약도 마시고 죽기도 한다.
             (save.hp, save.mp) = (1 + rng.below(5) as u16, 0);
             save.pos = Some(random_place(&mut rng));
+            if rng.below(4) == 0 {
+                // 환생할 수 있게 한다.
+                (save.level, save.exp, save.focus.band) = (30, 0, 0);
+                save.pos = Some(Pos::new(128, 128));
+                if rng.below(2) == 0 {
+                    // 무기는 1레벨이 못 드는 것 하나만 남긴다.
+                    let data = &sim.world.data;
+                    save.items.retain(|stack| {
+                        stack.slot == slot::MAIN || data.weapon_of(stack.item).is_none()
+                    });
+                    let hand = save.items.iter_mut().find(|stack| stack.slot == slot::MAIN);
+                    let hand = hand.unwrap();
+                    let kind = data.item(hand.item).unwrap().kind;
+                    let same = data.items().iter().filter(|item| item.kind == kind);
+                    hand.item = same.max_by_key(|item| item.level).unwrap().id;
+                }
+            }
+            books[who] = Purse::of(&save);
             ids[who] = sim.join(save.clone());
             let back = sim.world.save(ids[who]).unwrap();
             assert_eq!((back.items, back.next_uid), (save.items, save.next_uid));
@@ -256,6 +313,7 @@ fn gear_and_gold_change_only_as_announced() {
                 let what = match msg {
                     ServerMsg::Death { id: own } if *own == id => "죽음",
                     ServerMsg::Death { id: other } if !ids.contains(other) => "사냥",
+                    ServerMsg::SkillFx { src, skill, .. } if *src == id && *skill > 72 => "필살기",
                     _ => continue,
                 };
                 *seen.entry(what).or_default() += 1;
@@ -263,6 +321,6 @@ fn gear_and_gold_change_only_as_announced() {
         }
     }
     assert!(requests > 200_000);
-    assert_eq!(seen.len(), 13, "{seen:?}");
+    assert_eq!(seen.len(), 16, "{seen:?}");
     assert!(seen.values().all(|&times| times > 50), "{seen:?}");
 }

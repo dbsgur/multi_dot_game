@@ -1,14 +1,18 @@
-use std::collections::{BTreeMap, HashMap};
+mod compare;
+
+use std::collections::HashMap;
 
 use protocol::{ItemStack, hit_kind, status};
 
-use super::super::testing::{Client, Effects, Seen};
-use super::fuzz::{check_gear, random_request};
+use self::compare::{
+    check_effects, check_monster_view_rule, check_self, check_view_rule, screen, truth,
+    without_place,
+};
+use super::super::testing::{Client, random_skill};
+use super::fuzz::{random_boons, random_request};
 use super::*;
 use crate::Zone;
 use crate::focus::Focus;
-use crate::monster::Mood;
-use crate::status::Statuses;
 
 /// 무작위로 아무 요청이나 보내고, 나갔다 돌아오는 동안 모든 화면이 서버와 같은지 본다.
 #[test]
@@ -22,7 +26,7 @@ fn every_screen_matches_the_server() {
     let wide = (0..2).map(|seed| random_play(seed, 120, edge(100)));
     // 좁은 곳에 몰아 50명과 64마리 제한에 걸리게 한다.
     let crowded = (2..4).map(|seed| random_play(seed, 200, edge(24)));
-    assert!(wide.chain(crowded).sum::<usize>() > 0, "돌진을 봤다");
+    check_rare(wide.chain(crowded));
 }
 
 #[test]
@@ -32,8 +36,14 @@ fn every_screen_matches_the_server_around_the_boss() {
         area: 24,
         has_boss: true,
     };
-    let leaps = (4..7).map(|seed| random_play(seed, 100, field));
-    assert!(leaps.sum::<usize>() > 0, "돌진을 봤다");
+    check_rare((4..7).map(|seed| random_play(seed, 100, field)));
+}
+
+/// 드물어서 한 판에서는 못 볼 수도 있는 것들을 여러 판에 걸쳐 봤는지 확인한다.
+fn check_rare(plays: impl Iterator<Item = (usize, usize)>) {
+    let (leaps, rains): (Vec<_>, Vec<_>) = plays.unzip();
+    assert!(leaps.iter().sum::<usize>() > 0, "돌진을 봤다");
+    assert!(rains.iter().sum::<usize>() > 50, "비가 내리는 것을 봤다");
 }
 
 /// 사람과 몬스터를 흩어 놓을 곳.
@@ -55,8 +65,8 @@ impl Field {
 /// 이때부터 아무도 새 요청을 보내지 않는다.
 const QUIET_FROM: usize = 300;
 
-/// 돌진한 횟수를 돌려준다. 드물어서 한 판에서는 못 볼 수도 있다.
-fn random_play(seed: u64, people: usize, field: Field) -> usize {
+/// 돌진한 횟수와, 독의 비가 내리기 시작하거나 그친 것을 본 횟수를 돌려준다.
+fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
     let mut rng = Rng::new(seed);
     let mut sim = Sim::with_monsters(&battlefield(&mut rng, field));
     for i in 0..60 {
@@ -76,6 +86,7 @@ fn random_play(seed: u64, people: usize, field: Field) -> usize {
     let mut away: Vec<CharacterSave> = Vec::new();
     let mut seen_msgs: HashMap<std::mem::Discriminant<ServerMsg>, usize> = HashMap::new();
     let (mut deaths, mut revivals, mut leaps) = (0, 0, 0);
+    let (mut ultimates, mut rains) = (0, 0);
 
     for round in 0..QUIET_FROM + 50 {
         // 마지막에는 요청을 멈추고 싸움도 멈춘다. 줄에 남은 세 걸음(9틱)과 다시 알리는
@@ -108,6 +119,10 @@ fn random_play(seed: u64, people: usize, field: Field) -> usize {
                 sim.world.wound(slot, boss as u16, much, hit_kind::NORMAL);
             }
             for &id in &ids {
+                let fighter = sim.player(id);
+                if fighter.level == 30 && zone_at(fighter.pos) == Zone::Town && rng.below(5) == 0 {
+                    sim.rebirth(id, 1 + rng.below(4) as u8, 1 + rng.below(9) as u8);
+                }
                 let target = match rng.below(8) {
                     0 => ids[rng.below(ids.len())],
                     1 => sim.world.monsters.all[boss].id,
@@ -121,9 +136,10 @@ fn random_play(seed: u64, people: usize, field: Field) -> usize {
                         sim.step(id, *seq, rng.below(4) as u8);
                     }
                     8..12 => sim.attack(id, target),
-                    12..16 => sim.skill(id, (weapon - 1) * 8 + rng.below(8) as u8 + 1, target),
+                    12..16 => sim.skill(id, random_skill(&mut rng, weapon), target),
                     16 => sim.swap(id),
                     17 => sim.world.handle(id, random_request(&mut rng, target)),
+                    18 => sim.swap_to(id, slot::EXTRA + rng.below(3) as u8),
                     _ => {}
                 }
             }
@@ -141,6 +157,11 @@ fn random_play(seed: u64, people: usize, field: Field) -> usize {
                 *seen_msgs.entry(std::mem::discriminant(msg)).or_default() += 1;
                 match *msg {
                     ServerMsg::Death { id: who } => deaths += usize::from(who == id),
+                    ServerMsg::SkillFx { skill, .. } => ultimates += usize::from(skill > 72),
+                    ServerMsg::Status {
+                        status: status::RAIN,
+                        ..
+                    } => rains += 1,
                     ServerMsg::Teleport { id: who, x, y } if who == id => {
                         match zone_at(Pos::new(x, y)) {
                             Zone::Town => revivals += 1,
@@ -190,16 +211,29 @@ fn random_play(seed: u64, people: usize, field: Field) -> usize {
         kills > 50 && deaths > 5 && revivals > 5,
         "잡음 {kills}, 죽음 {deaths}, 부활 {revivals}"
     );
+    let reborn = times(ServerMsg::Reborn {
+        id: 0,
+        rebirths: 0,
+        step_ms: 0,
+    });
+    assert!(reborn > 5, "환생을 본 수 {reborn}");
+    assert!(ultimates > 50, "필살기를 본 수 {ultimates}");
     if field.has_boss {
         let points = times(ServerMsg::BossPoints { points: 0, need: 0 });
         assert!(points > 5, "점수 알림 {points}");
     }
-    leaps
+    (leaps, rains)
 }
 
 /// 두 칸에 아무 무기나 들고, 전념과 레벨이 제각각인 사람.
 fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
-    let items = [slot::MAIN, slot::SPARE, slot::BAG, slot::BAG].into_iter();
+    let boons = random_boons(rng);
+    let extra = if boons.slots > 0 {
+        slot::EXTRA
+    } else {
+        slot::BAG
+    };
+    let items = [slot::MAIN, slot::SPARE, extra, slot::BAG].into_iter();
     let items = items.zip(1..).map(|(slot, uid)| ItemStack {
         uid,
         item: random_weapon(rng),
@@ -207,17 +241,29 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
         slot,
     });
     let items = items.collect();
+    let level = match rng.below(8) {
+        0 => 30,
+        _ => 1 + rng.below(30) as u8,
+    };
+    // 30레벨은 가끔 환생하러 마을 모서리에 들어온다.
+    let pos = match level == 30 && rng.below(3) == 0 {
+        true => Pos::new(104 + rng.below(4) as u8, 104 + rng.below(4) as u8),
+        false => field.spot(rng),
+    };
     CharacterSave {
-        level: 1 + rng.below(30) as u8,
+        level,
+        // 필살기가 몬스터를 금방 쓸어버려도 쓰러지는 사람이 있게 다친 채 들어온다.
+        hp: 1 + rng.below(250) as u16,
         items,
         next_uid: 5,
         gold: 2000,
         mp_potion: 5,
         focus: Focus {
-            counts: std::array::from_fn(|_| rng.below(4) as u8),
+            counts: std::array::from_fn(|_| rng.below(7) as u8),
             band: 0,
         },
-        pos: Some(field.spot(rng)),
+        boons,
+        pos: Some(pos),
         ..CharacterSave::new_guest(format!("p{round}"), 1)
     }
 }
@@ -281,187 +327,6 @@ fn nearest_monster(client: &Client, rng: &mut Rng) -> u16 {
         .filter(|(_, seen)| seen.monster.is_some())
         .min_by_key(|(id, seen)| (seen.pos.distance(me), **id))
         .map_or(0, |(&id, _)| id)
-}
-
-/// 내 자리와 능력치, 가진 것, 재사용 대기는 언제나 서버와 같다.
-fn check_self(sim: &mut Sim, id: u16) {
-    let now = sim.world.tick;
-    let player = sim.player(id);
-    let (pos, dead) = (player.pos, player.is_dead());
-    let (stats, waits) = (player.stats_msg(), player.cooldowns.left(now));
-    check_gear(player);
-    assert!(player.hp <= player.stats.max_hp && player.mp <= player.stats.max_mp);
-    assert_eq!(dead, player.hp == 0);
-    let client = &sim.clients[&id];
-    assert_eq!(client.pos, Some(pos));
-    assert_eq!(client.dead, dead);
-    assert_eq!(client.stats, Some(stats));
-    let save = sim.world.save(id).unwrap();
-    assert_eq!(client.items, save.items);
-    assert_eq!(client.focus, (save.focus.counts.to_vec(), save.focus.band));
-    assert_eq!(client.blocked, save.blocked);
-    let waits: BTreeMap<u8, u32> = waits
-        .iter()
-        .map(|msg| match *msg {
-            ServerMsg::Cooldown { skill, ms } => (skill, now + ms / 100),
-            ref other => panic!("{other:?}"),
-        })
-        .collect();
-    let mut shown = client.cooldowns.clone();
-    shown.retain(|_, until| *until > now);
-    assert_eq!(shown, waits);
-}
-
-/// 나와 보이는 모두에게 걸린 효과는, 막 보기 시작했어도 서버와 같다.
-fn check_effects(sim: &Sim, id: u16) {
-    let (world, client) = (&sim.world, &sim.clients[&id]);
-    let real = |statuses: &Statuses| -> Effects {
-        let msgs = statuses.msgs(0, world.tick);
-        let all = msgs.map(|msg| match msg {
-            ServerMsg::Status {
-                status, value, ms, ..
-            } => (status, (value, world.tick + u32::from(ms) / 100)),
-            other => panic!("{other:?}"),
-        });
-        // `hold_monsters`가 알리지 않고 거는 것은 뺀다.
-        all.filter(|&(kind, _)| kind != status::FREEZE).collect()
-    };
-    let shown = |effects: &Effects| -> Effects {
-        let mut left = effects.clone();
-        left.retain(|&kind, (_, until)| kind != status::FREEZE && *until > world.tick);
-        left
-    };
-    let slot = world.slot(id).unwrap();
-    assert_eq!(shown(&client.statuses), real(&world.player(slot).statuses));
-    for &slot in world.views.visible(slot) {
-        let player = world.player(slot);
-        let seen = &client.others[&player.id].statuses;
-        assert_eq!(shown(seen), real(&player.statuses));
-    }
-    for &slot in world.monsters.views.visible(slot) {
-        let monster = &world.monsters.all[usize::from(slot)];
-        let seen = &client.others[&monster.id].statuses;
-        assert_eq!(shown(seen), real(&monster.statuses));
-    }
-}
-
-/// 화면에 보이는 하나.
-#[derive(Debug, PartialEq, Eq)]
-struct Shown {
-    id: u16,
-    pos: Pos,
-    dir: u8,
-    hp_pct: u8,
-    dead: bool,
-    monster: Option<u8>,
-    weapon: u8,
-}
-
-fn without_place(shown: Vec<Shown>) -> Vec<(u16, u8, bool, Option<u8>, u8)> {
-    shown
-        .into_iter()
-        .map(|s| (s.id, s.hp_pct, s.dead, s.monster, s.weapon))
-        .collect()
-}
-
-fn screen(client: &Client) -> Vec<Shown> {
-    let shown = client.others.iter().map(|(&id, seen)| {
-        let Seen { pos, dir, .. } = *seen;
-        Shown {
-            id,
-            pos,
-            dir,
-            hp_pct: seen.hp_pct,
-            dead: seen.dead,
-            monster: seen.monster,
-            weapon: seen.weapon,
-        }
-    });
-    let mut all: Vec<_> = shown.collect();
-    all.sort_unstable_by_key(|s| s.id);
-    all
-}
-
-/// 서버가 `id`에게 보여 주기로 한 플레이어와 몬스터의 실제 상태.
-fn truth(world: &World, id: u16) -> Vec<Shown> {
-    let slot = world.slot(id).unwrap();
-    let players = world.views.visible(slot).iter().map(|&slot| {
-        let p = world.players[usize::from(slot)].as_ref().unwrap();
-        Shown {
-            id: p.id,
-            pos: p.pos,
-            dir: p.dir,
-            hp_pct: p.hp_pct(),
-            dead: p.is_dead(),
-            monster: None,
-            weapon: p.bag.hand().item,
-        }
-    });
-    let monsters = world.monsters.views.visible(slot).iter().map(|&slot| {
-        let m = &world.monsters.all[usize::from(slot)];
-        let kind = &world.data.monsters[m.kind];
-        assert!(!matches!(m.mood, Mood::Dead { .. }));
-        Shown {
-            id: m.id,
-            pos: m.pos,
-            dir: m.dir,
-            hp_pct: m.hp_pct(),
-            dead: false,
-            monster: Some(kind.id),
-            weapon: 0,
-        }
-    });
-    let mut all: Vec<_> = players.chain(monsters).collect();
-    all.sort_unstable_by_key(|s| s.id);
-    all
-}
-
-/// 이번 틱에 다시 계산한 사람의 목록이 규칙과 맞는지, 구역 표를 쓰지 않고 확인한다.
-fn check_view_rule(world: &World, id: u16) {
-    let slot = world.slot(id).unwrap();
-    if !(world.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
-        return;
-    }
-    let me = world.players[usize::from(slot)].as_ref().unwrap();
-    let in_range = |other: &Player| {
-        (other.pos.x / 16).abs_diff(me.pos.x / 16) <= 2
-            && (other.pos.y / 16).abs_diff(me.pos.y / 16) <= 1
-    };
-    let visible = world.views.visible(slot);
-    let (mut shown, mut hidden) = (Vec::new(), Vec::new());
-    for (i, other) in world.players.iter().enumerate() {
-        let Some(other) = other.as_ref().filter(|o| o.id != id) else {
-            continue;
-        };
-        let distance = other.pos.distance(me.pos);
-        if visible.contains(&(i as u16)) {
-            assert!(in_range(other));
-            shown.push(distance);
-        } else if in_range(other) {
-            hidden.push(distance);
-        }
-    }
-    assert_eq!(shown.len(), VIEW_CAP.min(shown.len() + hidden.len()));
-    if let (Some(farthest), Some(nearest)) = (shown.iter().max(), hidden.iter().min()) {
-        assert!(farthest <= &(nearest + 2));
-    }
-}
-
-/// 몬스터는 플레이어와 따로 64마리까지 보인다.
-fn check_monster_view_rule(world: &World, id: u16) {
-    let slot = world.slot(id).unwrap();
-    if !(world.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
-        return;
-    }
-    let at = world.players[usize::from(slot)].as_ref().unwrap().pos;
-    let near = world
-        .monsters
-        .all
-        .iter()
-        .filter(|m| !matches!(m.mood, Mood::Dead { .. }) && crate::grid::in_sight(at, m.pos))
-        .count();
-    let shown = world.monsters.views.visible(slot).len();
-    assert_eq!(shown, near.min(64));
 }
 
 /// 데이터그램의 20%를 잃어버리고, 나머지는 최대 3틱 늦게 뒤섞여 받는다.

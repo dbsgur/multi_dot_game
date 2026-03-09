@@ -1,4 +1,4 @@
-//! 1,000명이 걷고 말하고 사냥하고 보스와 싸울 때 한 틱에 걸리는 시간.
+//! 1,000명이 걷고 말하고 사냥하고, 보스와 싸우고, 필살기를 함께 쓸 때 한 틱에 걸리는 시간.
 //! `cargo run --release -p world --example tick_bench`
 
 mod common;
@@ -10,22 +10,35 @@ use std::time::{Duration, Instant};
 use common::rules::{Rules, Target};
 use common::{MAP, Screen};
 use protocol::{ClientMsg, ServerMsg, dir};
-use world::{CharacterSave, Config, Focus, Map, Pos, WEAPON_KINDS, World};
+use world::{Boons, CharacterSave, Config, Focus, Map, Pos, WEAPON_KINDS, World};
 
 const PEOPLE: u16 = 1000;
 const WARMUP: u32 = 100;
 const TICKS: u32 = 3000;
 /// 보스와 싸우는 사람 수. 나머지는 흩어져 사냥한다.
 const RAIDERS: u16 = 200;
-/// 전념을 세 번 쌓은 레벨. 스킬 여덟 개를 모두 쓴다.
+/// 전념을 세 번 쌓은 레벨. 필살기가 아닌 스킬 여덟 개를 모두 쓴다.
 const VETERAN: u8 = 30;
+const GLAIVE: u8 = 1;
+const ORB: u8 = 8;
+/// 은혜로 가장 짧게 줄인 근접 무기와 오브 필살기의 재사용 대기(틱).
+const ULTIMATE_EVERY: u32 = 900;
 
 fn main() {
     let map = std::fs::read(MAP).expect("shared/map.bin");
     println!("{PEOPLE}명, {TICKS}틱. 단위 ms\n");
     println!(
-        "{:<34} {:>7} {:>7} {:>7} {:>10} {:>9} {:>9} {:>9} {:>10}",
-        "", "p50", "p99", "max", "1인당 B/s", "틱당 스킬", "틱당 타격", "최대 타격", "모두 나가기"
+        "{:<34} {:>7} {:>7} {:>7} {:>10} {:>9} {:>9} {:>9} {:>9} {:>10}",
+        "",
+        "p50",
+        "p99",
+        "max",
+        "1인당 B/s",
+        "틱당 스킬",
+        "최대 스킬",
+        "틱당 타격",
+        "최대 타격",
+        "모두 나가기"
     );
     let town = |_| Pos::new(128, 120);
     let sector = |i: u16| Pos::new(114 + (i % 12) as u8, 114 + (i / 12 % 12) as u8);
@@ -40,35 +53,102 @@ fn main() {
     };
     let all_raid = |i: u16| Pos::new(212 + (i % 32) as u8, 221 + (i / 32) as u8);
     let toads = |i: u16| Pos::new(76 + (i % 4) as u8, 100 + (i / 4 % 4) as u8);
+    let pack = |at: Pos| move |i: u16| Pos::new(at.x + (i % 8) as u8, at.y + (i / 8 % 8) as u8);
+    // 화면에 가장 많은 몬스터가 들어오는 곳(42마리)과, 가장 튼튼한 몬스터가 많은 곳(26마리).
+    let (many, tough) = (pack(Pos::new(132, 85)), pack(Pos::new(34, 233)));
 
-    run("같은 칸에 몰려 걷기", &map, walk, VETERAN, town);
-    run("한 구역(16×16)에 흩어져 걷기", &map, walk, VETERAN, sector);
-    run("맵 전체에 흩어져 걷기", &map, walk, VETERAN, everywhere);
+    let veterans = |place| mixed(VETERAN, place);
+    run("같은 칸에 몰려 걷기", &map, walk, veterans(&town));
+    run(
+        "한 구역(16×16)에 흩어져 걷기",
+        &map,
+        walk,
+        veterans(&sector),
+    );
+    run("맵 전체에 흩어져 걷기", &map, walk, veterans(&everywhere));
     // 한 번 쓸 때마다 1,000명 모두에게 효과가 걸린다.
-    run("같은 칸에 몰려 서로 버프", &map, cheer, VETERAN, town);
-    run("맵 전체에 흩어져 사냥", &map, hunt, VETERAN, everywhere);
-    run("한곳에 몰려 초급 구역 사냥", &map, hunt, VETERAN, beginner);
-    run("한곳에 몰려 고급 구역 사냥", &map, hunt, VETERAN, advanced);
+    run("같은 칸에 몰려 서로 버프", &map, cheer, veterans(&town));
+    run("맵 전체에 흩어져 사냥", &map, hunt, veterans(&everywhere));
+    run(
+        "한곳에 몰려 초급 구역 사냥",
+        &map,
+        hunt,
+        veterans(&beginner),
+    );
+    run(
+        "한곳에 몰려 고급 구역 사냥",
+        &map,
+        hunt,
+        veterans(&advanced),
+    );
     run(
         "맵 전체에 흩어져 모두 스킬",
         &map,
         all_out,
-        VETERAN,
-        everywhere,
+        veterans(&everywhere),
     );
-    run("한곳에 몰려 모두 스킬", &map, all_out, VETERAN, advanced);
+    run("한곳에 몰려 모두 스킬", &map, all_out, veterans(&advanced));
     run(
         "보스에 200명, 나머지는 스킬 사냥",
         &map,
         all_out,
-        VETERAN,
-        raid,
+        veterans(&raid),
     );
-    run("보스에 모두", &map, all_out, VETERAN, all_raid);
-    run("한 무리로 고급 구역 휩쓸기", &map, sweep, VETERAN, advanced);
+    run("보스에 모두", &map, all_out, veterans(&all_raid));
+    run(
+        "한 무리로 고급 구역 휩쓸기",
+        &map,
+        sweep,
+        veterans(&advanced),
+    );
     // 약할수록 여러 번 때려야 해서 알릴 것이 가장 많다.
-    run("1레벨 무리로 두꺼비 휩쓸기", &map, sweep, 1, toads);
-    run("1레벨 무리로 고급 구역 휩쓸기", &map, sweep, 1, advanced);
+    run("1레벨 무리로 두꺼비 휩쓸기", &map, sweep, mixed(1, &toads));
+    run(
+        "1레벨 무리로 고급 구역 휩쓸기",
+        &map,
+        sweep,
+        mixed(1, &advanced),
+    );
+
+    println!("\n{RAIDERS}명이 한곳에서 같은 틱에 필살기, 나머지는 맵 전체에 흩어져 사냥");
+    for (name, weapon) in [("화면 전체 베기", GLAIVE), ("독의 비", ORB)] {
+        for level in [1, VETERAN] {
+            let run_at = |place: &str, at: &dyn Fn(u16) -> Pos| {
+                let label = format!("{name}, {level}레벨, {place}");
+                let hero = |i| match i {
+                    0..RAIDERS => Hero {
+                        weapon,
+                        focus: 6,
+                        ..mixed(level, at)(i)
+                    },
+                    _ => veterans(&everywhere)(i),
+                };
+                run(&label, &map, unleash, hero);
+            };
+            run_at("몬스터가 많은 곳", &many);
+            run_at("튼튼한 곳", &tough);
+            run_at("보스 앞", &raid);
+        }
+    }
+}
+
+/// 맵에 들어서는 사람.
+struct Hero {
+    level: u8,
+    weapon: u8,
+    /// 자기 무기에 쌓인 전념.
+    focus: u8,
+    at: Pos,
+}
+
+/// 무기를 번갈아 들고 `place`에 선 사람들. 전념은 레벨만큼만 쌓였다.
+fn mixed(level: u8, place: &dyn Fn(u16) -> Pos) -> impl Fn(u16) -> Hero {
+    move |i| Hero {
+        level,
+        weapon: (i % u16::from(WEAPON_KINDS)) as u8 + 1,
+        focus: level / 10,
+        at: place(i),
+    }
 }
 
 /// 봇 하나가 이번 틱에 보낼 것.
@@ -80,7 +160,7 @@ struct Bot {
     screen: Screen,
 }
 
-fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Pos) {
+fn run(label: &str, map: &[u8], play: Play, hero: impl Fn(u16) -> Hero) {
     let config = Config {
         max_players: PEOPLE,
         seed: 1,
@@ -89,15 +169,20 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
     let rules = Rules::load();
     let mut world = World::new(config, Map::load(map).expect("valid map"));
     let enter = |world: &mut World, i: u16| {
-        let weapon = (i % u16::from(WEAPON_KINDS)) as u8 + 1;
+        let hero = hero(i);
+        let (level, weapon) = (hero.level, hero.weapon);
         let mut focus = Focus::default();
-        focus.counts[usize::from(weapon) - 1] = level / 10;
+        focus.counts[usize::from(weapon) - 1] = hero.focus;
         let save = CharacterSave {
             level,
-            pos: Some(place(i)),
+            pos: Some(hero.at),
             hp_potion: 99,
             mp_potion: 99,
             focus,
+            boons: Boons {
+                cooldowns: [90; 9],
+                ..Boons::default()
+            },
             ..CharacterSave::new_guest(format!("봇{i}"), weapon)
         };
         Bot {
@@ -109,7 +194,8 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
     let mut bots: Vec<Bot> = (0..PEOPLE).map(|i| enter(&mut world, i)).collect();
 
     let mut times = Vec::new();
-    let (mut bytes, mut casts, mut hits, mut most_hits) = (0, 0, 0, 0);
+    let (mut bytes, mut casts, mut most_casts) = (0, 0, 0);
+    let (mut hits, mut most_hits) = (0, 0);
     let mut msgs = Vec::new();
     let mut frames: HashMap<u16, Option<Vec<u8>>> = HashMap::new();
     for tick in 0..WARMUP + TICKS {
@@ -135,7 +221,7 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
         world.tick(|id, output| drop(frames.insert(id, black_box(output.single_frame()))));
         let took = started.elapsed();
 
-        let mut hits_now = 0;
+        let (mut casts_now, mut hits_now) = (0, 0);
         for bot in &mut bots {
             let Some(Some(frame)) = frames.get(&bot.screen.id) else {
                 continue;
@@ -146,7 +232,7 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
                 for msg in msgs {
                     match msg {
                         ServerMsg::Hit { src, .. } if src == bot.screen.id => hits_now += 1,
-                        ServerMsg::SkillFx { src, .. } if src == bot.screen.id => casts += 1,
+                        ServerMsg::SkillFx { src, .. } if src == bot.screen.id => casts_now += 1,
                         _ => {}
                     }
                 }
@@ -154,6 +240,8 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
         }
         if tick >= WARMUP {
             times.push(took);
+            casts += casts_now;
+            most_casts = most_casts.max(casts_now);
             hits += hits_now;
             most_hits = most_hits.max(hits_now);
         }
@@ -167,7 +255,7 @@ fn run(label: &str, map: &[u8], play: Play, level: u8, place: impl Fn(u16) -> Po
     times.sort_unstable();
     let at = |q: f64| ms(times[((times.len() - 1) as f64 * q) as usize]);
     println!(
-        "{label:<34} {:>7.3} {:>7.3} {:>7.3} {:>10} {:>9.1} {:>9.1} {most_hits:>9} {left:>10.3}",
+        "{label:<34} {:>7.3} {:>7.3} {:>7.3} {:>10} {:>9.1} {most_casts:>9} {:>9.1} {most_hits:>9} {left:>10.3}",
         at(0.5),
         at(0.99),
         at(1.0),
@@ -205,6 +293,20 @@ fn cheer(bot: &Bot, tick: u32, rules: &Rules, out: &mut Vec<ClientMsg>) {
             let (skill, target) = (skill.id, bot.screen.id);
             out.push(ClientMsg::Skill { skill, target });
         }
+    }
+}
+
+/// 무리는 때를 맞춰 필살기만 쓰고, 나머지는 걸으면서 사냥한다.
+/// 무리가 사냥까지 하면 필살기에 맞을 몬스터가 남지 않는다. 그래도 보스가 아니면 앞의 몇십 명이
+/// 다 잡아서 나머지는 거절된다.
+fn unleash(bot: &Bot, tick: u32, rules: &Rules, out: &mut Vec<ClientMsg>) {
+    if bot.index >= u32::from(RAIDERS) {
+        return hunt(bot, tick, rules, out);
+    }
+    walk(bot, tick, rules, out);
+    if tick.is_multiple_of(ULTIMATE_EVERY) {
+        let (skill, target) = (72 + bot.weapon, bot.screen.id);
+        out.push(ClientMsg::Skill { skill, target });
     }
 }
 

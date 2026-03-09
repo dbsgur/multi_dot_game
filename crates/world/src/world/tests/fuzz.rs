@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use protocol::ItemStack;
 
+use super::super::testing::{check_gear, random_skill, veteran};
 use super::*;
 use crate::focus::Focus;
 use crate::growth::{self, MAX_LEVEL, exp_need};
@@ -11,12 +12,17 @@ use crate::rebirth::Boons;
 /// 실제 맵에서 아무 요청이나 마구 보내도 지켜져야 하는 것들.
 #[test]
 fn random_requests_never_break_the_world() {
-    for (seed, churn) in [(1, false), (2, true)] {
-        fuzz(seed, churn);
-    }
+    let plays = [(1, false), (2, true)].map(|(seed, churn)| fuzz(seed, churn));
+    let (ultimates, rains): (Vec<_>, Vec<_>) = plays.into_iter().unzip();
+    let (ultimates, rains) = (ultimates.iter().sum::<u32>(), rains.iter().sum::<u32>());
+    assert!(
+        ultimates > 50 && rains > 5,
+        "필살기 {ultimates}, 그 가운데 독의 비 {rains}"
+    );
 }
 
-fn fuzz(seed: u64, churn: bool) {
+/// 나간 (필살기, 그 가운데 독의 비)의 수를 돌려준다.
+fn fuzz(seed: u64, churn: bool) -> (u32, u32) {
     let bytes =
         std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin")).unwrap();
     let config = Config {
@@ -29,8 +35,8 @@ fn fuzz(seed: u64, churn: bool) {
     world.tick(|_, _| {});
 
     let mut ids: Vec<u16> = Vec::new();
-    let mut progress: HashMap<u16, u32> = HashMap::new();
-    let (mut kills, mut deaths) = (0, 0);
+    let mut progress: HashMap<u16, u64> = HashMap::new();
+    let (mut kills, mut deaths, mut rebirths, mut ultimates, mut rains) = (0, 0, 0, 0, 0);
     for round in 0..4000 {
         if ids.len() < 40 {
             let id = world
@@ -51,6 +57,12 @@ fn fuzz(seed: u64, churn: bool) {
                 let target = nearby_target(&world, id, &mut rng);
                 world.handle(id, random_request(&mut rng, target));
             }
+            if rng.below(3) == 0 {
+                let weapon = world.player(world.slot(id).unwrap()).bag.weapon().id;
+                let skill = random_skill(&mut rng, weapon);
+                let target = nearby_target(&world, id, &mut rng);
+                world.handle(id, ClientMsg::Skill { skill, target });
+            }
         }
 
         let mut told = HashMap::new();
@@ -65,6 +77,11 @@ fn fuzz(seed: u64, churn: bool) {
                         *told.entry(id).or_insert(0) += exp;
                     }
                     ServerMsg::Death { id: dead } if dead == id => deaths += 1,
+                    ServerMsg::Reborn { id: reborn, .. } if reborn == id => rebirths += 1,
+                    ServerMsg::SkillFx { src, skill, .. } if src == id && skill > 72 => {
+                        ultimates += 1;
+                        rains += u32::from(skill == 80);
+                    }
                     _ => {}
                 }
             }
@@ -101,7 +118,8 @@ fn fuzz(seed: u64, churn: bool) {
 
             // 받았다고 알린 만큼만 늘고, 죽은 틱에만 줄 수 있다.
             let now = progress_of(&world, id);
-            let expected = progress[&id] + told.get(&id).copied().unwrap_or(0);
+            let gained = told.get(&id).copied().unwrap_or(0);
+            let expected = progress[&id] + u64::from(gained);
             let died_now = player.revive_at == Some(tick + 30);
             assert!(
                 now == expected || (died_now && now < expected) || player.level == MAX_LEVEL,
@@ -110,7 +128,11 @@ fn fuzz(seed: u64, churn: bool) {
             progress.insert(id, now);
         }
     }
-    assert!(kills > 50 && deaths > 10, "잡음 {kills}, 죽음 {deaths}");
+    assert!(
+        kills > 50 && deaths > 10 && rebirths > 5,
+        "잡음 {kills}, 죽음 {deaths}, 환생 {rebirths}"
+    );
+    (ultimates, rains)
 }
 
 #[test]
@@ -120,8 +142,15 @@ fn the_same_seed_and_requests_replay_exactly() {
         let mut sim = Sim::with_monsters(&[(1, 90, 90), (4, 70, 70), (7, 30, 30), (5, 60, 60)]);
         let mut frames = Vec::new();
         for (i, (x, y)) in [(91, 90), (69, 70), (31, 30), (60, 61)].iter().enumerate() {
-            let gear = [(13 + 6 * i as u8, slot::MAIN), (1, slot::SPARE)];
-            sim.join_with(&format!("p{i}"), 20, &gear, *x, *y);
+            let mut save = veteran(&format!("p{i}"), 2 * i as u8 + 2, 6, *x, *y);
+            save.items.push(ItemStack {
+                uid: 2,
+                item: 1,
+                plus: 0,
+                slot: slot::SPARE,
+            });
+            save.next_uid = 3;
+            sim.join(save);
         }
         let ids: Vec<u16> = (5..9).collect();
         for _ in 0..1500 {
@@ -137,31 +166,37 @@ fn the_same_seed_and_requests_replay_exactly() {
     assert!(play() == play());
 }
 
-/// 장비에 대해 언제나 맞아야 하는 것.
-pub(super) fn check_gear(player: &Player) {
-    let items = player.bag.items();
-    for (i, stack) in items.iter().enumerate() {
-        let item = GameData::load().item(stack.item).unwrap();
-        assert!(stack.slot == slot::BAG || (item.fits(stack.slot) && item.level <= player.level));
-        assert!(stack.uid < player.bag.next_uid());
-        for other in &items[..i] {
-            assert_ne!(other.uid, stack.uid, "번호가 겹침");
-            assert!(
-                stack.slot == slot::BAG || stack.slot != other.slot,
-                "한 칸에 둘"
-            );
-        }
-    }
-    assert_eq!(
-        player.stats,
-        crate::stats::Stats::of(player.level, &player.bag)
-    );
+/// 첫 삶의 1레벨부터 쌓은 경험치. 환생할 때마다 30레벨까지의 경험치를 한 번씩 더 쌓은 것이다.
+fn progress_of(world: &World, id: u16) -> u64 {
+    let save = world.save(id).unwrap();
+    let up_to = |level: u8| {
+        (1..level)
+            .map(|level| u64::from(exp_need(level)))
+            .sum::<u64>()
+    };
+    let Boons {
+        slots,
+        speed,
+        cooldowns,
+        powers,
+    } = save.boons;
+    // 알리는 횟수는 65,535에서 멈추므로 여기서는 은혜를 직접 더한다.
+    let rebirths = u64::from(slots)
+        + u64::from(speed)
+        + cooldowns.map(u64::from).iter().sum::<u64>()
+        + powers.map(u64::from).iter().sum::<u64>();
+    rebirths * up_to(MAX_LEVEL) + up_to(save.level) + u64::from(save.exp)
 }
 
-/// 1레벨부터 쌓은 경험치.
-fn progress_of(world: &World, id: u16) -> u32 {
-    let save = world.save(id).unwrap();
-    (1..save.level).map(exp_need).sum::<u32>() + save.exp
+/// 고를 수 있는 만큼 고른 은혜. 가끔은 공격력이 아주 많다.
+pub(super) fn random_boons(rng: &mut Rng) -> Boons {
+    let most_power = if rng.below(40) == 0 { 60_000 } else { 4 };
+    Boons {
+        slots: rng.below(8) as u8,
+        speed: rng.below(3) as u8,
+        cooldowns: std::array::from_fn(|_| rng.below(20) as u8),
+        powers: std::array::from_fn(|_| rng.below(most_power) as u16),
+    }
 }
 
 /// 아무 몬스터 근처의 캐릭터. `wild`면 말이 안 되는 값도 섞는다.
@@ -172,8 +207,20 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
     let pos = Pos::new(jitter(near.x, rng), jitter(near.y, rng));
     let weapon = |rng: &mut Rng| 1 + rng.below(usize::from(WEAPON_KINDS)) as u8;
     let mut save = CharacterSave {
-        level: 1 + rng.below(20) as u8,
+        level: match rng.below(3) {
+            0 => MAX_LEVEL,
+            _ => 1 + rng.below(20) as u8,
+        },
         pos: Some(pos),
+        focus: Focus {
+            counts: [6; 9],
+            band: 0,
+        },
+        // 필살기를 자주 쓴다.
+        boons: Boons {
+            cooldowns: [90; 9],
+            ..Boons::default()
+        },
         ..CharacterSave::new_guest(format!("p{}", round % 50), weapon(rng))
     };
     save.items.push(ItemStack {
@@ -197,18 +244,18 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
                 uid: rng.below(6) as u32,
                 item: rng.below(70) as u8,
                 plus: rng.below(15) as u8,
-                slot: rng.below(7) as u8,
+                slot: rng.below(14) as u8,
             })
             .collect(),
         next_uid: rng.below(6) as u32,
         focus: Focus {
-            counts: std::array::from_fn(|_| rng.below(6) as u8),
+            counts: std::array::from_fn(|_| rng.below(8) as u8),
             band: rng.below(600) as u16,
         },
         boons: Boons {
             slots: rng.below(10) as u8,
             speed: rng.below(4) as u8,
-            ..Boons::default()
+            ..random_boons(rng)
         },
         ..save
     }
@@ -227,14 +274,14 @@ fn nearby_target(world: &World, id: u16, rng: &mut Rng) -> u16 {
 /// 아무 요청. 말이 안 되는 것도 섞여 있다.
 pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
     let byte = |rng: &mut Rng| rng.next() as u8;
-    match rng.below(20) {
+    match rng.below(21) {
         0..5 => ClientMsg::Step {
             seq: rng.next() as u16,
             dir: rng.below(5) as u8,
         },
         5..11 => ClientMsg::Attack { target },
         11..15 => ClientMsg::Skill {
-            skill: 1 + rng.below(72) as u8,
+            skill: 1 + rng.below(81) as u8,
             target,
         },
         15 => ClientMsg::Skill {
@@ -249,13 +296,19 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
             1 => ClientMsg::Chat {
                 text: "안녕".into(),
             },
-            _ => ClientMsg::Swap { slot: slot::SPARE },
+            _ => ClientMsg::Swap {
+                slot: rng.below(13) as u8,
+            },
         },
         17 => ClientMsg::Buy {
             entry: byte(rng),
             count: byte(rng),
         },
         18 => ClientMsg::UsePotion { kind: byte(rng) },
+        19 => ClientMsg::Rebirth {
+            boon: rng.below(6) as u8,
+            weapon: rng.below(11) as u8,
+        },
         _ => {
             let uid = rng.below(5) as u32;
             match rng.below(6) {
@@ -264,7 +317,7 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
                 2 => ClientMsg::Enhance { uid },
                 _ => ClientMsg::Equip {
                     uid,
-                    slot: rng.below(6) as u8,
+                    slot: rng.below(13) as u8,
                 },
             }
         }
