@@ -209,14 +209,19 @@ fn the_helpless_do_nothing_until_it_ends() {
 }
 
 #[test]
-fn cutting_and_blocking_never_pass_three_quarters() {
+fn no_effect_grows_past_its_cap() {
     let (mut sim, id, _) = duel(FOX, GREAT_SHIELD, 3);
     let slot = sim.world.slot(id).unwrap();
     let all = [
-        (AtkUp, 9.0),
-        (DefUp, 9.0),
-        (Shield, 9.0),
-        (Regen, 9.0),
+        (DefUp, 2.55),
+        (Regen, 2.55),
+        (Heal, 2.55),
+        (Mana, 2.55),
+        (Burn, 2.55),
+        (Bleed, 2.55),
+        (Poison, 2.55),
+        (AtkUp, 0.75),
+        (Shield, 0.75),
         (Reduce, 0.75),
         (Reflect, 0.75),
         (Haste, 0.75),
@@ -228,6 +233,7 @@ fn cutting_and_blocking_never_pass_three_quarters() {
     for (kind, most) in all {
         assert_eq!(kind.capped(9.0), most, "{kind:?}");
         assert_eq!(kind.capped(0.5), 0.5);
+        assert_eq!(kind.capped(most), most);
     }
     // 수호 결계를 아주 세게 걸어도 피해의 1/4은 들어온다.
     sim.cast(id, WARD, 0);

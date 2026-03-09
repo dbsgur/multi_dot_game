@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 
 use protocol::dir::{DOWN, UP};
+use protocol::status;
 
 use super::*;
 use crate::status::Statuses;
 use crate::vitals::Regen;
 
 const HERE: Pos = Pos { x: 60, y: 60 };
-/// 몬스터를 깔아 두는 거리. 가장 먼 스킬의 범위보다 넓다.
+/// 몬스터를 깔아 두는 거리. 화면 전체를 빼면 가장 먼 스킬의 범위보다 넓다.
 const FIELD: i16 = 9;
 const PLENTY: u32 = 50_000;
 
@@ -126,8 +127,8 @@ impl Stage {
             Shape::Arc(size) => ahead >= 0 && far(at, (0, 0)) <= size.into(),
             Shape::Line(size) => aside == 0 && (0..=size.into()).contains(&ahead),
             Shape::Circle(size) => far(at, self.center) <= size.into(),
-            // 몬스터를 깔아 둔 곳은 모두 화면 안이다.
-            Shape::Screen => true,
+            // 깔아 둔 몬스터는 모두 화면 안이다. 나오지 않은 보스만 멀리 있다.
+            Shape::Screen => far(at, (0, 0)) <= FIELD,
         }
     }
 
@@ -140,10 +141,12 @@ impl Stage {
             8 | 9 => 0.01 * f64::from(atk),
             _ => 0.0,
         };
-        let value = effect.value * (1.45 + from_weapon);
+        let value = effect.value * (1.9 + from_weapon);
         match effect.kind {
-            Reduce | Reflect | Slow | Haste | Lifesteal | AtkDown | DefDown => value.min(0.75),
-            _ => value,
+            AtkUp | Shield | Reduce | Reflect | Slow | Haste | Lifesteal | AtkDown | DefDown => {
+                value.min(0.75)
+            }
+            _ => value.min(2.55),
         }
     }
 
@@ -180,7 +183,7 @@ fn expected_worn(effects: &[(EffectKind, f64, u32)], by: u16) -> BTreeMap<u8, (u
 
 #[test]
 fn every_skill_reaches_exactly_whom_it_should() {
-    for id in 1..=WEAPON_KINDS * 8 {
+    for id in SKILLS {
         let mut stage = Stage::set(id);
         let (me, skill, dir) = (stage.id, stage.skill, stage.dir);
         let mp = stage.sim.player(me).mp;
@@ -190,7 +193,7 @@ fn every_skill_reaches_exactly_whom_it_should() {
         let now = stage.sim.world.tick;
 
         // 몬스터: 닿은 것만 다치고, 닿은 것만 효과가 걸린다.
-        let blow = floor(f64::from(stage.sim.player(me).stats.atk) * skill.power * 1.45);
+        let blow = floor(f64::from(stage.sim.player(me).stats.atk) * skill.power * 1.9);
         let def = u32::from(stage.sim.world.data.monsters[usize::from(FOX) - 1].def);
         let each = match skill.power {
             0.0 => 0,
@@ -246,11 +249,11 @@ fn every_skill_reaches_exactly_whom_it_should() {
             }
             let player = stage.sim.player(who);
             let place = format!("스킬 {id}, 사람 {at:?}");
-            assert_eq!(
-                worn(&player.statuses, now),
-                expected_worn(&effects, me),
-                "{place}"
-            );
+            let mut expected = expected_worn(&effects, me);
+            if let Some(ms) = skill.lasts_ms.filter(|_| is_me) {
+                expected.insert(status::RAIN, (0, ms, me));
+            }
+            assert_eq!(worn(&player.statuses, now), expected, "{place}");
 
             let gain = |kind: EffectKind, whole: f64| {
                 let found = effects.iter().find(|effect| effect.0 == kind);

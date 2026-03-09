@@ -8,6 +8,7 @@ use crate::player::{CharacterSave, WEAPON_KINDS};
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals, veteran};
 
 mod every;
+mod ultimate;
 
 const FOX: u8 = 7;
 const BEADS: u8 = 9;
@@ -22,9 +23,12 @@ fn skill_of(id: u8) -> &'static Skill {
     GameData::load().skill(id).unwrap()
 }
 
-/// 필살기를 뺀 모든 스킬이 열린 사람.
+/// 필살기는 73번부터 무기마다 하나씩이다.
+const SKILLS: std::ops::RangeInclusive<u8> = 1..=WEAPON_KINDS * 9;
+
+/// 필살기까지 모든 스킬이 열린 사람. 전념이 여섯이라 스킬이 90% 세다.
 fn master(name: &str, weapon: u8, x: u8, y: u8) -> CharacterSave {
-    veteran(name, weapon, 3, x, y)
+    veteran(name, weapon, 6, x, y)
 }
 
 /// (90, 90)에 선 사람과, 맞기만 하는 몬스터들.
@@ -78,9 +82,8 @@ fn an_accepted_skill_is_paid_for_and_told() {
     assert_eq!(sim.player(id).mp, mp - skill.mp);
     assert_eq!(sim.player(id).dir, RIGHT);
 
-    // 전념 셋이면 45% 세다.
     let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
-    let damage = boosted(sim.player(id).stats.atk, skill.power * 1.45) as u16 - def;
+    let damage = boosted(sim.player(id).stats.atk, skill.power * 1.9) as u16 - def;
     assert_eq!(victims(&msgs), [targets[0]]);
     let hit = hits(&msgs)[0];
     assert_eq!((hit.2, hit.3), (damage, hit_kind::SKILL));
@@ -88,7 +91,7 @@ fn an_accepted_skill_is_paid_for_and_told() {
 
 #[test]
 fn every_skill_checks_unlock_mp_and_cooldown() {
-    for id in 1..=WEAPON_KINDS * 8 {
+    for id in SKILLS {
         let skill = skill_of(id);
         let (mut sim, me, targets) = arena(skill.weapon, &[(91, 90)]);
 
@@ -125,48 +128,9 @@ fn every_skill_checks_unlock_mp_and_cooldown() {
 }
 
 #[test]
-fn an_ultimate_stays_locked_while_focus_stops_at_three() {
-    for weapon in 1..=WEAPON_KINDS {
-        let (mut sim, id, targets) = arena(weapon, &[(91, 90)]);
-        let ultimate = WEAPON_KINDS * 8 + weapon;
-        assert_eq!(skill_of(ultimate).weapon, weapon);
-        let before = sim.world.save(id);
-        sim.skill(id, ultimate, targets[0]);
-        let msgs = sim.tick(id);
-        assert_eq!(refusals(&msgs), [reject::SKILL_LOCKED], "스킬 {ultimate}");
-        assert!(accepted(&msgs).is_empty() && hits(&msgs).is_empty());
-        assert_eq!(sim.world.save(id), before, "아무것도 치르지 않는다");
-    }
-}
-
-#[test]
-fn a_screen_reaches_32_tiles_sideways_and_16_up_and_down() {
-    let inside = [(92, 60), (28, 60), (60, 76), (60, 44), (92, 76), (28, 44)];
-    let outside = [(93, 60), (27, 60), (60, 77), (60, 43), (93, 76), (28, 43)];
-    let foxes: Vec<_> = inside
-        .iter()
-        .chain(&outside)
-        .map(|&(x, y)| (FOX, x, y))
-        .collect();
-    let mut sim = Sim::with_monsters(&foxes);
-    let id = sim.join(master("가", KATANA, 60, 60));
-    let reached = |sim: &Sim| {
-        let slot = sim.world.slot(id).unwrap();
-        let on = Who::Player(slot);
-        let mut foes = sim.world.foes_in_reach(slot, skill_of(74), on);
-        foes.sort_unstable();
-        foes
-    };
-    assert_eq!(reached(&sim), [0, 1, 2, 3, 4, 5]);
-    // 돌아가는 중이면 때릴 수 없다.
-    sim.world.monsters.all[2].mood = crate::monster::Mood::Return;
-    assert_eq!(reached(&sim), [0, 1, 3, 4, 5]);
-}
-
-#[test]
 fn only_the_weapon_in_hand_counts() {
     let (mut sim, id, targets) = arena(KATANA, &[(91, 90)]);
-    for other in (1..=81).filter(|&other| skill_of(other).weapon != KATANA) {
+    for other in SKILLS.filter(|&other| skill_of(other).weapon != KATANA) {
         sim.skill(id, other, targets[0]);
         assert_eq!(refusals(&sim.tick(id)), [reject::SKILL_LOCKED], "{other}");
     }
@@ -265,7 +229,7 @@ fn a_circle_hits_everything_around_its_centre() {
 fn only_harmless_skills_work_in_town() {
     let mut sim = Sim::with_monsters(&[(FOX, 103, 120)]);
     sim.hold_monsters();
-    for id in 1..=WEAPON_KINDS * 8 {
+    for id in SKILLS {
         let skill = skill_of(id);
         let me = sim.join(master(&format!("p{id}"), skill.weapon, 104, 120));
         sim.advance();
