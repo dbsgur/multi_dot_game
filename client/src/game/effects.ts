@@ -1,4 +1,6 @@
 import { FX, type FxKind } from './fx';
+import type { Stir } from './stir';
+import { SCREEN } from './targeting';
 
 /** 잠깐 보였다 사라지는 그림 하나. 좌표는 칸 단위다. */
 export interface Effect<Owner> {
@@ -22,7 +24,7 @@ export interface Effect<Owner> {
 
 export type EffectLook = Partial<Omit<Effect<never>, 'kind' | 'owner' | 'start' | 'end'>>;
 
-export type NumberTone = 'dealt' | 'strong' | 'taken' | 'healed' | 'gained' | 'ticked' | 'blocked';
+export type NumberTone = 'dealt' | 'strong' | 'swept' | 'taken' | 'healed' | 'gained' | 'ticked' | 'blocked';
 
 /** 캐릭터 위로 떠오르는 글자. */
 export interface FloatingText {
@@ -45,11 +47,27 @@ const LANES = 3;
 /** 탭이 뒤로 가 있거나 싸움이 몰려도 쌓이는 양이 정해져 있다. */
 const MAX_EFFECTS = 240;
 const MAX_TEXTS = 40;
+/** 이만큼 찼으면 남의 것은 더 그리지 않는다. 여럿이 필살기를 함께 써도 화면이 남의 그림으로 덮이지 않는다. */
+const MAX_FAINT = 120;
+/** 한꺼번에 여럿을 때린 숫자는 이만큼까지다. 줄어든 내 체력과 얻은 것이 밀려나지 않는다. */
+const MAX_SWEPT = 30;
+
+/** 그림을 그릴 화면. */
+export interface View {
+  /** 가운데에서 가장자리까지의 칸 수. */
+  x: number;
+  y: number;
+  /** 움직임과 번쩍임을 줄여 달라고 했는지. */
+  calm: boolean;
+}
 
 /** 전투 중에 잠깐 보이는 것들. 만든 시각만 남기고, 그림과 움직임은 그리는 쪽이 정한다. */
 export class Effects<Owner> {
   readonly list: Effect<Owner>[] = [];
   readonly texts: FloatingText[] = [];
+  readonly stirs: Stir[] = [];
+  /** 필살기가 채울 화면. 그리는 쪽이 알려 주기 전에는 가장 넓은 것으로 본다. */
+  view: View = { ...SCREEN, calm: false };
   private readonly lanes = new Map<NumberTone, number>();
 
   add(
@@ -58,6 +76,7 @@ export class Effects<Owner> {
     place: EffectLook & { owner?: Owner },
     duration: number = FX[kind].ms,
   ): void {
+    if (place.faint && this.list.length >= MAX_FAINT) return;
     if (this.list.length >= MAX_EFFECTS) this.list.shift();
     this.list.push({
       kind, owner: null, x: 0, y: 0, dx: 0, dy: 0, turn: 0, flipX: false, flipY: false, faint: false,
@@ -72,6 +91,7 @@ export class Effects<Owner> {
     start: number,
     by: string | null = null,
   ): void {
+    if (tone === 'swept' && this.texts.length >= MAX_SWEPT) return;
     if (this.texts.length >= MAX_TEXTS) this.texts.shift();
     const lane = ((this.lanes.get(tone) ?? 0) + 1) % LANES;
     this.lanes.set(tone, lane);
@@ -83,6 +103,7 @@ export class Effects<Owner> {
   prune(now: number): void {
     dropWhere(this.list, ({ end }) => end <= now);
     dropWhere(this.texts, ({ end }) => end <= now);
+    dropWhere(this.stirs, ({ end }) => end <= now);
   }
 
   /** 아직 시작하지 않은 것을 없던 일로 한다. */
@@ -93,6 +114,7 @@ export class Effects<Owner> {
   clear(): void {
     this.list.length = 0;
     this.texts.length = 0;
+    this.stirs.length = 0;
   }
 }
 

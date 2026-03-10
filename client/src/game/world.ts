@@ -15,11 +15,11 @@ import type { WorldMap } from './map';
 import { type Pose, STEP_MS, TICK_MS } from './motion';
 import { Predictor } from './predictor';
 import { gainsOf } from './prize';
-import { type Gait, RemoteMotion } from './remote-motion';
+import { type Boons, NO_BOONS, mostFocused, rebirthsOf, stepMsOf } from './rebirth';
+import { type Gait, RemoteMotion, walkingGait } from './remote-motion';
 import { Statuses, describeStatus } from './status';
 import { TickClock } from './tick-clock';
 
-const PLAYER_GAIT: Gait = { stepMs: STEP_MS, slackMs: TICK_MS };
 /** 쓰러진 몬스터가 사라지는 데 걸리는 시간. */
 export const FALL_MS = 400;
 
@@ -41,6 +41,8 @@ export interface Self extends Fighter {
   /** 손에 든 무기의 item id. */
   weapon: number;
   admin: boolean;
+  /** 환생한 횟수. */
+  rebirths: number;
 }
 
 export interface Player extends Fighter {
@@ -48,6 +50,7 @@ export interface Player extends Fighter {
   weapon: number;
   level: number;
   admin: boolean;
+  rebirths: number;
   motion: RemoteMotion;
 }
 
@@ -112,6 +115,8 @@ export class World {
   /** 가진 장비 전부. 낀 것도 들어 있다. */
   inventory: readonly ItemStack[] = [];
   focus: Focus = NO_FOCUS;
+  /** 환생하며 고른 은혜. */
+  boons: Boons = NO_BOONS;
   /** 차단한 사람들의 이름. */
   blocked: readonly string[] = [];
   /** 마지막으로 시작된 재사용 대기. 열쇠는 스킬 id나 `CooldownKey`. */
@@ -125,15 +130,22 @@ export class World {
   private readonly clock = new TickClock();
   /** 죽기 직전까지 쌓은 경험치. */
   private expAtDeath = 0;
+  /** 이번 프레임에 얻은 것을 모두 더한 것. */
+  private gained = { exp: 0, gold: 0, help: false };
+  /** 이번 프레임에 쓰러진 몬스터 가운데 마지막 것이 쓰러져 보이는 때. */
+  private fellAt = 0;
 
   constructor(map: WorldMap) {
     this.me = new Predictor((x, y) => map.isWalkable(x, y));
   }
 
   apply({ tick, msgs }: ServerFrame, now: number): void {
-    this.show.begin();
+    this.show.begin(msgs);
     this.effects.prune(now);
+    this.gained = { exp: 0, gold: 0, help: false };
+    this.fellAt = now;
     for (const msg of msgs) this.applyMsg(tick, msg, now);
+    this.showGains();
   }
 
   poseOf(character: Character, now: number): Pose {
@@ -143,6 +155,12 @@ export class World {
   /** 서버가 알고 있는 칸. */
   placeOf(character: Character): { x: number; y: number } {
     return character.kind === 'self' ? this.me : character.motion;
+  }
+
+  /** 나와 있는 보스에게 쌓은 점수가 있는지. */
+  get isFightingBoss(): boolean {
+    const { boss, bossPoints } = this;
+    return boss !== null && boss.id !== 0 && bossPoints !== null && bossPoints.points > 0;
   }
 
   /** 낀 장비. 비어 있으면 undefined. */
@@ -168,15 +186,18 @@ export class World {
           kind: 'self',
           weapon: 0,
           admin: msg.admin,
+          rebirths: 0,
           ...fighter(msg.self_id, msg.name, 100),
         };
         this.me.spawn(msg.x, msg.y, msg.dir);
+        this.me.stepMs = STEP_MS;
         this.stats = null;
         this.death = null;
         this.entities.clear();
         this.fallen = [];
         this.inventory = [];
         this.focus = NO_FOCUS;
+        this.boons = NO_BOONS;
         this.blocked = [];
         this.cooldowns.clear();
         this.boss = null;
@@ -191,7 +212,8 @@ export class World {
           weapon: msg.weapon,
           level: msg.level,
           admin: (msg.flags & PlayerFlag.Admin) !== 0,
-          motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, PLAYER_GAIT),
+          rebirths: msg.rebirths,
+          motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, walkingGait(msg.step_ms)),
           ...fighter(msg.id, msg.name, msg.hp_pct),
           dead: (msg.flags & PlayerFlag.Dead) !== 0,
         });
@@ -205,7 +227,6 @@ export class World {
           level: monster.level,
           moveTicks: monster.move_ticks,
           evadingUntil: 0,
-          // 몬스터는 서버가 정확한 간격으로 움직인다.
           motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, {
             stepMs: monster.move_ticks * TICK_MS,
             slackMs: 0,
@@ -223,7 +244,7 @@ export class World {
         const at = this.clock.timeOf(tick);
         for (const { id, x, y, dir } of msg.moves) {
           const entity = this.entities.get(id);
-          if (entity?.kind === 'monster') entity.motion.pace(stepMsOf(entity, now));
+          if (entity?.kind === 'monster') entity.motion.pace(gaitOf(entity, now));
           entity?.motion.push(tick, x, y, dir, at, now);
         }
         break;
@@ -258,7 +279,17 @@ export class World {
         break;
       }
       case 'Focus':
-        this.focus = { counts: msg.counts, band: msg.band };
+        this.focus = { counts: msg.counts, band: msg.band, most: mostFocused(this.boons) };
+        break;
+      case 'Boons':
+        this.boons = msg;
+        // 접속할 때는 `Focus`가 먼저 온다.
+        this.focus = { ...this.focus, most: mostFocused(msg) };
+        this.me.stepMs = stepMsOf(msg);
+        if (this.self) this.self.rebirths = rebirthsOf(msg);
+        break;
+      case 'Reborn':
+        this.reborn(msg, now);
         break;
       case 'Blocked':
         this.blocked = msg.names;
@@ -281,8 +312,8 @@ export class World {
       case 'Reward': {
         // 같은 틱에 쓰러지면서 얻은 경험치는 잃은 양에서 빠지지 않게 한다.
         this.expAtDeath += msg.exp;
-        const gains = [...gainsOf(msg), ...(msg.help ? ['도움'] : [])];
-        if (this.self && gains.length > 0) this.show.write(this.self, gains.join(' '), 'gained', now);
+        const { exp, gold, help } = this.gained;
+        this.gained = { exp: exp + msg.exp, gold: gold + msg.gold, help: help || msg.help };
         break;
       }
       case 'LevelUp': {
@@ -302,6 +333,24 @@ export class World {
         if (this.self) this.self.hpPct = Math.ceil((msg.hp / msg.max_hp) * 100);
         break;
     }
+  }
+
+  /** 한꺼번에 여럿을 잡아도 얻은 것은 마지막 하나가 쓰러질 때 한 줄로 띄운다. */
+  private showGains(): void {
+    const gains = [...gainsOf(this.gained), ...(this.gained.help ? ['도움'] : [])];
+    if (this.self && gains.length > 0) this.show.write(this.self, gains.join(' '), 'gained', this.fellAt);
+  }
+
+  private reborn({ id, rebirths, step_ms }: ServerMsgOf<'Reborn'>, now: number): void {
+    const character = this.find(id);
+    if (!character || character.kind === 'monster') return;
+    character.rebirths = rebirths;
+    // 내 레벨과 걸음은 뒤따라오는 `Stats`와 `Boons`로 안다.
+    if (character.kind === 'player') {
+      character.level = 1;
+      character.motion.pace(walkingGait(step_ms));
+    }
+    for (const kind of ['levelup', 'revive'] as const) this.effects.add(kind, now, { owner: character });
   }
 
   private teleport(tick: number, { id, x, y }: ServerMsgOf<'Teleport'>, now: number): void {
@@ -326,7 +375,7 @@ export class World {
     if (!target || !info) return;
     const by = src === id ? undefined : this.find(src);
     target.statuses.set(status, value, ms, by && by.kind !== 'self' ? by.name : null, now);
-    if (target.kind === 'monster' && status === StatusKind.slow) target.motion.pace(stepMsOf(target, now));
+    if (target.kind === 'monster' && status === StatusKind.slow) target.motion.pace(gaitOf(target, now));
     if (ms > 0) this.show.status(target, this.find(src), info.good, now);
   }
 
@@ -364,7 +413,9 @@ export class World {
       if (character.key === BOSS.key) this.cancelSlams(now);
       this.fallen = this.fallen.filter(({ at }) => now - at < FALL_MS);
       // 날아가던 불티가 닿은 뒤에 쓰러진다.
-      this.fallen.push({ monster: character, at: Math.max(now, character.hurtAt) });
+      const at = Math.max(now, character.hurtAt);
+      this.fallen.push({ monster: character, at });
+      this.fellAt = Math.max(this.fellAt, at);
     }
   }
 
@@ -383,8 +434,8 @@ function fighter(id: number, name: string, hpPct: number): Fighter {
   };
 }
 
-/** 느려진 만큼 늘어난 걸음 시간. */
-function stepMsOf({ moveTicks, statuses }: Monster, now: number): number {
+/** 느려진 만큼 늘어난 걸음. 몬스터는 서버가 정확한 간격으로 움직인다. */
+function gaitOf({ moveTicks, statuses }: Monster, now: number): Gait {
   const slow = statuses.valueOf('slow', now) ?? 0;
-  return Math.ceil(moveTicks / (1 - slow / 100)) * TICK_MS;
+  return { stepMs: Math.ceil(moveTicks / (1 - slow / 100)) * TICK_MS, slackMs: 0 };
 }

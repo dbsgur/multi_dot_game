@@ -1,22 +1,26 @@
-import { HitKind, type ServerMsgOf } from '../net/protocol';
+import { HitKind, type ServerMsg, type ServerMsgOf } from '../net/protocol';
 import { BOSS, SKILLS, type Skill, kindOf, weaponOf } from './data';
 import type { NumberTone } from './effects';
 import type { FxKind } from './fx';
 import { type Pose, facing, turnFromRight } from './motion';
+import { dropDelay, rainersNear } from './rain';
 import { COMBO_GAP_MS, DASH_MS, SHOWS, type Show, Stage, showBlow } from './skill-show';
 import { distance } from './targeting';
-import type { Character, World } from './world';
+import type { Character, Player, World } from './world';
 
 /** 보스가 이보다 먼 사람을 때리면 날아가는 그림을 그린다. */
 const BOSS_REACH = 2;
 const BOSS_SHOT: FxKind = 'bolt_fire';
 /** 내려치기의 피해는 예고한 때에서 이만큼까지 어긋나 올 수 있다. */
 const SLAM_JITTER_MS = 250;
+/** 한 번에 이보다 많이 때리면 숫자를 작게 띄운다. 큰 숫자 수십 개는 화면을 덮는다. */
+const CROWD = 8;
 
 /** 이번 프레임에 쓴 스킬 하나. 뒤따라오는 `Hit`과 `Status`를 이것에 맞춰 그린다. */
 interface Cast {
   skill: Skill;
   show: Show;
+  stage: Stage<unknown>;
   /** 맞은 것으로 보일 때. */
   landsAt: number;
   /** 대상마다 지금까지 맞은 횟수. */
@@ -28,12 +32,21 @@ interface Cast {
 /** 서버의 전투 메시지를 이펙트와 숫자로 바꾼다. 판정에는 관여하지 않는다. */
 export class BattleShow {
   private readonly casts = new Map<Character, Cast>();
+  /** 이번 프레임에 내 스킬에 맞은 횟수. */
+  private swept = 0;
+  /** 비를 그리는 남들. 이번 프레임에 처음 물어볼 때 센다. */
+  private rainers: readonly Player[] | null = null;
 
   constructor(private readonly world: World) {}
 
   /** 프레임마다 처음에 부른다. */
-  begin(): void {
+  begin(msgs: readonly ServerMsg[]): void {
     this.casts.clear();
+    this.rainers = null;
+    const me = this.world.self?.id;
+    this.swept = msgs.filter(
+      (msg) => msg.type === 'Hit' && msg.kind === HitKind.Skill && msg.src === me,
+    ).length;
   }
 
   skill({ src, skill: id, x, y }: ServerMsgOf<'SkillFx'>, now: number): void {
@@ -41,6 +54,8 @@ export class BattleShow {
     const skill = SKILLS.get(id);
     if (!skill) return;
     const caster = world.find(src) ?? null;
+    // 가리킨 곳이 쓴 사람 자신이면 그릴 자리가 없다.
+    if (!caster && skill.target === 'self') return;
     const from: Pose = caster
       ? world.poseOf(caster, now)
       : { x, y, dir: 0, frame: 0, walking: false };
@@ -49,7 +64,7 @@ export class BattleShow {
     const show = SHOWS[skill.key] ?? {};
     const landsAt = now + (show.cast?.(stage) ?? 0);
     if (!caster) return;
-    const cast: Cast = { skill, show, landsAt, hits: new Map(), touched: new Set() };
+    const cast: Cast = { skill, show, stage, landsAt, hits: new Map(), touched: new Set() };
     this.casts.set(caster, cast);
     if (show.ally) this.touch(caster, cast, now);
     // 마력을 채운 것은 따로 알려 주지 않으므로 거리로 안다.
@@ -78,8 +93,10 @@ export class BattleShow {
     // 보이지 않는 사람들이 때린 것까지 그리면 보스가 그림에 파묻힌다.
     if (onBoss && !attacker) return;
     let landsAt = now;
-    if (kind === HitKind.Skill) landsAt = this.skillHit(attacker, victim, now);
-    else if (attacker && victim) landsAt = this.blow(attacker, victim, now);
+    if (kind === HitKind.Skill) {
+      if (this.isRain(attacker, now)) return this.rainHit(attacker, victim, amount, now);
+      landsAt = this.skillHit(attacker, victim, now);
+    } else if (attacker && victim) landsAt = this.blow(attacker, victim, now);
     if (!victim) return;
     if (kind === HitKind.Blocked) {
       if (victim.kind === 'self') this.write(victim, `막음 ${amount}`, 'blocked', landsAt);
@@ -89,7 +106,8 @@ export class BattleShow {
     if (!onBoss || attacker?.kind === 'self') victim.hurtAt = landsAt;
     if (victim.kind === 'self') this.write(victim, `-${amount}`, 'taken', landsAt);
     else if (attacker?.kind === 'self') {
-      if (kind === HitKind.Skill) this.write(victim, `${amount}!`, 'strong', landsAt);
+      if (kind === HitKind.Skill && this.swept > CROWD) this.write(victim, `${amount}`, 'swept', landsAt);
+      else if (kind === HitKind.Skill) this.write(victim, `${amount}!`, 'strong', landsAt);
       else this.write(victim, `${amount}`, 'dealt', landsAt);
     }
   }
@@ -145,12 +163,38 @@ export class BattleShow {
     if (!victim) return now;
     const cast = attacker && this.casts.get(attacker);
     const nth = cast?.hits.get(victim) ?? 0;
-    const landsAt = cast ? cast.landsAt + nth * (cast.show.gapMs ?? COMBO_GAP_MS) : now;
-    cast?.hits.set(victim, nth + 1);
     const { x, y } = this.world.poseOf(victim, now);
-    this.world.effects.add('hit', landsAt, { x, y, faint: attacker?.kind !== 'self' });
-    if (cast) this.touch(victim, cast, now);
+    let landsAt = now;
+    if (cast) {
+      const { show, stage } = cast;
+      const later = show.lands?.(stage, x - stage.at.x, y - stage.at.y) ?? 0;
+      landsAt = cast.landsAt + later + nth * (show.gapMs ?? COMBO_GAP_MS);
+      cast.hits.set(victim, nth + 1);
+    }
+    const faint = attacker?.kind !== 'self';
+    this.world.effects.add(cast?.show.struck ?? 'hit', landsAt, { x, y, faint });
+    if (cast) this.touch(victim, cast, now, landsAt);
     return landsAt;
+  }
+
+  /** 스킬을 쓰지 않았는데 온 스킬의 피해는 내리고 있는 비의 것이다. */
+  private isRain(attacker: Character | undefined, now: number): attacker is Character {
+    if (!attacker?.statuses.has('rain', now)) return false;
+    return !this.casts.get(attacker)?.skill.power;
+  }
+
+  /** 비에 맞은 것은 빗방울이 떨어지듯 저마다 조금씩 늦게 보인다. */
+  private rainHit(attacker: Character, victim: Character | undefined, amount: number, now: number): void {
+    if (!victim) return;
+    const mine = attacker.kind === 'self';
+    this.rainers ??= rainersNear(this.world, now);
+    if (!mine && !this.rainers.includes(attacker as Player)) return;
+    const landsAt = now + dropDelay(victim.id);
+    const { x, y } = this.world.poseOf(victim, now);
+    this.world.effects.add('poison', landsAt, { x, y, faint: !mine });
+    if (!mine) return;
+    victim.hurtAt = landsAt;
+    this.write(victim, `${amount}`, 'swept', landsAt);
   }
 
   /** 기본 공격을 그리고, 맞은 것으로 보일 때를 돌려준다. */
@@ -178,7 +222,8 @@ export class BattleShow {
   }
 
   /** 스킬이 닿은 대상에게 한 번만 그린다. */
-  private touch(target: Character, { show, touched, landsAt }: Cast, now: number): void {
+  private touch(target: Character, cast: Cast, now: number, landsAt = cast.landsAt): void {
+    const { show, touched } = cast;
     if (touched.has(target)) return;
     touched.add(target);
     const { effects } = this.world;

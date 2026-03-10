@@ -5,7 +5,7 @@ const MAX_UNACKED = 3;
 /** 프레임 경계 때문에 생긴 이 정도 틈은 이어 걷는 것으로 보고 메운다. */
 const CONTINUOUS_GAP_MS = 50;
 const CORRECTION_MS = 100;
-const CORRECTION_TILES = 2;
+const CORRECTION_TILES = 3;
 
 export interface StepRequest {
   seq: number;
@@ -29,6 +29,8 @@ export class Predictor {
   /** 서버가 마지막으로 알려 준 칸. */
   confirmedX = 0;
   confirmedY = 0;
+  /** 한 칸 걷는 시간. 이동 은혜만큼 짧아진다. */
+  stepMs = STEP_MS;
 
   private readonly tween = new Tween(0, 0);
   private unacked: Unacked[] = [];
@@ -78,7 +80,7 @@ export class Predictor {
       const start = now - this.tween.end < CONTINUOUS_GAP_MS ? this.tween.end : now;
       this.x += dx;
       this.y += dy;
-      this.tween.moveTo(this.x, this.y, start, STEP_MS);
+      this.tween.moveTo(this.x, this.y, start, this.stepMs);
     }
     this.dir = dir;
     const seq = this.seq;

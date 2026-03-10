@@ -1,8 +1,10 @@
 import { Dir } from '../net/protocol';
 
 export const TICK_MS = 100;
-/** 플레이어가 한 칸 걷는 시간. */
+/** 이동 은혜가 없는 플레이어가 한 칸 걷는 시간. */
 export const STEP_MS = 300;
+/** 한 칸이 이보다 짧으면 걷는 그림만 쓴다. 칸마다 서 있는 그림을 끼우면 떨려 보인다. */
+const STRIDE_MS = 200;
 
 export interface Pose {
   /** 칸 단위. 걷는 동안에는 소수다. */
@@ -90,7 +92,7 @@ export class Tween {
     if (now >= this.end) return { x: toX, y: toY, frame: 0, walking: false };
     const t = Math.max(0, (now - this.leg.start) / duration);
     // 한 칸의 앞 절반에만 발을 내딛고, 칸마다 발을 바꾼다.
-    const frame = t >= 0.5 ? 0 : (toX + toY) % 2 === 0 ? 1 : 2;
+    const frame = t >= 0.5 && duration >= STRIDE_MS ? 0 : (toX + toY) % 2 === 0 ? 1 : 2;
     return { x: fromX + (toX - fromX) * t, y: fromY + (toY - fromY) * t, frame, walking: true };
   }
 }

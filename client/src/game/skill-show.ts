@@ -2,6 +2,8 @@ import type { Skill } from './data';
 import type { EffectLook, Effects } from './effects';
 import { FX, type FxKind, METEOR_FALL_MS } from './fx';
 import { DELTA, type Pose, facing, turnFromLeft, turnFromRight } from './motion';
+import { SHAKE_MS } from './stir';
+import { ULTIMATES } from './ultimates';
 
 /** 날아가는 것이 한 칸을 가는 시간. */
 const FLIGHT_MS_PER_TILE = 26;
@@ -10,6 +12,8 @@ const FLIGHT_MIN_MS = 70;
 export const COMBO_GAP_MS = 70;
 /** 뛰어들어 닿을 때까지의 시간. */
 export const DASH_MS = 120;
+/** 남의 필살기는 그 사람 둘레의 이만큼에만 그린다. 가운데에서 가장자리까지의 칸 수. */
+const NEARBY = { x: 7, y: 5 };
 
 /** 몬스터와 사람을 가리지 않고, 그림을 그릴 자리만 안다. */
 interface Spot {
@@ -31,6 +35,24 @@ export class Stage<Owner> {
     readonly faint: boolean,
   ) {
     this.dir = facing(at.x - from.x, at.y - from.y, from.dir);
+  }
+
+  /** 필살기가 채울 넓이. 가운데에서 가장자리까지의 칸 수. */
+  get reach(): { x: number; y: number } {
+    return this.faint ? NEARBY : this.effects.view;
+  }
+
+  /** 움직임과 번쩍임을 줄여 그려야 하는지. */
+  get calm(): boolean {
+    return this.effects.view.calm;
+  }
+
+  /** `ms` 동안 땅을 어둡게 하고 `shakeIn` 뒤에 화면을 흔든다. 내 것일 때만. */
+  stir(ms: number, shakePx: number, shakeIn: number): void {
+    if (this.faint) return;
+    const shakeAt = this.now + shakeIn;
+    const end = Math.max(this.now + ms, shakeAt + SHAKE_MS);
+    this.effects.stirs.push({ start: this.now, end, shakeAt, shakePx });
   }
 
   /** 가리킨 자리에. */
@@ -118,6 +140,10 @@ export class Stage<Owner> {
 export interface Show {
   /** 쓰는 순간의 그림. 돌려준 시간만큼 뒤에 맞은 것으로 보인다. */
   cast?(stage: Stage<unknown>): number | void;
+  /** 가리킨 자리에서 (`dx`, `dy`)칸 떨어진 적에게 닿을 때까지 더 걸리는 시간. */
+  lands?(stage: Stage<unknown>, dx: number, dy: number): number;
+  /** 맞은 적마다의 그림. 정하지 않으면 `hit`. */
+  struck?: FxKind;
   /** 맞았거나 효과가 걸린 적마다 한 번. */
   foe?: FxKind;
   /** 효과나 회복을 받은 사람마다 한 번. 시전자도 들어간다. */
@@ -286,15 +312,7 @@ export const SHOWS: Readonly<Record<string, Show>> = {
     ally: ['heal'],
   },
 
-  glaive_ultimate: {},
-  katana_ultimate: {},
-  twin_ultimate: {},
-  great_ultimate: {},
-  guard_ultimate: {},
-  staff_ultimate: {},
-  bow_ultimate: {},
-  orb_ultimate: {},
-  beads_ultimate: {},
+  ...ULTIMATES,
 };
 
 /** 기본 공격이 날아가는 무기. 나머지는 붙어서 때린다. */

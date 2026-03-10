@@ -1,7 +1,7 @@
 import { Slot } from '../net/protocol';
-import { BAG, ITEMS, type Item, SHOP, powerOf, skillsOf } from './data';
+import { BAG, ITEMS, type Item, REBIRTH, SHOP, powerOf, skillsOf } from './data';
 import { isSupport, ratioOf } from './skill-power';
-import type { ItemStack } from './world';
+import type { ItemStack, World } from './world';
 
 /** `GRADES`의 마지막. */
 export const RARE = 2;
@@ -17,10 +17,32 @@ export function titleOf(stack: Pick<ItemStack, 'item' | 'plus'>): string {
   return stack.plus > 0 ? `${name} +${stack.plus}` : name;
 }
 
-/** 낄 수 있는 칸. 무기는 손과 예비 두 곳이다. */
-export function slotsFor(item: Item): number[] {
-  if (item.slot === 'weapon') return [Slot.Main, Slot.Spare];
-  return [item.slot === 'armor' ? Slot.Armor : Slot.Accessory];
+/** 무기를 끼우는 칸. 손, 예비, 추가 칸 차례다. */
+const WEAPON_SLOTS: readonly number[] = [
+  Slot.Main,
+  Slot.Spare,
+  ...Array.from({ length: REBIRTH.max_slots }, (_, i) => Slot.Extra + i),
+];
+
+export function isExtraSlot(slot: number): boolean {
+  return slot >= Slot.Extra && WEAPON_SLOTS.includes(slot);
+}
+
+/** 낀 무기들. 손에 든 것부터 칸 차례다. 서버는 바꿀 때 이 차례를 지켜 돌린다. */
+export function armsOf(items: readonly ItemStack[]): ItemStack[] {
+  return WEAPON_SLOTS.flatMap((slot) => items.find((stack) => stack.slot === slot && itemOf(stack)) ?? []);
+}
+
+/** `Q`를 누르면 들 무기. 하나뿐이면 null. */
+export function nextArm(items: readonly ItemStack[]): ItemStack | null {
+  return armsOf(items)[1] ?? null;
+}
+
+/** 낀 무기들. 바꿔 들어도 자리가 그대로이도록 먼저 얻은 것이 앞에 오게 돌려 놓는다. */
+export function rackOf(items: readonly ItemStack[]): ItemStack[] {
+  const arms = armsOf(items);
+  const first = arms.findIndex(({ uid }) => uid === Math.min(...arms.map((arm) => arm.uid)));
+  return [...arms.slice(first), ...arms.slice(0, first)];
 }
 
 /** 가방에 든 것. 낀 것은 칸을 차지하지 않는다. */
@@ -32,12 +54,20 @@ export function isBagFull(items: readonly ItemStack[]): boolean {
   return bagOf(items).length >= BAG.size;
 }
 
-/** 견주어 볼, 지금 낀 것. 무기는 같은 종류를 끼고 있으면 그것과, 아니면 손에 든 것과 비교한다. */
+/** 견주어 볼, 지금 낀 것. 무기는 같은 종류를 끼고 있으면 그 가운데 센 것과, 아니면 손에 든 것과 비교한다. */
 export function rivalOf(items: readonly ItemStack[], stack: ItemStack): ItemStack | null {
   const item = itemOf(stack);
   if (!item || stack.slot !== Slot.Bag) return null;
-  const worn = slotsFor(item).map((slot) => items.find((other) => other.slot === slot));
-  return worn.find((other) => other && itemOf(other)?.weapon === item.weapon) ?? worn[0] ?? null;
+  if (item.slot !== 'weapon') {
+    const slot = item.slot === 'armor' ? Slot.Armor : Slot.Accessory;
+    return items.find((other) => other.slot === slot) ?? null;
+  }
+  const arms = armsOf(items);
+  const attackOf = (arm: ItemStack) => powerOf(itemOf(arm)!, arm.plus).atk;
+  const [strongest] = arms
+    .filter((arm) => itemOf(arm)!.weapon === item.weapon)
+    .sort((a, b) => attackOf(b) - attackOf(a));
+  return strongest ?? arms[0] ?? null;
 }
 
 /**
@@ -65,12 +95,19 @@ export interface StatLine {
 
 const STAT_LABELS = { atk: '공격력', def: '방어력', hp: '체력', mp: '마력' } as const;
 
-/** `focus`는 무기마다 쌓인 전념의 수 9개. */
-export function statLines(
-  items: readonly ItemStack[],
-  stack: ItemStack,
-  focus: readonly number[],
-): StatLine[] {
+/** 무기 번호 순서로 쌓은 것 9개씩. 오브와 염주가 얼마나 센지를 정한다. */
+export interface Mastery {
+  /** 전념. */
+  focus: readonly number[];
+  /** 공격력 은혜. */
+  powers: readonly number[];
+}
+
+export function masteryOf({ focus, boons }: Pick<World, 'focus' | 'boons'>): Mastery {
+  return { focus: focus.counts, powers: boons.powers };
+}
+
+export function statLines(items: readonly ItemStack[], stack: ItemStack, mastery: Mastery): StatLine[] {
   const item = itemOf(stack);
   if (!item) return [];
   const rival = rivalOf(items, stack);
@@ -85,10 +122,10 @@ export function statLines(
     const diff = compares ? mine[key] - before : null;
     lines.push({ label: STAT_LABELS[key], value: mine[key], diff, unit: '' });
   }
-  const support = supportOf(item, stack.plus, focus);
+  const support = supportOf(item, stack.plus, mastery);
   if (support) {
     const before =
-      rivalItem?.weapon === item.weapon ? supportOf(rivalItem, rival!.plus, focus)!.percent : null;
+      rivalItem?.weapon === item.weapon ? supportOf(rivalItem, rival!.plus, mastery)!.percent : null;
     const diff = compares && before !== null ? round1(support.percent - before) : null;
     lines.push({ label: support.name, value: support.percent, diff, unit: '%' });
   }
@@ -99,11 +136,15 @@ export function statLines(
 export function supportOf(
   item: Item,
   plus: number,
-  focus: readonly number[],
+  { focus, powers }: Mastery,
 ): { name: string; percent: number } | null {
   if (item.weapon === null || !isSupport(item.weapon)) return null;
   const skill = skillsOf(item.weapon).find(({ order }) => order === 0)!;
-  const caster = { focus: focus[item.weapon - 1] ?? 0, weaponAtk: powerOf(item, plus).atk };
+  const caster = {
+    focus: focus[item.weapon - 1] ?? 0,
+    weaponAtk: powerOf(item, plus).atk,
+    boon: powers[item.weapon - 1] ?? 0,
+  };
   return { name: skill.name, percent: percentOf(ratioOf(skill, skill.effects[0]!, caster)) };
 }
 
@@ -116,7 +157,7 @@ export interface Upgrade {
 }
 
 /** 한 번 강화하는 데 드는 것과 얻는 것. 더 강화할 수 없으면 null. */
-export function upgradeOf({ item: id, plus }: ItemStack, focus: readonly number[]): Upgrade | null {
+export function upgradeOf({ item: id, plus }: ItemStack, mastery: Mastery): Upgrade | null {
   const item = ITEMS.get(id);
   const { max, chance, cost_base } = SHOP.enhance;
   if (!item || plus >= max) return null;
@@ -124,9 +165,9 @@ export function upgradeOf({ item: id, plus }: ItemStack, focus: readonly number[
   const changes: Upgrade['changes'] = (['atk', 'def', 'hp', 'mp'] as const)
     .filter((key) => next[key] > 0)
     .map((key) => ({ label: STAT_LABELS[key], from: `${now[key]}`, to: `${next[key]}` }));
-  const support = supportOf(item, plus, focus);
+  const support = supportOf(item, plus, mastery);
   if (support) {
-    const { percent } = supportOf(item, plus + 1, focus)!;
+    const { percent } = supportOf(item, plus + 1, mastery)!;
     changes.push({ label: support.name, from: percentText(support.percent), to: percentText(percent) });
   }
   return { cost: cost_base[item.tier - 1]! * (plus + 1), chance: chance[plus]!, changes };

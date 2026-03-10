@@ -1,4 +1,4 @@
-import { type Pose, Tween } from './motion';
+import { type Pose, TICK_MS, Tween } from './motion';
 
 /** 이보다 멀리 떨어진 갱신은 걸어서 따라가지 않고 바로 옮긴다. */
 const SNAP_TILES = 4;
@@ -14,6 +14,12 @@ export interface Gait {
   slackMs: number;
 }
 
+/** 한 칸에 `stepMs`가 걸리는 사람의 걸음. */
+export function walkingGait(stepMs: number): Gait {
+  // 틱으로 나누어떨어지지 않으면 한 틱과 두 틱을 번갈아 오므로 반 틱을 더 메워야 고르다.
+  return { stepMs, slackMs: stepMs % TICK_MS === 0 ? TICK_MS : TICK_MS * 1.5 };
+}
+
 interface Waypoint {
   x: number;
   y: number;
@@ -26,7 +32,6 @@ interface Waypoint {
 export class RemoteMotion {
   /** 마지막으로 다른 칸에 간 것을 안 때. */
   movedAt = -Infinity;
-  private readonly gait: Gait;
   private readonly tween: Tween;
   private readonly queue: Waypoint[] = [];
   private lastTick: number;
@@ -40,9 +45,8 @@ export class RemoteMotion {
     x: number,
     y: number,
     private dir: number,
-    gait: Gait,
+    private gait: Gait,
   ) {
-    this.gait = { ...gait };
     // 서버는 나타난 칸을 먼저 쓰고 같은 틱에 걸은 걸음을 이어서 쓴다.
     this.lastTick = tick - 1;
     this.tween = new Tween(x, y);
@@ -94,9 +98,9 @@ export class RemoteMotion {
     this.tween.moveTo(x, y, now, ms);
   }
 
-  /** 느려지거나 풀려 한 칸 가는 시간이 바뀐다. */
-  pace(stepMs: number): void {
-    this.gait.stepMs = stepMs;
+  /** 느려지거나 빨라져 한 칸 가는 시간이 바뀐다. */
+  pace(gait: Gait): void {
+    this.gait = gait;
   }
 
   sample(now: number): Pose {

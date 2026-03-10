@@ -1,5 +1,6 @@
 import itemData from '@shared/data/items.json' with { type: 'json' };
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
+import rebirthData from '@shared/data/rebirth.json' with { type: 'json' };
 import shopData from '@shared/data/shop.json' with { type: 'json' };
 import skillData from '@shared/data/skills.json' with { type: 'json' };
 import weaponData from '@shared/data/weapons.json' with { type: 'json' };
@@ -72,6 +73,7 @@ export const BAG = {
   autoSellRatio: itemData.auto_sell_ratio,
 };
 export const SHOP = shopData;
+export const REBIRTH = rebirthData;
 export const BOSS = monsterData.boss;
 
 export const MONSTERS = new Map(
@@ -108,6 +110,12 @@ export function unlockOf({ unlock }: Skill): Unlock {
   if (unlock.startsWith('level')) return { by: 'level', level: step * FOCUS.levels_per_band };
   if (unlock.startsWith('focus')) return { by: 'focus', count: step };
   return { by: 'start' };
+}
+
+/** 전념을 끝까지 채워야 열리는 스킬인지. */
+export function isUltimate(skill: Skill): boolean {
+  const unlock = unlockOf(skill);
+  return unlock.by === 'focus' && unlock.count === FOCUS.max;
 }
 
 /** `focus`는 이 스킬의 무기에 쌓인 전념의 수. */

@@ -1,13 +1,16 @@
 import weaponData from '@shared/data/weapons.json' with { type: 'json' };
 import { FOCUS, type Skill, type SkillEffect, weaponOf } from './data';
+import { powerPercent } from './rebirth';
 
 /** 손에 든 무기의 공격력만큼 버프와 치유가 세지는 무기. */
 const SUPPORT_WEAPONS: ReadonlySet<string> = new Set(['orb', 'beads']);
-/** 줄이거나 막는 비율은 아무리 세져도 이만큼까지다. */
+/** 줄이거나 막거나 키우는 비율은 아무리 세져도 이만큼까지다. */
 const MAX_RATIO = 0.75;
 const CAPPED: ReadonlySet<string> = new Set([
-  'reduce', 'reflect', 'slow', 'haste', 'lifesteal', 'atk_down', 'def_down',
+  'reduce', 'reflect', 'slow', 'haste', 'lifesteal', 'atk_up', 'atk_down', 'def_down', 'shield',
 ]);
+/** 나머지는 서버가 백분율을 한 바이트로 알릴 수 있는 만큼까지다. */
+const MOST_RATIO = 2.55;
 const OVER_TIME: ReadonlySet<string> = new Set(['burn', 'bleed', 'poison']);
 
 /** 스킬을 쓰는 사람. */
@@ -18,6 +21,8 @@ export interface Caster {
   focus: number;
   /** 손에 든 무기의 공격력(강화 포함). */
   weaponAtk: number;
+  /** 이 스킬의 무기로 고른 공격력 은혜의 횟수. `atk`에는 이미 들어 있다. */
+  boon: number;
 }
 
 // 셈은 모두 `docs/weapons.md`의 "세기"와 `crates/world`의 것과 같다.
@@ -33,9 +38,10 @@ export function blowOf({ power }: Skill, { atk, focus }: Caster): number {
 
 /** 효과의 세기. 0~1이고, 걸리기만 하는 것은 0이다. */
 export function ratioOf({ weapon }: Skill, { kind, value }: SkillEffect, caster: Omit<Caster, 'atk'>): number {
-  const support = isSupport(weapon) ? weaponData.support_per_atk * caster.weaponAtk : 0;
-  const ratio = value * (focusScale(caster.focus) + support);
-  return CAPPED.has(kind) ? Math.min(MAX_RATIO, ratio) : ratio;
+  const { focus, weaponAtk, boon } = caster;
+  const support = isSupport(weapon) ? (weaponData.support_per_atk * weaponAtk * powerPercent(boon)) / 100 : 0;
+  const ratio = value * (focusScale(focus) + support);
+  return Math.min(CAPPED.has(kind) ? MAX_RATIO : MOST_RATIO, ratio);
 }
 
 /** 지속 피해가 1초마다 깎는 체력. 지속 피해가 아니면 null. */

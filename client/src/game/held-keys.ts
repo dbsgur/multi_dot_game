@@ -1,6 +1,5 @@
 import { Dir } from '../net/protocol';
 import { SKILL_REST_MS } from './data';
-import { STEP_MS } from './motion';
 
 // 한글 입력 상태에서는 `key`가 달라지므로 자판 위치인 `code`로 본다.
 const DIR_BY_CODE: Readonly<Record<string, number>> = {
@@ -14,17 +13,30 @@ const DIR_BY_CODE: Readonly<Record<string, number>> = {
   KeyD: Dir.Right,
 };
 
+/** 짧게 누른 이동을 기억하는 시간. */
+const TAP_MS = 300;
+/** 서 있다가 누르면 이만큼 지나야 둘째 칸을 뗀다. 걸음이 빨라도 짧게 누르면 한 칸만 가야 한다. */
+const HOLD_MS = 180;
+
 /** 눌린 이동 키. 여러 개면 마지막에 누른 쪽으로 간다. */
 export class HeldKeys {
   private held: string[] = [];
   /** 한 프레임보다 짧게 눌렀다 떼거나 걷는 도중에 눌러도 한 칸은 가게 잠깐 기억한다. */
   private tap: { dir: number; at: number } | null = null;
+  /** 아무것도 누르지 않다가 처음 누른 때. */
+  private startedAt = -Infinity;
+  /** 그 뒤로 한 칸이라도 걸었는지. */
+  private stepped = false;
 
   /** 이동 키가 아니면 false. */
   press(code: string, now: number): boolean {
     const dir = DIR_BY_CODE[code];
     if (dir === undefined) return false;
     if (!this.held.includes(code)) {
+      if (this.held.length === 0) {
+        this.startedAt = now;
+        this.stepped = false;
+      }
       this.held.push(code);
       this.tap = { dir, at: now };
     }
@@ -41,14 +53,16 @@ export class HeldKeys {
   }
 
   dir(now: number): number | null {
+    if (this.stepped && now - this.startedAt < HOLD_MS) return null;
     const last = this.held.at(-1);
     if (last !== undefined) return DIR_BY_CODE[last]!;
-    return this.tap && now - this.tap.at < STEP_MS ? this.tap.dir : null;
+    return this.tap && now - this.tap.at < TAP_MS ? this.tap.dir : null;
   }
 
   /** 한 칸 걸었으면 짧게 누른 기록을 지운다. */
   consumeTap(): void {
     this.tap = null;
+    this.stepped = true;
   }
 }
 

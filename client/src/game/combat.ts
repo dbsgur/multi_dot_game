@@ -1,8 +1,8 @@
-import { type ClientMsg, CooldownKey, HitKind, RejectCode, type ServerMsg, Slot } from '../net/protocol';
+import { type ClientMsg, CooldownKey, HitKind, RejectCode, type ServerMsg } from '../net/protocol';
 import { SKILLS, SKILL_REST_MS, type Skill, isUnlocked, kindOf, skillsOf, weaponOf } from './data';
 import { focusOf, wouldBreak } from './focus';
 import { TICK_MS, facing } from './motion';
-import { distance, nearest, nextNearest } from './targeting';
+import { distance, isOnScreenOf, nearest, nextNearest } from './targeting';
 import type { Character, Cooldown, Monster, Person, World } from './world';
 import { isInTown } from './zones';
 
@@ -185,13 +185,14 @@ export class Combat {
     return order.type === 'Refused' && queued.told ? null : order;
   }
 
-  swap(now: number): Order | null {
-    const spare = this.world.worn(Slot.Spare);
-    if (!spare) return refused(Refusal.NoSpare);
-    const order = this.use(CooldownKey.Swap, { type: 'Swap', slot: Slot.Spare }, now);
+  /** `slot` 칸의 무기를 손에 든다. */
+  swap(slot: number, now: number): Order | null {
+    const next = this.world.worn(slot);
+    if (!next) return refused(Refusal.NoSpare);
+    const order = this.use(CooldownKey.Swap, { type: 'Swap', slot }, now);
     if (order?.type === 'Swap') {
       this.halt();
-      this.swapping = { until: now + ANSWER_MS, forgets: this.endsFocus(kindOf(spare.item)), slot: null };
+      this.swapping = { until: now + ANSWER_MS, forgets: this.endsFocus(kindOf(next.item)), slot: null };
     }
     return order;
   }
@@ -321,7 +322,9 @@ export class Combat {
   /** 닿지 않으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿으면 `flush`가 내보낸다. */
   private castOrWait(queued: Queued, now: number): Order {
     const order = this.cast(queued.skill, now);
-    if (isTooFar(order) && !this.isWary) this.queued = { ...queued, told: true };
+    // 화면 전체를 때리는 스킬은 값이 비싸다. 안 된다고 알린 뒤에 저절로 나가지 않게 한다.
+    const waits = isTooFar(order) && !this.isWary && queued.skill.shape !== 'screen';
+    if (waits) this.queued = { ...queued, told: true };
     return order;
   }
 
@@ -341,10 +344,22 @@ export class Combat {
 
   private aimSkill(skill: Skill, now: number): Character | Refusal | null {
     if (skill.target === 'enemy') return this.aim(skill.range, now);
+    if (skill.shape === 'screen' && !this.hasFoeOnScreen(now)) return Refusal.NoTarget;
     const { ally } = this;
     // 고른 사람이 없으면 서버가 가장 다친 사람을 고른다.
     if (skill.target !== 'ally' || !ally || ally.dead) return null;
     return this.reaches(ally, skill.range, now) ? ally : Refusal.AllyFar;
+  }
+
+  /** 화면 전체를 때리는 스킬에 맞을 몬스터가 보이는지. 헛되이 체력을 버리고 몇 분을 기다리지 않게 한다. */
+  private hasFoeOnScreen(now: number): boolean {
+    const { entities, me, effects } = this.world;
+    // 가장자리에 반쯤 걸친 칸까지 보이는 것으로 친다.
+    const seen = { x: effects.view.x + 0.5, y: effects.view.y + 0.5 };
+    return [...entities.values()].some(
+      (entity) =>
+        entity.kind === 'monster' && now >= entity.evadingUntil && isOnScreenOf(me, entity.motion, seen),
+    );
   }
 
   private aim(range: number, now: number): Monster | Refusal {

@@ -1,6 +1,7 @@
 import { Slot } from '../net/protocol';
-import { ITEMS, SHOP, kindOf, powerOf } from './data';
+import { ITEMS, MAX_LEVEL, SHOP, kindOf, powerOf } from './data';
 import { bagOf, isBetter } from './gear';
+import { rebirthsOf } from './rebirth';
 import type { ItemStack, Stats, World } from './world';
 import { isInTown } from './zones';
 
@@ -27,6 +28,8 @@ const HEAL_PERCENT = Math.round(SHOP.potion.heal_ratio * 100);
 /** 안내의 조건이 보는 것. */
 interface Situation {
   stats: Stats;
+  /** 환생한 횟수. */
+  rebirths: number;
   /** 처음부터 몇 칸 걸었는지. */
   walked: number;
   inTown: boolean;
@@ -46,7 +49,9 @@ interface Lesson {
   solved?(now: Situation): boolean;
 }
 
-const untouched = ({ stats }: Situation) => stats.level === 1 && stats.exp === 0;
+/** 한 번도 싸우지 않은 처음 온 사람인지. 환생한 사람은 이미 다 안다. */
+const untouched = ({ stats, rebirths }: Situation) =>
+  stats.level === 1 && stats.exp === 0 && rebirths === 0;
 const slotOf = ({ item }: ItemStack) => ITEMS.get(item)?.slot;
 const tierOf = (stack: ItemStack | undefined) => (stack && ITEMS.get(stack.item)?.tier) ?? 0;
 const kindsOf = (items: readonly ItemStack[]) =>
@@ -127,7 +132,8 @@ const LESSONS: readonly Lesson[] = [
     title: '다른 무기',
     text: () =>
       `${FREE_UNTIL}레벨 전에는 무엇을 써도 됩니다. 상점에서 다른 무기도 써 보세요 (${WEAPON_PRICE}골드)`,
-    wants: ({ stats, items, armor }) =>
+    wants: ({ stats, rebirths, items, armor }) =>
+      rebirths === 0 &&
       stats.level < FREE_UNTIL &&
       stats.gold >= WEAPON_PRICE &&
       armor !== undefined &&
@@ -137,8 +143,11 @@ const LESSONS: readonly Lesson[] = [
     id: 'spare',
     title: '예비 무기',
     text: () => '가방(`I`)에서 새 무기를 예비 칸에 끼우고 `Q`로 바꿉니다.',
-    wants: ({ stats, items, spare }) =>
-      stats.level < FREE_UNTIL && spare === undefined && kindsOf(items).size > 1,
+    wants: ({ stats, rebirths, items, spare }) =>
+      rebirths === 0 &&
+      stats.level < FREE_UNTIL &&
+      spare === undefined &&
+      kindsOf(items).size > 1,
   },
   {
     id: 'better_weapon',
@@ -174,9 +183,24 @@ const LESSONS: readonly Lesson[] = [
       hasBetterTier(now)
         ? '가방(`I`)에 더 좋은 장비가 있습니다. 바꿔 끼우세요.'
         : '마을 상점에 새 무기와 갑옷이 있습니다. 지금 장비로 중급 구역은 위험합니다.',
-    wants: ({ stats, main, armor }) => stats.level >= 11 && (tierOf(main) <= 1 || tierOf(armor) <= 1),
+    wants: wantsNewTier,
+    // 다음 단계는 21레벨에 다시 알린다.
+    solved: (now) => !wantsNewTier(now),
+  },
+  {
+    id: 'rebirth',
+    title: '환생',
+    text: () =>
+      '마을에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+    wants: ({ stats, rebirths }) => stats.level >= MAX_LEVEL && rebirths === 0,
   },
 ];
+
+/** 새 장비를 살 때가 됐거나, 더 좋은 것이 가방에서 놀고 있는지. */
+function wantsNewTier(now: Situation): boolean {
+  const { stats, main, armor } = now;
+  return stats.level >= 11 && (tierOf(main) <= 1 || tierOf(armor) <= 1 || hasBetterTier(now));
+}
 
 function cheapest(slot: string): number {
   const sells = ({ item }: { item?: number }) => item !== undefined && ITEMS.get(item)?.slot === slot;
@@ -189,13 +213,22 @@ export class Guide {
   private from: { x: number; y: number } | null = null;
   private readonly begun = new Set<string>();
   private readonly finished = new Set<string>();
+  private rebirths = 0;
 
   update(world: World): void {
     const { me, stats, inventory: items } = world;
     if (!stats || items.length === 0) return;
     this.from ??= { x: me.x, y: me.y };
+    const rebirths = rebirthsOf(world.boons);
+    if (rebirths > this.rebirths) {
+      // 새 삶에서는 옷 입기와 강화도 처음부터 다시 할 일이다.
+      this.begun.clear();
+      this.finished.clear();
+      this.rebirths = rebirths;
+    }
     const now: Situation = {
       stats,
+      rebirths,
       walked: Math.abs(me.x - this.from.x) + Math.abs(me.y - this.from.y),
       inTown: isInTown(me.x, me.y),
       main: world.worn(Slot.Main),

@@ -2,6 +2,7 @@ import { Dir, FocusBand, PROTOCOL_VERSION, type ServerMsg, type ServerMsgOf, Slo
 import { ITEMS, type Item, WEAPONS } from './data';
 import { MAP_SIZE, WorldMap } from './map';
 import { STEP_MS } from './motion';
+import { type Boons, NO_BOONS } from './rebirth';
 import { type ItemStack, type Monster, World } from './world';
 
 /** 시험에서 내 캐릭터의 번호. */
@@ -44,12 +45,22 @@ export function spare(kind: number): Omit<ItemStack, 'uid'> {
   return { item: weaponItem(kind), plus: 0, slot: Slot.Spare };
 }
 
-/** `band`는 `bandOf`로 만든다. `counts`는 무기의 종류마다 쌓인 전념의 수. */
+/**
+ * `band`는 `bandOf`로 만든다. `counts`는 무기의 종류마다 쌓인 전념의 수.
+ * `most`는 함께 이어 갈 수 있는 무기의 수로, 서버의 메시지에는 없고 화면이 셈하는 값이다.
+ */
 export function focus(
   band: number = FocusBand.None,
   counts: Record<number, number> = {},
-): ServerMsgOf<'Focus'> {
-  return { type: 'Focus', band, counts: WEAPONS.map(({ id }) => counts[id] ?? 0) };
+  most = 1,
+): ServerMsgOf<'Focus'> & { most: number } {
+  return { type: 'Focus', band, counts: WEAPONS.map(({ id }) => counts[id] ?? 0), most };
+}
+
+/** 적지 않은 은혜는 없는 것이다. */
+export function boons(change: Partial<Boons> = {}): ServerMsgOf<'Boons'> {
+  const { slots, speed, cooldowns, powers } = { ...NO_BOONS, ...change };
+  return { type: 'Boons', slots, speed, cooldowns: [...cooldowns], powers: [...powers] };
 }
 
 /** 내 자리에서 `dx`, `dy`만큼 떨어진 먹물방울. */

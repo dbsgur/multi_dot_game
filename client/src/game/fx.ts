@@ -54,6 +54,20 @@ export const FX = art({
   slam: { frames: 4, ms: 520 },
   levelup: { frames: 4, ms: 900, stands: true },
   revive: { frames: 5, ms: 900, stands: true },
+
+  // 필살기. 작은 그림을 옮기거나 이어 붙여 화면을 채운다.
+  crescent: { frames: 4, ms: 700 },
+  cut: { frames: 4, ms: 640, floor: true },
+  cut_tip: { frames: 4, ms: 640, floor: true },
+  rend: { frames: 4, ms: 360 },
+  fracture: { frames: 4, ms: 900, floor: true },
+  fracture_tip: { frames: 4, ms: 900, floor: true },
+  cavalry: { frames: 4, ms: 900, stands: true, loopMs: 70 },
+  pillar: { frames: 5, ms: 420 },
+  pillar_top: { frames: 5, ms: 420 },
+  volley: { frames: 5, ms: 600 },
+  palm: { frames: 5, ms: 560 },
+  venom_splash: { frames: 4, ms: 260, floor: true },
 });
 
 export type FxKind = keyof typeof FX;
