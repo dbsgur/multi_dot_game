@@ -1,7 +1,7 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 
 /** 스킬 아이콘 72개. 바탕색은 무기마다 하나씩이고, 안쪽 14×14에 기술의 모양을 그린다. */
-const INNER = 14;
+export const INNER = 14;
 
 const INK = {
   x: 'paper3', w: 'blue5', m: 'blue4', n: 'blue3', N: 'blue2', U: 'blue1', u: 'blue0',
@@ -33,17 +33,17 @@ function plate([light, face, dark], drawing) {
   return canvas.blit(drawing, 1, 1);
 }
 
-const draw = (rows) => sprite(rows, INK);
+export const draw = (rows) => sprite(rows, INK);
 /** 바탕과 떨어져 보이게 먹 외곽선을 두른 그림. */
-const solid = (rows) => draw(rows).outline('ink');
-const empty = () => new Canvas(INNER, INNER);
-const layered = (...parts) => parts.reduce((canvas, [part, x = 0, y = 0]) => canvas.blit(part, x, y), empty());
+export const solid = (rows) => draw(rows).outline('ink');
+export const empty = () => new Canvas(INNER, INNER);
+export const layered = (...parts) => parts.reduce((canvas, [part, x = 0, y = 0]) => canvas.blit(part, x, y), empty());
 
 /**
  * 휘두른 자국. 각도는 도 단위이고 오른쪽이 0, 아래가 90이다. from 쪽이 가늘고 to 쪽이 두껍다.
  * colors는 바깥 가장자리부터.
  */
-function swing(cx, cy, radius, from, to, width, colors) {
+export function swing(cx, cy, radius, from, to, width, colors) {
   const canvas = empty();
   const span = to - from;
   for (let y = 0; y < INNER; y++) {

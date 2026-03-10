@@ -9,6 +9,8 @@ import { GROUNDED, skillEffects } from './skill-fx.mjs';
 import { statusIcons } from './status.mjs';
 import { tiles } from './tiles.mjs';
 import { ui } from './ui.mjs';
+import { ANCHORS, ultimateEffects } from './ultimate-fx.mjs';
+import { ultimateIcons } from './ultimate-icons.mjs';
 import { weaponIcons } from './weapon-icons.mjs';
 import { weaponSkillIcons } from './weapon-skills.mjs';
 
@@ -44,12 +46,13 @@ export function collectFrames(items) {
   }
   for (const [key, canvas] of Object.entries(weaponIcons)) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(consumables)) add(`item/${key}`, canvas, TOP_LEFT);
-  for (const [key, canvas] of Object.entries(weaponSkillIcons)) add(`skill/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries({ ...weaponSkillIcons, ...ultimateIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(statusIcons)) add(`status/${key}`, canvas, TOP_LEFT);
 
   for (const [key, list] of Object.entries({ ...effects, ...skillEffects })) {
     list.forEach((c, i) => add(`fx/${key}/${i}`, c, key === 'levelup' || GROUNDED.has(key) ? FEET : CENTER));
   }
+  for (const [key, list] of Object.entries(ultimateEffects)) list.forEach((c, i) => add(`fx/${key}/${i}`, c, ANCHORS[key] ?? CENTER));
 
   const { shadow, target, chat_tail: chatTail, ...buttons } = ui;
   add('ui/shadow', shadow, CENTER);

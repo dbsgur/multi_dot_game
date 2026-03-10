@@ -311,7 +311,7 @@ export function dust(reach, size, count, seed, center = HALF) {
 }
 
 export const DUST = [[1.12, 'ink3'], [0.96, 'stone1', 0.3], [0.78, 'stone2', 1.2], [0.42, 'stone3', 2.4]];
-const DEBRIS = [
+export const DEBRIS = [
   sprite(['..kkk.', '.klssk', 'klssdk', 'kssddk', '.kkkk.'], { k: 'ink', s: 'stone2', l: 'paper1', d: 'stone1' }),
   sprite(['.kk.', 'klsk', 'ksdk', '.kk.'], { k: 'ink', s: 'stone2', l: 'stone3', d: 'stone1' }),
 ];

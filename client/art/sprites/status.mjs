@@ -27,4 +27,5 @@ export const statusIcons = {
   reflect: mark(['mm......', 'mnN..r..', 'mnN..Rr.', 'mnNRRRRr', 'mnNrrrrr', 'mnN..rr.', 'mnN..r..', '.N......']),
   shield: mark(['..mmmm..', '.mxxnnm.', 'mxxnnnnm', 'mxnNNnnm', 'mnnNNnnm', 'mnnnnnxm', '.mnnnxm.', '..mmmm..']),
   regen: mark(['...jj...', '...jJ...', '...jJ.j.', 'jjjjJjjj', 'jJJJJJJi', '...jJ...', '.j.jJ...', '...Ji...']),
+  rain: mark(['.pp.ppp.', 'pPPpPPPp', 'qqqqqqqq', '........', '..j..j..', '.jL.jL.j', 'jL.jL.jL', 'l..l..l.']),
 };

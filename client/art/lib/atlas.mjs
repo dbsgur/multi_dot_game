@@ -17,21 +17,26 @@ function extrude(canvas) {
   return out;
 }
 
-/** 높은 그림부터 선반에 꽂듯 채운다. 이웃한 그림 사이는 항상 2픽셀 떨어진다. */
+/** 높은 그림부터 선반에 꽂는다. 앞 선반의 남은 자리에 들어가면 거기에 둔다. 이웃한 그림 사이는 항상 2픽셀 떨어진다. */
 export function packAtlas(frames, image) {
   const order = [...frames].sort(
     ([a, { canvas: ca }], [b, { canvas: cb }]) => cb.height - ca.height || cb.width - ca.width || (a < b ? -1 : 1),
   );
   const spots = new Map();
-  let [x, y, shelf] = [0, 0, 0];
+  const shelves = [];
+  let height = 0;
   for (const [name, { canvas }] of order) {
     const [w, h] = [canvas.width + MARGIN * 2, canvas.height + MARGIN * 2];
-    if (x + w > ATLAS_WIDTH) [x, y, shelf] = [0, y + shelf, 0];
-    spots.set(name, { x: x + MARGIN, y: y + MARGIN });
-    x += w;
-    shelf = Math.max(shelf, h);
+    let shelf = shelves.find(({ used }) => used + w <= ATLAS_WIDTH);
+    if (!shelf) {
+      // 높이순이라 선반의 첫 그림이 그 선반에서 가장 높다.
+      shelf = { y: height, used: 0 };
+      shelves.push(shelf);
+      height += h;
+    }
+    spots.set(name, { x: shelf.used + MARGIN, y: shelf.y + MARGIN });
+    shelf.used += w;
   }
-  const height = y + shelf;
   if (height > MAX_HEIGHT) throw new Error(`atlas is ${height}px tall, limit is ${MAX_HEIGHT}`);
 
   const atlas = new Canvas(ATLAS_WIDTH, height);

@@ -16,6 +16,8 @@ const EFFECT_COUNTS = {
   arrow: 2, bolt_fire: 3, bolt_ice: 3, bolt_orb: 3, thunder: 4, meteor: 5, stone: 4, rain: 4, quake: 4,
   poison: 4, blood: 3, petals: 4, moon: 3, dash: 3,
   buff: 4, debuff: 4, shield: 3, taunt: 4, stun: 3, mana: 4, revive: 5,
+  crescent: 4, cut: 4, cut_tip: 4, rend: 4, fracture: 4, fracture_tip: 4, cavalry: 4,
+  pillar: 5, pillar_top: 5, volley: 5, palm: 5, venom: 2, venom_splash: 4,
 };
 const UI_NAMES = ['shadow', 'target', 'chat_tail', 'bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'];
 
@@ -52,6 +54,7 @@ function requiredNames({ tiles, looks, boss, monsters, items, skills }) {
     ...items.map(({ key }) => `item/${key}`),
     ...skills.map(({ key }) => `skill/${key}`),
     ...lasting.map(({ kind }) => `status/${kind}`),
+    ...(skills.some(({ lasts_ms }) => lasts_ms) ? ['status/rain'] : []),
   ];
 }
 

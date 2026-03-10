@@ -316,12 +316,12 @@ const stone = [
   })(),
 ];
 
-const FALLING_ARROW = outlinedSprite(
+export const FALLING_ARROW = outlinedSprite(
   ['.....rr', '....rRr', '....hr.', '....h..', '...h...', '...h...', '..h....', '..h....', '.xh....', 'xxx....', 'wx.....'],
   { r: 'red2', R: 'red3', h: 'wood4', x: 'paper3', w: 'blue4' },
   'ink',
 );
-const STUCK_ARROW = outlinedSprite(['...rr', '..rRr', '..hr.', '..h..', '.h...', '.h...', 'h....'], { r: 'red2', R: 'red3', h: 'wood4' }, 'ink');
+export const STUCK_ARROW = outlinedSprite(['...rr', '..rRr', '..hr.', '..h..', '.h...', '.h...', 'h....'], { r: 'red2', R: 'red3', h: 'wood4' }, 'ink');
 /** 7×7칸에 고르게 흩은 화살 자리. 격자에서 조금씩 어긋나게 놓아 빈 곳이 없다. */
 const ARROW_SPOTS = (() => {
   const rng = random(27);
@@ -438,9 +438,9 @@ const SINK = outlinedSprite(
   'plum0',
 );
 const SPARK = sprite(['.g.', 'gxg', '.g.'], { g: 'gold2', x: 'paper3' });
-const oval = (canvas, cy, spread, outer, inner, broken) =>
+export const oval = (canvas, cy, spread, outer, inner, broken, cx = canvas.width / 2 - 0.5) =>
   eachPixel(canvas, (x, y) => {
-    const d = Math.hypot((x - (canvas.width / 2 - 0.5)) / spread, (y - cy) / (spread * 0.34));
+    const d = Math.hypot((x - cx) / spread, (y - cy) / (spread * 0.34));
     if (d <= 1 && d > 0.72 && !(broken && (x >> 1) % 3 === 0)) canvas.set(x, y, d > 0.87 ? outer : inner);
   });
 /** 몸 양옆으로 올라가는 금빛 화살표. 얼굴은 가리지 않는다. */
