@@ -33,9 +33,16 @@ export class Camera {
     this.zoom = pickZoom(width, height);
   }
 
-  follow({ x, y }: Pick<Pose, 'x' | 'y'>): void {
-    this.originX = (this.width >> 1) - this.footX(x);
-    this.originY = (this.height >> 1) - this.footY(y) + (TILE_PX / 2) * this.zoom;
+  /** `shake`는 흔들린 만큼. 그림 픽셀이다. */
+  follow({ x, y }: Pick<Pose, 'x' | 'y'>, shake = { x: 0, y: 0 }): void {
+    this.originX = (this.width >> 1) - this.footX(x) + shake.x * this.zoom;
+    this.originY = (this.height >> 1) - this.footY(y) + (TILE_PX / 2 + shake.y) * this.zoom;
+  }
+
+  /** 가운데에서 가장자리까지의 칸 수. */
+  get half(): { x: number; y: number } {
+    const size = TILE_PX * this.zoom * 2;
+    return { x: this.width / size, y: this.height / size };
   }
 
   /** 칸 아래 가운데. 캐릭터 그림의 기준점이 놓이는 곳이다. */

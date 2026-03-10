@@ -1,7 +1,9 @@
 import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
 import { BOSS, SKILLS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
+import type { View } from '../game/effects';
 import { type Pose, STEP_MS } from '../game/motion';
+import { duskOf, shakeOf } from '../game/stir';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type Layers } from './actor';
@@ -9,6 +11,8 @@ import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
 import { isFighting, showsMyName } from './my-name';
+import { RainLayer } from './rain-layer';
+import { reducesMotion } from './reduced-motion';
 import { type Sheet, TARGET } from './sheet';
 import { Signs } from './signs';
 import { SlamMarks } from './slam-marks';
@@ -19,6 +23,10 @@ import { Camera, TILE_PX } from './viewport';
 const BACKGROUND = 0x1d1a26;
 const ALLY_TINT = 0x92cfad;
 const REACH_COLOR = 0xf9e294;
+/** 필살기를 쓰는 동안 땅에 곱하는 색. */
+const DUSK = 0x7e7898;
+/** 비는 오래 내리므로 덜 어둡게 한다. */
+const RAIN_DUSK = 0.55;
 const HEALING_TOUCH = [...SKILLS.values()].find(({ key }) => key === 'beads_touch')!.id;
 
 /** 싸움에 관해 화면에 더 그릴 것. */
@@ -44,6 +52,7 @@ export class Scene {
   private readonly textures: SheetTextures;
   private readonly terrain: Terrain;
   private readonly effects: EffectLayer;
+  private readonly rain: RainLayer;
   private readonly texts: FloatingTexts;
   private readonly targetMark: Sprite;
   private readonly allyMark: Sprite;
@@ -93,12 +102,13 @@ export class Scene {
     this.allyMark = this.textures.sprite(TARGET);
     this.allyMark.tint = ALLY_TINT;
     this.effects = new EffectLayer(this.textures, floor, this.layers.air);
+    this.rain = new RainLayer(this.textures, floor);
     this.texts = new FloatingTexts(texts);
     this.signs = new Signs(map, this.layers.names);
     const { shadows, sorted, air, bars, names, bubbles } = this.layers;
     this.field.addChild(
       this.terrain.ground, this.slams.view, floor, this.reachMark, shadows, this.allyMark,
-      this.targetMark, sorted, air,
+      this.targetMark, this.rain.behind, sorted, air, this.rain.front,
     );
     this.overlay.addChild(bars, names, texts, bubbles);
     this.stage.addChild(this.field, this.overlay);
@@ -138,6 +148,8 @@ export class Scene {
           { type: 'Reward', exp: 1, gold: 1, help: true },
           { type: 'Status', id: 1, status: StatusKind.shield, ...lasting },
           { type: 'Status', id: 2, status: StatusKind.taunt, ...lasting },
+          { type: 'Status', id: 1, status: StatusKind.rain, ...lasting },
+          { type: 'Status', id: 3, status: StatusKind.rain, ...lasting },
           { type: 'Slam', x: 0, y: 0, radius: 2, ms: 9 },
         ],
       },
@@ -158,7 +170,8 @@ export class Scene {
     now: number,
   ): void {
     const { camera } = this;
-    camera.follow(focus);
+    const stirs = world?.effects.stirs ?? [];
+    camera.follow(focus, reducesMotion() ? undefined : shakeOf(stirs, now));
     this.field.position.set(camera.originX, camera.originY);
     this.terrain.update(camera);
     this.signs.draw(camera, this.pixelRatio);
@@ -166,6 +179,8 @@ export class Scene {
     this.drawReach(focus, marks?.reach ?? 0);
     this.slams.draw(world?.slams ?? [], now);
     this.effects.draw(world, camera, now);
+    this.rain.draw(world, camera, now);
+    this.terrain.dye(mix(DUSK, Math.max(duskOf(stirs, now), this.rain.strength * RAIN_DUSK)));
     this.texts.draw(world, camera, now);
     this.renderer.render(this.stage);
   }
@@ -198,6 +213,11 @@ export class Scene {
       x: (clientX * this.pixelRatio - originX) / size,
       y: (clientY * this.pixelRatio - originY) / size,
     };
+  }
+
+  /** 필살기가 채울 화면. */
+  get view(): View {
+    return { ...this.camera.half, calm: reducesMotion() };
   }
 
   isOnScreen({ x, y }: { x: number; y: number }): boolean {
@@ -294,4 +314,13 @@ export class Scene {
       this.texts.bake(ratio);
     }
   }
+}
+
+/** 흰색에서 `color`로 `amount`(0~1)만큼 간 색. */
+function mix(color: number, amount: number): number {
+  const channel = (shift: number) => {
+    const to = (color >> shift) & 0xff;
+    return Math.round(0xff + (to - 0xff) * amount) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
 }

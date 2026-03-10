@@ -24,8 +24,10 @@ export class Fade {
   value = 0;
   private at = -Infinity;
 
+  constructor(private readonly ms = FADE_MS) {}
+
   toward(on: boolean, now: number): void {
-    const step = (now - this.at) / FADE_MS;
+    const step = (now - this.at) / this.ms;
     this.at = now;
     this.value = Math.min(1, Math.max(0, this.value + (on ? step : -step)));
   }

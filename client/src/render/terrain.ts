@@ -25,6 +25,7 @@ export class Terrain {
   readonly ground = new Container({ isRenderGroup: true });
   private readonly chunks = new Map<number, Chunk>();
   private shown = new Set<Chunk>();
+  private tint = 0xffffff;
 
   constructor(
     private readonly map: WorldMap,
@@ -47,10 +48,19 @@ export class Terrain {
     }
     for (const chunk of next) {
       if (this.shown.has(chunk)) continue;
+      for (const row of chunk.rows) row.tint = this.tint;
       this.ground.addChild(chunk.ground);
       if (chunk.rows.length > 0) this.sorted.addChild(...chunk.rows);
     }
     this.shown = next;
+  }
+
+  /** 땅과 나무만 `tint`로 물들인다. 캐릭터와 이펙트는 그대로라 또렷해진다. */
+  dye(tint: number): void {
+    if (tint === this.tint) return;
+    this.tint = tint;
+    this.ground.tint = tint;
+    for (const { rows } of this.shown) for (const row of rows) row.tint = tint;
   }
 
   private chunk(cx: number, cy: number): Chunk {

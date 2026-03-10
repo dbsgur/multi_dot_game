@@ -27,6 +27,7 @@ interface Look {
 const LOOKS: Readonly<Record<NumberTone, Look>> = {
   dealt: { size: 24, fill: 0xfbf5e3, lift: 16, rise: 24 },
   strong: { size: 24, fill: 0xf9e294, lift: 16, rise: 30 },
+  swept: { size: 12, fill: 0xf9e294, lift: 16, rise: 26 },
   taken: { size: 24, fill: 0xe8705c, lift: 10, rise: -22 },
   healed: { size: 24, fill: 0x92cfad, lift: 24, rise: 28 },
   ticked: { size: 12, fill: 0xe08d64, lift: 22, rise: 18 },

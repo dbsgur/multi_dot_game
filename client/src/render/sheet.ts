@@ -56,6 +56,9 @@ export function fxName(kind: FxKind, frame: number): string {
   return `fx/${kind}/${frame}`;
 }
 
+/** 독의 비의 빗줄기 무늬. 사방으로 이어진다. 차례로 넘기는 장이 아니라 앞뒤로 겹치는 두 층이다. */
+export const RAIN = { near: 'fx/venom/0', far: 'fx/venom/1' };
+
 export function skillIcon(key: string): string {
   return `skill/${key}`;
 }
@@ -170,7 +173,7 @@ function requiredNames(): string[] {
   ];
   return [
     ...tileData.tiles.map(({ name }) => `tile/${name}`),
-    ...people, ...monsters, ...effects, ...icons, SHADOW, TARGET, GHOST,
+    ...people, ...monsters, ...effects, ...Object.values(RAIN), ...icons, SHADOW, TARGET, GHOST,
   ];
 }
 
@@ -206,7 +209,7 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   }
   if (group === 'fx') {
     rect('#f9e294', 4, 4, 8, 8);
-    const { stands }: FxArt = FX[key as FxKind];
+    const { stands }: Partial<FxArt> = FX[key as FxKind] ?? {};
     return { x, y, w: 16, h: 16, anchorX: 0.5, anchorY: stands ? 1 : 0.5 };
   }
   if (group === 'item' || group === 'skill' || group === 'status' || (group === 'ui' && !isGroundMark(name))) {

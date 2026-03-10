@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SCREEN } from '../game/targeting';
 import { Camera, MAX_TILES_X, MAX_TILES_Y, TILE_PX, pickZoom } from './viewport';
 
 const SCREENS = [
@@ -30,6 +31,23 @@ describe('Camera', () => {
       expect(camera.originX + camera.footX(x)).toBe(682);
       expect(camera.originY + camera.footY(50 + x / 7)).toBe(383 + 8 * camera.zoom);
     }
+  });
+
+  it('흔들리는 동안에는 그만큼만 옮겨 그리고, 픽셀에 맞춘다', () => {
+    const camera = new Camera();
+    camera.resize(960, 640);
+    camera.follow({ x: 10, y: 10 });
+    const { originX, originY, zoom } = camera;
+    camera.follow({ x: 10, y: 10 }, { x: 3, y: -2 });
+    expect([camera.originX - originX, camera.originY - originY]).toEqual([3 * zoom, -2 * zoom]);
+  });
+
+  it.each(SCREENS)('%i×%i의 절반은 화면 전체 스킬이 닿는 범위를 넘지 않는다', (width, height) => {
+    const camera = new Camera();
+    camera.resize(width, height);
+    // 보이는 몬스터는 모두 맞아야 한다.
+    expect(camera.half.x).toBeLessThanOrEqual(SCREEN.x);
+    expect(camera.half.y).toBeLessThanOrEqual(SCREEN.y);
   });
 
   it('화면에 걸치는 칸을 빠짐없이 센다', () => {

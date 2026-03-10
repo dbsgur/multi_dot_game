@@ -1,6 +1,7 @@
 import { type Container, Sprite, type Text } from 'pixi.js';
 import { kindOf } from '../game/data';
 import { DELTA, type Pose } from '../game/motion';
+import { tagText } from '../game/rebirth';
 import { type Character, FALL_MS } from '../game/world';
 import { Dir } from '../net/protocol';
 import { Fade, covers } from './cover';
@@ -66,9 +67,7 @@ export class Actor {
     private readonly pixelRatio: number,
   ) {
     this.shadow = textures.sprite(SHADOW);
-    // 여럿이 모여 싸울 때 글자가 그림을 가리지 않게, 몬스터 이름은 골랐을 때 위쪽 패널에만 적는다.
-    const label = character.kind === 'monster' ? `Lv.${character.level}` : character.name;
-    this.name = createNameTag(label, toneOf(character), pixelRatio);
+    this.name = createNameTag(tagOf(character), toneOf(character), pixelRatio);
     this.order = character.kind === 'self' ? 1 : character.id / 0x10000;
     this.name.zIndex = this.order;
     this.bar = new HealthBar(character.kind === 'monster' ? MONSTER_BAR : PLAYER_BAR);
@@ -110,6 +109,8 @@ export class Actor {
       this.bar.set(character.hpPct);
       this.bar.view.position.set(Math.round(headX) / pixelRatio, Math.round(top) / pixelRatio);
     }
+    const tag = tagOf(character);
+    if (this.name.text !== tag) this.name.text = tag;
     top -= (this.name.height + NAME_GAP) * pixelRatio;
     this.name.position.set(
       Math.round(headX - (this.name.width * pixelRatio) / 2) / pixelRatio,
@@ -138,7 +139,8 @@ export class Actor {
   /** 쓰러진 지 `age`만큼 지난 몬스터를 흐려지게 그린다. */
   updateFallen(pose: Pose, age: number, camera: Camera, now: number): void {
     this.update(pose, false, camera, now);
-    this.hideName();
+    // 아직 맞지 않은 것으로 보이는 동안에는 그대로 둔다.
+    if (age > 0) this.hideName();
     this.shadow.alpha = 1 - age / FALL_MS;
     this.body.alpha = this.opacity * this.shadow.alpha;
   }
@@ -206,6 +208,11 @@ export class Actor {
     this.bubble?.view.destroy({ children: true });
     this.bubble = null;
   }
+}
+
+/** 여럿이 모여 싸울 때 글자가 그림을 가리지 않게, 몬스터 이름은 골랐을 때 위쪽 패널에만 적는다. */
+function tagOf(character: Character): string {
+  return character.kind === 'monster' ? `Lv.${character.level}` : tagText(character);
 }
 
 function toneOf(character: Character): NameTone {

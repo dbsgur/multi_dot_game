@@ -67,7 +67,8 @@ function place(
   );
 }
 
-class SpritePool {
+/** 만들어 둔 스프라이트를 프레임마다 돌려 쓴다. */
+export class SpritePool {
   private readonly sprites: Sprite[] = [];
   private used = 0;
 
