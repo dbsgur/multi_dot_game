@@ -9,9 +9,10 @@ use super::effects::{Effects, Heard};
 use super::fight::Fight;
 use super::rhythm::Rhythm;
 use super::seen::{Beast, Body, Person, Seen};
+use super::strike::Cast;
 use super::{Finding, Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MAX_LEVEL, MonsterKind, Rules, Shape, in_town};
+use crate::rules::{MonsterKind, Rules, Shape, in_town};
 
 pub const PLAYER_CAP: usize = 50;
 pub const MONSTER_CAP: usize = 64;
@@ -52,6 +53,8 @@ pub struct View<'a> {
     pub(super) seen: HashMap<u16, Seen<'a>>,
     /// 나간 id와 그 tick. 늦게 온 데이터그램이 정당한지 가리려고 잠시 기억한다.
     pub(super) gone: HashMap<u16, u32>,
+    /// 보이던 사람이 나간 tick들.
+    pub(super) vacated: Vec<u32>,
     /// 죽은 몬스터의 id와 그 tick.
     pub(super) dead: HashMap<u16, u32>,
     /// 스트림의 `Enter`보다 먼저 도착한 데이터그램의 이동. 스트림이 그 tick을 지나면 판정한다.
@@ -70,6 +73,7 @@ impl<'a> View<'a> {
             tick: 0,
             seen: HashMap::new(),
             gone: HashMap::new(),
+            vacated: Vec::new(),
             dead: HashMap::new(),
             early: Vec::new(),
             doubts: Vec::new(),
@@ -102,6 +106,10 @@ impl<'a> View<'a> {
         self.judge_early_datagrams(out);
         self.gone
             .retain(|_, left| left.saturating_add(JUDGE_TICKS) >= self.tick);
+        // 다시 가득 찼으면 빈자리가 없다.
+        let filled = self.players >= PLAYER_CAP;
+        self.vacated
+            .retain(|left| !filled && left.saturating_add(JUDGE_TICKS) >= self.tick);
         self.dead
             .retain(|_, died| died.saturating_add(DEAD_ID_TICKS) >= self.tick);
     }
@@ -116,7 +124,7 @@ impl<'a> View<'a> {
             let explained = self
                 .seen
                 .get(&doubt.id)
-                .is_none_or(|s| s.teleported.max(s.since) > doubt.heard);
+                .is_none_or(|s| s.teleported.max(s.since).max(s.reborn) > doubt.heard);
             if !explained {
                 out.add(doubt.finding.kind, doubt.finding.detail);
             }
@@ -212,6 +220,14 @@ impl<'a> View<'a> {
         self.is_self(id) || self.seen.contains_key(&id)
     }
 
+    /// 화면에 보이는 `id`의 자리가 실제와 다를 수 있는 칸. 스트림으로 오면 언제나 정확하다.
+    pub(super) fn slack(&self, id: u16) -> u8 {
+        match self.seen.get(&id) {
+            Some(seen) if self.lossy => seen.body.drift(),
+            _ => 0,
+        }
+    }
+
     fn message(&mut self, tick: u32, msg: &ServerMsg, fight: &mut Fight, out: &mut Findings) {
         match msg {
             ServerMsg::Welcome { self_id, .. } => {
@@ -221,12 +237,13 @@ impl<'a> View<'a> {
             _ if self.self_id.is_none() => {}
             ServerMsg::EnterPlayer { id, .. } | ServerMsg::EnterMonster { id, .. } => {
                 fight.entered.push(*id);
+                fight.armed.push(*id);
                 self.enter(tick, msg, out);
             }
             &ServerMsg::Teleport { id, x, y } => {
-                let leaps = fight.casts.iter().any(|&(src, skill)| {
-                    let skill = self.rules.skill(skill);
-                    src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
+                let leaps = fight.casts.iter().any(|cast| {
+                    let skill = self.rules.skill(cast.skill);
+                    cast.src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
                 });
                 self.teleport(tick, id, (x, y), leaps, out);
             }
@@ -247,7 +264,10 @@ impl<'a> View<'a> {
                     }
                 }
             }
-            &ServerMsg::SkillFx { src, skill, .. } => self.skill_fx(tick, src, skill, fight, out),
+            &ServerMsg::SkillFx { src, skill, x, y } => {
+                let on = (x, y);
+                self.skill_fx(tick, Cast { src, skill, on }, fight, out);
+            }
             ServerMsg::Hit { .. } => self.hit(tick, msg, fight, out),
             &ServerMsg::Status {
                 id,
@@ -266,7 +286,8 @@ impl<'a> View<'a> {
             }
             &ServerMsg::Death { id } => self.death(tick, id, fight, out),
             &ServerMsg::LevelUp { id, level } => self.level_up(tick, id, level, out),
-            &ServerMsg::Weapon { id, item } => self.weapon(tick, id, item, out),
+            &ServerMsg::Weapon { id, item } => self.weapon(tick, id, item, fight, out),
+            ServerMsg::Reborn { .. } => self.reborn(tick, msg, fight, out),
             ServerMsg::Slam { .. } => self.mark_slam(tick, msg, out),
             ServerMsg::Boss { .. } => self.boss_state(tick, msg, fight, out),
             ServerMsg::Chat {
@@ -310,21 +331,19 @@ impl<'a> View<'a> {
                 hp_pct,
                 weapon,
                 flags,
+                rebirths,
+                step_ms,
                 ref name,
-                ..
             } => {
-                self.check_hand(tick, id, weapon, level, out);
-                out.check(
-                    (1..=MAX_LEVEL).contains(&level),
-                    Violation::LostProgress,
-                    || format!("id {id}, 레벨 {level}"),
-                );
                 let person = Person {
                     level,
+                    rebirths,
+                    step_ms,
                     name: name.clone(),
                     item: weapon,
                     rhythm: Rhythm::default(),
                 };
+                self.check_entered(id, &person, out);
                 let dead = flags & player_flag::DEAD != 0;
                 (id, (x, y), dir, hp_pct, Body::Player(person), dead)
             }
@@ -379,7 +398,10 @@ impl<'a> View<'a> {
 
     fn leave(&mut self, tick: u32, id: u16, out: &mut Findings) {
         if let Some(seen) = self.seen.remove(&id) {
-            self.players -= usize::from(seen.body.is_player());
+            if seen.body.is_player() {
+                self.players -= 1;
+                self.vacated.push(tick);
+            }
             self.gone.insert(id, tick);
             return;
         }

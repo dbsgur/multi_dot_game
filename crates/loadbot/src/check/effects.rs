@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 
 use protocol::status::*;
 
-use crate::rules::{MAX_PERCENT, Put, Rules, Skill, TICK_MS, ceil, floor, is_capped};
+use super::strike::Cast;
+use crate::rules::{MAX_PERCENT, Put, RAIN_TICKS, Rules, Skill, TICK_MS, ceil, floor, is_capped};
 
 /// `Status` 하나.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,21 +16,20 @@ pub struct Heard {
     pub src: u16,
 }
 
-/// 스킬마다 다른 효과의 배율.
-type Strength<'a> = &'a dyn Fn(&Skill) -> f64;
+/// 건 사람이 이 스킬로 거는 효과의 배율이 있을 수 있는 범위.
+type Strengths<'a> = &'a dyn Fn(&Skill) -> RangeInclusive<f64>;
 
 /// 효과가 걸린 까닭을 찾을 때 볼 것.
 pub struct Reasons<'a> {
     /// 이 프레임에서 본 스킬들.
-    pub casts: &'a [(u16, u8)],
+    pub casts: &'a [Cast],
     /// 건 사람이 보이지 않아 스킬도 보지 못했을 수 있는지.
     pub hidden: bool,
     /// 막 보이게 된 대상이라 전부터 걸려 있던 것인지.
     pub entered: bool,
     /// 보스에게 걸렸는지. 어떤 효과는 걸리지 않거나 약해진다.
     pub on_boss: bool,
-    /// 나와 내가 건 효과의 배율. 스킬마다 다르다.
-    pub mine: Option<(u16, Strength<'a>)>,
+    pub strengths: Strengths<'a>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -76,17 +76,10 @@ impl Effects {
                 ms,
                 on_boss: why.on_boss,
             };
-            let from_skill = |&(src, skill): &(u16, u8)| {
-                rules.skill(skill).is_some_and(|skill| {
-                    let strengths = match why.mine {
-                        Some((me, strength)) if src == me => {
-                            let strength = strength(skill);
-                            strength..=strength
-                        }
-                        _ => rules.strengths(skill),
-                    };
-                    src == heard.src && put.comes_from(skill, &strengths)
-                })
+            let from_skill = |cast: &Cast| {
+                let skill = rules.skill(cast.skill);
+                cast.src == heard.src
+                    && skill.is_some_and(|skill| put.comes_from(skill, &(why.strengths)(skill)))
             };
             // 이미 걸린 것과 세기가 같으면 먼저 건 사람의 이름으로 시간만 늘어난다.
             let extended = running
@@ -133,6 +126,14 @@ impl Effects {
             .any(|e| hurts(e) && e.from < tick && tick <= e.until)
     }
 
+    /// `tick`에 독의 비가 때리는지. 처음 쓴 틱부터 1초마다이고, 끝나는 틱에는 때리지 않는다.
+    pub fn rains(&self, tick: u32) -> bool {
+        let falls = |e: &Lasting| {
+            e.status == RAIN && tick < e.until && (e.until - tick).is_multiple_of(RAIN_TICKS)
+        };
+        self.0.iter().any(falls)
+    }
+
     /// 기절하거나 얼어서 아무것도 못 하는지. 막 걸린 틱은 순서를 알 수 없어 뺀다.
     pub fn is_helpless(&self, tick: u32) -> bool {
         self.holds(tick, |status| matches!(status, STUN | FREEZE))
@@ -176,12 +177,17 @@ mod tests {
     use super::*;
     use crate::rules::tests::RULES;
 
+    /// 환생하지 않은 사람이 건 것.
+    fn plain(skill: &Skill) -> RangeInclusive<f64> {
+        RULES.strengths(skill, 0)
+    }
+
     const KNOWN: Reasons<'static> = Reasons {
         casts: &[],
         hidden: false,
         entered: false,
         on_boss: false,
-        mine: None,
+        strengths: &plain,
     };
 
     fn heard(status: u8, value: u8, ms: u16) -> Heard {
@@ -194,7 +200,8 @@ mod tests {
     }
 
     fn cast(skill: u8, effects: &mut Effects, tick: u32, heard: Heard) -> bool {
-        let casts = [(7, skill)];
+        let on = (1, 1);
+        let casts = [Cast { src: 7, skill, on }];
         let why = Reasons {
             casts: &casts,
             ..KNOWN
@@ -220,7 +227,7 @@ mod tests {
             "가장 긴 것도 1초"
         );
         assert!(
-            !far.hear(40, heard(18, 0, 100), &hidden, &RULES),
+            !far.hear(40, heard(19, 0, 100), &hidden, &RULES),
             "없는 효과"
         );
         assert!(!cast(22, &mut on, 90, heard(HASTE, 76, 8000)), "75%까지");
@@ -273,5 +280,41 @@ mod tests {
         cast(57, &mut on, 10, heard(ATK_UP, 24, 15_000));
         assert_eq!(on.scaled(100, ATK_UP, ATK_DOWN, 10), 123..=124);
         assert_eq!(on.scaled(100, ATK_UP, ATK_DOWN, 160), 100..=100);
+    }
+
+    #[test]
+    fn rain_falls_every_second_for_ten_seconds_or_until_it_is_lifted() {
+        let mut on = Effects::default();
+        assert!(!cast(79, &mut on, 5, heard(RAIN, 0, 10_000)), "만천화우");
+        assert!(
+            !cast(80, &mut on, 5, heard(RAIN, 20, 10_000)),
+            "세기가 없다"
+        );
+        let mut on = Effects::default();
+        assert!(cast(80, &mut on, 5, heard(RAIN, 0, 10_000)));
+        let falls: Vec<u32> = (5..200).filter(|&tick| on.rains(tick)).collect();
+        assert_eq!(falls, [5, 15, 25, 35, 45, 55, 65, 75, 85, 95]);
+        assert!(on.hear(42, heard(RAIN, 0, 0), &KNOWN, &RULES));
+        assert!(!on.rains(45));
+    }
+
+    #[test]
+    fn a_reborn_supporter_may_be_stronger_but_only_up_to_the_cap() {
+        let hear = |value, rebirths| {
+            let casts = [Cast {
+                src: 7,
+                skill: 57,
+                on: (1, 1),
+            }];
+            let why = Reasons {
+                casts: &casts,
+                strengths: &|skill| RULES.strengths(skill, rebirths),
+                ..KNOWN
+            };
+            Effects::default().hear(10, heard(ATK_UP, value, 15_000), &why, &RULES)
+        };
+        // 은혜 없이 가장 센 고양은 40%쯤이다.
+        assert!(!hear(50, 0) && hear(50, 9));
+        assert!(hear(75, 1000) && !hear(76, 1000));
     }
 }

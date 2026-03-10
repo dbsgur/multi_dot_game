@@ -26,6 +26,8 @@ pub struct Practice {
     pub fought: Option<u8>,
     /// 이 프레임의 앞과 뒤의 레벨.
     pub levels: (u8, u8),
+    /// 함께 전념할 수 있는 무기 종류의 수.
+    pub most: u32,
     /// 서버가 알려 준 새 상태.
     pub told: Option<(Vec<u8>, u16)>,
 }
@@ -36,12 +38,19 @@ impl Focus {
         &self.state.counts
     }
 
-    /// 접속하자마자 받은 상태.
+    /// `weapon`으로 싸워도 이번 구간의 전념이 이어지는지. `most`는 함께 전념할 수 있는 종류의 수.
+    pub fn keeps(&self, weapon: u8, most: u32) -> bool {
+        let mut after = self.state.clone();
+        after.fight(weapon, most);
+        after.band != BROKEN
+    }
+
+    /// 접속하자마자 받은 상태. `most`는 함께 전념할 수 있는 무기 종류의 수.
     pub fn start(
         &mut self,
-        counts: &[u8],
-        band: u16,
+        (counts, band): (&[u8], u16),
         level: u8,
+        most: u32,
         rules: &Rules,
         out: &mut Findings,
     ) {
@@ -50,23 +59,26 @@ impl Focus {
             band,
         };
         self.counted_from = 0;
-        let bands = &rules.weapons.focus;
-        // 한 번에 한 종류로만 전념한다.
-        let known = band <= BROKEN && (band.count_ones() <= 1 || band == BROKEN);
+        let known = band < BROKEN && band.count_ones() <= most || band == BROKEN;
         let ok = counts.len() == usize::from(WEAPON_KINDS)
-            && counts.iter().all(|&count| count <= bands.bands)
+            && counts.iter().all(|&count| count <= rules.weapons.focus.max)
             && known
             && (band == NONE || in_band(rules, level));
         out.check(ok, Violation::BadFocus, || {
-            format!("레벨 {level}, {counts:?}, 이번 구간 {band}")
+            format!("레벨 {level}, {counts:?}, 이번 구간 {band}, 함께 {most}종류")
         });
+    }
+
+    /// 환생하면 쌓인 것은 남고 이번 구간만 비워진다.
+    pub fn reborn(&mut self) {
+        self.state.band = NONE;
     }
 
     pub fn follow(&mut self, tick: u32, practice: Practice, rules: &Rules, out: &mut Findings) {
         let (from, to) = practice.levels;
         // 같은 틱에 남이 몬스터를 잡아 레벨이 먼저 올랐을 수도 있다.
-        let fight_first = self.after(tick, practice.fought, from, None, (from, to), rules);
-        let level_first = self.after(tick, None, from, practice.fought, (from, to), rules);
+        let fight_first = self.after(tick, true, &practice, rules);
+        let level_first = self.after(tick, false, &practice, rules);
         if (from + 1..=to).any(|level| is_border(rules, level)) {
             self.counted_from = tick + ticks(rules.weapons.focus.grace_ms);
         }
@@ -90,54 +102,60 @@ impl Focus {
         self.state = now;
     }
 
-    /// `before`로 싸우고, 레벨이 오르고, `later`로 싸운 뒤의 상태.
-    fn after(
-        &self,
-        tick: u32,
-        before: Option<u8>,
-        level: u8,
-        later: Option<u8>,
-        (from, to): (u8, u8),
-        rules: &Rules,
-    ) -> State {
+    /// 싸우고 레벨이 오른 뒤의 상태. `fight_first`가 아니면 레벨이 먼저 오른 것이다.
+    fn after(&self, tick: u32, fight_first: bool, practice: &Practice, rules: &Rules) -> State {
+        let (from, to) = practice.levels;
         let mut state = self.state.clone();
-        if let Some(weapon) = before
-            && in_band(rules, level)
-            && tick >= self.counted_from
+        let counted = tick >= self.counted_from;
+        if let Some(weapon) = practice.fought
+            && fight_first
+            && counted
+            && in_band(rules, from)
         {
-            state.fight(weapon);
+            state.fight(weapon, practice.most);
         }
+        let borders = (from + 1..=to).filter(|&level| is_border(rules, level));
         let mut crossed = false;
-        for level in from + 1..=to {
-            if is_border(rules, level) {
-                crossed = true;
-                let band = std::mem::take(&mut state.band);
-                if band != BROKEN {
-                    for (weapon, count) in (1..=WEAPON_KINDS).zip(&mut state.counts) {
-                        *count += u8::from(band & bit(weapon) != 0);
-                    }
-                }
-            }
+        for _ in borders {
+            crossed = true;
+            state.finish(rules.weapons.focus.max);
         }
-        if let Some(weapon) = later
-            && in_band(rules, to)
+        if let Some(weapon) = practice.fought
+            && !fight_first
+            && counted
             && !crossed
-            && tick >= self.counted_from
+            && in_band(rules, to)
         {
-            state.fight(weapon);
+            state.fight(weapon, practice.most);
         }
         state
     }
 }
 
 impl State {
-    fn fight(&mut self, weapon: u8) {
-        self.band = match self.band {
-            NONE => bit(weapon),
-            // 깨졌으면 모든 무기의 자리가 켜져 있다.
-            band if band & bit(weapon) != 0 => band,
-            _ => BROKEN,
-        };
+    /// 이번 구간에 `weapon`으로 싸웠다. 많아야 `most`종류까지 함께 전념한다.
+    fn fight(&mut self, weapon: u8, most: u32) {
+        // 깨졌으면 모든 무기의 자리가 켜져 있다.
+        if self.band & bit(weapon) != 0 {
+            return;
+        }
+        match self.band.count_ones() < most {
+            true => self.band |= bit(weapon),
+            false => self.band = BROKEN,
+        }
+    }
+
+    /// 구간이 끝났다. 깨지지 않았으면 싸운 무기마다 하나씩, `max`까지 쌓인다.
+    fn finish(&mut self, max: u8) {
+        let band = std::mem::take(&mut self.band);
+        if band == BROKEN {
+            return;
+        }
+        for (weapon, count) in (1..=WEAPON_KINDS).zip(&mut self.counts) {
+            if band & bit(weapon) != 0 {
+                *count = (*count + 1).min(max);
+            }
+        }
     }
 }
 
@@ -163,39 +181,58 @@ mod tests {
     use crate::rules::tests::RULES;
 
     const GLAIVE: u8 = 1;
+    const KATANA: u8 = 2;
+    const BOW: u8 = 7;
     const ORB: u8 = 8;
 
     struct Track {
         focus: Focus,
         tick: u32,
+        most: u32,
         out: Findings,
     }
 
     impl Track {
         fn at(level: u8, band: u16) -> Self {
+            Self::with(level, band, 1, [0; 9])
+        }
+
+        /// 한 번에 `most`종류까지 전념하는, `counts`를 쌓아 둔 사람.
+        fn with(level: u8, band: u16, most: u32, counts: [u8; 9]) -> Self {
             let mut track = Self {
                 focus: Focus::default(),
                 tick: 100,
+                most,
                 out: Findings::default(),
             };
             track
                 .focus
-                .start(&[0; 9], band, level, &RULES, &mut track.out);
+                .start((&counts, band), level, most, &RULES, &mut track.out);
             track
         }
 
-        /// 지금까지 나온 위반의 수를 돌려준다.
+        /// 언월도의 전념과 이번 구간만 듣는다. 지금까지 나온 위반의 수를 돌려준다.
         fn next(&mut self, fought: Option<u8>, levels: (u8, u8), told: Option<(u8, u16)>) -> usize {
-            self.tick += 1;
             let told = told.map(|(glaives, band)| {
-                let mut counts = vec![0; 9];
+                let mut counts = [0; 9];
                 counts[0] = glaives;
                 (counts, band)
             });
+            self.told(fought, levels, told)
+        }
+
+        fn told(
+            &mut self,
+            fought: Option<u8>,
+            levels: (u8, u8),
+            told: Option<([u8; 9], u16)>,
+        ) -> usize {
+            self.tick += 1;
             let practice = Practice {
                 fought,
                 levels,
-                told,
+                most: self.most,
+                told: told.map(|(counts, band)| (counts.to_vec(), band)),
             };
             self.focus
                 .follow(self.tick, practice, &RULES, &mut self.out);
@@ -252,10 +289,66 @@ mod tests {
 
     #[test]
     fn impossible_states_are_found_on_joining() {
+        let wrong = [Violation::BadFocus];
         for band in [bit(GLAIVE) | bit(ORB), BROKEN + 1] {
-            assert_eq!(Track::at(6, band).out.kinds(), [Violation::BadFocus]);
+            assert_eq!(Track::at(6, band).out.kinds(), wrong);
         }
+        let two = bit(KATANA) | bit(ORB);
+        assert_eq!(Track::with(6, two, 2, [6; 9]).out.kinds(), []);
+        assert_eq!(Track::with(6, BROKEN, 8, [0; 9]).out.kinds(), []);
+        assert_eq!(Track::with(6, two, 2, [7; 9]).out.kinds(), wrong);
+        assert_eq!(Track::with(6, two | 1, 2, [0; 9]).out.kinds(), wrong);
         assert_eq!(Track::at(3, bit(GLAIVE)).out.kinds(), [Violation::BadFocus]);
         assert_eq!(Track::at(3, 0).out.kinds(), []);
+    }
+    #[test]
+    fn as_many_kinds_as_the_boons_allow_are_practiced_together() {
+        let (katana, orb) = (bit(KATANA), bit(ORB));
+        let mut track = Track::with(6, 0, 2, [0; 9]);
+        assert_eq!(track.next(Some(KATANA), (6, 6), Some((0, 2))), 0);
+        assert_eq!(track.next(Some(ORB), (6, 6), Some((0, 130))), 0);
+        assert_eq!(track.next(Some(KATANA), (6, 6), None), 0);
+        assert_eq!(track.next(Some(BOW), (6, 6), Some((0, 511))), 0);
+        // 두 종류까지인데 둘째에서 깨졌거나, 셋째에도 깨지지 않았다.
+        let wrong = |band, fought, told| {
+            let mut track = Track::with(6, band, 2, [0; 9]);
+            track.next(Some(fought), (6, 6), Some((0, told)))
+        };
+        assert_eq!(wrong(katana, ORB, BROKEN), 1);
+        assert_eq!(wrong(katana | orb, BOW, katana | orb | bit(BOW)), 1);
+        // 여덟 종류까지 함께 쌓이고 아홉째에 깨진다.
+        let mut track = Track::with(6, 0, 8, [0; 9]);
+        for weapon in 1..=8 {
+            let band = (1 << weapon) - 1;
+            assert_eq!(track.next(Some(weapon), (6, 6), Some((0, band))), 0);
+        }
+        assert_eq!(track.next(Some(9), (6, 6), Some((0, BROKEN))), 0);
+    }
+
+    #[test]
+    fn every_kind_in_the_band_earns_one_up_to_six() {
+        let mut before = [0; 9];
+        (before[1], before[7]) = (6, 3);
+        let end = |katana, orb| {
+            let mut counts = before;
+            (counts[1], counts[7]) = (katana, orb);
+            let mut track = Track::with(9, bit(KATANA) | bit(ORB), 2, before);
+            track.told(None, (9, 10), Some((counts, 0)))
+        };
+        assert_eq!(end(6, 4), 0);
+        assert_eq!(end(7, 4), 1, "여섯까지");
+        assert_eq!(end(6, 3), 1, "싸운 종류마다");
+    }
+
+    #[test]
+    fn a_rebirth_keeps_the_counts_and_clears_only_the_band() {
+        let after = |counts: [u8; 9], band| {
+            let mut track = Track::with(29, bit(KATANA), 1, [2; 9]);
+            track.focus.reborn();
+            track.told(None, (1, 1), Some((counts, band)))
+        };
+        assert_eq!(after([2; 9], 0), 0);
+        assert_eq!(after([0; 9], 0), 1);
+        assert_eq!(after([2; 9], bit(KATANA)), 1);
     }
 }

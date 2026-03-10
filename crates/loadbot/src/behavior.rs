@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::check::{Own, View};
 use crate::hunt::Hunter;
 use crate::map::{Map, Pos};
+use crate::pilgrim::Pilgrim;
 use crate::raid::Raider;
 use crate::rules::Rules;
 use crate::town::Townie;
@@ -26,7 +27,7 @@ pub enum Behavior {
     Hunt,
     /// 보스 제단에 모여 보스와 싸운다
     Boss,
-    /// 마을에서 사고팔기, 강화, 갈아입기, 채팅, 차단을 쉬지 않고 한다
+    /// 마을에서 사고팔기, 강화, 갈아입기, 채팅, 차단, 환생을 쉬지 않고 한다
     Town,
 }
 
@@ -55,13 +56,15 @@ pub enum Brain {
 }
 
 impl Brain {
-    pub fn new(behavior: Behavior, rng: SmallRng) -> Self {
+    /// `reborns`는 30레벨이 되면 환생하는지.
+    pub fn new(behavior: Behavior, reborns: bool, rng: SmallRng) -> Self {
+        let pilgrim = Pilgrim::new(reborns);
         match behavior {
             Behavior::Walk => Self::Walk(Walker::new(rng)),
             Behavior::Crowd => Self::Crowd(Walker::new(rng)),
-            Behavior::Hunt => Self::Hunt(Hunter::new(rng)),
+            Behavior::Hunt => Self::Hunt(Hunter::new(pilgrim, rng)),
             Behavior::Boss => Self::Boss(Raider::new(rng)),
-            Behavior::Town => Self::Town(Townie::new(rng)),
+            Behavior::Town => Self::Town(Townie::new(pilgrim, rng)),
         }
     }
 
@@ -96,6 +99,22 @@ impl Brain {
         }
     }
 
+    /// 방금 보낸 요청에 바로 이어 보낼 것.
+    pub fn again(&mut self) -> Option<ClientMsg> {
+        match self {
+            Self::Hunt(hunter) => hunter.again(),
+            Self::Town(townie) => townie.again(),
+            _ => None,
+        }
+    }
+
+    /// 내가 환생했다.
+    pub fn reborn(&mut self) {
+        if let Self::Hunt(hunter) = self {
+            hunter.reborn();
+        }
+    }
+
     /// 몬스터 `src`에게 맞았다.
     pub fn hurt_by(&mut self, src: u16) {
         match self {
@@ -106,11 +125,8 @@ impl Brain {
     }
 
     pub fn rejected(&mut self, code: u8) {
-        match self {
-            Self::Hunt(hunter) => hunter.rejected(code),
-            Self::Boss(raider) => raider.arms.rejected(code),
-            Self::Town(townie) => townie.arms.rejected(code),
-            _ => {}
+        if let Self::Hunt(hunter) = self {
+            hunter.rejected(code);
         }
     }
 
@@ -134,7 +150,7 @@ mod tests {
 
     fn walk(behavior: Behavior, from: Pos, steps: usize) -> Vec<Pos> {
         let mut fake = Fake::new(1, 1, from);
-        let mut brain = Brain::new(behavior, SmallRng::seed_from_u64(7));
+        let mut brain = Brain::new(behavior, false, SmallRng::seed_from_u64(7));
         let mut visited = Vec::new();
         for _ in 0..steps {
             let dir = brain.next_dir(fake.scene());

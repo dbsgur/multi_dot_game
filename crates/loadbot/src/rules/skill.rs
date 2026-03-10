@@ -5,11 +5,13 @@ use std::ops::RangeInclusive;
 use protocol::status;
 use serde::Deserialize;
 
-use super::{Rules, ticks};
+use super::{Rules, floor, ticks};
 
 pub const MAX_PERCENT: u8 = 75;
 /// 오브와 염주. 효과가 무기의 공격력만큼 더 세진다.
 const SUPPORTERS: [u8; 2] = [8, 9];
+/// 독의 비는 이만큼(틱)마다 때린다.
+pub const RAIN_TICKS: u32 = 10;
 
 #[derive(Deserialize)]
 pub struct Skill {
@@ -24,7 +26,19 @@ pub struct Skill {
     pub shape: Shape,
     pub size: u8,
     pub power: f64,
+    #[serde(default = "once")]
+    pub hits: u8,
+    /// 쓰면 체력이 최대 체력의 이만큼으로 떨어진다.
+    #[serde(default)]
+    pub hp_left: Option<f64>,
+    /// 쓴 뒤 이만큼 1초마다 다시 때린다.
+    #[serde(default)]
+    pub lasts_ms: Option<u32>,
     pub effects: Vec<Effect>,
+}
+
+fn once() -> u8 {
+    1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -133,6 +147,11 @@ impl Skill {
         self.effects.iter().any(|effect| effect.kind == kind)
     }
 
+    /// 전념을 끝까지 쌓아야 열리는 것인지.
+    pub fn is_ultimate(&self) -> bool {
+        self.unlock == Unlock::Focus6
+    }
+
     /// 몬스터에게 쓰는 것인지. 마을에서는 쓸 수 없거나 아무 일도 없다.
     pub fn is_hostile(&self) -> bool {
         let on_target = |effect: &Effect| effect.to == To::Target;
@@ -140,6 +159,25 @@ impl Skill {
             || self.aim == Aim::Enemy
             || self.aim == Aim::Myself && self.effects.iter().all(on_target)
     }
+
+    /// 받아들여졌으면 적어도 하나는 맞는지. 고른 대상이 있거나, 맞을 것이 없으면 거절되는 스킬이다.
+    pub fn always_strikes(&self) -> bool {
+        self.power > 0.0 && (self.aim == Aim::Enemy || self.shape == Shape::Screen)
+    }
+
+    /// `atk`로 `strength`배 세게 때릴 때, 방어력을 빼기 전의 힘.
+    pub fn blow(&self, atk: u16, strength: f64) -> u32 {
+        floor(f64::from(atk) * self.power * strength)
+    }
+}
+
+/// 방어력을 빼기 전의 힘과 방어력이 이 범위일 때 깎을 수 있는 체력.
+pub fn wounds(powers: &RangeInclusive<u32>, defs: &RangeInclusive<u16>) -> RangeInclusive<u32> {
+    let wound = |power: u32, def: u16| {
+        let cut = power.saturating_sub(def.into());
+        cut.clamp(1, u16::MAX.into())
+    };
+    wound(*powers.start(), *defs.end())..=wound(*powers.end(), *defs.start())
 }
 
 /// 누군가에게 걸린 효과 하나.
@@ -159,17 +197,17 @@ impl Rules {
 
     /// `weapon`을 든 `level`인 사람에게 열려 있는 스킬. `counts`는 무기마다 쌓인 전념.
     pub fn open_skills(&self, weapon: u8, level: u8, counts: &[u8]) -> Vec<&Skill> {
-        let focus = counts.get(usize::from(weapon) - 1);
+        let focus = counts.get(usize::from(weapon) - 1).copied().unwrap_or(0);
         let mine = self.skills.iter().filter(|skill| skill.weapon == weapon);
         mine.filter(|skill| self.is_open(skill, level, focus))
             .collect()
     }
 
-    /// `focus`는 스킬의 무기에 쌓인 전념이고, 모르면 `None`이다. 모르면 막지 않는다.
-    pub fn is_open(&self, skill: &Skill, level: u8, focus: Option<&u8>) -> bool {
+    /// `focus`는 스킬의 무기에 쌓인 전념.
+    pub fn is_open(&self, skill: &Skill, level: u8, focus: u8) -> bool {
         let per_band = self.weapons.focus.levels_per_band;
         let reached = |bands: u8| level >= bands * per_band;
-        let focused = |needed: u8| focus.is_none_or(|&count| count >= needed);
+        let focused = |needed: u8| focus >= needed;
         match skill.unlock {
             Unlock::Base => true,
             Unlock::Level1 => reached(1),
@@ -182,33 +220,65 @@ impl Rules {
         }
     }
 
-    /// `status`를 거는 효과 가운데 가장 긴 시간(ms). 거는 스킬이 없으면 `None`.
+    /// `status`를 거는 스킬 가운데 가장 긴 시간(ms). 거는 스킬이 없으면 `None`.
     pub fn longest(&self, status: u8) -> Option<u32> {
-        let effects = self.skills.iter().flat_map(|skill| &skill.effects);
-        let same = effects.filter(|effect| effect.kind.status() == Some(status));
-        same.map(|effect| effect.ms).max()
+        let lasts = |skill: &Skill| skill.lasts(status);
+        self.skills.iter().filter_map(lasts).max()
     }
 
-    /// 효과의 세기에 곱하는 배율. `focus`는 스킬의 무기에 쌓인 전념, `atk`는 손에 든 무기의 공격력.
-    pub fn strength(&self, skill: &Skill, focus: u8, atk: u16) -> f64 {
-        let rules = &self.weapons;
+    /// 스킬의 세기에 곱하는 배율. `focus`는 스킬의 무기에 쌓인 전념.
+    pub fn focused(&self, focus: u8) -> f64 {
+        1.0 + self.weapons.focus.power_per_band * f64::from(focus)
+    }
+
+    /// 효과의 세기에 곱하는 배율. 오브와 염주에는 손에 든 무기의 공격력 `atk`를
+    /// 은혜를 고른 횟수 `times`만큼 키워 더한다.
+    pub fn strength(&self, skill: &Skill, focus: u8, atk: u16, times: u16) -> f64 {
         let support = match SUPPORTERS.contains(&skill.weapon) {
-            true => rules.support_per_atk * f64::from(atk),
+            true => {
+                let atk = f64::from(atk) * f64::from(self.empowered(times)) / 100.0;
+                self.weapons.support_per_atk * atk
+            }
             false => 0.0,
         };
-        1.0 + rules.focus.power_per_band * f64::from(focus) + support
+        self.focused(focus) + support
     }
 
-    /// 남이 쓴 스킬이라 전념과 강화를 모를 때 `strength`가 있을 수 있는 범위.
-    pub fn strengths(&self, skill: &Skill) -> RangeInclusive<f64> {
-        let most = self.strength(skill, self.weapons.focus.bands, self.best_atk(skill.weapon));
-        1.0..=most
+    /// 남이 쓴 스킬이라 전념과 강화, 은혜를 모를 때 `strength`가 있을 수 있는 범위.
+    /// 은혜 하나는 많아야 환생한 횟수만큼이다.
+    pub fn strengths(&self, skill: &Skill, rebirths: u16) -> RangeInclusive<f64> {
+        let (focus, atk) = (self.most_focus(rebirths), self.best_atk(skill.weapon));
+        1.0..=self.strength(skill, focus, atk, rebirths)
+    }
+
+    /// 무기 하나에 쌓을 수 있는 가장 많은 전념. 한 번도 환생하지 않았으면 한 삶의 몫까지다.
+    pub fn most_focus(&self, rebirths: u16) -> u8 {
+        let rules = &self.weapons.focus;
+        match rebirths {
+            0 => rules.bands,
+            _ => rules.max,
+        }
+    }
+}
+
+impl Skill {
+    /// 이 스킬이 거는 `status`가 이어지는 시간(ms). 걸지 않으면 `None`.
+    fn lasts(&self, status: u8) -> Option<u32> {
+        if status == status::RAIN {
+            return self.lasts_ms;
+        }
+        let mut effects = self.effects.iter();
+        let same = effects.find(|effect| effect.kind.status() == Some(status));
+        same.map(|effect| effect.ms)
     }
 }
 
 impl Put {
     /// `skill`이 `strengths`배의 세기로 걸 수 있는 효과인지.
     pub fn comes_from(&self, skill: &Skill, strengths: &RangeInclusive<f64>) -> bool {
+        if self.status == status::RAIN {
+            return skill.lasts_ms == Some(self.ms) && self.value == 0;
+        }
         // 보스는 멈추지 않고, 절반만 느려진다.
         let weaken = match (self.on_boss, self.status) {
             (true, status::STUN | status::FREEZE | status::ROOT) => return false,
@@ -219,10 +289,12 @@ impl Put {
             true => f64::from(MAX_PERCENT),
             false => f64::from(u8::MAX),
         };
-        let percent = |value: f64| ((value * 100.0).min(most) * weaken).round() as u8;
+        // 곱하는 차례에 따라 반올림이 갈리지 않게 한다.
+        let percent =
+            |value: f64, off: f64| ((value * 100.0).min(most) * weaken + off).round() as u8;
         skill.effects.iter().any(|effect| {
-            let values =
-                percent(effect.value * strengths.start())..=percent(effect.value * strengths.end());
+            let least = percent(effect.value * strengths.start(), -1e-6);
+            let values = least..=percent(effect.value * strengths.end(), 1e-6);
             effect.kind.status() == Some(self.status)
                 && ticks(effect.ms) == ticks(self.ms)
                 && values.contains(&self.value)
@@ -235,7 +307,7 @@ pub fn is_capped(status: u8) -> bool {
     use status::*;
     matches!(
         status,
-        REDUCE | REFLECT | SLOW | HASTE | ATK_DOWN | DEF_DOWN
+        REDUCE | REFLECT | SLOW | HASTE | ATK_DOWN | DEF_DOWN | ATK_UP | SHIELD
     )
 }
 
@@ -300,10 +372,66 @@ mod tests {
 
         // 전념 3에 공격력 40짜리 오브의 고양은 37%.
         let uplift = RULES.skill(57).unwrap();
-        let strength = RULES.strength(uplift, 3, 40);
+        let strength = RULES.strength(uplift, 3, 40, 0);
         assert_eq!(puts(57, strength, status::ATK_UP, 37, 15_000), (true, true));
         assert!(!puts(57, strength, status::ATK_UP, 36, 15_000).0);
-        assert!(RULES.strengths(uplift).contains(&strength));
-        assert_eq!(RULES.strength(RULES.skill(7).unwrap(), 2, 40), 1.3);
+        assert!(RULES.strengths(uplift, 0).contains(&strength));
+        assert_eq!(RULES.strength(RULES.skill(7).unwrap(), 2, 40, 9), 1.3);
+        // 독의 비는 스킬이 정한 10초이고 세기가 없다.
+        assert_eq!(puts(80, 9.0, status::RAIN, 0, 10_000), (true, true));
+        assert_eq!(puts(80, 1.0, status::RAIN, 1, 10_000), (false, false));
+        assert_eq!(puts(79, 1.0, status::RAIN, 0, 10_000), (false, false));
+        assert_eq!(RULES.longest(status::RAIN), Some(10_000));
+    }
+
+    #[test]
+    fn the_power_boon_makes_an_orb_support_more_and_every_buff_stops_at_75_percent() {
+        // 먹구름 오브+8(공격력 50), 전념 3인 고양.
+        let uplift = RULES.skill(57).unwrap();
+        let percent = |times| {
+            let strength = RULES.strength(uplift, 3, 50, times);
+            (0.2 * strength * 1000.0).round() / 10.0
+        };
+        assert_eq!([0, 1, 2, 10].map(percent), [39.0, 40.0, 41.0, 49.0]);
+        assert_eq!(RULES.gear(48, 8).unwrap().atk, 50);
+        let shows = |skill, status, value, ms| {
+            let put = Put {
+                status,
+                value,
+                ms,
+                on_boss: false,
+            };
+            let skill = RULES.skill(skill).unwrap();
+            put.comes_from(skill, &(100.0..=100.0))
+        };
+        for value in [75, 76] {
+            let capped = value == 75;
+            assert_eq!(shows(57, status::ATK_UP, value, 15_000), capped);
+            assert_eq!(shows(59, status::SHIELD, value, 8000), capped);
+        }
+        assert!(shows(71, status::DEF_UP, 255, 8000), "나머지는 255%까지");
+        // 남의 전념은 환생해야 셋을 넘는다.
+        assert_eq!([0, 1, 9].map(|n| RULES.most_focus(n)), [3, 6, 6]);
+        assert!(!RULES.strengths(uplift, 0).contains(&2.2));
+        assert!(RULES.strengths(uplift, 2).contains(&2.2));
+    }
+
+    #[test]
+    fn skills_that_need_a_target_always_strike_something() {
+        let always = |id| RULES.skill(id).unwrap().always_strikes();
+        assert!([1, 48, 73, 77, 79, 80].into_iter().all(always));
+        assert!(![3, 26, 58, 65, 81].into_iter().any(always));
+    }
+
+    #[test]
+    fn blows_lose_the_defense_and_never_overflow() {
+        let katana = RULES.skill(74).unwrap();
+        assert_eq!(katana.blow(142, RULES.focused(6)), 2158);
+        assert_eq!(RULES.skill(80).unwrap().blow(100, RULES.focused(6)), 380);
+        assert_eq!(wounds(&(100..=120), &(5..=20)), 80..=115);
+        assert_eq!(wounds(&(3..=3), &(20..=20)), 1..=1);
+        assert_eq!(wounds(&(900_000..=900_000), &(20..=20)), 65_535..=65_535);
+        let half = [73, 76].map(|id| RULES.skill(id).unwrap().hp_left);
+        assert_eq!(half, [Some(0.1); 2]);
     }
 }

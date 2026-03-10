@@ -6,7 +6,7 @@ use crate::behavior::Scene;
 use crate::check::{Findings, Own, View};
 use crate::map::tests::split_map;
 use crate::map::{Map, Pos, step};
-use crate::rules::{Goods, Part, exp_need, tests::RULES};
+use crate::rules::{Boons, Goods, Part, SWAP, exp_need, tests::RULES};
 
 pub const ME: u16 = 1;
 
@@ -23,6 +23,7 @@ pub struct Fake {
     pub gold: u32,
     pub potions: [u8; 2],
     pub items: Vec<ItemStack>,
+    pub boons: Boons,
 }
 
 impl Fake {
@@ -40,6 +41,7 @@ impl Fake {
             gold: 0,
             potions: [0; 2],
             items: vec![stack(1, first_weapon(weapon), slot::MAIN)],
+            boons: Boons::default(),
         };
         fake.greet(&[0; 9]);
         fake
@@ -58,6 +60,7 @@ impl Fake {
                 counts: focus.to_vec(),
                 band: 0,
             },
+            self.boons.msg(),
             ServerMsg::Blocked { names: Vec::new() },
         ];
         self.frame(&msgs);
@@ -75,7 +78,7 @@ impl Fake {
     }
 
     pub fn stats(&self) -> ServerMsg {
-        let ability = RULES.ability(self.level, &self.items).unwrap();
+        let ability = RULES.ability(self.level, &self.items, &self.boons).unwrap();
         let share = |max: u16, ratio: f64| (f64::from(max) * ratio) as u16;
         ServerMsg::Stats {
             level: self.level,
@@ -100,6 +103,31 @@ impl Fake {
         };
         let stats = self.stats();
         self.frame(&[inventory, stats]);
+    }
+
+    /// `slot` 칸의 무기를 손에 들어 달라는 요청을 들어준다.
+    pub fn turn(&mut self, slot: u8) {
+        assert!(RULES.turn(&mut self.items, slot));
+        let msgs = [
+            ServerMsg::Cooldown {
+                skill: SWAP,
+                ms: RULES.weapons.swap_cooldown_ms,
+            },
+            ServerMsg::Weapon {
+                id: ME,
+                item: self
+                    .items
+                    .iter()
+                    .find(|s| s.slot == slot::MAIN)
+                    .unwrap()
+                    .item,
+            },
+            ServerMsg::Inventory {
+                items: self.items.clone(),
+            },
+            self.stats(),
+        ];
+        self.frame(&msgs);
     }
 
     pub fn hurt(&mut self, health: f64) {

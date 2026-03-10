@@ -1,7 +1,5 @@
 //! 한 사람의 공격 간격과 재사용 대기.
 
-use crate::rules::{Skill, ticks};
-
 /// 서버가 알린 공격만 보고, 언제부터 다시 공격할 수 있는지 센다.
 #[derive(Debug, Default)]
 pub struct Rhythm {
@@ -32,14 +30,14 @@ impl Rhythm {
         }
     }
 
-    /// 스킬을 썼다. 너무 일렀으면 `false`.
-    pub fn cast(&mut self, tick: u32, skill: &Skill, rest: u32) -> bool {
+    /// `skill`번 스킬을 썼다. `every`는 다시 쓸 수 있을 때까지의 틱. 너무 일렀으면 `false`.
+    pub fn cast(&mut self, tick: u32, skill: u8, every: u32, rest: u32) -> bool {
         let rested = self.cast_at.is_none_or(|at| tick >= at + rest);
-        let from = tick + ticks(skill.cooldown_ms);
-        let ready = match self.ready.iter_mut().find(|(id, _)| *id == skill.id) {
+        let from = tick + every;
+        let ready = match self.ready.iter_mut().find(|(id, _)| *id == skill) {
             Some((_, ready_at)) => std::mem::replace(ready_at, from) <= tick,
             None => {
-                self.ready.push((skill.id, from));
+                self.ready.push((skill, from));
                 true
             }
         };
@@ -51,7 +49,6 @@ impl Rhythm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::tests::RULES;
 
     const REST: u32 = 7;
 
@@ -70,14 +67,13 @@ mod tests {
 
     #[test]
     fn a_skill_waits_for_its_cooldown_and_everything_rests_after_it() {
-        let skill = |id| RULES.skill(id).unwrap();
         let mut arm = Rhythm::default();
-        assert!(arm.cast(10, skill(1), REST), "4초마다");
+        assert!(arm.cast(10, 1, 40, REST), "4초마다");
         assert!(arm.strike(10, 11, REST), "때리고 나서 스킬을 썼다");
-        assert!(arm.cast(17, skill(2), REST));
+        assert!(arm.cast(17, 2, 50, REST));
         assert!(!arm.strike(23, 11, REST));
-        assert!(!arm.cast(30, skill(1), REST));
-        assert!(!arm.cast(33, skill(3), REST));
-        assert!(arm.cast(70, skill(1), REST));
+        assert!(!arm.cast(30, 1, 40, REST));
+        assert!(!arm.cast(33, 3, 80, REST));
+        assert!(arm.cast(70, 1, 40, REST));
     }
 }

@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use super::Bot;
 use crate::map::Pos;
 use crate::roster::PeerVitals;
+use crate::rules::MAX_LEVEL;
 
 /// 갑자기 나타난 뒤 모두의 화면에 보일 때까지 넉넉히 기다리는 시간.
 const LISTED_AFTER: Duration = Duration::from_secs(5);
@@ -17,7 +18,7 @@ impl Bot<'_> {
         self.stand(self.confirmed);
         let others = self.shared.roster.others(self.id);
         self.view.audit(
-            self.confirmed,
+            (self.confirmed, self.own.step_ms()),
             others,
             &self.shared.sightings,
             &mut self.found,
@@ -31,7 +32,7 @@ impl Bot<'_> {
         if Instant::now() >= self.listed_at
             && let Some(id) = self.view.self_id()
         {
-            self.shared.roster.set(self.id, id, at);
+            self.shared.roster.set(self.id, id, at, self.own.step_ms());
         }
     }
 
@@ -42,13 +43,15 @@ impl Bot<'_> {
         self.stand(at);
     }
 
-    /// 내 레벨과 체력도 다른 봇들이 볼 수 있게 적어 둔다.
+    /// 내 레벨과 환생, 체력도 다른 봇들이 볼 수 있게 적어 둔다.
     pub(super) fn show_vitals(&mut self, tick: u32) {
         let Some(me) = self.own.stats() else {
             return;
         };
         let mut now = PeerVitals {
             level: me.level,
+            rebirths: self.own.boons().total(),
+            speed: self.own.boons().speed,
             hp_pct: me.hp_pct(),
             weapon: self.own.hand(),
             dead: self.own.is_dead(),
@@ -64,6 +67,10 @@ impl Bot<'_> {
         }
         self.shown = Some(now);
         self.shared.roster.set_vitals(self.id, now);
-        self.shared.stats.levels[self.id].store(me.level, Relaxed);
+        let stats = &self.shared.stats;
+        stats.levels[self.id].store(me.level, Relaxed);
+        if self.reborns && me.level == MAX_LEVEL {
+            stats.veterans[self.id].store(true, Relaxed);
+        }
     }
 }

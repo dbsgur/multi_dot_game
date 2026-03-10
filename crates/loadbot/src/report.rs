@@ -144,6 +144,7 @@ impl<'a> Report<'a> {
         let play = Play::new(args.behavior, stats, window.seconds);
         if let Some(play) = &play {
             criteria.push(play.judge(args.count));
+            criteria.extend(play.judge_rebirths());
         }
         if window.interrupted {
             criteria.push(Criterion {
@@ -287,6 +288,7 @@ fn reject_reason(code: u8) -> String {
         reject::NO_SPARE => "예비 무기 없음",
         reject::POTION_FULL => "물약을 더 가질 수 없음",
         reject::ALREADY_FULL => "이미 가득 참",
+        reject::MAX_BOON => "더 고를 수 없는 은혜",
         _ => return format!("코드 {code}"),
     };
     reason.to_owned()

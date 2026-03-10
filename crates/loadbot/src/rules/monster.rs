@@ -11,6 +11,8 @@ use crate::map::Pos;
 const AFFORDABLE: f64 = 0.6;
 /// 잡을 수 있는 가장 센 상대보다 이만큼 넘게 약한 상대는 쫓지 않는다.
 const LEVEL_SPAN: u8 = 6;
+/// 보스의 최대 체력은 아무리 많은 사람이 싸워도 여기서 멈춘다.
+const MOST_BOSS_HP: u32 = u32::MAX / 2;
 /// 이보다 많은 사람이 함께 잡으면 도운 몫은 언제나 경험치 1에 골드 0이다.
 const MOST_HELPERS: u32 = 400;
 
@@ -36,7 +38,6 @@ pub struct Boss {
     x: u8,
     y: u8,
     hp_base: u32,
-    hp_per_level_sq: u32,
     /// 나타나서 떠날 때까지.
     pub lifetime_ticks: u32,
     pub roam_radius: u8,
@@ -86,10 +87,9 @@ impl Boss {
         self.arena_radius + self.far_slam_radius
     }
 
-    /// 한 명이 싸울 때와 `people`명이 싸울 때의 최대 체력 사이인지. 아무도 없으면 기본 체력이다.
-    pub fn hp_fits(&self, max_hp: u32, people: u32) -> bool {
-        let most = self.hp_per_level_sq * u32::from(MAX_LEVEL).pow(2) * people;
-        (self.hp_base..=self.hp_base + most).contains(&max_hp)
+    /// 최대 체력이 있을 수 있는 값인지. 싸우는 사람들의 레벨과 은혜만큼 늘어나고, 은혜에는 끝이 없다.
+    pub fn hp_fits(&self, max_hp: u32) -> bool {
+        (self.hp_base..=MOST_BOSS_HP).contains(&max_hp)
     }
 }
 
@@ -235,7 +235,7 @@ mod tests {
     use protocol::{ItemStack, slot};
 
     use super::super::tests::RULES;
-    use super::super::{Goods, WEAPON_KINDS};
+    use super::super::{Boons, Goods, WEAPON_KINDS};
     use super::*;
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
                     plus: 0,
                     slot: slot::MAIN,
                 };
-                let me = RULES.ability(level, &[hand]).unwrap();
+                let me = RULES.ability(level, &[hand], &Boons::default()).unwrap();
                 RULES
                     .prey(RULES.weapon(weapon).unwrap(), me)
                     .iter()
@@ -325,9 +325,13 @@ mod tests {
         assert_eq!(RULES.prize(30, 0, 3000, false), Some(Prize::Boss));
         assert_eq!(RULES.prize(20, 2000, 2000, true), None);
         assert_eq!(RULES.prize(20, 2000, 2100, false), None);
-        assert!(RULES.boss.hp_fits(10_046, 1));
-        assert!(!RULES.boss.hp_fits(9_999, 1));
-        assert!(!RULES.boss.hp_fits(60_000, 1));
+    }
+
+    #[test]
+    fn the_most_health_of_the_boss_starts_at_ten_thousand_and_stops_at_half_the_range() {
+        let fits = |max_hp| RULES.boss.hp_fits(max_hp);
+        assert!(fits(10_000) && fits(2_147_483_647));
+        assert!(!fits(9_999) && !fits(2_147_483_648));
     }
 
     #[test]

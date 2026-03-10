@@ -8,6 +8,7 @@ mod check;
 mod hunt;
 mod map;
 mod metrics;
+mod pilgrim;
 mod raid;
 mod report;
 mod roster;

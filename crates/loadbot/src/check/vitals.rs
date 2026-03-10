@@ -76,7 +76,8 @@ impl OwnStats {
     }
 }
 
-fn percent(now: u16, max: u16) -> u8 {
+/// 보이는 비율. 살아 있으면 1 이상이다.
+pub fn percent(now: u16, max: u16) -> u8 {
     let percent = u32::from(now) * 100 / u32::from(max.max(1));
     percent.clamp(u32::from(now > 0), 100) as u8
 }
@@ -86,7 +87,7 @@ fn percent(now: u16, max: u16) -> u8 {
 pub struct Blow {
     pub amount: u16,
     pub heals: bool,
-    /// 내가 나를 회복시켰는지. 저절로 찬 것도 이렇게 온다.
+    /// 내가 나를 회복시켰거나 깎았는지. 저절로 찬 것도 이렇게 온다.
     pub own: bool,
 }
 
@@ -100,6 +101,8 @@ pub struct Causes {
     pub revived: bool,
     /// 스킬에 쓴 마력.
     pub spent: u16,
+    /// 쓴 스킬이 체력을 최대 체력의 이만큼으로 떨어뜨린다.
+    pub hp_left: Option<f64>,
     /// 마신 체력 물약과 마력 물약.
     pub drank: [bool; 2],
     /// 낀 장비가 바뀐 뒤의 최대 체력과 마력.
@@ -140,6 +143,13 @@ impl Causes {
         }
         let steady = self.regen.map_or(0.0, |v| (f64::from(v) + 0.5) / 100.0);
         high = add(high, share(max, steady), max);
+        let left = self.hp_left.map(|ratio| left_over(max, ratio));
+        // 이미 그보다 적었으면 떨어뜨리지 않고 알리지도 않는다.
+        let must_fall = left.is_some_and(|left| low > left);
+        let falls = |blow: &Blow| blow.own && !blow.heals;
+        if must_fall && !self.blows.iter().any(falls) {
+            return false;
+        }
         // 체력을 채운 것과 맞은 것 중 무엇이 먼저인지는 정해져 있지 않다.
         if self.level_up.is_some() && !self.died {
             (low, high) = (now.max_hp, now.max_hp);
@@ -147,7 +157,18 @@ impl Causes {
         // 물약과 장비로 찬 것도 회복으로 한 번 더 알려 줄 수 있다.
         let counted = self.drank[0] || self.geared.is_some() || self.level_up.is_some();
         for blow in &self.blows {
-            if blow.heals {
+            if falls(blow) {
+                let Some(left) = left else {
+                    return false;
+                };
+                let filled = self.level_up.is_some();
+                let from = blow.amount.saturating_add(left);
+                if !filled && !(low..=high).contains(&from) {
+                    return false;
+                }
+                // 레벨이 오른 것과 무엇이 먼저인지는 모른다.
+                (low, high) = (left, if filled { high } else { left });
+            } else if blow.heals {
                 if !(counted && blow.own) {
                     low = add(low, blow.amount, now.max_hp);
                 }
@@ -243,6 +264,11 @@ impl Causes {
         };
         (earned.saturating_sub(most)..=earned - least).contains(&now_total)
     }
+}
+
+/// 체력을 `ratio`만큼만 남길 때 남는 체력. 이것으로 쓰러지지는 않는다.
+pub fn left_over(max: u16, ratio: f64) -> u16 {
+    share(max, ratio).max(1)
 }
 
 /// 최대치가 바뀌어도 비율을 지킨다(내림).

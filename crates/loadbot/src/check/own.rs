@@ -2,8 +2,12 @@
 
 mod blows;
 mod ledger;
+mod rebirth;
 
-use protocol::{ClientMsg, ServerMsg, boss_state, channel, slot};
+use std::collections::VecDeque;
+use std::ops::RangeInclusive;
+
+use protocol::{ClientMsg, ServerMsg, boss_state, channel, slot, status};
 use tokio::time::Instant;
 
 use super::effects::{Effects, Heard};
@@ -12,13 +16,16 @@ use super::focus::Focus;
 use super::gear::{Gear, Trade};
 use super::rhythm::Rhythm;
 use super::social::Blocks;
+use super::strike::{Cast, Strikes};
 use super::view::View;
 use super::vitals::{Causes, OwnStats};
 use super::{Findings, Violation};
 use crate::map::Pos;
 use crate::rules::{
-    CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Weapon, distance, in_town, ticks,
+    Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Weapon, distance,
+    in_town, ticks,
 };
+use rebirth::Hope;
 
 pub struct Own<'a> {
     rules: &'a Rules,
@@ -42,6 +49,10 @@ pub struct Own<'a> {
     scored: Option<u32>,
     /// 물약 두 가지와 무기 교체를 다시 할 수 있는 때.
     ready: [(u8, u32); 3],
+    /// 내린 독의 비의 힘. 쓴 순간에 정해진다.
+    rain: Option<RangeInclusive<u32>>,
+    /// 답을 기다리는 환생 요청. 보낸 순서다.
+    hopes: VecDeque<Hope>,
 }
 
 /// 프레임 하나를 읽으며 모은 것.
@@ -53,12 +64,13 @@ struct Notes {
     causes: Causes,
     trade: Trade,
     /// 보이는 모두가 쓴 스킬.
-    casts: Vec<(u16, u8)>,
+    casts: Vec<Cast>,
+    strikes: Strikes,
     /// `Cooldown`으로 받아들여진 내 스킬.
     accepted: Vec<u8>,
     struck: bool,
-    /// 이 프레임에 효과가 바뀐 대상. 때린 것과 무엇이 먼저인지 모른다.
-    touched: Vec<u16>,
+    /// 이 프레임에 바뀐 (대상, 효과). 때린 것과 무엇이 먼저인지 모른다.
+    touched: Vec<(u16, u8)>,
     /// 받은 보상: 경험치, 골드, 도왔는지.
     rewards: Vec<(u32, u32, bool)>,
     /// 이 프레임에 가장 많았던 보스 점수.
@@ -68,6 +80,22 @@ struct Notes {
     told: bool,
     focus: Option<(Vec<u8>, u16)>,
     rejects: Vec<u8>,
+    /// 내가 환생한 뒤의 (횟수, 한 칸 가는 시간).
+    reborn: Option<(u16, u16)>,
+    boons: Option<Boons>,
+    /// 이 프레임 앞에 손에 들고 있던 것.
+    hand: Option<u8>,
+    /// 내 `Weapon`이 왔는지와, 내가 나를 채운 `Hit`이 왔는지.
+    armed: bool,
+    healed: bool,
+}
+
+impl Notes {
+    /// 이 프레임에 `id`에게 걸리거나 풀린 효과가 있는지. 독의 비는 아무것도 바꾸지 않는다.
+    fn is_touched(&self, id: u16) -> bool {
+        let changes = |&(on, status): &(u16, u8)| on == id && status != status::RAIN;
+        self.touched.iter().any(changes)
+    }
 }
 
 impl<'a> Own<'a> {
@@ -89,6 +117,8 @@ impl<'a> Own<'a> {
             points: 0,
             scored: None,
             ready: [SWAP, HP_POTION, MP_POTION].map(|id| (id, 0)),
+            rain: None,
+            hopes: VecDeque::new(),
         }
     }
 
@@ -114,6 +144,11 @@ impl<'a> Own<'a> {
         self.focus.counts()
     }
 
+    /// `weapon`번 무기로 싸워도 이번 구간의 전념이 이어지는지.
+    pub fn keeps_focus(&self, weapon: u8) -> bool {
+        self.focus.keeps(weapon, self.boons().kinds_at_once())
+    }
+
     /// 손에 든 무기의 item id.
     pub fn hand(&self) -> u8 {
         self.hand
@@ -122,6 +157,23 @@ impl<'a> Own<'a> {
     /// 손에 든 무기의 종류.
     pub fn weapon(&self) -> Option<&'a Weapon> {
         self.rules.weapon_of(self.hand)
+    }
+
+    /// 고른 은혜.
+    pub fn boons(&self) -> &Boons {
+        self.gear.boons()
+    }
+
+    /// 한 칸 가는 시간.
+    pub fn step_ms(&self) -> u16 {
+        let speeds = [self.boons().speed, 0];
+        let mut known = speeds.iter().filter_map(|&speed| self.rules.step_ms(speed));
+        known.next().unwrap_or(u16::MAX)
+    }
+
+    /// 답을 기다리는 거래나 환생이 있는지.
+    pub fn is_waiting(&self) -> bool {
+        self.gear.deal().is_some() || !self.hopes.is_empty()
     }
 
     pub fn has(&self, status: u8, tick: u32) -> bool {
@@ -141,7 +193,9 @@ impl<'a> Own<'a> {
             | ClientMsg::Sell { .. }
             | ClientMsg::Enhance { .. }
             | ClientMsg::Equip { .. }
-            | ClientMsg::Unequip { .. } => self.gear.asked(msg),
+            | ClientMsg::Unequip { .. }
+            | ClientMsg::Swap { .. } => self.gear.asked(msg),
+            &ClientMsg::Rebirth { boon, weapon } => self.hope(boon, weapon),
             ClientMsg::Block { name, on } => self.blocks.asked(name, *on),
             _ => {}
         }
@@ -153,6 +207,10 @@ impl<'a> Own<'a> {
             let deal = self.gear.forget_deal();
             return deal.map(|deal| format!("{:?}", deal.msg));
         }
+        if self.hopes.front().is_some_and(|hope| hope.sent < since) {
+            let hope = self.hopes.pop_front();
+            return hope.map(|hope| format!("{:?}", hope.wish));
+        }
         if self.blocks.waiting_since().is_some_and(|sent| sent < since) {
             self.blocks.forget_request();
             return Some("Block".into());
@@ -163,11 +221,14 @@ impl<'a> Own<'a> {
     /// 스트림으로 온 프레임 하나. `view`는 이 프레임을 받기 전의 화면이다.
     pub fn frame(&mut self, tick: u32, msgs: &[ServerMsg], view: &View<'_>, out: &mut Findings) {
         let was_dead = self.dead;
+        let stood = self.at;
         let mut notes = Notes {
             joining: matches!(msgs.first(), Some(ServerMsg::Welcome { .. })),
             now: msgs.iter().rev().find_map(OwnStats::heard),
             points: self.points,
+            hand: self.gear.in_slot(slot::MAIN).map(|stack| stack.item),
             touched: touched(msgs).collect(),
+            strikes: Strikes::new(msgs),
             ..Notes::default()
         };
         notes.causes.in_town = in_town(self.at);
@@ -187,13 +248,21 @@ impl<'a> Own<'a> {
         if notes.joining {
             self.start(msgs, out);
         } else if let Some(before) = self.stats {
+            let before = self.answer_hopes(tick, stood, before, &mut notes, out);
             self.explain(tick, before, was_dead, notes, out);
             for msg in msgs {
                 self.check_limits(msg, out);
             }
         }
+        // 마을에 들어오면 비가 그친다. 들어온 틱에는 아직 알리지 않았을 수 있다.
+        let sheltered = in_town(stood) && in_town(self.at);
+        let wet = sheltered && self.effects.has(status::RAIN, tick);
+        out.check(!wet, Violation::BadStatus, || {
+            format!("tick {tick}, 마을 안 {:?}에서 독의 비", self.at)
+        });
         if self.dead {
             self.gear.forget_deal();
+            self.hopes.clear();
         }
     }
 
@@ -217,11 +286,37 @@ impl<'a> Own<'a> {
                 self.at = (x, y);
                 notes.causes.in_town |= in_town(self.at);
             }
-            ServerMsg::Weapon { id, item } if id == me => self.hand = item,
-            ServerMsg::SkillFx { src, skill, .. } => {
-                notes.casts.push((src, skill));
+            ServerMsg::Weapon { id, item } if id == me => (self.hand, notes.armed) = (item, true),
+            ServerMsg::Reborn {
+                id,
+                rebirths,
+                step_ms,
+            } if id == me => {
+                let twice = notes.reborn.replace((rebirths, step_ms)).is_some();
+                out.check(!twice, Violation::BadRebirth, || {
+                    format!("tick {tick}, 한 틱에 두 번 환생")
+                });
+            }
+            ServerMsg::Boons { .. } => {
+                notes.boons = Boons::heard(msg);
+                let ok = notes
+                    .boons
+                    .is_some_and(|boons| self.rules.boons_fit(&boons));
+                out.check(ok, Violation::BadBoons, || format!("tick {tick}, {msg:?}"));
+            }
+            ServerMsg::SkillFx { src, skill, x, y } => {
+                let cast = Cast {
+                    src,
+                    skill,
+                    on: (x, y),
+                };
+                notes.casts.push(cast);
                 let skill = self.rules.skill(skill);
                 notes.causes.mana |= skill.is_some_and(|skill| skill.has(EffectKind::Mana));
+                let far = |skill: &Skill| src == me && !skill.aims_at(self.at, cast.on, 0);
+                out.check(!skill.is_some_and(far), Violation::BadHit, || {
+                    format!("tick {tick}, {:?}에서 닿지 않는 {cast:?}", self.at)
+                });
             }
             ServerMsg::Teleport { id, x, y } if id == me => {
                 self.at = (x, y);
@@ -336,11 +431,14 @@ impl<'a> Own<'a> {
         let rules = self.rules;
         self.stats = msgs.iter().rev().find_map(OwnStats::heard);
         let level = self.stats.map_or(1, |stats| stats.level);
+        // 은혜는 뒤에 오지만 장비와 전념이 맞는지는 은혜를 알아야 안다.
+        let boons = msgs.iter().find_map(Boons::heard).unwrap_or_default();
         for msg in msgs {
             match msg {
-                ServerMsg::Inventory { items } => self.gear.start(items, level, rules, out),
+                ServerMsg::Inventory { items } => self.gear.start(items, boons, level, rules, out),
                 ServerMsg::Focus { counts, band } => {
-                    self.focus.start(counts, *band, level, rules, out);
+                    let (told, most) = ((counts.as_slice(), *band), boons.kinds_at_once());
+                    self.focus.start(told, level, most, rules, out);
                 }
                 ServerMsg::Blocked { names } => self.blocks.start(names),
                 _ => {}
@@ -352,7 +450,7 @@ impl<'a> Own<'a> {
         }
     }
 
-    /// 접속하면 정해진 순서로 온다. 브라우저는 이 다섯으로 화면을 시작한다.
+    /// 접속하면 정해진 순서로 온다. 브라우저는 이 여섯으로 화면을 시작한다.
     fn check_greeting(&self, msgs: &[ServerMsg], out: &mut Findings) {
         let ok = match msgs {
             [ServerMsg::Kick { .. }, ..] => true,
@@ -361,13 +459,14 @@ impl<'a> Own<'a> {
                 ServerMsg::Stats { .. },
                 ServerMsg::Inventory { .. },
                 ServerMsg::Focus { .. },
+                ServerMsg::Boons { .. },
                 ServerMsg::Blocked { .. },
                 ..,
             ] => self.stats.is_none(),
             _ => false,
         };
         out.check(ok, Violation::WelcomeOrder, || {
-            format!("{:?}", msgs.iter().take(5).collect::<Vec<_>>())
+            format!("{:?}", msgs.iter().take(6).collect::<Vec<_>>())
         });
     }
 }

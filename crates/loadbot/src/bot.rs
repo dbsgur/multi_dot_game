@@ -12,7 +12,9 @@ use protocol::{ClientMsg, PROTOCOL_VERSION, ServerMsg, encode_client, hit_kind};
 use rand::rngs::SmallRng;
 use rand::{RngExt, SeedableRng};
 use tokio::sync::watch;
-use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, sleep_until, timeout};
+use tokio::time::{
+    Instant, Interval, MissedTickBehavior, interval, interval_at, sleep_until, timeout,
+};
 
 use crate::api::{Api, describe};
 use crate::behavior::{Behavior, Brain, Scene};
@@ -26,7 +28,6 @@ use crate::transport::{Conn, Inbound, WtEndpoints};
 use steps::Pending;
 
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
-const STEP_EVERY: Duration = Duration::from_millis(300);
 /// 때리거나 거래할 때가 됐는지 살피는 간격.
 const ACT_EVERY: Duration = Duration::from_millis(100);
 const PING_EVERY: Duration = Duration::from_secs(5);
@@ -95,6 +96,8 @@ struct Bot<'a> {
     own: Own<'a>,
     found: Findings,
     brain: Brain,
+    /// 30레벨이 되면 환생하는지. 높은 레벨로 남아 사냥하는 봇도 있어야 한다.
+    reborns: bool,
     rng: SmallRng,
     welcomed: bool,
     /// 부활을 기다리기 시작한 때. 너무 늦어 위반으로 알렸으면 다시 `None`이다.
@@ -125,13 +128,16 @@ impl<'a> Bot<'a> {
     fn new(shared: &'a Shared, id: usize, lossy: bool) -> Self {
         let mut rng = SmallRng::seed_from_u64(id as u64);
         let now = Instant::now();
+        let reborns = id.is_multiple_of(2);
+        let mind = SmallRng::seed_from_u64(rng.random());
         Self {
             id,
             shared,
             view: View::new(&shared.rules, lossy),
             own: Own::new(&shared.rules),
             found: Findings::default(),
-            brain: Brain::new(shared.behavior, SmallRng::seed_from_u64(rng.random())),
+            brain: Brain::new(shared.behavior, reborns, mind),
+            reborns,
             rng,
             welcomed: false,
             died_at: None,
@@ -195,8 +201,7 @@ impl<'a> Bot<'a> {
 
     /// 끊길 때까지 돈다. 항상 끊긴 이유를 오류로 돌려준다.
     async fn play(&mut self, conn: &mut Conn) -> Result<()> {
-        let mut steps = interval(STEP_EVERY);
-        steps.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut steps = self.steps();
         let mut acts = interval(ACT_EVERY);
         acts.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut pings = interval(PING_EVERY);
@@ -230,10 +235,27 @@ impl<'a> Bot<'a> {
                     Some(ClientMsg::Chat { text: line.into() })
                 }
             };
-            if let Some(msg) = msg {
+            let mut next = msg;
+            while let Some(msg) = next {
                 conn.send(encode_client(&msg)).await?;
+                next = self.next_again();
+            }
+            if steps.period() != self.pace() {
+                steps = self.steps();
             }
         }
+    }
+
+    /// 한 칸 걷는 시간. 이동 은혜를 고르면 짧아진다.
+    fn pace(&self) -> Duration {
+        Duration::from_millis(self.own.step_ms().into())
+    }
+
+    fn steps(&self) -> Interval {
+        let pace = self.pace();
+        let mut steps = interval_at(Instant::now() + pace, pace);
+        steps.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        steps
     }
 
     fn receive(&mut self, inbound: Inbound) -> Result<()> {
@@ -258,7 +280,12 @@ impl<'a> Bot<'a> {
             self.view
                 .datagram(payload.len(), tick, &msgs, &mut self.found);
         } else {
-            let dealing = self.own.gear().deal().is_some();
+            // 싸우며 무기를 바꿔 드는 것은 거래로 세지 않는다.
+            let dealing = self
+                .own
+                .gear()
+                .deal()
+                .is_some_and(|deal| !matches!(deal.msg, ClientMsg::Swap { .. }));
             self.own.frame(tick, &msgs, &self.view, &mut self.found);
             self.view.reliable(tick, &msgs, &mut self.found);
             self.show_vitals(tick);
@@ -320,7 +347,7 @@ impl<'a> Bot<'a> {
                 self.count(&stats.hunting.deaths, 1);
             }
             ServerMsg::Hit { src, dst, kind, .. }
-                if self.view.is_self(dst) && kind != hit_kind::HEAL =>
+                if self.view.is_self(dst) && src != dst && kind != hit_kind::HEAL =>
             {
                 self.brain.hurt_by(src);
             }
@@ -334,6 +361,15 @@ impl<'a> Bot<'a> {
                 if is_boss(level) || is_boss(level.saturating_sub(1).max(1)) {
                     self.count(&stats.boss.rewards, 1);
                 }
+            }
+            ServerMsg::SkillFx { src, skill, .. } if self.view.is_self(src) => {
+                let skill = self.shared.rules.skill(skill);
+                let ultimate = skill.is_some_and(|skill| skill.is_ultimate());
+                self.count(&stats.hunting.ultimates, ultimate.into());
+            }
+            ServerMsg::Reborn { id, .. } if self.view.is_self(id) => {
+                stats.rebirths[self.id].fetch_add(1, Relaxed);
+                self.brain.reborn();
             }
             ServerMsg::BossPoints { points, .. } => {
                 stats.boss.points[self.id].fetch_max(points, Relaxed);
@@ -377,6 +413,19 @@ impl<'a> Bot<'a> {
         }
         let (brain, scene) = self.mind();
         let act = brain.next_act(scene)?;
+        self.sending(&act);
+        Some(act)
+    }
+
+    /// 방금 보낸 요청에 답을 기다리지 않고 이어 보낼 것.
+    fn next_again(&mut self) -> Option<ClientMsg> {
+        let act = self.brain.again()?;
+        self.sending(&act);
+        Some(act)
+    }
+
+    /// 보내기 직전에 세고, 답이 오면 맞춰 볼 수 있게 적어 둔다.
+    fn sending(&mut self, act: &ClientMsg) {
         let stats = &self.shared.stats;
         let counter = match act {
             ClientMsg::Attack { .. } => &stats.hunting.attacks,
@@ -386,11 +435,11 @@ impl<'a> Bot<'a> {
             ClientMsg::Enhance { .. } => &stats.trading.enhances,
             ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } => &stats.trading.fittings,
             ClientMsg::Block { .. } => &stats.trading.blocks,
+            ClientMsg::Rebirth { .. } => &stats.trading.rebirths,
             _ => &stats.trading.sales,
         };
         self.count(counter, 1);
-        self.own.asked(&act);
-        Some(act)
+        self.own.asked(act);
     }
 
     fn next_ping(&mut self) -> Option<ClientMsg> {

@@ -4,14 +4,19 @@ use super::seen::{Body, Seen};
 use super::view::{MONSTER_CAP, PLAYER_CAP, View};
 use super::{Findings, Violation};
 use crate::map::Pos;
-use crate::roster::{Peer, Sightings};
-use crate::rules::distance;
+use crate::roster::{Peer, PeerVitals, Sightings};
+use crate::rules::{ceil, distance};
 
-/// 이만큼 가까운 사람은 반드시 보여야 한다. 서버가 보여 주는 범위(가로 32칸, 세로 16칸)에서
-/// 서로 1초 넘게 반대로 걸을 만큼을 뺐다. 목록은 0.5초에 한 번만 다시 계산되기 때문이다.
-const NEAR: Pos = (22, 6);
-/// 보이는 자리가 실제보다 이만큼(약 2.4초 걸을 거리)까지 뒤처지는 것은 네트워크 탓일 수 있다.
-const MAX_DRIFT: u8 = 8;
+/// 서버가 보여 주는 범위.
+const SIGHT: Pos = (32, 16);
+/// 목록은 0.5초에 한 번만 다시 계산되고 소식은 늦게 온다. 그사이 서로 반대로 이만큼(ms) 걸었을 수 있다.
+const APART_MS: u16 = 1000;
+/// 느린 사람끼리도 범위에서 이만큼(칸)은 뺀다.
+const LEAST_MARGIN: u8 = 10;
+/// 몬스터의 가장 빠른 걸음.
+const MONSTER_STEP_MS: u16 = 300;
+/// 나간 사람의 자리는 다음에 목록을 다시 셀 때 채워진다. 0.5초에 한 번이고, 넉넉히 두 배를 준다.
+const REFILL_TICKS: u32 = 10;
 /// 마지막으로 바뀐 뒤 이만큼 지났으면 모두에게 똑같이 보여야 한다.
 /// 데이터그램이 사라졌어도 멈춘 자리는 5틱 뒤에 스트림으로 다시 온다.
 const SETTLED_TICKS: u32 = 20;
@@ -19,10 +24,11 @@ const SETTLED_TICKS: u32 = 20;
 const WATCHED_TICKS: u32 = 10;
 
 impl View<'_> {
-    /// `others`는 다른 봇들이 받은 자기 상태, `sightings`는 봇들이 함께 본 몬스터.
+    /// 한 칸에 `step_ms`가 걸리는 내가 `me`에 있다. `others`는 다른 봇들이 받은 자기 상태,
+    /// `sightings`는 봇들이 함께 본 몬스터.
     pub fn audit(
         &self,
-        me: Pos,
+        (me, step_ms): (Pos, u16),
         others: impl Iterator<Item = Peer>,
         sightings: &Sightings,
         out: &mut Findings,
@@ -34,15 +40,23 @@ impl View<'_> {
                 .gone
                 .get(&peer.id)
                 .is_some_and(|&t| !self.is_settled(t));
-            near += usize::from(is_near(me, peer.at) && !just_left);
+            let must_see = is_near(me, peer.at, margin(step_ms, peer.step_ms));
+            near += usize::from(must_see && !just_left);
             if let Some(seen) = self.seen.get(&peer.id) {
                 self.audit_player(&peer, seen, out);
             }
         }
+        // 가득 찼을 때 나간 사람의 자리는 잠시 비어 있다.
+        let refills = |&&left: &&u32| left.saturating_add(REFILL_TICKS) > self.tick;
+        let vacant = self.vacated.iter().filter(refills).count();
+        let shown = PLAYER_CAP.saturating_sub(vacant);
         out.check(
-            self.players >= near.min(PLAYER_CAP),
+            self.players >= near.min(shown),
             Violation::HiddenPlayer,
-            || format!("가까이 {near}명, 보이는 사람 {}명", self.players),
+            || {
+                let seen = self.players;
+                format!("가까이 {near}명, 보이는 사람 {seen}명, 방금 나간 사람 {vacant}명")
+            },
         );
         for (&id, seen) in &self.seen {
             if !seen.body.is_player() {
@@ -53,9 +67,10 @@ impl View<'_> {
             }
         }
         if self.seen.len() - self.players < MONSTER_CAP {
+            let margin = margin(step_ms, MONSTER_STEP_MS);
             let hidden = sightings
                 .watched(self.tick.saturating_sub(WATCHED_TICKS))
-                .filter(|&(id, at)| is_near(me, at) && !self.seen.contains_key(&id));
+                .filter(|&(id, at)| is_near(me, at, margin) && !self.seen.contains_key(&id));
             for (id, at) in hidden {
                 out.add(
                     Violation::HiddenMonster,
@@ -68,7 +83,7 @@ impl View<'_> {
     fn audit_player(&self, peer: &Peer, seen: &Seen<'_>, out: &mut Findings) {
         out.check(
             !self.is_settled(seen.since.max(seen.teleported))
-                || distance(seen.at, peer.at) <= MAX_DRIFT,
+                || distance(seen.at, peer.at) <= seen.body.drift(),
             Violation::WrongPosition,
             || {
                 format!(
@@ -83,22 +98,22 @@ impl View<'_> {
         let Body::Player(person) = &seen.body else {
             return;
         };
-        let shown = (
-            person.level,
-            seen.hp_pct,
-            person.item,
-            seen.fallen.is_some(),
-        );
+        let shown = PeerVitals {
+            level: person.level,
+            rebirths: person.rebirths,
+            speed: self
+                .rules
+                .speed_of(person.step_ms)
+                .map_or(0, |speed| speed as u8),
+            hp_pct: seen.hp_pct,
+            weapon: person.item,
+            dead: seen.fallen.is_some(),
+            since: real.since,
+        };
         out.check(
-            !self.is_settled(seen.changed)
-                || shown == (real.level, real.hp_pct, real.weapon, real.dead),
+            !self.is_settled(seen.changed) || shown.packed() == real.packed(),
             Violation::WrongVitals,
-            || {
-                format!(
-                    "id {}, 보이는 (레벨, 체력%, 무기, 죽음)은 {shown:?}, 실제 {real:?}",
-                    peer.id
-                )
-            },
+            || format!("id {}, 보이는 것 {shown:?}, 실제 {real:?}", peer.id),
         );
     }
 
@@ -147,8 +162,19 @@ impl View<'_> {
     }
 }
 
-fn is_near(me: Pos, at: Pos) -> bool {
-    at.0.abs_diff(me.0) <= NEAR.0 && at.1.abs_diff(me.1) <= NEAR.1
+/// 이만큼(칸)은 서로 멀어졌을 수 있다.
+fn margin(mine: u16, theirs: u16) -> u8 {
+    let walked = |step_ms: u16| f64::from(APART_MS) / f64::from(step_ms.max(1));
+    ceil(walked(mine) + walked(theirs)).clamp(LEAST_MARGIN.into(), SIGHT.0.into()) as u8
+}
+
+/// 반드시 보여야 할 만큼 가까운지.
+fn is_near(me: Pos, at: Pos, margin: u8) -> bool {
+    let within = |a: u8, b: u8, sight: u8| {
+        let near = sight.checked_sub(margin);
+        near.is_some_and(|near| a.abs_diff(b) <= near)
+    };
+    within(at.0, me.0, SIGHT.0) && within(at.1, me.1, SIGHT.1)
 }
 
 #[cfg(test)]

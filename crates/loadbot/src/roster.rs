@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use crate::map::Pos;
 
-/// 봇마다 한 칸. 아직 없으면 0이고, 있으면 맨 위 비트를 켜고 id와 좌표를 담는다.
+/// 봇마다 한 칸. 아직 없으면 0이고, 있으면 맨 위 비트를 켜고 걸음 시간과 id, 좌표를 담는다.
 pub struct Roster {
     places: Vec<AtomicU64>,
     vitals: Vec<AtomicU64>,
@@ -17,6 +17,8 @@ const LISTED: u64 = 1 << 63;
 pub struct Peer {
     pub id: u16,
     pub at: Pos,
+    /// 한 칸 가는 시간.
+    pub step_ms: u16,
     /// 아직 모르면 `None`.
     pub vitals: Option<PeerVitals>,
 }
@@ -24,12 +26,48 @@ pub struct Peer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PeerVitals {
     pub level: u8,
+    /// 환생한 횟수와 이동 은혜의 횟수.
+    pub rebirths: u16,
+    pub speed: u8,
     pub hp_pct: u8,
     /// 손에 든 무기의 item id.
     pub weapon: u8,
     pub dead: bool,
     /// 이 가운데 하나라도 바뀐 마지막 tick.
     pub since: u32,
+}
+
+impl PeerVitals {
+    /// 위에서부터 환생 10비트, 이동 은혜 2, 레벨 5, 체력 7, 죽음 1, 무기 7, tick 32비트.
+    /// 환생은 1,023번까지만 센다. 레벨은 1 이상이라 0이면 비어 있는 칸이다.
+    pub fn packed(&self) -> u64 {
+        let fields = [
+            (u32::from(self.rebirths.min(0x3ff)), 2),
+            (self.speed.into(), 5),
+            (self.level.into(), 7),
+            (self.hp_pct.into(), 1),
+            (self.dead.into(), 7),
+            (self.weapon.into(), 32),
+        ];
+        let above = fields
+            .iter()
+            .fold(0, |sum, &(value, next)| (sum | u64::from(value)) << next);
+        above | u64::from(self.since)
+    }
+
+    fn unpacked(packed: u64) -> Option<Self> {
+        let take = |from: u32, bits: u32| (packed >> from) & ((1 << bits) - 1);
+        let level = take(47, 5) as u8;
+        (level != 0).then_some(Self {
+            level,
+            rebirths: take(54, 10) as u16,
+            speed: take(52, 2) as u8,
+            hp_pct: take(40, 7) as u8,
+            dead: take(39, 1) != 0,
+            weapon: take(32, 7) as u8,
+            since: packed as u32,
+        })
+    }
 }
 
 impl Roster {
@@ -41,24 +79,14 @@ impl Roster {
         }
     }
 
-    pub fn set(&self, bot: usize, id: u16, (x, y): Pos) {
+    pub fn set(&self, bot: usize, id: u16, (x, y): Pos, step_ms: u16) {
         let [hi, lo] = id.to_be_bytes();
-        let packed = u32::from_be_bytes([hi, lo, x, y]);
-        self.places[bot].store(LISTED | u64::from(packed), Relaxed);
+        let packed = u64::from(step_ms) << 32 | u64::from(u32::from_be_bytes([hi, lo, x, y]));
+        self.places[bot].store(LISTED | packed, Relaxed);
     }
 
     pub fn set_vitals(&self, bot: usize, vitals: PeerVitals) {
-        let PeerVitals {
-            level,
-            hp_pct,
-            weapon,
-            dead,
-            since,
-        } = vitals;
-        let [a, b, c, d] = since.to_be_bytes();
-        // 레벨은 1 이상이라 0이면 비어 있는 칸이다.
-        let packed = u64::from_be_bytes([level, hp_pct, u8::from(dead), weapon, a, b, c, d]);
-        self.vitals[bot].store(packed, Relaxed);
+        self.vitals[bot].store(vitals.packed(), Relaxed);
     }
 
     pub fn remove(&self, bot: usize) {
@@ -77,17 +105,11 @@ impl Roster {
             .filter(|(place, _)| place & LISTED != 0)
             .map(|(place, vitals)| {
                 let [hi, lo, x, y] = (place as u32).to_be_bytes();
-                let [level, hp_pct, dead, weapon, a, b, c, d] = vitals.to_be_bytes();
                 Peer {
                     id: u16::from_be_bytes([hi, lo]),
                     at: (x, y),
-                    vitals: (level != 0).then_some(PeerVitals {
-                        level,
-                        hp_pct,
-                        weapon,
-                        dead: dead != 0,
-                        since: u32::from_be_bytes([a, b, c, d]),
-                    }),
+                    step_ms: (place >> 32) as u16,
+                    vitals: PeerVitals::unpacked(vitals),
                 }
             })
     }
@@ -163,24 +185,64 @@ mod tests {
     #[test]
     fn everyone_listed_except_me() {
         let roster = Roster::new(4);
-        roster.set(0, 1, (5, 6));
-        roster.set(1, 65_535, (255, 0));
-        roster.set(3, 0, (0, 0));
+        roster.set(0, 1, (5, 6), 300);
+        roster.set(1, 65_535, (255, 0), 150);
+        roster.set(3, 0, (0, 0), 300);
         let vitals = PeerVitals {
             level: 30,
+            rebirths: 1_023,
+            speed: 2,
             hp_pct: 100,
-            weapon: 54,
+            weapon: 66,
             dead: true,
             since: u32::MAX,
         };
         roster.set_vitals(1, vitals);
-        let peer = |id, at, vitals| Peer { id, at, vitals };
+        let peer = |id, at, step_ms, vitals| Peer {
+            id,
+            at,
+            step_ms,
+            vitals,
+        };
         assert_eq!(
             roster.others(0).collect::<Vec<_>>(),
-            [peer(65_535, (255, 0), Some(vitals)), peer(0, (0, 0), None)]
+            [
+                peer(65_535, (255, 0), 150, Some(vitals)),
+                peer(0, (0, 0), 300, None)
+            ]
         );
         roster.remove(1);
         assert_eq!(roster.others(0).count(), 1);
+    }
+
+    #[test]
+    fn every_vital_is_told_apart() {
+        let base = PeerVitals {
+            level: 1,
+            rebirths: 0,
+            speed: 0,
+            hp_pct: 1,
+            weapon: 1,
+            dead: false,
+            since: 1,
+        };
+        let others = [
+            PeerVitals { level: 2, ..base },
+            PeerVitals {
+                rebirths: 1,
+                ..base
+            },
+            PeerVitals { speed: 1, ..base },
+            PeerVitals { hp_pct: 2, ..base },
+            PeerVitals { weapon: 2, ..base },
+            PeerVitals { dead: true, ..base },
+            PeerVitals { since: 2, ..base },
+        ];
+        for other in others {
+            assert_ne!(other.packed(), base.packed());
+            assert_eq!(PeerVitals::unpacked(other.packed()), Some(other));
+        }
+        assert_eq!(PeerVitals::unpacked(0), None);
     }
 
     #[test]

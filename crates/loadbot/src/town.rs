@@ -10,6 +10,7 @@ use tokio::time::Instant;
 
 use crate::arms::Arms;
 use crate::behavior::Scene;
+use crate::pilgrim::Pilgrim;
 use crate::rules::{Goods, Item, Part, Rules, in_town};
 use crate::walker::Walker;
 
@@ -19,11 +20,13 @@ const WANTED_POTIONS: [u8; 2] = [10, 5];
 const WANTED_PLUS: u8 = 6;
 /// 이만큼까지만 차단해 두고, 차면 하나를 푼다.
 const MAX_BLOCKED: usize = 3;
+/// 환생해서 못 끼게 된 좋은 장비는 이만큼까지 팔지 않고 두었다가 다시 낀다.
+const MAX_SAVED: usize = 10;
 
 /// 사냥하는 봇의 볼일: 좋은 것을 끼고, 나머지를 팔고, 모자란 것을 산다.
 pub struct Errands {
     done: bool,
-    /// 예비 무기도 갖추는지.
+    /// 은혜가 없어도 예비 무기를 갖추는지.
     wants_spare: bool,
 }
 
@@ -60,7 +63,7 @@ impl Errands {
         }
         let next = gear
             .loose()
-            .next()
+            .find(|stack| !is_saved(scene, stack))
             .map(|stack| ClientMsg::Sell { uid: stack.uid })
             .or_else(|| refill(scene))
             .or_else(|| self.shop(scene, rng))
@@ -80,18 +83,29 @@ impl Errands {
             Part::Armor => slot::ARMOR,
             Part::Accessory => slot::ACCESSORY,
             Part::Weapon if item.weapon == Some(scene.own.weapon()?.id) => slot::MAIN,
-            Part::Weapon if self.wants_spare => slot::SPARE,
-            Part::Weapon => return None,
+            Part::Weapon => return self.sheath_for(scene, item),
         };
-        let better = |worn: &ItemStack| match to {
-            // 종류가 다른 무기끼리는 능력치로 견줄 수 없다.
-            slot::SPARE => rules
-                .item(worn.item)
-                .is_some_and(|worn| item.tier > worn.tier),
-            _ => worth(rules, stack) > worth(rules, worn),
-        };
+        let better = |worn: &ItemStack| worth(rules, stack) > worth(rules, worn);
         let worn = scene.own.gear().in_slot(to);
         worn.is_none_or(better).then_some(to)
+    }
+
+    /// 손에 든 것과 종류가 다른 무기를 넣을 칸. 종류마다 하나씩, 빈 칸부터 채운다.
+    fn sheath_for(&self, scene: Scene<'_>, item: &Item) -> Option<u8> {
+        let gear = scene.own.gear();
+        let boons = gear.boons();
+        if !self.wants_spare && boons.slots == 0 {
+            return None;
+        }
+        let held = |slot| scene.rules.item(gear.in_slot(slot)?.item);
+        // 종류가 다른 무기끼리는 능력치로 견줄 수 없어 단계만 본다.
+        let tier = |&slot: &u8| held(slot).map_or(0, |held| held.tier);
+        let same = |&slot: &u8| held(slot).is_some_and(|held| held.weapon == item.weapon);
+        let slot = boons
+            .sheaths()
+            .find(same)
+            .or_else(|| boons.sheaths().min_by_key(tier))?;
+        (item.tier > tier(&slot)).then_some(slot)
     }
 
     /// 살 수 있는 것 가운데 지금보다 나은 장비 하나.
@@ -112,6 +126,21 @@ impl Errands {
         let entry = wanted.choose(rng)?.id;
         Some(ClientMsg::Buy { entry, count: 1 })
     }
+}
+
+/// 레벨이 모자라 아직 못 끼지만 다시 낄 좋은 장비인지.
+fn is_saved(scene: Scene<'_>, stack: &ItemStack) -> bool {
+    let rules = scene.rules;
+    let level = scene.own.stats().map_or(0, |me| me.level);
+    let waits = |stack: &ItemStack| {
+        rules
+            .item(stack.item)
+            .is_some_and(|item| item.level > level)
+    };
+    let rank = |stack: &ItemStack| (worth(rules, stack), stack.uid);
+    let loose = scene.own.gear().loose();
+    let better = loose.filter(|other| waits(other) && rank(other) > rank(stack));
+    waits(stack) && better.count() < MAX_SAVED
 }
 
 /// 모자란 물약을 돈이 되는 만큼 산다.
@@ -156,6 +185,7 @@ fn worth(rules: &Rules, stack: &ItemStack) -> u32 {
 pub struct Townie {
     pub walker: Walker,
     pub arms: Arms,
+    pilgrim: Pilgrim,
     act_at: Instant,
 }
 
@@ -183,12 +213,18 @@ const CHORES: [Chore; 8] = [
 ];
 
 impl Townie {
-    pub fn new(mut rng: SmallRng) -> Self {
+    pub fn new(pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
         Self {
+            pilgrim,
             arms: Arms::new(&mut rng),
             walker: Walker::new(rng),
             act_at: Instant::now(),
         }
+    }
+
+    /// 앞의 요청에 바로 이어 보낼 것.
+    pub fn again(&mut self) -> Option<ClientMsg> {
+        self.pilgrim.again()
     }
 
     pub fn next_dir(&mut self, scene: Scene<'_>) -> Option<u8> {
@@ -202,6 +238,9 @@ impl Townie {
             return None;
         }
         self.act_at = now + Duration::from_millis(self.walker.rng.random_range(100..500));
+        if let Some(wish) = self.pilgrim.next(scene, &mut self.walker.rng) {
+            return Some(wish);
+        }
         let chore = CHORES[self.walker.rng.random_range(0..CHORES.len())];
         self.start(chore, scene)
     }
@@ -231,7 +270,8 @@ impl Townie {
                 })
             }
             Chore::Sell => {
-                let uid = gear.loose().choose(rng)?.uid;
+                let useless = gear.loose().filter(|stack| !is_saved(scene, stack));
+                let uid = useless.choose(rng)?.uid;
                 Some(ClientMsg::Sell { uid })
             }
             Chore::Enhance => {
@@ -251,7 +291,11 @@ impl Townie {
                         .is_some_and(|item| item.level <= me.level)
                 };
                 let stack = gear.loose().filter(wearable).choose(rng)?;
-                let slot = slot_for(rules.item(stack.item)?, rng)?;
+                let item = rules.item(stack.item)?;
+                let slots = (slot::MAIN..slot::EXTRA).chain(gear.boons().sheaths().skip(1));
+                let slot = slots
+                    .filter(|&slot| item.fits(slot, gear.boons()))
+                    .choose(rng)?;
                 is_calm.then_some(ClientMsg::Equip {
                     uid: stack.uid,
                     slot,
@@ -265,7 +309,19 @@ impl Townie {
                 let uid = worn.choose(rng)?.uid;
                 (is_calm && has_room).then_some(ClientMsg::Unequip { uid })
             }
-            Chore::Swap => self.arms.swap(scene),
+            Chore::Swap => {
+                let swap = self.arms.swap(scene, rng)?;
+                let ClientMsg::Swap { slot } = swap else {
+                    return Some(swap);
+                };
+                // 낀 무기를 손으로, 손의 무기를 그 칸으로 옮기는 것도 무기 바꾸기와 같다.
+                let (from, slot) = [(slot, slot::MAIN), (slot::MAIN, slot)][rng.random_range(0..2)];
+                let uid = gear.in_slot(from)?.uid;
+                Some(match is_calm && rng.random() {
+                    true => ClientMsg::Equip { uid, slot },
+                    false => swap,
+                })
+            }
             Chore::Drink => self.arms.drink(scene, [100, 100]),
             Chore::Block => {
                 let blocks = scene.own.blocks();
@@ -279,13 +335,6 @@ impl Townie {
             }
         }
     }
-}
-
-/// 이 장비를 낄 수 있는 칸 하나.
-fn slot_for(item: &Item, rng: &mut SmallRng) -> Option<u8> {
-    (slot::MAIN..=slot::ACCESSORY)
-        .filter(|&slot| item.fits(slot))
-        .choose(rng)
 }
 
 #[cfg(test)]

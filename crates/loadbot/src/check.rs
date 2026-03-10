@@ -7,9 +7,11 @@ mod fight;
 mod focus;
 mod gear;
 mod own;
+mod people;
 mod rhythm;
 mod seen;
 mod social;
+mod strike;
 #[cfg(test)]
 mod testing;
 mod view;
@@ -80,6 +82,8 @@ violations! {
     WrongGear => "장비가 이유 없이 생기거나 사라지거나 바뀜",
     BadGear => "번호가 겹치거나, 맞지 않는 칸에 있거나, 가방이 넘침",
     BadFocus => "전념이 싸운 무기와 맞지 않음",
+    BadRebirth => "환생이나 그 거절이 규칙과 다르거나, 환생하며 바뀐 것이 맞지 않음",
+    BadBoons => "은혜가 고른 것 하나만큼 늘지 않았거나 끝을 넘음",
     BadCooldown => "Cooldown이 요청한 적 없거나 정해진 시간과 다름",
     BadChat => "보이지 않는 사람의 말이거나 이름이 다름",
     BlockedChat => "차단한 사람의 말",

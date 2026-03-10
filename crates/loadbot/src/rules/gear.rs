@@ -3,7 +3,7 @@
 use protocol::{ItemStack, slot};
 use serde::Deserialize;
 
-use super::{Rules, floor};
+use super::{Boons, Rules, floor};
 
 #[derive(Deserialize)]
 pub struct Weapons {
@@ -32,8 +32,10 @@ pub struct FocusRules {
     pub first_level: u8,
     pub grace_ms: u32,
     pub levels_per_band: u8,
-    /// 무기 하나에 쌓을 수 있는 최대 수.
+    /// 한 삶에 쌓을 수 있는 수.
     pub bands: u8,
+    /// 여러 삶을 합쳐 무기 하나에 쌓을 수 있는 수.
+    pub max: u8,
     pub power_per_band: f64,
 }
 
@@ -61,6 +63,8 @@ pub enum Part {
 pub struct Item {
     pub id: u8,
     pub tier: u8,
+    /// 0은 일반, 1은 고급, 2는 희귀.
+    pub grade: u8,
     #[serde(rename = "slot")]
     pub part: Part,
     /// 무기면 그 종류.
@@ -138,8 +142,9 @@ impl Rules {
         self.weapon(self.item(item)?.weapon?)
     }
 
-    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 낀 장비`. 손에 든 무기가 없으면 `None`.
-    pub fn ability(&self, level: u8, items: &[ItemStack]) -> Option<Ability> {
+    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 낀 장비`. 공격력에는 손에 든 무기의 은혜를 곱한다.
+    /// 손에 든 무기가 없으면 `None`.
+    pub fn ability(&self, level: u8, items: &[ItemStack], boons: &Boons) -> Option<Ability> {
         let hand = items.iter().find(|stack| stack.slot == slot::MAIN)?;
         let weapon = self.weapon_of(hand.item)?;
         let base = &self.weapons.base;
@@ -154,8 +159,8 @@ impl Rules {
         };
         let mut worn = items
             .iter()
-            .filter(|stack| !matches!(stack.slot, slot::BAG | slot::SPARE));
-        worn.try_fold(bare, |sum, stack| {
+            .filter(|stack| matches!(stack.slot, slot::MAIN | slot::ARMOR | slot::ACCESSORY));
+        let sum = worn.try_fold(bare, |sum, stack| {
             let more = self.gear(stack.item, stack.plus)?;
             Some(Ability {
                 max_hp: sum.max_hp + more.max_hp,
@@ -163,7 +168,17 @@ impl Rules {
                 atk: sum.atk + more.atk,
                 def: sum.def + more.def,
             })
+        })?;
+        let atk = u32::from(sum.atk) * self.empowered(boons.power(weapon.id)) / 100;
+        Some(Ability {
+            atk: atk.min(u16::MAX.into()) as u16,
+            ..sum
         })
+    }
+
+    /// 공격력 은혜를 `times`번 골랐을 때 공격력에 곱하는 비율(%).
+    pub fn empowered(&self, times: u16) -> u32 {
+        100 + self.rebirth.atk_percent * u32::from(times)
     }
 
     /// 장비 하나가 더해 주는 능력치.
@@ -208,9 +223,10 @@ impl Rules {
 }
 
 impl Item {
-    pub fn fits(&self, to: u8) -> bool {
+    /// `boons`를 가진 사람이 `to` 칸에 낄 수 있는지. 추가 무기 칸은 은혜만큼만 열린다.
+    pub fn fits(&self, to: u8, boons: &Boons) -> bool {
         match self.part {
-            Part::Weapon => matches!(to, slot::MAIN | slot::SPARE),
+            Part::Weapon => to == slot::MAIN || boons.sheaths().any(|open| open == to),
             Part::Armor => to == slot::ARMOR,
             Part::Accessory => to == slot::ACCESSORY,
         }
@@ -244,7 +260,8 @@ mod tests {
     }
 
     fn numbers(level: u8, items: &[(u8, u8, u8)]) -> [u16; 4] {
-        let a = RULES.ability(level, &worn(items)).unwrap();
+        let a = RULES.ability(level, &worn(items), &Boons::default());
+        let a = a.unwrap();
         [a.max_hp, a.max_mp, a.atk, a.def]
     }
 
@@ -259,14 +276,69 @@ mod tests {
             (65, 0, slot::ACCESSORY),
         ];
         assert_eq!(numbers(30, &full), [670, 150, 93, 71]);
-        // 예비 무기와 가방 속의 것은 더하지 않는다.
+        // 예비 칸과 추가 칸의 무기, 가방 속의 것은 더하지 않는다.
         let spare = [
             (1, 0, slot::MAIN),
             (12, 10, slot::SPARE),
+            (24, 10, slot::EXTRA),
             (65, 0, slot::BAG),
         ];
         assert_eq!(numbers(1, &spare), [61, 34, 14, 1]);
-        assert_eq!(RULES.ability(1, &[]), None);
+        assert_eq!(RULES.ability(1, &[], &Boons::default()), None);
+    }
+
+    fn powered(weapon: u8, times: u16) -> Boons {
+        let mut powers = vec![0; 9];
+        powers[usize::from(weapon) - 1] = times;
+        let boons = protocol::ServerMsg::Boons {
+            slots: 0,
+            speed: 0,
+            cooldowns: vec![0; 9],
+            powers,
+        };
+        Boons::heard(&boons).unwrap()
+    }
+
+    #[test]
+    fn the_power_boon_multiplies_the_whole_attack_of_the_weapon_in_hand() {
+        let atk = |level, items: &[(u8, u8, u8)], weapon, times| {
+            let ability = RULES.ability(level, &worn(items), &powered(weapon, times));
+            ability.unwrap().atk
+        };
+        let wood = [(7, 0, slot::MAIN)];
+        let most = [(12, 6, slot::MAIN), (65, 0, slot::ACCESSORY)];
+        let times = [0, 1, 2, 10, 30];
+        assert_eq!(times.map(|n| atk(1, &wood, 2, n)), [15, 16, 18, 30, 60]);
+        assert_eq!(
+            times.map(|n| atk(30, &most, 2, n)),
+            [142, 156, 170, 284, 568]
+        );
+        assert_eq!(atk(30, &most, 3, 30), 142, "다른 무기의 은혜");
+        assert_eq!(atk(30, &most, 2, 4605), 65_533);
+        for times in [4606, u16::MAX] {
+            assert_eq!(atk(30, &most, 2, times), 65_535);
+        }
+    }
+
+    #[test]
+    fn extra_slots_open_one_by_one_and_hold_only_weapons() {
+        let opened = |slots| {
+            let boons = (0..slots).fold(Boons::default(), |boons, _| {
+                boons.with(super::super::Wish {
+                    boon: protocol::boon::SLOT,
+                    weapon: 0,
+                })
+            });
+            let fits = |item: u8| -> Vec<u8> {
+                let item = RULES.item(item).unwrap();
+                (0..=13).filter(|&to| item.fits(to, &boons)).collect()
+            };
+            assert_eq!((fits(55), fits(65)), (vec![3], vec![4]));
+            fits(1)
+        };
+        assert_eq!(opened(0), [1, 2]);
+        assert_eq!(opened(2), [1, 2, 5, 6]);
+        assert_eq!(opened(7), [1, 2, 5, 6, 7, 8, 9, 10, 11]);
     }
 
     #[test]

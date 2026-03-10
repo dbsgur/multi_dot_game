@@ -1,0 +1,161 @@
+//! 보이는 사람의 레벨, 무기, 환생. 무기와 레벨은 한 틱에 함께 바뀌므로 프레임이 끝난 뒤에 견준다.
+
+use protocol::ServerMsg;
+
+use super::fight::Fight;
+use super::seen::{Body, Person, Seen};
+use super::view::View;
+use super::{Findings, Violation};
+use crate::rules::{MAX_LEVEL, in_town};
+
+impl<'a> View<'a> {
+    /// 보이는 사람. 나이거나 보이지 않으면 `None`이고, 보이지 않는 사람의 소식은 위반이다.
+    fn person(
+        &mut self,
+        tick: u32,
+        id: u16,
+        news: impl FnOnce() -> String,
+        out: &mut Findings,
+    ) -> Option<&mut Seen<'a>> {
+        if self.is_self(id) {
+            return None;
+        }
+        let seen = self.seen.get_mut(&id);
+        out.check(seen.is_some(), Violation::UnseenCombat, || {
+            format!("tick {tick}, id {id}, {}", news())
+        });
+        seen
+    }
+
+    /// 환생한 횟수. 보이지 않는 사람이면 모르므로 가장 많이 한 것으로 본다.
+    pub(super) fn rebirths_of(&self, id: u16) -> u16 {
+        match self.seen.get(&id).map(|seen| &seen.body) {
+            Some(Body::Player(person)) => person.rebirths,
+            _ => u16::MAX,
+        }
+    }
+
+    pub(super) fn check_entered(&self, id: u16, person: &Person, out: &mut Findings) {
+        let Person {
+            level,
+            rebirths,
+            step_ms,
+            ..
+        } = *person;
+        out.check(
+            (1..=MAX_LEVEL).contains(&level),
+            Violation::LostProgress,
+            || format!("id {id}, 레벨 {level}"),
+        );
+        // 이동 은혜도 환생해야 고른다.
+        let speed = self.rules.speed_of(step_ms);
+        out.check(
+            speed.is_some_and(|speed| speed <= rebirths),
+            Violation::BadBoons,
+            || format!("id {id}, 환생 {rebirths}번에 한 칸 {step_ms}ms"),
+        );
+    }
+
+    pub(super) fn level_up(&mut self, tick: u32, id: u16, level: u8, out: &mut Findings) {
+        let news = || format!("레벨 {level}");
+        let Some(seen) = self.person(tick, id, news, out) else {
+            return;
+        };
+        seen.changed = tick;
+        if let Body::Player(person) = &mut seen.body {
+            let before = std::mem::replace(&mut person.level, level);
+            out.check(
+                level > before && level <= MAX_LEVEL,
+                Violation::LostProgress,
+                || format!("tick {tick}, id {id}, 레벨 {before} → {level}"),
+            );
+        }
+    }
+
+    pub(super) fn weapon(
+        &mut self,
+        tick: u32,
+        id: u16,
+        item: u8,
+        fight: &mut Fight,
+        out: &mut Findings,
+    ) {
+        let news = || format!("무기 {item}");
+        let Some(seen) = self.person(tick, id, news, out) else {
+            return;
+        };
+        seen.changed = tick;
+        if let Body::Player(person) = &mut seen.body {
+            person.item = item;
+            if !fight.armed.contains(&id) {
+                fight.armed.push(id);
+            }
+        }
+    }
+
+    /// 30레벨이던 사람이 마을에서 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다.
+    pub(super) fn reborn(
+        &mut self,
+        tick: u32,
+        msg: &ServerMsg,
+        fight: &mut Fight,
+        out: &mut Findings,
+    ) {
+        let &ServerMsg::Reborn {
+            id,
+            rebirths,
+            step_ms,
+        } = msg
+        else {
+            return;
+        };
+        let (rules, lossy) = (self.rules, self.lossy);
+        let Some(seen) = self.person(tick, id, || format!("{msg:?}"), out) else {
+            return;
+        };
+        (seen.changed, seen.reborn) = (tick, tick);
+        let at = seen.at;
+        let Body::Player(person) = &mut seen.body else {
+            return out.add(Violation::BadRebirth, format!("tick {tick}, 몬스터 {id}"));
+        };
+        let quicker = match (rules.speed_of(person.step_ms), rules.speed_of(step_ms)) {
+            (Some(before), Some(now)) => (before..=before + 1).contains(&now),
+            _ => false,
+        };
+        let ok = person.level == MAX_LEVEL
+            && rebirths == person.rebirths.saturating_add(1)
+            && quicker
+            && (lossy || in_town(at));
+        out.check(ok, Violation::BadRebirth, || {
+            let before = (person.level, person.rebirths, person.step_ms);
+            format!("tick {tick}, {at:?}, (레벨, 환생, 걸음) {before:?} 다음에 {msg:?}")
+        });
+        (person.level, person.rebirths, person.step_ms) = (1, rebirths, step_ms);
+        fight.armed.push(id);
+        fight.reborn.push(id);
+    }
+
+    /// 손에는 레벨에 맞는 무기만 들 수 있고, 환생하면 체력이 가득 찬다.
+    pub(super) fn settle_people(&self, tick: u32, fight: &Fight, out: &mut Findings) {
+        for id in &fight.armed {
+            let Some(Body::Player(person)) = self.seen.get(id).map(|seen| &seen.body) else {
+                continue;
+            };
+            let gear = self.rules.item(person.item);
+            let ok = gear.is_some_and(|gear| gear.weapon.is_some() && gear.level <= person.level);
+            out.check(ok, Violation::UnknownKind, || {
+                let (level, item) = (person.level, person.item);
+                format!("tick {tick}, id {id}, 레벨 {level}, 손에 든 장비 {item}")
+            });
+        }
+        for id in &fight.reborn {
+            let hp_pct = self.seen.get(id).map_or(100, |seen| seen.hp_pct);
+            out.check(hp_pct == 100, Violation::BadRebirth, || {
+                format!("tick {tick}, id {id}, 환생했는데 체력 {hp_pct}%")
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

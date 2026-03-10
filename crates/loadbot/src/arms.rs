@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use protocol::{ClientMsg, reject, slot};
+use protocol::ClientMsg;
 use rand::RngExt;
 use rand::rngs::SmallRng;
+use rand::seq::IteratorRandom;
 use tokio::time::Instant;
 
 use crate::behavior::Scene;
@@ -18,8 +19,6 @@ const HEAL_BELOW: u8 = 70;
 const REFILL_BELOW: u8 = 50;
 /// 답이 없는 요청을 다시 해 보기까지.
 const RETRY: Duration = Duration::from_secs(1);
-/// 무기를 바꿔 달라는 요청의 답이 이만큼 안 오면 잊는다.
-const SWAP_TIMEOUT: Duration = Duration::from_secs(5);
 /// 싸우던 요청의 거절이 거래의 답과 섞이지 않게 기다리는 시간.
 const BEFORE_DEALS: Duration = Duration::from_secs(1);
 /// 살피는 간격이 조금 흔들려도 공격 한 번을 통째로 늦추지 않게 이만큼은 일찍 보낸다.
@@ -27,7 +26,7 @@ const BEFORE_DEALS: Duration = Duration::from_secs(1);
 const EARLY: Duration = Duration::from_millis(50);
 
 pub struct Arms {
-    /// 예비 무기와 번갈아 싸우는지. 한 무기에 전념하는 봇도 있어야 한다.
+    /// 전념이 깨져도 다른 무기와 번갈아 싸우는지. 전념을 지키는 봇도 있어야 한다.
     pub swaps: bool,
     /// 마지막으로 때린 대상.
     pub engaged: Option<u16>,
@@ -38,8 +37,6 @@ pub struct Arms {
     swap_at: Instant,
     /// 스킬, 물약, 무기 교체마다 다시 할 수 있는 때.
     ready: HashMap<u8, Instant>,
-    /// 답을 기다리는 무기 교체를 보낸 때.
-    swapping: Option<Instant>,
     /// 마지막으로 싸움에 쓰는 요청을 보낸 때.
     asked: Option<Instant>,
 }
@@ -54,7 +51,6 @@ impl Arms {
             skill_at: now,
             swap_at: now,
             ready: HashMap::new(),
-            swapping: None,
             asked: None,
         }
     }
@@ -62,28 +58,13 @@ impl Arms {
     /// 요청이 받아들여져 `wait` 동안 다시 할 수 없다.
     pub fn accepted(&mut self, id: u8, wait: Duration) {
         self.ready.insert(id, Instant::now() + wait);
-        if id == SWAP {
-            self.swapping = None;
-        }
     }
 
-    pub fn rejected(&mut self, code: u8) {
-        if matches!(code, reject::COOLDOWN | reject::NO_SPARE) {
-            self.swapping = None;
-        }
-    }
-
-    /// 거래나 차단을 하나 더 해도 되는지. 답이 섞이지 않게 한 번에 하나씩만 한다.
+    /// 거래나 환생, 차단을 하나 더 해도 되는지. 답이 섞이지 않게 한 번에 하나씩만 한다.
     pub fn can_deal(&self, scene: Scene<'_>) -> bool {
-        !self.is_changing(scene)
+        !scene.own.is_waiting()
             && scene.own.blocks().waiting_since().is_none()
             && self.asked.is_none_or(|at| at.elapsed() >= BEFORE_DEALS)
-    }
-
-    /// 손에 든 무기가 곧 바뀔 수 있어 스킬을 고를 수 없는지.
-    fn is_changing(&self, scene: Scene<'_>) -> bool {
-        let swapping = self.swapping.is_some_and(|at| at.elapsed() < SWAP_TIMEOUT);
-        swapping || scene.own.gear().deal().is_some()
     }
 
     fn is_ready(&self, id: u8) -> bool {
@@ -106,13 +87,29 @@ impl Arms {
         })
     }
 
-    pub fn swap(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
-        scene.own.gear().in_slot(slot::SPARE)?;
-        if self.is_changing(scene) || !self.is_ready(SWAP) {
+    /// 다른 칸의 무기를 손에 든다.
+    pub fn swap(&self, scene: Scene<'_>, rng: &mut SmallRng) -> Option<ClientMsg> {
+        self.swap_to(scene, rng, |_| true)
+    }
+
+    fn swap_to(
+        &self,
+        scene: Scene<'_>,
+        rng: &mut SmallRng,
+        wanted: impl Fn(u8) -> bool,
+    ) -> Option<ClientMsg> {
+        if scene.own.is_waiting() || !self.is_ready(SWAP) {
             return None;
         }
-        self.swapping = Some(Instant::now());
-        Some(ClientMsg::Swap { slot: slot::SPARE })
+        let kind = |slot: u8| {
+            let stack = scene.own.gear().in_slot(slot)?;
+            scene.rules.item(stack.item)?.weapon
+        };
+        let slots = scene.own.boons().sheaths();
+        let slot = slots.filter(|&slot| kind(slot).is_some_and(&wanted));
+        Some(ClientMsg::Swap {
+            slot: slot.choose(rng)?,
+        })
     }
 
     /// `target`과 싸운다. 아무도 없어도 치유는 한다.
@@ -123,14 +120,18 @@ impl Arms {
         rng: &mut SmallRng,
     ) -> Option<ClientMsg> {
         let now = Instant::now();
-        if self.is_changing(scene) {
+        // 손에 든 무기가 곧 바뀔 수 있으면 스킬을 고를 수 없다.
+        if scene.own.is_waiting() {
             return None;
         }
         let weapon = scene.own.weapon()?;
         let near = target.filter(|&(_, at)| within(scene, at, weapon.range));
-        if self.swaps && near.is_some() && now >= self.swap_at {
+        // 전념을 지키는 봇도 여럿을 함께 전념할 수 있으면 그만큼은 번갈아 쓴다.
+        let shares = self.swaps || scene.own.boons().slots > 0;
+        if shares && near.is_some() && now >= self.swap_at {
             self.swap_at = now + Duration::from_secs(rng.random_range(5..15));
-            if let Some(swap) = self.swap(scene) {
+            let wanted = |kind| self.swaps || scene.own.keeps_focus(kind);
+            if let Some(swap) = self.swap_to(scene, rng, wanted) {
                 return Some(swap);
             }
         }
@@ -165,9 +166,9 @@ impl Arms {
         reach: u8,
     ) -> Option<(u8, u16)> {
         let (me, weapon) = (scene.own.stats()?, scene.own.weapon()?);
-        let open = scene
-            .rules
-            .open_skills(weapon.id, me.level, scene.own.focus());
+        let focus = scene.own.focus();
+        let mut open = scene.rules.open_skills(weapon.id, me.level, focus);
+        open.sort_by_key(|skill| !skill.is_ultimate());
         open.into_iter()
             .filter(|skill| skill.mp <= me.mp && self.is_ready(skill.id))
             .find_map(|skill| Some((skill.id, aim(skill, scene, target, reach)?)))
@@ -192,7 +193,10 @@ fn aim(skill: &Skill, scene: Scene<'_>, target: Option<(u16, Pos)>, reach: u8) -
     let (target, at) = target?;
     let useful = match skill.aim {
         Aim::Enemy => return within(scene, at, skill.range).then_some(target),
-        _ if skill.is_hostile() => within(scene, at, skill.size),
+        // 걷는 중이면 서버가 아는 자리에서도 닿아야 한다.
+        _ if skill.is_hostile() => [scene.at, scene.confirmed]
+            .iter()
+            .all(|&me| skill.reaches(me, me, at, 0)),
         _ => {
             let tick = scene.view.tick();
             let mut statuses = kinds().filter_map(EffectKind::status);
@@ -220,17 +224,20 @@ fn within(scene: Scene<'_>, at: Pos, range: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use protocol::{ServerMsg, status};
+    use std::collections::HashSet;
+
+    use protocol::{ServerMsg, slot, status};
     use rand::SeedableRng;
 
     use super::*;
-    use crate::testing::{Fake, ME, stack};
+    use crate::testing::{Fake, ME, first_weapon, stack};
 
     const GLAIVE: u8 = 1;
     const GREAT_SHIELD: u8 = 4;
     const STAFF: u8 = 6;
     const ORB: u8 = 8;
     const BEADS: u8 = 9;
+    const WOODEN_KATANA: u8 = 7;
     const FIELD: Pos = (90, 60);
     const FOE: Option<(u16, Pos)> = Some((9, (91, 60)));
 
@@ -253,7 +260,22 @@ mod tests {
         }
 
         fn act(&mut self, target: Option<(u16, Pos)>) -> Option<ClientMsg> {
-            self.arms.fight(self.fake.scene(), target, &mut self.rng)
+            let act = self.arms.fight(self.fake.scene(), target, &mut self.rng)?;
+            self.fake.own.asked(&act);
+            Some(act)
+        }
+
+        /// 다음에 바꿔 들려고 고르는 칸들. 바꿔 주지는 않는다.
+        async fn sheaths_drawn(&mut self) -> HashSet<u8> {
+            let mut drawn = HashSet::new();
+            for _ in 0..40 {
+                tokio::time::advance(Duration::from_secs(15)).await;
+                if let Some(ClientMsg::Swap { slot }) = self.act(FOE) {
+                    drawn.insert(slot);
+                    self.fake.own.give_up_waiting(Instant::now() + RETRY);
+                }
+            }
+            drawn
         }
 
         /// 스킬을 쓸 때마다 받아들여졌다고 하고 `count`번까지 쓴 스킬과 그 대상.
@@ -363,19 +385,62 @@ mod tests {
     async fn the_hand_changes_before_anything_else_is_chosen() {
         let mut me = Fighter::new(GLAIVE, 1);
         me.arms.swaps = true;
-        me.fake.items.push(stack(2, 7, slot::SPARE));
+        me.fake.items.push(stack(2, WOODEN_KATANA, slot::SPARE));
         me.fake.update();
         assert_eq!(me.act(FOE), Some(ClientMsg::Swap { slot: slot::SPARE }));
         assert_eq!(me.act(FOE), None, "답을 기다린다");
+        me.fake.turn(slot::SPARE);
         me.arms.accepted(SWAP, Duration::from_millis(1500));
-        assert_eq!(me.act(FOE), skill(1, 9));
+        assert_eq!(me.act(FOE), skill(9, 9));
         assert!(!me.arms.can_deal(me.fake.scene()), "공격의 답이 아직이다");
         tokio::time::advance(Duration::from_secs(1)).await;
         assert!(me.arms.can_deal(me.fake.scene()));
         tokio::time::advance(Duration::from_secs(15)).await;
         assert_eq!(me.act(FOE), Some(ClientMsg::Swap { slot: slot::SPARE }));
-        me.arms.rejected(reject::COOLDOWN);
-        assert!(me.act(FOE).is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_keeper_of_focus_draws_only_what_it_may_practice_together() {
+        let drawn = async |slots, band, swaps| {
+            let mut me = Fighter::new(GLAIVE, 10);
+            (me.arms.swaps, me.fake.boons.slots) = (swaps, slots);
+            me.fake.items.extend([
+                stack(2, WOODEN_KATANA, slot::SPARE),
+                stack(3, first_weapon(ORB), slot::EXTRA),
+            ]);
+            me.fake.greet(&[0; 9]);
+            me.fake.frame(&[ServerMsg::Focus {
+                counts: vec![0; 9],
+                band,
+            }]);
+            me.sheaths_drawn().await
+        };
+        let both = HashSet::from([slot::SPARE, slot::EXTRA]);
+        let [glaive, katana] = [1, 2];
+        assert_eq!(drawn(0, glaive, false).await, HashSet::new());
+        assert_eq!(drawn(1, glaive, false).await, both, "하나 더 할 수 있다");
+        let two = drawn(1, glaive | katana, false).await;
+        assert_eq!(two, HashSet::from([slot::SPARE]), "셋째는 전념을 깬다");
+        assert_eq!(drawn(1, glaive | katana, true).await, both);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ultimate_comes_first_as_soon_as_a_foe_is_on_the_screen() {
+        for (weapon, ultimate, near, far) in [
+            (GLAIVE, 73, (122, 76), (123, 60)),
+            (ORB, 80, (58, 44), (90, 77)),
+            (BEADS, 81, (98, 68), (99, 60)),
+        ] {
+            let mut focus = [0; 9];
+            focus[usize::from(weapon) - 1] = 6;
+            let cast = |at| {
+                let mut me = Fighter::new(weapon, 1);
+                me.fake.greet(&focus);
+                me.act(Some((9, at)))
+            };
+            assert_eq!(cast(near), skill(ultimate, 0));
+            assert_eq!(cast(far), None);
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -107,6 +107,8 @@ pub struct Hunting {
     pub deaths: AtomicU64,
     pub attacks: AtomicU64,
     pub skills: AtomicU64,
+    /// 서버가 받아들인 필살기.
+    pub ultimates: AtomicU64,
 }
 
 /// 모든 봇이 보낸, 싸움이 아닌 요청.
@@ -118,6 +120,7 @@ pub struct Trading {
     pub swaps: AtomicU64,
     pub potions: AtomicU64,
     pub blocks: AtomicU64,
+    pub rebirths: AtomicU64,
 }
 
 /// 보스와의 싸움.
@@ -151,6 +154,10 @@ pub struct Stats {
     pub rewards: Vec<AtomicU64>,
     /// 봇마다 마지막으로 들은 레벨. 아직 모르면 0.
     pub levels: Vec<AtomicU8>,
+    /// 봇마다 환생한 횟수. 접속하자마자 할 수 있어 재기 전에도 센다.
+    pub rebirths: Vec<AtomicU64>,
+    /// 봇마다 환생해야 할 봇이 30레벨이었던 적이 있는지.
+    pub veterans: Vec<AtomicBool>,
     violations: [AtomicU64; Violation::ALL.len()],
     samples: Mutex<Vec<(Violation, String)>>,
     disconnects: Mutex<BTreeMap<String, u64>>,
@@ -179,6 +186,8 @@ impl Stats {
             deals: (0..count).map(|_| AtomicU64::new(0)).collect(),
             rewards: (0..count).map(|_| AtomicU64::new(0)).collect(),
             levels: (0..count).map(|_| AtomicU8::new(0)).collect(),
+            rebirths: (0..count).map(|_| AtomicU64::new(0)).collect(),
+            veterans: (0..count).map(|_| AtomicBool::new(false)).collect(),
             violations: std::array::from_fn(|_| AtomicU64::new(0)),
             samples: Mutex::default(),
             disconnects: Mutex::default(),

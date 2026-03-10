@@ -21,6 +21,7 @@ pub struct Play {
     hunt: Option<Hunt>,
     boss: Option<Raid>,
     trade: Trade,
+    rebirth: Rebirth,
 }
 
 #[derive(Serialize)]
@@ -37,6 +38,8 @@ struct Hunt {
     deaths_per_bot_hour: f64,
     attacks: u64,
     skills: u64,
+    /// 서버가 받아들인 필살기.
+    ultimates: u64,
     /// 끝날 때 레벨마다 봇 수.
     levels: BTreeMap<u8, usize>,
 }
@@ -64,6 +67,17 @@ struct Trade {
     blocks: u64,
 }
 
+#[derive(Serialize)]
+struct Rebirth {
+    /// 틀린 것까지 보낸 요청의 수.
+    asked: u64,
+    /// 아래는 재기 전에 한 것도 센다.
+    done: u64,
+    reborn_bots: usize,
+    /// 환생할 봇 가운데 30레벨이었던 봇.
+    veterans: usize,
+}
+
 impl Play {
     /// 걷기만 한 봇이면 `None`.
     pub fn new(behavior: Behavior, stats: &Stats, seconds: f64) -> Option<Self> {
@@ -73,6 +87,7 @@ impl Play {
             hunt: fights.then(|| Hunt::new(stats, seconds)),
             boss: (behavior == Behavior::Boss).then(|| Raid::new(stats)),
             trade: Trade::new(stats),
+            rebirth: Rebirth::new(stats),
         })
     }
 
@@ -104,6 +119,17 @@ impl Play {
         }
     }
 
+    /// 마을에 머무는 30레벨은 곧바로 환생할 수 있다. 그런 봇이 없었으면 `None`.
+    pub fn judge_rebirths(&self) -> Option<Criterion> {
+        let stays = self.hunt.is_none() && self.boss.is_none();
+        let Rebirth { done, veterans, .. } = self.rebirth;
+        (stays && veterans > 0).then(|| Criterion {
+            name: "30레벨 봇이 환생함",
+            pass: done > 0,
+            detail: format!("{done}번, 환생할 30레벨 봇 {veterans}개"),
+        })
+    }
+
     pub fn print(&self) {
         if let Some(hunt) = &self.hunt {
             hunt.print();
@@ -122,6 +148,11 @@ impl Play {
         println!(
             "  그 밖의 요청   무기 교체 {}번, 물약 {}번, 차단 {}번",
             t.swaps, t.potions, t.blocks
+        );
+        let r = &self.rebirth;
+        println!(
+            "  환생           {}번 (봇 {}개, 환생할 30레벨 봇 {}개, 요청 {}번)",
+            r.done, r.reborn_bots, r.veterans, r.asked
         );
     }
 }
@@ -146,6 +177,7 @@ impl Hunt {
             deaths_per_bot_hour: per_bot(deaths, 3600.0),
             attacks: hunting.attacks.load(Relaxed),
             skills: hunting.skills.load(Relaxed),
+            ultimates: hunting.ultimates.load(Relaxed),
             levels: tally(levels),
         }
     }
@@ -163,8 +195,8 @@ impl Hunt {
             self.exp_per_bot_hour, self.deaths_per_bot_hour
         );
         println!(
-            "  공격 요청      기본 공격 {}번, 스킬 {}번",
-            self.attacks, self.skills
+            "  공격 요청      기본 공격 {}번, 스킬 {}번 (쓴 필살기 {}번)",
+            self.attacks, self.skills, self.ultimates
         );
         let levels: Vec<_> = self
             .levels
@@ -199,6 +231,18 @@ impl Trade {
             swaps: count(&sent.swaps),
             potions: count(&sent.potions),
             blocks: count(&sent.blocks),
+        }
+    }
+}
+
+impl Rebirth {
+    fn new(stats: &Stats) -> Self {
+        let veterans = stats.veterans.iter();
+        Self {
+            asked: stats.trading.rebirths.load(Relaxed),
+            done: sum(&stats.rebirths),
+            reborn_bots: active(&stats.rebirths),
+            veterans: veterans.filter(|was| was.load(Relaxed)).count(),
         }
     }
 }
@@ -277,6 +321,34 @@ mod tests {
         };
         assert!(!town(89).judge(100).pass);
         assert!(town(90).judge(100).pass);
+    }
+
+    #[test]
+    fn a_town_where_veterans_are_never_reborn_fails() {
+        let town = |behavior, veterans: usize, reborn: usize| {
+            let stats = Stats::new(100);
+            let was = stats.veterans[..veterans].iter();
+            was.for_each(|was| was.store(true, Relaxed));
+            let times = stats.rebirths[..reborn].iter();
+            times.for_each(|times| times.store(2, Relaxed));
+            play(behavior, &stats)
+        };
+        let passes = |behavior, veterans, reborn| {
+            let judged = town(behavior, veterans, reborn).judge_rebirths();
+            judged.map(|criterion| criterion.pass)
+        };
+        assert_eq!(passes(Behavior::Town, 50, 0), Some(false));
+        assert_eq!(passes(Behavior::Town, 50, 1), Some(true));
+        assert_eq!(passes(Behavior::Town, 0, 0), None, "30레벨이 없다");
+        assert_eq!(
+            passes(Behavior::Hunt, 50, 0),
+            None,
+            "아직 가는 길일 수 있다"
+        );
+        let Rebirth {
+            done, reborn_bots, ..
+        } = town(Behavior::Town, 50, 3).rebirth;
+        assert_eq!((done, reborn_bots), (6, 3));
     }
 
     #[test]

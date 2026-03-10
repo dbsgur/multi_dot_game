@@ -1,12 +1,17 @@
 //! 내가 때리고, 맞고, 스킬을 쓴 것.
 
+use std::ops::RangeInclusive;
+
 use protocol::{ServerMsg, hit_kind, slot, status};
 
 use super::{Notes, Own};
 use crate::check::effects::{Heard, Reasons};
-use crate::check::vitals::Blow;
+use crate::check::strike::Striker;
+use crate::check::vitals::{Blow, left_over, percent};
 use crate::check::{Findings, View, Violation};
-use crate::rules::{HP_POTION, MP_POTION, SWAP, Skill, damage, in_town, ticks};
+use crate::rules::{
+    HP_POTION, MAX_PERCENT, MP_POTION, SWAP, Skill, damage, floor, in_town, ticks, wounds,
+};
 
 impl Own<'_> {
     /// 내가 맞거나 회복했다.
@@ -19,12 +24,18 @@ impl Own<'_> {
         out: &mut Findings,
     ) {
         let &ServerMsg::Hit {
-            src, amount, kind, ..
+            src,
+            amount,
+            kind,
+            hp_pct,
+            ..
         } = msg
         else {
             return;
         };
         let heals = kind == hit_kind::HEAL;
+        let own = src == self.self_id;
+        notes.healed |= own && heals;
         out.check(
             !self.dead && (heals || !in_town(self.at)),
             Violation::BadHit,
@@ -37,8 +48,10 @@ impl Own<'_> {
                 || format!("tick {tick}, 보호막이 없는데 {msg:?}"),
             );
         } else {
-            let own = src == self.self_id;
             notes.causes.blows.push(Blow { amount, heals, own });
+        }
+        if own && !heals {
+            return self.pay_with_hp(tick, msg, hp_pct, notes, out);
         }
         if !heals {
             self.hurt = Some(tick);
@@ -63,9 +76,37 @@ impl Own<'_> {
         }
     }
 
+    /// 내 체력을 떨어뜨리는 스킬의 값으로 내가 나를 깎았다. 깎은 양은 체력을 셈할 때 본다.
+    fn pay_with_hp(
+        &self,
+        tick: u32,
+        msg: &ServerMsg,
+        hp_pct: u8,
+        notes: &Notes,
+        out: &mut Findings,
+    ) {
+        let left = notes.causes.hp_left.zip(self.stats).map(|(ratio, me)| {
+            let max_hp = notes.now.map_or(me.max_hp, |now| now.max_hp);
+            // 이 틱에 레벨이 올라도 그 전에 깎았을 수 있다.
+            [me.max_hp, max_hp].map(|max| percent(left_over(max, ratio), max))
+        });
+        let over_time = matches!(
+            msg,
+            ServerMsg::Hit {
+                kind: hit_kind::OVER_TIME,
+                ..
+            }
+        );
+        out.check(
+            over_time && left.is_some_and(|left| left.contains(&hp_pct)),
+            Violation::BadHit,
+            || format!("tick {tick}, 남아야 할 체력 {left:?}%, {msg:?}"),
+        );
+    }
+
     /// 걸려 있거나 이 프레임에 걸리는지. `Status`는 `Hit`보다 뒤에 온다.
     fn is_or_becomes(&self, status: u8, tick: u32, notes: &Notes) -> bool {
-        self.effects.has(status, tick) || notes.touched.contains(&self.self_id)
+        self.effects.has(status, tick) || notes.touched.contains(&(self.self_id, status))
     }
 
     /// 이 몬스터에게 맞으면 깎일 수 있는 체력. 정확히 셀 수 없으면 `None`.
@@ -80,9 +121,7 @@ impl Own<'_> {
         if softened
             .iter()
             .any(|&status| self.effects.has(status, tick))
-            || [src, self.self_id]
-                .iter()
-                .any(|id| notes.touched.contains(id))
+            || [src, self.self_id].iter().any(|&id| notes.is_touched(id))
         {
             return None;
         }
@@ -119,9 +158,7 @@ impl Own<'_> {
         };
         let detail = || format!("tick {tick}, 내가 때림, {msg:?}");
         if kind == hit_kind::SKILL {
-            let casts = notes.casts.iter().any(|&(src, _)| src == self.self_id);
-            let returned = self.is_or_becomes(status::REFLECT, tick, notes);
-            out.check(casts || returned, Violation::BadHit, detail);
+            return self.land_skill(tick, msg, view, notes, out);
         }
         if kind != hit_kind::NORMAL {
             return;
@@ -139,7 +176,7 @@ impl Own<'_> {
         if let Some(before) = self.stats
             && let Some((kind, effects)) = view.monster(dst)
             // 끝나자마자 다시 걸린 효과는 그 사이의 세기를 알 수 없다.
-            && ![dst, self.self_id].iter().any(|id| notes.touched.contains(id))
+            && ![dst, self.self_id].iter().any(|&id| notes.is_touched(id))
         {
             let now = notes.now.unwrap_or(before);
             let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
@@ -156,6 +193,82 @@ impl Own<'_> {
         }
     }
 
+    /// 내 스킬이나, 내리고 있는 비나, 되돌려준 피해다.
+    fn land_skill(
+        &self,
+        tick: u32,
+        msg: &ServerMsg,
+        view: &View<'_>,
+        notes: &mut Notes,
+        out: &mut Findings,
+    ) {
+        let &ServerMsg::Hit { dst, amount, .. } = msg else {
+            return;
+        };
+        let me = self.self_id;
+        let striker = Striker {
+            id: me,
+            at: self.at,
+            effects: &self.effects,
+            casts: &notes.casts,
+            may_reflect: notes.touched.contains(&(me, status::REFLECT)),
+            slack: view.slack(dst),
+            stepped: 0,
+        };
+        let at = view.monster_at(dst);
+        let sources = notes.strikes.sources(tick, &striker, dst, at, self.rules);
+        let nth = notes.strikes.land(me, dst);
+        let ok = nth <= sources.most() && !self.dead && !in_town(self.at);
+        out.check(ok, Violation::BadHit, || {
+            let from = self.at;
+            format!("tick {tick}, {from:?}에서 {at:?}에 {nth}번째, {msg:?}")
+        });
+        // 되돌려준 피해는 맞은 만큼이라 셈하지 않는다.
+        if !ok || sources.returned > 0 || notes.is_touched(me) {
+            return;
+        }
+        let Some((kind, effects)) = view.monster(dst) else {
+            return;
+        };
+        let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
+        // 같은 틱에 남이 방어력을 먼저 깎았을 수 있다.
+        let defs = match notes.touched.contains(&(dst, status::DEF_DOWN)) {
+            true => {
+                let least = f64::from(100 - MAX_PERCENT) / 100.0;
+                floor(f64::from(kind.def) * least) as u16..=kind.def
+            }
+            false => defs,
+        };
+        let powers = sources.skills.iter();
+        let mut powers: Vec<_> = powers.filter_map(|s| self.power_of(s, notes)).collect();
+        powers.extend(self.rain.clone().filter(|_| sources.rain));
+        let fits = |power| wounds(power, &defs).contains(&u32::from(amount));
+        out.check(
+            powers.is_empty() || powers.iter().any(fits),
+            Violation::WrongDamage,
+            || format!("tick {tick}, 내 스킬의 힘 {powers:?}, 방어력 {defs:?}, {msg:?}"),
+        );
+    }
+
+    /// 방어력을 빼기 전, 내 `skill` 한 번의 힘. 이 틱에 공격력이 바뀌었으면 그 앞뒤 사이다.
+    fn power_of(&self, skill: &Skill, notes: &Notes) -> Option<RangeInclusive<u32>> {
+        let before = self.stats?;
+        let now = notes.now.unwrap_or(before);
+        let focus = self.focused_on(skill, notes);
+        let blow = |atk, focus| skill.blow(atk, self.rules.focused(focus));
+        let least = blow(before.atk.min(now.atk), *focus.start());
+        Some(least..=blow(before.atk.max(now.atk), *focus.end()))
+    }
+
+    /// `skill`의 무기에 쌓인 전념. 이 틱에 레벨이 올랐으면 하나 더 쌓인 뒤에 썼을 수도 있다.
+    fn focused_on(&self, skill: &Skill, notes: &Notes) -> RangeInclusive<u8> {
+        let counts = self.focus.counts();
+        let count = counts.get(usize::from(skill.weapon) - 1).copied();
+        let count = count.unwrap_or(0);
+        let grew = notes.now.map(|now| now.level) != self.stats.map(|stats| stats.level);
+        count..=count + u8::from(notes.now.is_some() && grew)
+    }
+
     /// 나에게 효과가 걸리거나 풀렸다.
     pub(super) fn feel(
         &mut self,
@@ -169,22 +282,29 @@ impl Own<'_> {
             let more = self.rules.gear(hand.item, hand.plus)?;
             Some(more.atk)
         });
-        let strength = |skill: &Skill| {
-            let focus = self.focus.counts().get(usize::from(skill.weapon) - 1);
-            self.rules
-                .strength(skill, focus.copied().unwrap_or(0), atk.unwrap_or(0))
+        // 세기를 셈하는 동안 나머지 상태를 빌리므로 잠시 꺼내 둔다.
+        let mut effects = std::mem::take(&mut self.effects);
+        let strengths = |skill: &Skill| {
+            if heard.src != self.self_id {
+                return self.rules.strengths(skill, view.rebirths_of(heard.src));
+            }
+            let times = self.boons().power(skill.weapon);
+            let strength = |focus| self.rules.strength(skill, focus, atk.unwrap_or(0), times);
+            let focus = self.focused_on(skill, notes);
+            strength(*focus.start())..=strength(*focus.end())
         };
-        // 이 틱에 레벨이 올랐으면 전념이 쌓이기 전에 걸었는지 뒤에 걸었는지 모른다.
-        let grew = notes.now.map(|now| now.level) != self.stats.map(|stats| stats.level);
         let why = Reasons {
             casts: &notes.casts,
             hidden: !view.sees(heard.src),
             entered: false,
             on_boss: false,
-            mine: (!grew).then_some((self.self_id, &strength)),
+            strengths: &strengths,
         };
-        let ok = self.effects.hear(tick, heard, &why, self.rules);
-        out.check(ok, Violation::BadStatus, || {
+        // 독의 비는 쓴 사람에게만 걸린다.
+        let mine = heard.status != status::RAIN || heard.ms == 0 || heard.src == self.self_id;
+        let ok = effects.hear(tick, heard, &why, self.rules);
+        self.effects = effects;
+        out.check(ok && mine, Violation::BadStatus, || {
             format!("tick {tick}, 나에게 {heard:?}")
         });
         if let Some(weapon) = self.weapon().filter(|_| heard.status == status::HASTE) {
@@ -220,10 +340,15 @@ impl Own<'_> {
                 };
                 notes.accepted.push(id);
                 notes.causes.spent += skill.mp;
+                notes.causes.hp_left = notes.causes.hp_left.or(skill.hp_left);
                 self.fought = Some(tick);
-                let ok = self.rhythm.cast(tick, skill, self.rest());
+                if skill.lasts_ms.is_some() {
+                    self.rain = self.power_of(skill, notes);
+                }
+                let every = rules.cooldown_ms(skill, self.boons().cooldown(skill.weapon).into());
+                let ok = self.rhythm.cast(tick, id, ticks(every), self.rest());
                 out.check(ok, Violation::TooSoon, detail);
-                skill.cooldown_ms
+                every
             }
         };
         if let Some((_, ready_at)) = self.ready.iter_mut().find(|(own, _)| *own == id) {
@@ -242,8 +367,8 @@ impl Own<'_> {
         if notes.joining {
             return;
         }
-        let mine = notes.casts.iter().filter(|(src, _)| *src == self.self_id);
-        let shown: Vec<u8> = mine.map(|&(_, skill)| skill).collect();
+        let mine = notes.casts.iter().filter(|cast| cast.src == self.self_id);
+        let shown: Vec<u8> = mine.map(|cast| cast.skill).collect();
         out.check(shown == notes.accepted, Violation::BadCooldown, || {
             format!(
                 "tick {tick}, 받아들여진 스킬 {:?}, 보인 스킬 {shown:?}",
@@ -257,7 +382,8 @@ impl Own<'_> {
         };
         let kind = self.weapon().map(|weapon| weapon.id);
         for skill in notes.accepted.iter().filter_map(|&id| self.rules.skill(id)) {
-            let focus = counts.get(usize::from(skill.weapon) - 1);
+            let focus = counts.get(usize::from(skill.weapon) - 1).copied();
+            let focus = focus.unwrap_or(0);
             let ok = kind == Some(skill.weapon) && self.rules.is_open(skill, level, focus);
             out.check(ok, Violation::WrongSkill, || {
                 format!(

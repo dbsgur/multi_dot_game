@@ -4,10 +4,20 @@ use super::Violation;
 use super::effects::Effects;
 use super::rhythm::Rhythm;
 use crate::map::Pos;
-use crate::rules::MonsterKind;
+use crate::rules::{MonsterKind, TICK_MS};
+
+/// 보이는 자리는 이만큼(ms) 걸을 거리까지 실제보다 뒤처질 수 있다. 네트워크 탓이다.
+const LATE_MS: u16 = 2400;
+const MONSTER_DRIFT: u8 = 8;
+/// 늦게 온 요청이라 이만큼(ms)은 앞당겨 걸을 수 있다.
+const EARLY_MS: i64 = 300;
 
 pub struct Person {
     pub level: u8,
+    /// 환생한 횟수.
+    pub rebirths: u16,
+    /// 한 칸 가는 시간.
+    pub step_ms: u16,
     pub name: String,
     /// 손에 든 무기의 item id.
     pub item: u8,
@@ -32,11 +42,19 @@ impl Body<'_> {
         matches!(self, Self::Player(_))
     }
 
-    /// 한 칸을 걷는 데 걸리는 틱과, 늦게 온 요청이라 앞당겨 걸을 수 있는 틱.
+    /// 한 칸을 걷는 데 걸리는 시간과 앞당겨 걸을 수 있는 시간(ms).
     fn pace(&self) -> (i64, i64) {
         match self {
-            Self::Player(_) => (3, 3),
-            Self::Monster(beast) => (beast.kind.map_or(0, |k| i64::from(k.move_ticks)), 0),
+            Self::Player(person) => (person.step_ms.into(), EARLY_MS),
+            Self::Monster(beast) => (beast.kind.map_or(0, |k| ms(k.move_ticks)), 0),
+        }
+    }
+
+    /// 데이터그램으로 받은 자리가 실제와 이만큼(칸)까지 다를 수 있다.
+    pub fn drift(&self) -> u8 {
+        match self {
+            Self::Player(person) => LATE_MS.div_ceil(person.step_ms.max(1)).min(32) as u8,
+            Self::Monster(_) => MONSTER_DRIFT,
         }
     }
 }
@@ -46,10 +64,12 @@ pub struct Seen<'a> {
     pub at: Pos,
     /// `at`을 알려 준 tick.
     pub moved: u32,
-    /// 마지막 걸음을 아무리 빨라도 이때부터 디딜 수 있었다.
+    /// 마지막 걸음을 아무리 빨라도 이때(ms)부터 디딜 수 있었다.
     earliest: i64,
     /// 걷지 않고 자리가 바뀐 마지막 tick.
     pub teleported: u32,
+    /// 환생해서 걸음이 빨라졌을 수 있는 마지막 tick.
+    pub reborn: u32,
     pub hp_pct: u8,
     /// 레벨, 체력, 무기, 생사가 마지막으로 바뀐 tick.
     pub changed: u32,
@@ -65,8 +85,9 @@ impl<'a> Seen<'a> {
             since: tick,
             at,
             moved: tick,
-            earliest: i64::from(tick) - body.pace().0,
+            earliest: ms(tick) - body.pace().0,
             teleported: 0,
+            reborn: 0,
             hp_pct,
             changed: tick,
             fallen,
@@ -81,7 +102,7 @@ impl<'a> Seen<'a> {
         // 부활한 뒤의 걸음이 데이터그램으로 먼저 와 있을 수 있다.
         if tick >= self.moved {
             (self.at, self.moved) = (at, tick);
-            self.earliest = i64::from(tick) - self.body.pace().0;
+            self.earliest = ms(tick) - self.body.pace().0;
         }
         let revived = self.fallen.take().is_some();
         if revived {
@@ -95,11 +116,13 @@ impl<'a> Seen<'a> {
         let steps = i64::from(self.at.0.abs_diff(to.0)) + i64::from(self.at.1.abs_diff(to.1));
         let too_fast = steps > 0 && {
             let (pace, slack) = self.body.pace();
-            // 앞선 걸음 뒤로 한 칸마다 `pace`틱이 지나야 하고, 첫 칸은 `moved`보다 나중이다.
+            // 앞선 걸음 뒤로 한 칸마다 `pace`가 지나야 하고, 첫 칸은 `moved`보다 나중이다.
             let after_last = self.earliest + steps * pace;
-            let after_seen = i64::from(self.moved) + 1 + (steps - 1) * pace;
+            let after_seen = ms(self.moved + 1) + (steps - 1) * pace;
             self.earliest = after_last.max(after_seen);
-            self.earliest > i64::from(tick) + slack
+            // 아무리 몰아 와도 한 틱에는 한 칸까지다.
+            let passed = i64::from(tick - self.moved).max(1);
+            self.earliest > ms(tick) + slack || steps > passed
         };
         let is_held = |at: u32| match self.fallen {
             Some(fell) => fell < at,
@@ -111,10 +134,14 @@ impl<'a> Seen<'a> {
         if steps > 0 && held {
             Some(Violation::HeldMove)
         } else if too_fast {
-            self.earliest = i64::from(tick);
+            self.earliest = ms(tick);
             Some(Violation::ImpossibleMove)
         } else {
             None
         }
     }
+}
+
+fn ms(ticks: u32) -> i64 {
+    i64::from(ticks) * i64::from(TICK_MS)
 }

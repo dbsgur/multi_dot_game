@@ -194,7 +194,7 @@ impl View<'_> {
         };
         let rules = &self.rules.boss;
         let mut ok = (1..=max_hp).contains(&hp)
-            && rules.hp_fits(max_hp, u16::MAX.into())
+            && rules.hp_fits(max_hp)
             && distance((x, y), rules.altar()) <= rules.roam_radius;
         if let Some(seen) = self.seen.get(&id) {
             let percent = (u64::from(hp) * 100 / u64::from(max_hp.max(1))).max(1);

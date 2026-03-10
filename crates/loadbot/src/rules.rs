@@ -4,6 +4,8 @@
 
 mod gear;
 mod monster;
+mod rebirth;
+mod shape;
 mod skill;
 
 use anyhow::{Context, Result};
@@ -15,7 +17,10 @@ use crate::map::Pos;
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
 use monster::Share;
 pub use monster::{Boss, MonsterKind, Prize, damage};
-pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, Shape, Skill, is_capped};
+use rebirth::Rebirth;
+pub use rebirth::{Boons, Life, NOT_YET, Wish};
+pub use shape::is_on_screen;
+pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, RAIN_TICKS, Shape, Skill, is_capped, wounds};
 
 pub const MAX_LEVEL: u8 = 30;
 pub const TICK_MS: u32 = 100;
@@ -33,6 +38,7 @@ pub struct Rules {
     pub weapons: Weapons,
     pub shop: Shop,
     pub boss: Boss,
+    rebirth: Rebirth,
     /// 가방 칸 수.
     pub bag_size: usize,
     /// 가방이 가득 차 저절로 팔릴 때 받는 판매가의 비율.
@@ -77,6 +83,7 @@ impl Rules {
             weapons: read(include_str!("../../../shared/data/weapons.json"), "weapons")?,
             shop: read(include_str!("../../../shared/data/shop.json"), "shop")?,
             boss,
+            rebirth: read(include_str!("../../../shared/data/rebirth.json"), "rebirth")?,
             bag_size: bag.inventory_size,
             auto_sell_ratio: bag.auto_sell_ratio,
             items: bag.items,

@@ -12,12 +12,19 @@ pub const ME: u16 = 1;
 pub const INK_DROP: u8 = 1;
 /// 나무 언월도.
 pub const GLAIVE: u8 = 1;
+/// 이동 은혜가 없을 때 한 칸 가는 시간.
+pub const STEP_MS: u16 = 300;
 
 pub fn enter(id: u16) -> ServerMsg {
     at_level(id, 1)
 }
 
 pub fn at_level(id: u16, level: u8) -> ServerMsg {
+    with_past(id, level, 0, STEP_MS)
+}
+
+/// `rebirths`번 환생해 한 칸에 `step_ms`가 걸리는 사람.
+pub fn with_past(id: u16, level: u8, rebirths: u16, step_ms: u16) -> ServerMsg {
     ServerMsg::EnterPlayer {
         id,
         x: 1,
@@ -27,8 +34,8 @@ pub fn at_level(id: u16, level: u8) -> ServerMsg {
         hp_pct: 100,
         weapon: GLAIVE,
         flags: 0,
-        rebirths: 0,
-        step_ms: 300,
+        rebirths,
+        step_ms,
         name: "봇".into(),
     }
 }
@@ -125,6 +132,7 @@ pub fn peer(id: u16, at: Pos) -> Peer {
     Peer {
         id,
         at,
+        step_ms: STEP_MS,
         vitals: None,
     }
 }
@@ -170,6 +178,7 @@ impl Session {
 
     pub fn audit_at(&mut self, me: Pos, others: &[Peer]) {
         let others = others.iter().copied();
+        let me = (me, STEP_MS);
         self.view
             .audit(me, others, &self.sightings, &mut self.found);
     }

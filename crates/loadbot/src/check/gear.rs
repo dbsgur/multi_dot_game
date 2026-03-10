@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use super::vitals::OwnStats;
 use super::{Findings, Violation};
-use crate::rules::{Goods, Rules};
+use crate::rules::{Boons, Goods, NOT_YET, Rules};
 
 /// 답을 기다리는 거래 하나. 한 번에 하나만 하므로 무엇이 바뀌었는지 정확히 셀 수 있다.
 #[derive(Debug, Clone)]
@@ -26,6 +26,7 @@ pub struct Trade {
     /// 몬스터에게서 받은 골드.
     pub gold: u32,
     pub drank: [bool; 2],
+    /// 무기를 바꿔 들었다.
     pub swapped: bool,
 }
 
@@ -35,6 +36,8 @@ struct Outcome {
     items: Vec<ItemStack>,
     gold: u32,
     potions: [u8; 2],
+    /// 청한 대로 무기를 바꿔 들었는지.
+    turned: bool,
     /// 여기에 오기까지 규칙에 어긋난 것.
     wrong: Vec<String>,
 }
@@ -45,6 +48,8 @@ pub struct Gear {
     items: Vec<ItemStack>,
     /// 지금까지 본 가장 큰 번호. 새 장비는 언제나 이보다 크다.
     newest: u32,
+    /// 고른 은혜. 추가 무기 칸이 몇 개 열렸는지를 정한다.
+    boons: Boons,
     deal: Option<Deal>,
 }
 
@@ -55,6 +60,10 @@ impl Gear {
 
     pub fn in_slot(&self, slot: u8) -> Option<&ItemStack> {
         self.items.iter().find(|stack| stack.slot == slot)
+    }
+
+    pub fn boons(&self) -> &Boons {
+        &self.boons
     }
 
     /// 가방 칸을 차지하는 것들.
@@ -79,11 +88,41 @@ impl Gear {
         self.deal.take()
     }
 
-    /// 접속하자마자 받은 목록.
-    pub fn start(&mut self, items: &[ItemStack], level: u8, rules: &Rules, out: &mut Findings) {
+    /// 접속하자마자 받은 목록과 은혜.
+    pub fn start(
+        &mut self,
+        items: &[ItemStack],
+        boons: Boons,
+        level: u8,
+        rules: &Rules,
+        out: &mut Findings,
+    ) {
         self.items = sorted(items.to_vec());
         self.newest = self.items.last().map_or(0, |stack| stack.uid);
+        self.boons = boons;
         self.check_slots(level, rules, out);
+    }
+
+    /// 서버가 알려 준 은혜를 그대로 믿는다. 틀렸으면 이미 알렸으니 한 번만 센다.
+    pub fn believe(&mut self, boons: Boons) {
+        self.boons = boons;
+    }
+
+    /// 환생해서 `items`가 남아야 한다. 새로 받은 무기의 번호는 온 목록에서 찾는다.
+    pub fn reborn(&mut self, boons: Boons, items: Vec<ItemStack>, listed: &[ItemStack]) {
+        self.items = items;
+        self.boons = boons;
+        let new = self.items.iter_mut().find(|stack| stack.uid == NOT_YET);
+        if let Some(new) = new
+            && let Some(given) = listed
+                .iter()
+                .find(|stack| (stack.item, stack.slot) == (new.item, new.slot))
+                .filter(|given| given.uid > self.newest)
+        {
+            new.uid = given.uid;
+            self.newest = given.uid;
+        }
+        self.items.sort_by_key(|stack| stack.uid);
     }
 
     /// 프레임 하나를 장부에 적는다. 능력치에 들어가는 장비가 바뀌었으면 `true`.
@@ -104,11 +143,9 @@ impl Gear {
             items: self.items.clone(),
             gold: before.gold,
             potions: [before.hp_potion, before.mp_potion],
+            turned: false,
             wrong: Vec::new(),
         };
-        if trade.swapped {
-            start.swap_hands();
-        }
         if trade.enhanced.is_some()
             && !matches!(
                 self.deal,
@@ -213,17 +250,20 @@ impl Gear {
             let gear = rules.item(stack.item);
             gear.is_some_and(|gear| {
                 stack.plus <= rules.shop.enhance.max
-                    && (stack.slot == slot::BAG || gear.fits(stack.slot) && gear.level <= level)
+                    && (stack.slot == slot::BAG
+                        || gear.fits(stack.slot, &self.boons) && gear.level <= level)
             })
         });
-        let worn = |slot| self.items.iter().filter(|stack| stack.slot == slot).count();
+        let held = |slot| self.items.iter().filter(|stack| stack.slot == slot).count();
+        let alone = |stack: &ItemStack| stack.slot == slot::BAG || held(stack.slot) == 1;
         let ok = unique
             && fits
-            && worn(slot::BAG) <= rules.bag_size
-            && worn(slot::MAIN) == 1
-            && (slot::SPARE..=slot::ACCESSORY).all(|slot| worn(slot) <= 1);
+            && held(slot::BAG) <= rules.bag_size
+            && held(slot::MAIN) == 1
+            && self.items.iter().all(alone);
         out.check(ok, Violation::BadGear, || {
-            format!("레벨 {level}, {:?}", self.items)
+            let slots = self.boons.slots;
+            format!("레벨 {level}, 무기 칸 은혜 {slots}번, {:?}", self.items)
         });
     }
 
@@ -237,6 +277,10 @@ impl Gear {
         rules: &Rules,
     ) -> Option<bool> {
         let deal = self.deal.as_ref()?;
+        // 싸우면서도 바꿔 들 수 있어, 다른 거절은 때리거나 쏜 것의 답이다.
+        if matches!(deal.msg, ClientMsg::Swap { .. }) && code != reject::NO_SPARE {
+            return None;
+        }
         let gone = |uid: &u32| !self.items.iter().any(|stack| stack.uid == *uid);
         let nearly_full = self.loose().count() + 1 >= rules.bag_size;
         let fair = match (&deal.msg, code) {
@@ -258,7 +302,8 @@ impl Gear {
                 | reject::IN_COMBAT
                 | reject::LEVEL_TOO_LOW
                 | reject::MAX_ENHANCE
-                | reject::POTION_FULL,
+                | reject::POTION_FULL
+                | reject::NO_SPARE,
             ) => false,
             _ => return None,
         };
@@ -268,14 +313,10 @@ impl Gear {
 }
 
 impl Outcome {
-    fn swap_hands(&mut self) {
-        for stack in &mut self.items {
-            stack.slot = match stack.slot {
-                slot::MAIN => slot::SPARE,
-                slot::SPARE => slot::MAIN,
-                other => other,
-            };
-        }
+    /// `to` 칸의 무기를 손에 들었다면. 바꿔 든 적이 없거나 빈 칸이면 `None`.
+    fn swap(&mut self, to: u8, trade: &Trade, rules: &Rules) -> Option<()> {
+        self.turned = trade.swapped && rules.turn(&mut self.items, to);
+        self.turned.then_some(())
     }
 
     /// 거래가 이뤄졌다면. 이 프레임에 이뤄졌을 수 없으면 `None`.
@@ -330,8 +371,17 @@ impl Outcome {
                     self.wrong.push(wrong);
                 }
             }
+            ClientMsg::Swap { slot } => self.swap(slot, trade, rules)?,
             ClientMsg::Equip { uid, slot: to } => {
-                self.items.iter().find(|stack| stack.uid == uid)?;
+                let from = self.items.iter().find(|stack| stack.uid == uid)?.slot;
+                // 낀 무기를 옮기는 것은 손이 아닌 쪽을 고른 무기 바꾸기와 같다.
+                match (from, to) {
+                    (slot::BAG, _) => {}
+                    (slot::MAIN, other) | (other, slot::MAIN) => {
+                        return self.swap(other, trade, rules);
+                    }
+                    _ => return None,
+                }
                 for stack in &mut self.items {
                     if stack.uid == uid {
                         stack.slot = to;
@@ -351,6 +401,9 @@ impl Outcome {
 
     /// 거래 뒤에 일어난 일: 몬스터에게서 얻은 것, 저절로 팔린 것, 마신 물약.
     fn finish(&mut self, trade: &Trade, listed: &[ItemStack], level: u8, rules: &Rules) {
+        if trade.swapped && !self.turned {
+            self.wrong.push("요청하지 않은 무기 바꾸기".into());
+        }
         self.gold = self.gold.saturating_add(trade.gold);
         for (left, drank) in self.potions.iter_mut().zip(trade.drank) {
             match left.checked_sub(u8::from(drank)) {
@@ -436,7 +489,7 @@ fn sorted(mut items: Vec<ItemStack>) -> Vec<ItemStack> {
 
 /// 능력치에 들어가는 장비.
 fn worn(items: &[ItemStack]) -> impl Iterator<Item = &ItemStack> {
-    let counts = |s: &&ItemStack| !matches!(s.slot, slot::BAG | slot::SPARE);
+    let counts = |s: &&ItemStack| matches!(s.slot, slot::MAIN | slot::ARMOR | slot::ACCESSORY);
     items.iter().filter(counts)
 }
 

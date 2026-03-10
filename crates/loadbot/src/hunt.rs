@@ -11,6 +11,7 @@ use tokio::time::Instant;
 use crate::arms::Arms;
 use crate::behavior::Scene;
 use crate::map::Pos;
+use crate::pilgrim::Pilgrim;
 use crate::rules::{MonsterKind, distance, in_town, zone_at};
 use crate::town::Errands;
 use crate::walker::Walker;
@@ -32,6 +33,7 @@ pub struct Hunter {
     pub walker: Walker,
     pub arms: Arms,
     errands: Errands,
+    pilgrim: Pilgrim,
     /// 버거운 상대에게 덤벼 죽을 때까지 싸운다.
     reckless: bool,
     /// 체력(%)이 이보다 낮으면 마을로 달아난다.
@@ -46,13 +48,14 @@ pub struct Hunter {
 }
 
 impl Hunter {
-    pub fn new(mut rng: SmallRng) -> Self {
+    pub fn new(pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
         let arms = Arms::new(&mut rng);
         Self {
             // 넷 중 하나는 물러설 줄 모르게 해서 죽고 부활하는 일도 꾸준히 생기게 한다.
             reckless: rng.random_ratio(1, 4),
             flee_below: rng.random_range(20..=45),
             errands: Errands::new(arms.swaps),
+            pilgrim,
             arms,
             walker: Walker::new(rng),
             homeward: false,
@@ -69,8 +72,17 @@ impl Hunter {
         }
     }
 
+    /// 환생했다. 첫 장비로 갈아입고 다시 나간다.
+    pub fn reborn(&mut self) {
+        self.go_home();
+    }
+
+    /// 앞의 요청에 바로 이어 보낼 것.
+    pub fn again(&mut self) -> Option<ClientMsg> {
+        self.pilgrim.again()
+    }
+
     pub fn rejected(&mut self, code: u8) {
-        self.arms.rejected(code);
         if code == reject::NOT_FOUND
             && let Some(target) = self.arms.engaged
         {
@@ -103,13 +115,18 @@ impl Hunter {
     }
 
     pub fn next_act(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
-        let home = in_town(scene.at) && in_town(scene.confirmed);
-        if home
-            && self.homeward
-            && self.arms.can_deal(scene)
-            && let Some(deal) = self.errands.next(scene, &mut self.walker.rng)
-        {
-            return Some(deal);
+        if self.arms.can_deal(scene) {
+            let rng = &mut self.walker.rng;
+            if let Some(wish) = self.pilgrim.next(scene, rng) {
+                return Some(wish);
+            }
+            let home = in_town(scene.at) && in_town(scene.confirmed);
+            if home
+                && self.homeward
+                && let Some(deal) = self.errands.next(scene, rng)
+            {
+                return Some(deal);
+            }
         }
         if !self.reckless
             && let Some(drink) = self.arms.drink(scene, DRINK_BELOW)
@@ -129,25 +146,30 @@ impl Hunter {
         let Some(me) = scene.own.stats() else {
             return;
         };
-        let was = self.homeward;
-        if was {
-            let done = self.errands.is_done() && me.hp_pct() >= RESTED;
-            self.homeward = !(in_town(scene.at) && done);
-            if !self.homeward {
+        let due = self.pilgrim.is_due(scene);
+        if self.homeward {
+            let done = self.errands.is_done() && me.hp_pct() >= RESTED && !due;
+            if in_town(scene.at) && done {
+                self.homeward = false;
                 self.trip_at = Instant::now() + TRIP_EVERY;
+                self.walker.forget();
             }
         } else {
             let heavy = scene.own.gear().loose().count() >= HEAVY;
             let thirsty = me.hp_potion == 0 && me.gold >= SHOPPING_GOLD;
             let trip = (heavy || thirsty || in_town(scene.at)) && Instant::now() >= self.trip_at;
             let weak = !self.reckless && me.hp_pct() < self.flee_below;
-            self.homeward = trip || weak;
+            if trip || weak || due {
+                self.go_home();
+            }
         }
-        if self.homeward != was {
-            self.errands.restart();
-            self.target = None;
-            self.walker.forget();
-        }
+    }
+
+    fn go_home(&mut self) {
+        self.homeward = true;
+        self.errands.restart();
+        self.target = None;
+        self.walker.forget();
     }
 
     /// 싸우던 상대가 아직 보이면 그대로, 아니면 알맞은 것 중 가장 가까운 것.
@@ -173,7 +195,8 @@ impl Hunter {
     /// 지금 손에 든 무기와 장비로 덤빌 상대들.
     fn prey<'a>(&self, scene: Scene<'a>) -> Option<&'a [MonsterKind]> {
         let level = scene.own.stats()?.level;
-        let me = scene.rules.ability(level, scene.own.gear().items())?;
+        let me = scene.own.gear();
+        let me = scene.rules.ability(level, me.items(), me.boons())?;
         let weapon = scene.own.weapon()?;
         Some(match self.reckless {
             true => scene.rules.dangerous_prey(weapon, me),

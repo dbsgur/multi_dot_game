@@ -32,7 +32,7 @@ impl Own<'_> {
         );
         self.judge_rejects(tick, &notes.rejects, out);
 
-        let ability = |level| rules.ability(level, self.gear.items());
+        let ability = |level| rules.ability(level, self.gear.items(), self.gear.boons());
         let causes = &mut notes.causes;
         causes.geared = ability(before.level)
             .filter(|_| changed)
@@ -79,6 +79,7 @@ impl Own<'_> {
         let practice = Practice {
             fought: self.weapon().filter(|_| fought).map(|weapon| weapon.id),
             levels: (before.level, now.level),
+            most: self.gear.boons().kinds_at_once(),
             told: notes.focus,
         };
         self.focus.follow(tick, practice, rules, out);
@@ -153,7 +154,8 @@ impl Own<'_> {
         let Some(stats) = OwnStats::heard(msg) else {
             return;
         };
-        let ability = self.rules.ability(stats.level, self.gear.items());
+        let gear = &self.gear;
+        let ability = self.rules.ability(stats.level, gear.items(), gear.boons());
         let ok = ability.is_some_and(|a| (a.max_hp, a.max_mp) == (stats.max_hp, stats.max_mp))
             && stats.progress_fits(need)
             && stats.hp <= stats.max_hp
