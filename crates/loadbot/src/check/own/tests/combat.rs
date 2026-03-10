@@ -90,9 +90,9 @@ fn my_own_blessing_is_exactly_as_strong_as_my_focus() {
         truth.mp -= 14;
         let mut me = Me::at(FIELD, Truth::new(20));
         me.own.focus.start(
-            &[2, 0, 0, 0, 0, 0, 0, 0, 0],
-            0,
+            (&[2, 0, 0, 0, 0, 0, 0, 0, 0], 0),
             20,
+            1,
             &RULES,
             &mut Findings::default(),
         );
@@ -127,7 +127,7 @@ fn swapping_changes_the_hand_and_waits() {
         for stack in &mut me.truth.items {
             stack.slot = slot::MAIN + slot::SPARE - stack.slot;
         }
-        let ability = RULES.ability(1, &me.truth.items).unwrap();
+        let max_hp = me.truth.ability().max_hp;
         let cooldown = ServerMsg::Cooldown {
             skill: SWAP,
             ms: 1500,
@@ -137,7 +137,8 @@ fn swapping_changes_the_hand_and_waits() {
             ServerMsg::Weapon { id: ME, item },
             me.truth.list(),
         ];
-        me.then(ticks, &msgs, |t| t.hp = ability.max_hp);
+        me.own.asked(&ClientMsg::Swap { slot: slot::SPARE });
+        me.then(ticks, &msgs, |t| t.hp = max_hp);
     };
     swap(&mut me, 1, 7);
     assert_eq!(me.own.weapon().unwrap().id, 2);
@@ -152,7 +153,7 @@ fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
     let mut me = Me::at(FIELD, Truth::new(6));
     me.next(1, &[monster_at(FOE, (91, 128), 100)]);
     let hold = |item| ServerMsg::Weapon { id: ME, item };
-    let blow = strike(RULES.ability(6, &me.truth.items).unwrap().atk - 2);
+    let blow = strike(me.truth.ability().atk - 2);
     me.next(1, &[hold(99), blow.clone()]);
     assert_eq!(me.kinds(), [Violation::WrongGear]);
     // 다시 아는 무기로 때린 것은 전념으로 센다.
@@ -184,8 +185,20 @@ fn only_a_shield_blocks_and_only_a_mirror_returns() {
     me.next(1, &[skill_fx(5, 59), blocked.clone(), shield]);
     me.next(20, &[blocked]);
     let mirror = put(5, ME, status::REFLECT, 40, 6000);
-    me.next(1, &[skill_fx(5, 31), returned, mirror]);
+    let struck = hit(FOE, ME, 5, NORMAL, 75);
+    me.then(
+        20,
+        &[skill_fx(5, 31), struck.clone(), returned.clone(), mirror],
+        |t| {
+            t.hp -= 5;
+        },
+    );
     assert_eq!(me.kinds(), []);
+    // 맞지도 않았는데 되돌려주거나, 한 번 맞고 두 번 되돌려준다.
+    me.next(1, std::slice::from_ref(&returned));
+    assert_eq!(me.kinds(), [Violation::BadHit]);
+    me.then(20, &[struck, returned.clone(), returned], |t| t.hp -= 5);
+    assert_eq!(me.kinds(), [Violation::BadHit; 2]);
 }
 
 #[test]

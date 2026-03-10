@@ -4,10 +4,12 @@ use protocol::{ItemStack, reject, slot, status};
 use super::*;
 use crate::check::testing::{ME, death, hit, monster_at, put, skill_fx, teleport, welcome};
 use crate::rules::tests::RULES;
-use crate::rules::{HP_POTION, SWAP, exp_need};
+use crate::rules::{Ability, Aim, HP_POTION, SWAP, exp_need};
 
 mod boss;
 mod combat;
+mod rebirth;
+mod ultimates;
 mod vitals;
 
 const FIELD: Pos = (90, 128);
@@ -27,6 +29,7 @@ struct Truth {
     gold: u32,
     potions: [u8; 2],
     items: Vec<ItemStack>,
+    boons: Boons,
 }
 
 impl Truth {
@@ -45,14 +48,20 @@ impl Truth {
             gold: 0,
             potions: [0; 2],
             items: vec![hand],
+            boons: Boons::default(),
         };
-        let ability = RULES.ability(level, &truth.items).unwrap();
+        let ability = truth.ability();
         (truth.hp, truth.mp) = (ability.max_hp, ability.max_mp);
         truth
     }
 
+    fn ability(&self) -> Ability {
+        let ability = RULES.ability(self.level, &self.items, &self.boons);
+        ability.unwrap()
+    }
+
     fn stats(&self) -> ServerMsg {
-        let ability = RULES.ability(self.level, &self.items).unwrap();
+        let ability = self.ability();
         ServerMsg::Stats {
             level: self.level,
             exp: self.exp,
@@ -106,6 +115,7 @@ impl Me {
                 counts: vec![0; 9],
                 band: 0,
             },
+            me.truth.boons.msg(),
             ServerMsg::Blocked { names: Vec::new() },
         ];
         me.next(1, &greeting);
@@ -160,9 +170,23 @@ fn reward(exp: u32, gold: u32) -> ServerMsg {
     }
 }
 
+/// [`FIELD`]에 선 내가 나에게, 또는 바로 옆의 몬스터에게 스킬을 썼다.
 fn accepted(skill: u8) -> [ServerMsg; 2] {
     let ms = RULES.skill(skill).unwrap().cooldown_ms;
-    [ServerMsg::Cooldown { skill, ms }, skill_fx(ME, skill)]
+    [ServerMsg::Cooldown { skill, ms }, my_cast(skill)]
+}
+
+fn my_cast(skill: u8) -> ServerMsg {
+    let (x, y) = match RULES.skill(skill).unwrap().aim {
+        Aim::Myself => FIELD,
+        _ => (91, 128),
+    };
+    ServerMsg::SkillFx {
+        src: ME,
+        skill,
+        x,
+        y,
+    }
 }
 
 #[test]
@@ -173,7 +197,15 @@ fn the_first_frame_starts_with_everything_the_screen_needs() {
         band: 0,
     };
     let blocked = ServerMsg::Blocked { names: Vec::new() };
-    let good = [welcome(FIELD), truth.stats(), truth.list(), focus, blocked];
+    let boons = truth.boons.msg();
+    let good = [
+        welcome(FIELD),
+        truth.stats(),
+        truth.list(),
+        focus,
+        boons,
+        blocked,
+    ];
     let judge = |frames: &[&[ServerMsg]]| {
         let mut own = Own::new(&RULES);
         let mut out = Findings::default();
@@ -184,7 +216,9 @@ fn the_first_frame_starts_with_everything_the_screen_needs() {
     };
     assert_eq!(judge(&[&good]), []);
     let order = [Violation::WelcomeOrder];
-    assert_eq!(judge(&[&good[..4]]), order);
+    assert_eq!(judge(&[&good[..5]]), order);
+    let without_boons = [&good[..4], &good[5..]].concat();
+    assert_eq!(judge(&[&without_boons]), order);
     assert_eq!(judge(&[&good[1..]]).first(), order.first());
     assert_eq!(judge(&[&good, &good]), order, "두 번 옴");
     let kick = ServerMsg::Kick {

@@ -29,7 +29,7 @@ impl Ledger {
         items.extend(loose.iter().map(|&(uid, item)| stack(uid, item, slot::BAG)));
         let mut gear = Gear::default();
         let mut out = Findings::default();
-        gear.start(&items, 5, &RULES, &mut out);
+        gear.start(&items, Boons::default(), 5, &RULES, &mut out);
         assert_eq!(out.kinds(), []);
         let stats = OwnStats {
             level: 5,
@@ -79,6 +79,13 @@ impl Ledger {
 
 fn nothing() -> Trade {
     Trade::default()
+}
+
+fn swapped() -> Trade {
+    Trade {
+        swapped: true,
+        ..nothing()
+    }
 }
 
 fn finds(finds: &[ServerMsg]) -> Trade {
@@ -136,8 +143,13 @@ fn enhancing_takes_gold_even_when_it_fails_but_never_fails_early() {
         let mut me = Ledger::new(&[(2, ROBE)]);
         me.items[1].plus = plus;
         me.gear = Gear::default();
-        me.gear
-            .start(&me.items, 5, &RULES, &mut Findings::default());
+        me.gear.start(
+            &me.items,
+            Boons::default(),
+            5,
+            &RULES,
+            &mut Findings::default(),
+        );
         me.gear.asked(&ClientMsg::Enhance { uid: 2 });
         me.items[1].plus += u8::from(ok);
         let trade = Trade {
@@ -173,18 +185,97 @@ fn gear_moves_only_between_the_slots_asked_for() {
     me.gear.asked(&equip(1, slot::SPARE));
     me.slot(1, slot::SPARE);
     assert_eq!(me.settle(nothing(), 1_000), []);
-    let swapped = Trade {
-        swapped: true,
-        ..nothing()
-    };
+    me.gear.asked(&ClientMsg::Swap { slot: slot::SPARE });
     me.slot(1, slot::MAIN);
     me.slot(2, slot::SPARE);
-    assert_eq!(me.settle(swapped, 1_000), []);
+    assert_eq!(me.settle(swapped(), 1_000), []);
     me.gear.asked(&ClientMsg::Unequip { uid: 2 });
     me.slot(2, slot::BAG);
     assert_eq!(me.settle(nothing(), 1_000), []);
     me.slot(3, slot::ARMOR);
     assert_eq!(me.settle(nothing(), 1_000), [Violation::WrongGear]);
+}
+
+/// 손에 언월도, 예비에 무쇠 언월도, 추가 5번에 카타나, 6번은 빈 5레벨.
+fn armed() -> Ledger {
+    let mut me = Ledger::new(&[]);
+    me.items = vec![
+        stack(1, GLAIVE, slot::MAIN),
+        stack(2, IRON_GLAIVE, slot::SPARE),
+        stack(3, KATANA, slot::EXTRA),
+    ];
+    let mut out = Findings::default();
+    me.gear.start(&me.items, slots(2), 5, &RULES, &mut out);
+    assert_eq!(out.kinds(), []);
+    me
+}
+
+fn slots(times: u8) -> Boons {
+    let mut boons = Boons::default();
+    boons.slots = times;
+    boons
+}
+
+#[test]
+fn swapping_turns_the_weapons_to_the_slot_asked_for() {
+    let equip = |uid, slot| ClientMsg::Equip { uid, slot };
+    let ask = |msg: ClientMsg, after: [u8; 3]| {
+        let mut me = armed();
+        me.gear.asked(&msg);
+        for (uid, slot) in (1..).zip(after) {
+            me.slot(uid, slot);
+        }
+        let mut found = me.settle(swapped(), 1_000);
+        assert!(!found.is_empty() || me.gear.deal().is_none());
+        found.dedup();
+        found
+    };
+    let to = |slot| ClientMsg::Swap { slot };
+    assert_eq!(ask(to(2), [5, 1, 2]), []);
+    assert_eq!(ask(to(5), [2, 5, 1]), []);
+    // 낀 무기를 손으로, 손의 무기를 낀 칸으로 옮기는 것도 같다.
+    assert_eq!(ask(equip(3, 1), [2, 5, 1]), []);
+    assert_eq!(ask(equip(1, 5), [2, 5, 1]), []);
+    let wrong = [Violation::WrongGear];
+    assert_eq!(ask(to(5), [5, 2, 1]), wrong, "둘만 맞바꿈");
+    assert_eq!(ask(to(5), [5, 1, 2]), wrong, "다른 칸을 고름");
+    assert_eq!(ask(to(6), [2, 5, 1]), wrong, "빈 칸");
+    let sell = ClientMsg::Sell { uid: 9 };
+    assert_eq!(ask(sell, [1, 2, 5]), wrong, "바꿔 달라고 한 적 없다");
+}
+
+#[test]
+fn only_an_empty_slot_may_be_refused_for_a_swap() {
+    let refuse = |slot, code| {
+        let mut me = armed();
+        me.gear.asked(&ClientMsg::Swap { slot });
+        me.gear.refused(code, false, true, &RULES)
+    };
+    assert_eq!(refuse(2, reject::NO_SPARE), Some(false));
+    assert_eq!(refuse(2, reject::OUT_OF_RANGE), None, "때린 것의 답");
+}
+
+#[test]
+fn a_rebirth_leaves_what_the_rules_say_and_one_new_weapon() {
+    let reborn = |given: ItemStack| {
+        let mut me = armed();
+        let expected = vec![
+            stack(2, IRON_GLAIVE, slot::BAG),
+            stack(NOT_YET, GLAIVE, slot::MAIN),
+        ];
+        me.items = vec![stack(2, IRON_GLAIVE, slot::BAG), given];
+        me.gear.reborn(slots(2), expected, &me.items);
+        let trade = Trade {
+            inventory: Some(me.items.clone()),
+            ..nothing()
+        };
+        me.settle(trade, 1_000)
+    };
+    assert_eq!(reborn(stack(4, GLAIVE, slot::MAIN)), []);
+    let wrong = [Violation::WrongGear];
+    assert_eq!(reborn(stack(4, IRON_GLAIVE, slot::MAIN)), wrong);
+    // 있던 번호를 다시 쓴다.
+    assert!(reborn(stack(1, GLAIVE, slot::MAIN)).contains(&Violation::WrongGear));
 }
 
 #[test]
@@ -251,7 +342,7 @@ fn every_slot_holds_at_most_one_fitting_thing() {
         let mut items = vec![stack(1, GLAIVE, slot::MAIN), stack(2, ROBE, slot::ARMOR)];
         change(&mut items);
         let mut out = Findings::default();
-        Gear::default().start(&items, 5, &RULES, &mut out);
+        Gear::default().start(&items, Boons::default(), 5, &RULES, &mut out);
         out.kinds()
     };
     assert_eq!(listed(|_| {}), []);
@@ -266,4 +357,25 @@ fn every_slot_holds_at_most_one_fitting_thing() {
         items.extend((3..34).map(|uid| stack(uid, ROBE, slot::BAG)));
     };
     assert_eq!(listed(full), wrong, "31개");
+    let extra = |items: &mut Vec<ItemStack>| items.push(stack(3, GLAIVE, slot::EXTRA));
+    assert_eq!(listed(extra), wrong, "열리지 않은 칸");
+}
+
+#[test]
+fn extra_slots_hold_one_weapon_each() {
+    let listed = |second: ItemStack| {
+        let items = [
+            stack(1, GLAIVE, slot::MAIN),
+            stack(2, KATANA, slot::EXTRA),
+            second,
+        ];
+        let mut out = Findings::default();
+        Gear::default().start(&items, slots(2), 5, &RULES, &mut out);
+        out.kinds()
+    };
+    let wrong = [Violation::BadGear];
+    assert_eq!(listed(stack(3, KATANA, slot::EXTRA + 1)), []);
+    assert_eq!(listed(stack(3, KATANA, slot::EXTRA)), wrong, "둘");
+    assert_eq!(listed(stack(3, KATANA, slot::EXTRA + 2)), wrong, "닫힌 칸");
+    assert_eq!(listed(stack(3, ROBE, slot::EXTRA + 1)), wrong, "옷");
 }

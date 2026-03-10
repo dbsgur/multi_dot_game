@@ -7,6 +7,7 @@ use tokio_tungstenite::accept_async;
 
 use super::*;
 use crate::map::tests::split_map;
+use crate::rules::{Boons, Life, Wish, exp_need};
 
 fn shared() -> Shared {
     Shared {
@@ -118,6 +119,149 @@ fn step_ack(seq: u16, (x, y): Pos, ok: bool) -> ServerMsg {
     ServerMsg::StepAck { seq, x, y, ok }
 }
 
+/// 마을에 서 있는 30레벨. 나무 언월도를 들었다.
+struct Veteran {
+    level: u8,
+    boons: Boons,
+    items: Vec<ItemStack>,
+}
+
+impl Veteran {
+    const AT: Pos = (128, 128);
+
+    fn new() -> Self {
+        Self {
+            level: 30,
+            boons: Boons::default(),
+            items: vec![ItemStack {
+                uid: 1,
+                item: 1,
+                plus: 0,
+                slot: slot::MAIN,
+            }],
+        }
+    }
+
+    fn stats(&self, rules: &Rules) -> ServerMsg {
+        let full = rules.ability(self.level, &self.items, &self.boons).unwrap();
+        ServerMsg::Stats {
+            level: self.level,
+            exp: 0,
+            exp_need: exp_need(self.level),
+            hp: full.max_hp,
+            max_hp: full.max_hp,
+            mp: full.max_mp,
+            max_mp: full.max_mp,
+            atk: full.atk,
+            def: full.def,
+            gold: 0,
+            hp_potion: 0,
+            mp_potion: 0,
+        }
+    }
+
+    fn greeting(&self, shared: &Shared) -> Vec<ServerMsg> {
+        let mut msgs = greeting(shared);
+        if let ServerMsg::Welcome { x, y, .. } = &mut msgs[0] {
+            (*x, *y) = Self::AT;
+        }
+        msgs[1] = self.stats(&shared.rules);
+        msgs
+    }
+
+    /// `asked`에 온 답들. 첫 번째로 되는 것만 이루어진다.
+    fn answer(&mut self, asked: &[ClientMsg], rules: &Rules) -> Vec<ServerMsg> {
+        let (mut refused, mut told) = (Vec::new(), Vec::new());
+        for msg in asked {
+            let &ClientMsg::Rebirth { boon, weapon } = msg else {
+                panic!("{msg:?}");
+            };
+            let life = Life {
+                level: self.level,
+                in_town: true,
+                boons: &self.boons,
+                items: &self.items,
+            };
+            match rules.reborn(Wish { boon, weapon }, &life) {
+                Ok((boons, items)) => {
+                    (self.level, self.boons, self.items) = (1, boons, items);
+                    told = vec![
+                        ServerMsg::Reborn {
+                            id: 0,
+                            rebirths: boons.total(),
+                            step_ms: rules.step_ms(boons.speed).unwrap(),
+                        },
+                        ServerMsg::Inventory {
+                            items: self.items.clone(),
+                        },
+                        ServerMsg::Focus {
+                            counts: vec![0; 9],
+                            band: 0,
+                        },
+                        boons.msg(),
+                        self.stats(rules),
+                    ];
+                }
+                Err(code) => refused.push(ServerMsg::Reject { code }),
+            }
+        }
+        [refused, told].concat()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn even_bots_are_reborn_once_however_often_they_ask() {
+    let mut shared = shared();
+    (shared.behavior, shared.stats) = (Behavior::Town, Stats::new(60));
+    shared.roster = Roster::new(60);
+    let (mut twice, mut quicker) = (0, 0);
+    for id in 0..60 {
+        let mut bot = Bot::new(&shared, id, false);
+        let mut truth = Veteran::new();
+        bot.receive(frame(1, &truth.greeting(&shared))).unwrap();
+        assert_eq!(bot.pace(), Duration::from_millis(300));
+        for tick in 2..40 {
+            tokio::time::advance(Duration::from_millis(500)).await;
+            let mut asked = Vec::from_iter(bot.next_act());
+            asked.extend(bot.next_again());
+            if asked.is_empty() || !matches!(asked[0], ClientMsg::Rebirth { .. }) {
+                bot.own.give_up_waiting(Instant::now() + ANSWER_TIMEOUT);
+                continue;
+            }
+            assert_eq!(bot.next_act(), None, "답을 기다린다");
+            twice += usize::from(asked.len() == 2);
+            let answer = truth.answer(&asked, &shared.rules);
+            bot.receive(frame(tick, &answer)).unwrap();
+        }
+        let times = shared.stats.rebirths[id].load(Relaxed);
+        assert_eq!(times, u64::from(id % 2 == 0), "봇 {id}");
+        assert_eq!(shared.stats.veterans[id].load(Relaxed), id % 2 == 0);
+        if truth.boons.speed == 1 {
+            assert_eq!(bot.pace(), Duration::from_millis(200));
+            quicker += 1;
+        }
+    }
+    assert_eq!(shared.stats.violations(), []);
+    assert!(twice > 5 && quicker > 0, "{twice}, {quicker}");
+}
+
+#[test]
+fn only_my_own_ultimates_are_counted() {
+    let shared = shared();
+    shared.stats.measuring.store(true, Relaxed);
+    let mut bot = walking(&shared);
+    bot.receive(frame(1, &greeting(&shared))).unwrap();
+    let cast = |src, skill| ServerMsg::SkillFx {
+        src,
+        skill,
+        x: 50,
+        y: 50,
+    };
+    bot.receive(frame(2, &[cast(0, 73), cast(0, 1), cast(5, 73)]))
+        .unwrap();
+    assert_eq!(shared.stats.hunting.ultimates.load(Relaxed), 1);
+}
+
 /// 방금 접속해 (50, 50)에 선 사람에게 오는 것.
 fn greeting(shared: &Shared) -> Vec<ServerMsg> {
     vec![
@@ -158,6 +302,7 @@ fn greeting(shared: &Shared) -> Vec<ServerMsg> {
             counts: vec![0; 9],
             band: 0,
         },
+        Boons::default().msg(),
         ServerMsg::Blocked { names: Vec::new() },
     ]
 }
@@ -256,7 +401,7 @@ async fn screens_are_compared_until_the_signal_to_stop_but_never_after() {
     let mut shared = shared();
     shared.roster = Roster::new(2);
     // 바로 곁에 있는데 보이지 않는 사람. 견줄 때마다 위반이다.
-    shared.roster.set(1, 7, (51, 50));
+    shared.roster.set(1, 7, (51, 50), 300);
     let hidden = || {
         let found = shared.stats.violations().into_iter();
         let mut hidden = found.filter(|v| v.0 == Violation::HiddenPlayer);

@@ -12,7 +12,7 @@ const EBONY_TIGER: u8 = 9;
 
 /// 한 무기만 쓰고 체력이 30% 아래면 물러나는 봇.
 fn hunter() -> Hunter {
-    let mut hunter = Hunter::new(SmallRng::seed_from_u64(1));
+    let mut hunter = Hunter::new(Pilgrim::new(false), SmallRng::seed_from_u64(1));
     (hunter.reckless, hunter.flee_below) = (false, 30);
     hunter.arms.swaps = false;
     hunter.errands = Errands::new(false);
@@ -153,4 +153,37 @@ async fn the_reckless_pick_on_the_strong_and_never_turn_back() {
     assert!(!hunter.homeward);
     let act = hunter.next_act(fake.scene());
     assert!(!matches!(act, None | Some(ClientMsg::UsePotion { .. })));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_veteran_goes_home_to_be_reborn_and_comes_back_with_first_gear() {
+    let mut fake = Fake::new(GLAIVE, 30, (102, 120));
+    // 21레벨부터 드는 언월도.
+    fake.items[0].item = 5;
+    fake.update();
+    let mut settled = hunter();
+    settled.next_dir(fake.scene());
+    assert!(!settled.homeward, "환생하지 않는 봇은 그대로 사냥한다");
+
+    let mut hunter = hunter();
+    hunter.pilgrim = Pilgrim::new(true);
+    while fake.walk(hunter.next_dir(fake.scene())) {}
+    assert!(in_town(fake.at) && hunter.homeward);
+    // 될 리 없는 것을 먼저, 그다음에 진짜로 청한다.
+    let mut wishes = std::iter::from_fn(|| hunter.next_act(fake.scene()));
+    let is_wish = |act: &ClientMsg| matches!(act, ClientMsg::Rebirth { .. });
+    assert!(wishes.by_ref().take(2).all(|act| is_wish(&act)));
+
+    (fake.level, fake.items[0].slot) = (1, slot::BAG);
+    fake.items.push(stack(2, GLAIVE, slot::MAIN));
+    fake.items.push(stack(3, 55, slot::BAG));
+    fake.greet(&[0; 9]);
+    hunter.reborn();
+    let act = hunter.next_act(fake.scene());
+    let robe = slot::ARMOR;
+    assert_eq!(act, Some(ClientMsg::Equip { uid: 3, slot: robe }));
+    fake.items[2].slot = robe;
+    fake.update();
+    assert_eq!(hunter.next_act(fake.scene()), None, "좋은 언월도는 남긴다");
+    assert!(fake.walk(hunter.next_dir(fake.scene())), "다시 나간다");
 }

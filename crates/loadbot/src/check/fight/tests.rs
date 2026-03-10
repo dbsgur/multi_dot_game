@@ -4,6 +4,8 @@ use protocol::status::{BURN, FREEZE, HASTE, STUN};
 use super::*;
 use crate::check::testing::*;
 
+mod ultimates;
+
 /// 나무 지팡이를 든 30레벨인 사람. 스킬 41은 화염구(화상), 44는 얼리기, 46부터는 전념 스킬.
 fn mage(id: u16) -> ServerMsg {
     with_weapon(id, 31)
@@ -62,9 +64,10 @@ fn a_fight_seen_from_start_to_end_has_no_findings() {
 fn combat_messages_come_in_a_fixed_order() {
     let mut s = Session::new();
     s.stream(2, &[enter(2), monster(9)]);
-    s.stream(3, &[hit(2, 9, 5, NORMAL, 92), skill_fx(2, 1)]);
+    let [plain, sweep] = [hit(2, 9, 5, NORMAL, 92), hit(2, 9, 5, SKILL, 85)];
+    s.stream(3, &[plain, skill_fx(2, 1), sweep]);
     let up = ServerMsg::LevelUp { id: 2, level: 2 };
-    s.stream(14, &[up, hit(2, 9, 5, NORMAL, 85)]);
+    s.stream(14, &[up, hit(2, 9, 5, NORMAL, 77)]);
     let list = ServerMsg::Inventory { items: Vec::new() };
     s.stream(15, &[list.clone(), list]);
     assert_eq!(s.kinds(), [Violation::CombatOrder; 3]);
@@ -97,8 +100,8 @@ fn combat_far_away_is_not_told() {
 fn others_use_the_skills_of_the_weapon_in_their_hand() {
     let cast = |who: ServerMsg, skill| {
         let mut s = Session::new();
-        s.stream(2, &[who]);
-        s.stream(3, &[skill_fx(2, skill)]);
+        s.stream(2, &[who, monster(9)]);
+        s.stream(3, &[skill_fx(2, skill), hit(2, 9, 5, SKILL, 92)]);
         s.kinds()
     };
     assert_eq!(cast(mage(2), 44), []);
@@ -110,8 +113,9 @@ fn others_use_the_skills_of_the_weapon_in_their_hand() {
         "10레벨부터"
     );
     assert_eq!(cast(monster(2), 1), [Violation::WrongSkill]);
-    assert_eq!(cast(mage(2), 73), [Violation::WrongSkill]);
-    assert_eq!(cast(mage(2), 82), [Violation::UnknownKind]);
+    assert_eq!(cast(mage(2), 79), [Violation::WrongSkill], "활의 필살기");
+    let unknown = [Violation::UnknownKind, Violation::BadHit];
+    assert_eq!(cast(mage(2), 82), unknown);
 }
 
 #[test]
@@ -127,7 +131,7 @@ fn others_keep_their_pace() {
     assert_eq!(s.kinds(), []);
     s.stream(25, &[hit(2, 9, 1, NORMAL, 92)]);
     s.stream(26, &[skill_fx(2, 22)]);
-    s.stream(30, &[skill_fx(2, 17)]);
+    s.stream(30, &[skill_fx(2, 17), hit(2, 9, 1, SKILL, 91)]);
     assert_eq!(s.kinds(), [Violation::TooSoon; 3]);
 }
 

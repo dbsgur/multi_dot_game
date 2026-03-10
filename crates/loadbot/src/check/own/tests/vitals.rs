@@ -166,7 +166,7 @@ fn leveled(weapon: u8, mp: u16, fallen: Option<u32>, left: u16) -> Vec<Violation
     let level = |level| {
         let mut truth = Truth::new(level);
         truth.items[0].item = weapon;
-        truth.hp = RULES.ability(level, &truth.items).unwrap().max_hp;
+        truth.hp = truth.ability().max_hp;
         truth
     };
     let (before, after) = (level(3), level(4));

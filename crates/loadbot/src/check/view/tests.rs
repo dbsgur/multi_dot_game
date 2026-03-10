@@ -1,4 +1,4 @@
-use protocol::hit_kind::NORMAL;
+use protocol::hit_kind::{NORMAL, SKILL};
 
 use super::*;
 use crate::check::testing::*;
@@ -44,6 +44,54 @@ fn a_late_step_may_catch_up_but_running_is_found() {
         s.stream(tick, &[move_to(2, x, 1, 3)]);
     }
     assert!(s.kinds().contains(&Violation::ImpossibleMove));
+}
+
+/// 늘 다음 걸음이 줄 서 있는 사람이 `ticks`틱 동안 서버의 규칙대로 `pace`ms마다 걸었다.
+/// `idle`이 참인 틱에는 걸음이 늦게 와 쉬었다가 나중에 몰아 걷는다. 걸은 칸 수도 돌려준다.
+fn stroll(told: u16, pace: i64, ticks: u32, idle: fn(u32) -> bool) -> (u32, Vec<Violation>) {
+    let mut s = Session::new();
+    s.stream(1, &[with_past(2, 1, 2, told)]);
+    let (mut ready_at, mut steps) = (0, 0);
+    for tick in 2..2 + ticks {
+        let now = i64::from(tick) * 100;
+        if now < ready_at || idle(tick) {
+            continue;
+        }
+        ready_at = ready_at.max(now - 300) + pace;
+        steps += 1;
+        s.stream(tick, &[move_to(2, 1 + (steps % 2) as u8, 1, 3)]);
+    }
+    (steps, s.kinds())
+}
+
+#[test]
+fn everyone_walks_at_the_speed_their_rebirths_gave_them() {
+    let never = |_| false;
+    for (pace, steps) in [(300, 200), (200, 300), (150, 400)] {
+        let (walked, found) = stroll(pace, pace.into(), 600, never);
+        assert!(
+            (steps..=steps + 3).contains(&walked),
+            "{pace}ms, {walked}칸"
+        );
+        assert_eq!(found, [], "{pace}ms");
+        // 걸음이 늦게 와서 몰아 걸어도 된다.
+        let late = |tick: u32| tick % 23 < 5 || tick % 7 == 0;
+        assert_eq!(stroll(pace, pace.into(), 600, late).1, [], "{pace}ms");
+        let (_, found) = stroll(pace, i64::from(pace) * 9 / 10, 600, never);
+        assert!(found.contains(&Violation::ImpossibleMove), "{pace}ms");
+    }
+}
+
+#[test]
+fn nobody_takes_two_steps_in_a_tick_however_quick() {
+    let mut s = Session::new();
+    s.stream(2, &[with_past(2, 1, 2, 150)]);
+    s.stream(9, &[move_to(2, 2, 1, 3)]);
+    s.stream(10, &[move_to(2, 3, 1, 3)]);
+    assert_eq!(s.kinds(), [], "늦은 걸음은 한 틱에 한 칸씩 온다");
+    s.stream(20, &[move_to(2, 4, 1, 3)]);
+    s.stream(21, &[move_to(2, 6, 1, 3)]);
+    assert_eq!(s.kinds(), [Violation::ImpossibleMove]);
 }
 
 #[test]
@@ -209,8 +257,9 @@ fn the_living_leap_only_with_a_dash() {
     // 5는 언월도의 한 바퀴 베기, 4는 뛰어들기.
     let leap = |skill| {
         let mut s = Session::new();
-        s.stream(2, &[at_level(2, 30)]);
-        s.stream(3, &[skill_fx(2, skill), teleport(2, (5, 1))]);
+        s.stream(2, &[at_level(2, 30), monster(9)]);
+        let struck = hit(2, 9, 5, SKILL, 92);
+        s.stream(3, &[skill_fx(2, skill), teleport(2, (5, 1)), struck]);
         s.stream(6, &[move_to(2, 6, 1, 3)]);
         s.kinds()
     };

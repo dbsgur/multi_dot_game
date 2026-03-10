@@ -1,0 +1,144 @@
+use protocol::hit_kind::{HEAL, NORMAL};
+use protocol::{ItemStack, slot};
+
+use super::*;
+use crate::check::testing::*;
+use crate::map::Pos;
+
+const PLAZA: Pos = (128, 128);
+/// 21레벨부터 드는 언월도.
+const HEAVY: u8 = 5;
+
+/// 마을에 선 30레벨인 사람. 두 번 환생했고 한 칸에 200ms가 걸린다.
+fn elder(id: u16, item: u8, hp: u8) -> ServerMsg {
+    let mut msg = with_past(id, 30, 2, 200);
+    if let ServerMsg::EnterPlayer {
+        x,
+        y,
+        weapon,
+        hp_pct,
+        ..
+    } = &mut msg
+    {
+        ((*x, *y), *weapon, *hp_pct) = (PLAZA, item, hp);
+    }
+    msg
+}
+
+fn reborn(id: u16, rebirths: u16, step_ms: u16) -> ServerMsg {
+    ServerMsg::Reborn {
+        id,
+        rebirths,
+        step_ms,
+    }
+}
+
+fn after(who: ServerMsg, msgs: &[ServerMsg]) -> Vec<Violation> {
+    let mut s = Session::new();
+    s.stream(2, &[who]);
+    s.stream(3, msgs);
+    s.kinds()
+}
+
+#[test]
+fn others_are_reborn_once_from_level_30_and_quicken_by_one_step_at_most() {
+    let good = |step_ms| after(elder(2, GLAIVE, 100), &[reborn(2, 3, step_ms)]);
+    assert_eq!(good(200), []);
+    assert_eq!(good(150), []);
+    let wrong = [Violation::BadRebirth];
+    assert_eq!(good(300), wrong, "느려짐");
+    assert_eq!(good(250), wrong, "없는 빠르기");
+    let elder = || elder(2, GLAIVE, 100);
+    assert_eq!(after(elder(), &[reborn(2, 4, 200)]), wrong);
+    assert_eq!(after(elder(), &[reborn(2, 2, 200)]), wrong);
+    let twice = [reborn(2, 3, 200), reborn(2, 4, 200)];
+    assert_eq!(after(elder(), &twice), wrong, "한 틱에 두 번");
+    let quick = after(with_past(2, 30, 0, 300), &[reborn(2, 1, 150)]);
+    assert_eq!(quick, wrong, "한 번에 두 단계, 게다가 마을 밖");
+
+    // 30레벨이 아니거나 마을 밖이거나 몬스터이거나 보이지 않는다.
+    let mut young = elder();
+    if let ServerMsg::EnterPlayer { level, .. } = &mut young {
+        *level = 29;
+    }
+    assert_eq!(after(young, &[reborn(2, 3, 200)]), wrong);
+    assert_eq!(after(with_past(2, 30, 2, 200), &[reborn(2, 3, 200)]), wrong);
+    assert_eq!(after(monster(2), &[reborn(2, 1, 300)]), wrong);
+    let unseen = after(elder(), &[reborn(3, 1, 300)]);
+    assert_eq!(unseen, [Violation::UnseenCombat]);
+}
+
+#[test]
+fn the_reborn_start_over_at_level_one() {
+    let mut s = Session::new();
+    s.stream(2, &[elder(2, GLAIVE, 100)]);
+    let up = |level| ServerMsg::LevelUp { id: 2, level };
+    s.stream(3, &[reborn(2, 3, 200)]);
+    s.stream(9, &[up(2)]);
+    assert_eq!(s.kinds(), []);
+    s.stream(10, &[reborn(2, 4, 200)]);
+    assert_eq!(s.kinds(), [Violation::BadRebirth], "2레벨");
+}
+
+#[test]
+fn the_reborn_hold_what_a_beginner_can_and_are_healed() {
+    let to = |item| ServerMsg::Weapon { id: 2, item };
+    let armed = |msgs: &[ServerMsg]| after(elder(2, HEAVY, 100), msgs);
+    assert_eq!(armed(&[reborn(2, 3, 200), to(GLAIVE)]), []);
+    assert_eq!(armed(&[reborn(2, 3, 200)]), [Violation::UnknownKind]);
+    let bronze = [reborn(2, 3, 200), to(3)];
+    assert_eq!(armed(&bronze), [Violation::UnknownKind], "11레벨 무기");
+
+    let healed = [reborn(2, 3, 200), hit(2, 2, 90, HEAL, 100)];
+    let hurt = || elder(2, GLAIVE, 50);
+    assert_eq!(after(hurt(), &healed), []);
+    assert_eq!(after(hurt(), &healed[..1]), [Violation::BadRebirth]);
+}
+
+#[test]
+fn a_rebirth_is_told_before_anything_else_in_its_tick() {
+    let told = |msgs: &[ServerMsg]| {
+        let mut s = Session::new();
+        s.stream(2, &[elder(2, HEAVY, 100), monster(9)]);
+        s.stream(3, msgs);
+        s.kinds()
+    };
+    let (reborn, hand) = (reborn(2, 3, 200), ServerMsg::Weapon { id: 2, item: 1 });
+    let blow = hit(ME, 9, 5, NORMAL, 92);
+    assert_eq!(told(&[reborn.clone(), hand.clone(), blow.clone()]), []);
+    let order = [Violation::CombatOrder];
+    assert_eq!(told(&[hand.clone(), reborn.clone()]), order);
+    assert_eq!(told(&[blow, reborn, hand]).first(), order.first());
+
+    // 은혜는 전념과 함께 장비 뒤, 내 값의 앞에 온다.
+    let boons = crate::rules::Boons::default().msg();
+    let focus = ServerMsg::Focus {
+        counts: vec![0; 9],
+        band: 0,
+    };
+    let list = ServerMsg::Inventory {
+        items: vec![ItemStack {
+            uid: 1,
+            item: 1,
+            plus: 0,
+            slot: slot::MAIN,
+        }],
+    };
+    assert_eq!(told(&[list.clone(), focus, boons.clone()]), []);
+    assert_eq!(told(&[boons, list]), order);
+}
+
+#[test]
+fn nobody_arrives_quicker_than_their_rebirths_allow() {
+    let arrive = |rebirths, step_ms| {
+        let mut s = Session::new();
+        s.stream(2, &[with_past(2, 1, rebirths, step_ms)]);
+        s.kinds()
+    };
+    assert_eq!(arrive(1, 200), []);
+    assert_eq!(arrive(9, 150), []);
+    let wrong = [Violation::BadBoons];
+    assert_eq!(arrive(0, 200), wrong);
+    assert_eq!(arrive(1, 150), wrong);
+    assert_eq!(arrive(9, 250), wrong);
+}

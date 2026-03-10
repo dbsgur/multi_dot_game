@@ -30,6 +30,50 @@ fn missing_people_and_stale_positions_are_found() {
 }
 
 #[test]
+fn a_place_just_left_in_a_crowd_may_be_empty_until_the_next_count() {
+    let crowd: Vec<_> = (100..200).map(|id| peer(id, (1, 1))).collect();
+    let mut s = Session::new();
+    s.stream(2, &(100..150).map(enter).collect::<Vec<_>>());
+    // 둘이 나갔고 아직 아무도 그 자리에 오지 않았다.
+    s.stream(50, &[leave(&[100]), leave(&[101])]);
+    s.stream(59, &[]);
+    s.audit(&crowd);
+    assert_eq!(s.kinds(), []);
+    // 목록을 다시 셌을 텐데도 비어 있으면 누군가가 보이지 않는 것이다.
+    s.stream(60, &[]);
+    s.audit(&crowd);
+    assert_eq!(s.kinds(), [Violation::HiddenPlayer]);
+
+    // 하나가 나갔는데 둘이 비었다.
+    let mut s = Session::new();
+    s.stream(2, &(100..149).map(enter).collect::<Vec<_>>());
+    s.stream(50, &[leave(&[100])]);
+    s.audit(&crowd);
+    assert_eq!(s.kinds(), [Violation::HiddenPlayer]);
+}
+
+#[test]
+fn the_fast_may_have_walked_farther_apart_before_the_news_comes() {
+    let hidden = |step_ms| {
+        let mut s = Session::new();
+        s.stream(50, &[]);
+        let far = Peer {
+            step_ms,
+            ..peer(3, (20, 1))
+        };
+        s.view.audit(
+            ((1, 1), step_ms),
+            [far].into_iter(),
+            &s.sightings,
+            &mut s.found,
+        );
+        s.kinds() == [Violation::HiddenPlayer]
+    };
+    assert!(hidden(300), "느리면 그대로 범위 안이다");
+    assert!(!hidden(150), "방금까지 범위 밖이었을 수 있다");
+}
+
+#[test]
 fn a_revival_heard_before_the_revived_is_fine() {
     // 둘 다 (2, 1)에 쓰러져 있다가 마을로 옮겨졌는데, 본인들은 아직 모른다.
     let truth = [peer(2, (2, 1)), peer(3, (2, 1))];
@@ -53,6 +97,8 @@ fn health_level_weapon_and_death_are_compared_with_the_truth() {
     let truth = |level, hp_pct, dead, since| Peer {
         vitals: Some(PeerVitals {
             level,
+            rebirths: 0,
+            speed: 0,
             hp_pct,
             weapon: GLAIVE,
             dead,
@@ -73,7 +119,13 @@ fn health_level_weapon_and_death_are_compared_with_the_truth() {
     let mut other_hand = truth(1, 100, false, 30);
     other_hand.vitals.as_mut().unwrap().weapon = 7;
     s.audit(&[other_hand]);
-    assert_eq!(s.kinds(), [Violation::WrongVitals; 4]);
+    let mut other_life = truth(1, 100, false, 30);
+    other_life.vitals.as_mut().unwrap().rebirths = 1;
+    s.audit(&[other_life]);
+    let mut other_pace = truth(1, 100, false, 30);
+    other_pace.vitals.as_mut().unwrap().speed = 1;
+    s.audit(&[other_pace]);
+    assert_eq!(s.kinds(), [Violation::WrongVitals; 6]);
 
     // 내가 먼저 소식을 들었을 수도 있다.
     let mut s = Session::new();
