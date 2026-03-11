@@ -1,5 +1,6 @@
 import { BAG, ITEMS } from '../game/data';
 import { bagOf, titleOf } from '../game/gear';
+import { josa } from '../game/josa';
 import { goldText } from '../game/trade';
 import type { ItemStack } from '../game/world';
 import type { ServerMsgOf } from '../net/protocol';
@@ -7,7 +8,6 @@ import { type Sheet, itemIcon } from '../render/sheet';
 import { gradeClass } from './bag-card';
 import { h } from './dom';
 import { drawIcon } from './icon';
-import { josa } from './josa';
 
 const SHOW_MS = 5000;
 /** 희귀는 자주 나오지 않으니 오래 보여 준다. */

@@ -1,0 +1,171 @@
+/* 환생 창과 무기걸이. 색과 글꼴은 `styles.css`에서 정한다. */
+
+.window.rebirth {
+  width: 352px;
+}
+
+/* 되돌릴 수 없는 것을 묻는 동안에는 스킬 칸의 설명이 그 위를 덮지 않는다. */
+.window.rebirth:has(.rebirth-parts) {
+  z-index: 3;
+}
+
+.boons {
+  display: grid;
+  gap: 4px;
+}
+
+.boon,
+.boon-weapon {
+  text-align: left;
+  background: var(--ink);
+  border: 2px solid var(--ink-soft);
+  cursor: pointer;
+}
+
+.boon {
+  display: grid;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  line-height: 16px;
+  word-break: keep-all;
+}
+
+.boon strong {
+  color: var(--gold-light);
+}
+
+.boon span {
+  color: var(--paper-dim);
+}
+
+.boon:hover,
+.boon-weapon:hover {
+  border-color: var(--paper-dim);
+}
+
+.boon[aria-pressed='true'],
+.boon-weapon[aria-pressed='true'] {
+  background: #3f3a2f;
+  border-color: var(--gold-light);
+}
+
+.boon:disabled,
+.boon-weapon:disabled {
+  color: var(--paper-dim);
+  border-color: var(--ink-soft);
+  cursor: default;
+}
+
+.boon:disabled strong {
+  color: var(--paper-dim);
+}
+
+.boon-weapon:disabled canvas {
+  opacity: 0.4;
+}
+
+.boon-weapons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.boon-weapon {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 6px;
+  padding: 2px 4px;
+  line-height: 16px;
+}
+
+.boon-weapon canvas {
+  grid-row: span 2;
+}
+
+.boon-skills {
+  display: grid;
+}
+
+/* 화면이 낮으면 고르는 것만 밀리고, 다음으로 가는 단추는 늘 보인다. */
+.rebirth .window-body {
+  padding-bottom: 0;
+  scroll-padding-bottom: 60px;
+}
+
+.rebirth-actions {
+  position: sticky;
+  bottom: 0;
+  margin: 0 -2px;
+  padding: 2px 2px 12px;
+  background: var(--ink);
+}
+
+.rebirth-parts {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  padding: 10px;
+  background: var(--ink);
+  border: 2px solid var(--ink-soft);
+}
+
+.rebirth-parts dt {
+  color: var(--paper-dim);
+}
+
+.rebirth-parts strong {
+  color: var(--gold-light);
+}
+
+/* 스킬 막대 위의 한 줄. 자리가 없는 너비에서는 그 위의 것들을 이만큼 올린다. */
+.hud:has(.weapon-rack:not([hidden])) {
+  --rack: 38px;
+}
+
+.weapon-rack {
+  display: flex;
+  gap: 4px;
+  align-self: flex-start;
+}
+
+.rack-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--ink);
+  border: 2px solid var(--ink-line);
+  cursor: pointer;
+}
+
+.rack-cell:hover {
+  border-color: var(--paper-dim);
+}
+
+.rack-cell.empty {
+  background: rgb(29 26 38 / 60%);
+  border-color: var(--ink-soft);
+}
+
+.rack-cell.held {
+  border-color: var(--gold-light);
+}
+
+/* 이 무기로 싸우면 이어 가던 전념이 끝난다. */
+.rack-risk {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 6px;
+  background: var(--ember);
+}
+
+@media (max-width: 800px) {
+  .weapon-rack {
+    margin-left: max(0px, 50% - 196px);
+  }
+}

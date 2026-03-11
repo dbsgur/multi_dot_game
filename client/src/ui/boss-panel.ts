@@ -1,12 +1,12 @@
 import { BOSS } from '../game/data';
 import { directionTo } from '../game/direction';
+import { josa } from '../game/josa';
 import { TICK_MS } from '../game/motion';
 import { distance } from '../game/targeting';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
 import { h, setText } from './dom';
 import { Gauge } from './gauge';
-import { josa } from './josa';
 import { StatusRow } from './status-row';
 
 export const BOSS_FELL = `${josa(BOSS.name, '을', '를')} 쓰러뜨렸습니다`;

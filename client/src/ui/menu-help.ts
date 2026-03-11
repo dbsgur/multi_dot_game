@@ -1,4 +1,4 @@
-import { FOCUS } from '../game/data';
+import { FOCUS, MAX_LEVEL } from '../game/data';
 import { h } from './dom';
 import { GameWindow } from './menu-window';
 
@@ -10,7 +10,8 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
       [['W', 'A', 'S', 'D'], '걷기. 방향키로도 됩니다'],
       [['Space'], '누르고 있으면 공격'],
       [['1', '~', '9'], '스킬'],
-      [['Q'], '손에 든 무기와 예비 무기 바꾸기'],
+      [['Q'], '다음 무기로 바꾸기'],
+      [['Shift', '1', '~', '9'], '무기걸이의 무기 들기(환생해서 무기 칸을 늘렸을 때)'],
       [['E', 'R'], '체력 물약, 마력 물약'],
       [['Tab'], '다음 몬스터 고르기. 눌러서 골라도 됩니다'],
       [['Esc'], '열린 창 닫기, 고른 대상 풀기'],
@@ -23,6 +24,7 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
       [['I'], '가방. B도 됩니다'],
       [['F'], '상점 주인, 대장장이와 이야기하기. 지도의 초록 점에 있습니다'],
       [['P'], '내 계정. 가입, 비밀번호, 차단'],
+      [['O'], `환생. ${MAX_LEVEL}레벨이 되면 할 수 있습니다`],
       [['H'], '도움말'],
       [['Shift', 'Tab'], '화면의 단추로 가기'],
     ],
@@ -38,7 +40,13 @@ const BANDS = Array.from({ length: bands }, (_, i) => {
 const FOCUS_HELP: readonly string[] = [
   `${BANDS}레벨을 한 종류 무기로만 싸우면 그 무기의 스킬이 하나 더 열리고 모두 ${Math.round(power_per_band * 100)}% 강해집니다.`,
   `${first_level}레벨 전에는 어떤 무기로 싸워도 됩니다.`,
+  '무기마다 전념을 여섯 번까지 이어 쌓습니다. 셋까지는 스킬이 하나씩 열리고, 여섯을 채우면 필살기(9번)가 열립니다.',
+  '환생해서 무기 칸을 늘리면 한 칸마다 한 종류를 더 함께 전념할 수 있습니다.',
 ];
+
+const REBIRTH_HELP =
+  `${MAX_LEVEL}레벨이 되면 마을에서 환생합니다. 1레벨로 돌아가는 대신, 무기 칸·스킬 재사용·공격력·이동 속도 가운데 하나를 영영 얻습니다. ` +
+  '전념과 장비와 골드는 남습니다. 못 채운 전념은 다음 삶에서 이어 채울 수 있습니다.';
 
 export class HelpWindow extends GameWindow {
   constructor(onClose: () => void) {
@@ -57,6 +65,8 @@ export class HelpWindow extends GameWindow {
       ]),
       h('h3', {}, '전념'),
       ...FOCUS_HELP.map((text) => h('p', {}, text)),
+      h('h3', {}, '환생'),
+      h('p', {}, REBIRTH_HELP),
     );
   }
 

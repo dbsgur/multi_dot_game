@@ -1,5 +1,6 @@
 import { BAG } from '../game/data';
 import { bagOf, itemOf } from '../game/gear';
+import { openSlots } from '../game/rebirth';
 import type { ItemStack } from '../game/world';
 import { Slot } from '../net/protocol';
 import { itemIcon } from '../render/sheet';
@@ -11,12 +12,12 @@ import type { MenuContext } from './menu-context';
 import { walkByArrows } from './menu-grid';
 import { GameWindow } from './menu-window';
 
-const WORN_SLOTS = [
-  [Slot.Main, '손'],
-  [Slot.Spare, '예비'],
-  [Slot.Armor, '갑옷'],
-  [Slot.Accessory, '장신구'],
-] as const;
+const SLOT_NAMES: Readonly<Record<number, string>> = {
+  [Slot.Main]: '손',
+  [Slot.Spare]: '예비',
+  [Slot.Armor]: '갑옷',
+  [Slot.Accessory]: '장신구',
+};
 
 /** 낀 것과 가방에 든 것을 보고 바꿔 끼운다. */
 export class BagWindow extends GameWindow {
@@ -43,10 +44,12 @@ export class BagWindow extends GameWindow {
 
   refresh(force = false): void {
     const { world, sheet } = this.context;
-    const { inventory, stats } = world;
+    const { inventory, stats, focus, boons } = world;
     if (!stats) return;
     const { level, atk, def, gold, hp_potion, mp_potion } = stats;
-    const state = JSON.stringify([inventory, level, atk, def, gold, hp_potion, mp_potion, world.focus.counts]);
+    const state = JSON.stringify([
+      inventory, level, atk, def, gold, hp_potion, mp_potion, focus.counts, boons,
+    ]);
     if (!force && state === this.drawn) return;
     this.drawn = state;
 
@@ -59,26 +62,35 @@ export class BagWindow extends GameWindow {
       button.onclick = () => this.pick(stack.uid);
       return button;
     };
+    const place = (at: number) => {
+      const name = SLOT_NAMES[at] ?? '추가';
+      const stack = world.worn(at);
+      return h(
+        'div',
+        {},
+        stack && itemOf(stack)
+          ? slot(stack)
+          : h('div', { className: 'gear empty', attrs: { 'aria-label': `${name} 칸 비었음` } }),
+        h('span', { className: 'dim', attrs: { 'aria-hidden': 'true' } }, name),
+      );
+    };
+    const numbers = h(
+      'dl',
+      { className: 'stats' },
+      h('dt', {}, '공격력'), h('dd', {}, String(atk)),
+      h('dt', {}, '방어력'), h('dd', {}, String(def)),
+    );
+    const arms = openSlots(boons).map(place);
+    const clothes = [Slot.Armor, Slot.Accessory].map(place);
+    // 무기 칸이 늘면 한 줄에 다 들어가지 않는다.
+    const rows =
+      boons.slots > 0
+        ? [h('div', { className: 'worn arms' }, ...arms), h('div', { className: 'worn' }, ...clothes, numbers)]
+        : [h('div', { className: 'worn' }, ...arms, ...clothes, numbers)];
     const worn = h(
       'div',
-      { className: 'worn', attrs: { role: 'group', 'aria-label': '낀 장비' } },
-      ...WORN_SLOTS.map(([place, name]) => {
-        const stack = world.worn(place);
-        return h(
-          'div',
-          {},
-          stack && itemOf(stack)
-            ? slot(stack)
-            : h('div', { className: 'gear empty', attrs: { 'aria-label': `${name} 칸 비었음` } }),
-          h('span', { className: 'dim', attrs: { 'aria-hidden': 'true' } }, name),
-        );
-      }),
-      h(
-        'dl',
-        { className: 'stats' },
-        h('dt', {}, '공격력'), h('dd', {}, String(atk)),
-        h('dt', {}, '방어력'), h('dd', {}, String(def)),
-      ),
+      { className: 'worn-rows', attrs: { role: 'group', 'aria-label': '낀 장비' } },
+      ...rows,
     );
     const grid = h(
       'div',

@@ -1,8 +1,9 @@
 import type { Combat } from '../game/combat';
-import { BOSS, isUnlocked, kindOf, skillsOf } from '../game/data';
+import { BOSS, isUltimate, isUnlocked, kindOf, skillsOf } from '../game/data';
 import { directionTo } from '../game/direction';
-import { type Focus, earnedText, focusOf } from '../game/focus';
+import { type Focus, earnedLines, focusOf } from '../game/focus';
 import type { WorldMap } from '../game/map';
+import { type Boons, boonText, pickedBetween } from '../game/rebirth';
 import { distance } from '../game/targeting';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
@@ -19,6 +20,7 @@ import { Notice } from './notice';
 import { SkillBar, type SkillBarActions } from './skill-bar';
 import { StatusPanel } from './status-panel';
 import { TargetPanel } from './target-panel';
+import { WeaponRack } from './weapon-rack';
 import { ZoneWatch } from './zone-watch';
 
 /** 전념 안내는 읽고 정할 시간이 있어야 한다. */
@@ -50,6 +52,7 @@ export class Hud {
   private readonly death = new DeathPanel();
   private readonly minimap: Minimap;
   private readonly skills: SkillBar;
+  private readonly rack: WeaponRack;
   private readonly element: HTMLElement;
 
   constructor({ root, map, sheet, chat, menu, actions }: HudOptions) {
@@ -60,6 +63,7 @@ export class Hud {
     this.minimap = new Minimap(map);
     this.minimap.element.append(this.bossClock.element);
     this.skills = new SkillBar(sheet, actions);
+    this.rack = new WeaponRack(sheet, actions.takeArm);
     this.element = h(
       'div',
       { className: 'hud' },
@@ -85,6 +89,7 @@ export class Hud {
           this.lowHp.element,
           this.notice.element,
         ),
+        this.rack.element,
         this.skills.element,
       ),
       this.death.element,
@@ -107,6 +112,7 @@ export class Hud {
     this.bossClock.update(world, now);
     this.minimap.update(world);
     this.skills.update(world, combat, now);
+    this.rack.update(world);
     this.zones.update(world, now);
     this.banner.update(now);
     this.guide.update(world);
@@ -119,16 +125,30 @@ export class Hud {
     if (!self || !stats) return;
     const kind = kindOf(self.weapon);
     const learned = skillsOf(kind).flatMap((skill, i) => {
+      // 필살기는 전념의 줄에서 알린다.
+      if (isUltimate(skill)) return [];
       const was = isUnlocked(skill, before.level, focusOf(before.focus, kind));
       const is = isUnlocked(skill, stats.level, focusOf(focus, kind));
       return is && !was ? [`${skill.name} (${i + 1}번)`] : [];
     });
-    const earned = earnedText(before.focus, focus);
+    const earned = earnedLines(before.focus, focus);
     this.banner.show(
-      learned.length > 0 || earned ? 'learned' : 'levelup',
+      learned.length + earned.length > 0 ? 'learned' : 'levelup',
       `레벨 ${stats.level}`,
       learned.length > 0 ? `새 스킬 ${learned.join(', ')}` : '체력과 마력이 모두 찼습니다.',
-      ...(earned ? [earned] : []),
+      ...earned,
+    );
+  }
+
+  /** `before`는 환생하기 전의 은혜. */
+  reborn({ self, boons }: World, before: Boons): void {
+    // 셀 수 있는 끝까지 고른 뒤에는 늘어난 것이 없다.
+    const picked = pickedBetween(before, boons);
+    this.banner.show(
+      'reborn',
+      `환생 ${self!.rebirths}번째`,
+      ...(picked ? [boonText(boons, picked.boon, picked.kind)] : []),
+      '가방의 장비는 레벨이 되면 다시 낄 수 있습니다.',
     );
   }
 

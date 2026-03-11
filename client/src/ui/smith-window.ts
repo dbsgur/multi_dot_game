@@ -1,4 +1,4 @@
-import { bagOf, itemOf, titleOf, upgradeOf } from '../game/gear';
+import { armsOf, bagOf, itemOf, masteryOf, titleOf, upgradeOf } from '../game/gear';
 import { goldText, whyShort } from '../game/trade';
 import type { ItemStack, Stats } from '../game/world';
 import { type ServerMsgOf, Slot } from '../net/protocol';
@@ -50,9 +50,9 @@ export class SmithWindow extends GameWindow {
   }
 
   refresh(force = false): void {
-    const { inventory, stats, focus } = this.context.world;
+    const { inventory, stats, focus, boons } = this.context.world;
     if (!stats || (this.strike && !force)) return;
-    const state = JSON.stringify([inventory, stats.level, stats.gold, focus.counts]);
+    const state = JSON.stringify([inventory, stats.level, stats.gold, focus.counts, boons]);
     if (!force && state === this.drawn) return;
     this.drawn = state;
     this.context.tooltip.hide();
@@ -93,10 +93,9 @@ export class SmithWindow extends GameWindow {
   /** 낀 것이 먼저, 그다음 가방 순서. */
   private candidates(): ItemStack[] {
     const { world } = this.context;
-    const worn = [Slot.Main, Slot.Spare, Slot.Armor, Slot.Accessory]
-      .map((slot) => world.worn(slot))
-      .filter((stack) => stack !== undefined);
-    return [...worn, ...bagOf(world.inventory)].filter((stack) => itemOf(stack));
+    const worn = [world.worn(Slot.Armor), world.worn(Slot.Accessory)].filter((stack) => stack !== undefined);
+    const { inventory } = world;
+    return [...armsOf(inventory), ...worn, ...bagOf(inventory)].filter((stack) => itemOf(stack));
   }
 
   private pick(uid: number): void {
@@ -109,7 +108,7 @@ export class SmithWindow extends GameWindow {
     const stack = this.candidates().find(({ uid }) => uid === this.picked);
     if (!stack) return h('div', { className: 'detail dim' }, '강화할 장비를 고르세요.');
     const item = itemOf(stack)!;
-    const upgrade = upgradeOf(stack, this.context.world.focus.counts);
+    const upgrade = upgradeOf(stack, masteryOf(this.context.world));
     const icon = h(
       'div',
       { className: 'anvil' },

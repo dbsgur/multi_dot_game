@@ -5,21 +5,25 @@ import {
   SHOP,
   SWAP_COOLDOWN_MS,
   type Weapon,
+  isUltimate,
   kindOf,
   powerOf,
   skillsOf,
   weaponOf,
 } from '../game/data';
-import { focusOf, focusState, kindsIn, lockText } from '../game/focus';
+import { NEXT_LIFE_TEXT, focusOf, focusState, kindsIn, lockText, strengthOf } from '../game/focus';
+import { nextArm } from '../game/gear';
 import type { Stats, World } from '../game/world';
 import { CooldownKey, Slot as GearSlot } from '../net/protocol';
 import { type Sheet, itemIcon, skillIcon, uiIcon } from '../render/sheet';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
-import { type CardText, SkillCard, factsOf, lockSentence, powerOfSkill } from './skill-card';
+import { type CardText, SkillCard, costText, factsOf, lockSentence, powerOfSkill } from './skill-card';
 import { Slot } from './slot';
 
 const SKILL_SLOTS = 9;
+/** 40픽셀 칸에 들어가게 줄인 말. 카드와 이름에는 다 적는다. */
+const NEXT_LIFE_SHORT = '환생 뒤에';
 
 export interface SkillBarActions {
   /** 공격 단추를 누르고 있는 동안. */
@@ -27,6 +31,8 @@ export interface SkillBarActions {
   /** `slot`은 숫자 키의 순서(0~8). */
   skill(slot: number): void;
   swap(): void;
+  /** 무기걸이의 `place`번째(0부터) 무기를 든다. */
+  takeArm(place: number): void;
   /** 0은 체력 물약, 1은 마력 물약. */
   drink(kind: 0 | 1): void;
 }
@@ -42,7 +48,8 @@ interface Described {
 export class SkillBar {
   readonly element: HTMLElement;
   private readonly attack: Slot;
-  private readonly spare: Slot;
+  /** 다음에 들 무기. */
+  private readonly next: Slot;
   private readonly skills: Slot[];
   private readonly potions: readonly [hp: Slot, mp: Slot];
   private readonly focusLine: HTMLElement;
@@ -53,11 +60,11 @@ export class SkillBar {
 
   constructor(sheet: Sheet, actions: SkillBarActions) {
     this.attack = new Slot(sheet, 'Space', 'Space');
-    this.spare = new Slot(sheet, 'Q', 'Q');
+    this.next = new Slot(sheet, 'Q', 'Q');
     this.skills = Array.from({ length: SKILL_SLOTS }, (_, i) => new Slot(sheet, `${i + 1}`, `${i + 1}`));
     this.potions = [new Slot(sheet, 'E', 'E'), new Slot(sheet, 'R', 'R')];
     holdable(this.attack.element, actions.holdAttack);
-    this.spare.element.onclick = () => actions.swap();
+    this.next.element.onclick = () => actions.swap();
     this.skills.forEach(({ element }, i) => (element.onclick = () => actions.skill(i)));
     this.potions.forEach(({ element }, kind) => (element.onclick = () => actions.drink(kind as 0 | 1)));
 
@@ -72,7 +79,7 @@ export class SkillBar {
       'section',
       { className: 'skill-bar', attrs: { 'aria-label': '무기, 스킬, 물약' } },
       this.focusLine,
-      group('arms', [this.spare, this.attack]),
+      group('arms', [this.next, this.attack]),
       group('skills', this.skills),
       group('potions', this.potions),
       this.card.element,
@@ -88,7 +95,7 @@ export class SkillBar {
   }
 
   update(world: World, combat: Combat, now: number): void {
-    const { self, stats, focus } = world;
+    const { self, stats, focus, boons } = world;
     if (!self || !stats) return;
     const kind = kindOf(self.weapon);
     const weapon = weaponOf(kind);
@@ -99,26 +106,31 @@ export class SkillBar {
       atk: stats.atk,
       focus: focusOf(focus, kind),
       weaponAtk: heldItem ? powerOf(heldItem, held.plus).atk : 0,
+      boon: boons.powers[kind - 1] ?? 0,
     };
     this.showAttack(weapon, world, combat, now);
-    this.showSpare(world, now);
+    this.showNext(world, now);
     skillsOf(kind).forEach((skill, i) => {
       const slot = this.skills[i]!;
       const lock = lockText(skill, focus, stats.level);
       const next = lock !== null && skill.unlock === `focus${goal?.slot}`;
-      const sentence = lock && lockSentence(skill, lock, next ? goal!.text : null);
+      const sentence = lock && lockSentence(skill, lock, next ? goal!.text : null, focus);
+      const cost = costText(skill);
       const poor = stats.mp < skill.mp;
       const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? ', 대상이 멀리 있음' : '';
       const { key, name, desc, mp } = skill;
       slot.show(
         {
           icon: skillIcon(key),
-          label: sentence ? `${name}, ${desc}, 잠김, ${sentence}` : `${name}, 마력 ${mp}${why}`,
+          label: sentence
+            ? `${name}, ${desc}, 잠김, ${sentence.replace('\n', ', ')}`
+            : `${name}, 마력 ${mp}${cost ? `, ${cost}` : ''}${why}`,
           corner: `${mp}`,
-          lock,
+          lock: lock === NEXT_LIFE_TEXT ? NEXT_LIFE_SHORT : lock,
           state: lock ? 'locked' : poor ? 'poor' : why ? 'far' : null,
           // 전념을 세기 전에는 어떤 무기로 싸워도 되므로 눈에 띄게 하지 않는다.
           next: next && stats.level >= FOCUS.first_level,
+          ultimate: lock === null && isUltimate(skill),
           cooldown: world.cooldowns.get(skill.id) ?? null,
           rest: lock ? null : combat.rest,
         },
@@ -130,7 +142,8 @@ export class SkillBar {
           key: `${i + 1}`,
           desc,
           power: lock ? [] : powerOfSkill(skill, caster),
-          facts: factsOf(skill),
+          facts: factsOf(skill, boons.cooldowns[kind - 1] ?? 0),
+          warning: cost,
           lock: sentence,
         },
         reach: skill.range || skill.size,
@@ -147,7 +160,7 @@ export class SkillBar {
     const count = focusOf(focus, weapon.id);
     const facts = [`사거리 ${weapon.range}칸`];
     if (count > 0) {
-      facts.push(`전념 ${count}, 스킬 ${Math.round(count * FOCUS.power_per_band * 100)}% 강해짐`);
+      facts.push(`전념 ${count}, 스킬 ${strengthOf(count)}% 강해짐`);
     }
     this.attack.show(
       {
@@ -168,19 +181,21 @@ export class SkillBar {
     });
   }
 
-  private showSpare(world: World, now: number): void {
-    const stack = world.worn(GearSlot.Spare);
+  private showNext(world: World, now: number): void {
+    const stack = nextArm(world.inventory);
     const item = stack && ITEMS.get(stack.item);
-    this.spare.show(
+    // 무기 칸이 둘뿐이면 다음 무기는 언제나 예비 무기다.
+    const which = world.boons.slots > 0 ? '다음' : '예비';
+    this.next.show(
       {
         icon: item ? itemIcon(item.key) : uiIcon('swap'),
-        label: item ? `무기 바꾸기, 예비 ${item.name}` : '예비 무기 없음',
+        label: item ? `무기 바꾸기, ${which} ${item.name}` : '예비 무기 없음',
         state: item ? null : 'locked',
         cooldown: world.cooldowns.get(CooldownKey.Swap) ?? null,
       },
       now,
     );
-    this.described.set(this.spare.element, {
+    this.described.set(this.next.element, {
       card: {
         title: item?.name ?? '예비 무기 없음',
         key: 'Q',

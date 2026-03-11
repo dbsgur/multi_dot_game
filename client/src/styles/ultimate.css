@@ -1,0 +1,18 @@
+/* 필살기: 열린 칸과 카드의 경고. */
+
+.slot.ultimate {
+  border-color: var(--gold);
+}
+
+.slot.ultimate:hover {
+  border-color: var(--gold-light);
+}
+
+.skill-card-warning {
+  color: #e8705c;
+}
+
+/* 필살기의 조건은 두 줄이다. */
+.skill-card-lock {
+  white-space: pre-line;
+}

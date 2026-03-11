@@ -1,0 +1,41 @@
+/* 스킬 칸을 가리키면 뜨는 설명. */
+
+.skill-card {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 1;
+  width: 250px;
+  padding: 8px 10px;
+  word-break: keep-all;
+  /* 안내나 알림 위에 겹쳐 떠도 읽을 수 있게 한다. */
+  background: rgb(29 26 38 / 97%);
+}
+
+.deck:has(.skill-card:not([hidden])) {
+  z-index: 2;
+}
+
+.skill-card-title {
+  display: flex;
+  justify-content: space-between;
+}
+
+.skill-card strong {
+  color: var(--gold-light);
+}
+
+.skill-card-facts {
+  color: var(--paper-dim);
+}
+
+.skill-card-power {
+  color: var(--gold-light);
+}
+
+.skill-card-power span {
+  white-space: nowrap;
+}
+
+.skill-card-lock {
+  color: var(--ember);
+}

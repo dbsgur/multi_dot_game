@@ -2,13 +2,15 @@ import { Account } from './account';
 import { Combat, type Order, Refusal } from './game/combat';
 import { kindOf, skillsOf, weaponOf } from './game/data';
 import { type FocusNews, FocusWatch } from './game/focus-watch';
+import { nextArm, rackOf } from './game/gear';
 import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
 import { bossPrize, raresIn } from './game/prize';
+import { openSlots } from './game/rebirth';
 import { World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
-import { Channel, RejectCode, type ServerFrame, type ServerMsgOf } from './net/protocol';
+import { Channel, RejectCode, type ServerFrame, type ServerMsgOf, Slot } from './net/protocol';
 import type { Dial } from './net/transport';
 import { REJECT_TEXT } from './reject-text';
 import type { Scene } from './render/scene';
@@ -27,6 +29,8 @@ const SHOWN_AT_ONCE: ReadonlySet<string> = new Set(['Stats', 'Cooldown', 'Weapon
 
 /** 누르고 있는데도 싸우지 않는 까닭. */
 const STOPPED_TEXT = '공격을 멈췄습니다. `Space`를 다시 누르면 싸웁니다';
+
+const EMPTY_ARM_TEXT = '빈 칸입니다. 가방에서 무기를 끼워 주세요.';
 
 /** 닿지 않아 쓰지 못했을 때 사거리를 보여 주는 시간. */
 const REACH_MS = 1200;
@@ -106,6 +110,7 @@ export class Game {
         holdAttack: (held) => (held ? this.pressAttack('button') : this.attackKey.release('button')),
         skill: (slot) => this.useSkill(slot),
         swap: () => this.swap(),
+        takeArm: (place) => this.takeArm(place),
         drink: (kind) => this.drink(kind),
       },
     });
@@ -129,6 +134,7 @@ export class Game {
 
   frame(now: number): void {
     const { world, combat } = this;
+    world.effects.view = this.scene.view;
     if (this.connection.kind) {
       this.walk(now);
       this.castQueued(now);
@@ -185,13 +191,22 @@ export class Game {
     if (order) this.carryOut(order, now, slot === null ? 0 : skillsOf(this.heldKind)[slot]!.range);
   }
 
-  private swap(): void {
+  /** `slot` 칸의 무기를 손에 든다. 고르지 않으면 다음 무기다. */
+  private swap(slot: number = nextArm(this.world.inventory)?.slot ?? Slot.Spare): void {
     if (!this.connection.kind) return;
     const now = performance.now();
-    const order = this.combat.swap(now);
+    const order = this.combat.swap(slot, now);
     if (!order) return;
-    if (order.type === 'Swap') this.tellFocus(this.focusWatch.beforeSwap(this.world), now);
+    if (order.type === 'Swap') this.tellFocus(this.focusWatch.beforeSwap(this.world, slot), now);
     this.carryOut(order, now);
+  }
+
+  /** 무기걸이의 `place`번째(0부터) 무기를 든다. 이미 들고 있거나 열리지 않은 자리면 아무 일도 없다. */
+  private takeArm(place: number): void {
+    const { inventory, boons } = this.world;
+    const arm = rackOf(inventory)[place];
+    if (arm && arm.slot !== Slot.Main) this.swap(arm.slot);
+    else if (!arm && place < openSlots(boons).length) this.hud.notice.show(EMPTY_ARM_TEXT, performance.now());
   }
 
   private drink(kind: 0 | 1): void {
@@ -234,7 +249,7 @@ export class Game {
 
   private receive(frame: ServerFrame): void {
     const now = performance.now();
-    const { self, stats, focus, boss } = this.world;
+    const { self, stats, focus, boss, boons } = this.world;
     this.world.apply(frame, now);
     for (const msg of frame.msgs) {
       this.combat.apply(msg, now);
@@ -253,6 +268,11 @@ export class Game {
     if (stats && this.world.stats!.level > stats.level) {
       this.hud.levelUp(this.world, { level: stats.level, focus });
     }
+    if (frame.msgs.some((msg) => msg.type === 'Reborn' && msg.id === self.id)) {
+      this.attackKey.clear();
+      this.combat.halt();
+      this.hud.reborn(this.world, boons);
+    }
     for (const { name } of raresIn(frame.msgs)) {
       this.hud.rareFound(name);
       this.world.effects.add('levelup', now, { owner: self });
@@ -260,13 +280,7 @@ export class Game {
     if (boss?.id === 0 && this.world.boss!.id !== 0) this.hud.bossAppeared(this.world);
     const died = frame.msgs.some((msg) => msg.type === 'Death' && msg.id === self.id);
     // 쓰러졌다는 칸은 3초면 사라지므로, 깨어난 뒤에도 남는 줄에 알린다.
-    if (died && this.isFightingBoss) this.hud.advise(COME_BACK_TEXT, now);
-  }
-
-  /** 나와 있는 보스에게 쌓은 점수가 있는지. */
-  private get isFightingBoss(): boolean {
-    const { boss, bossPoints } = this.world;
-    return boss !== null && boss.id !== 0 && bossPoints !== null && bossPoints.points > 0;
+    if (died && this.world.isFightingBoss) this.hud.advise(COME_BACK_TEXT, now);
   }
 
   private showReject(code: number, now: number): void {
@@ -360,7 +374,11 @@ export class Game {
   private act({ code, repeat, shiftKey }: KeyboardEvent): boolean {
     const digit = SKILL_CODE.exec(code);
     if (digit) {
-      if (!repeat) this.useSkill(Number(digit[1]) - 1);
+      const place = Number(digit[1]) - 1;
+      if (repeat) return true;
+      // 무기걸이가 없으면 Shift를 누른 채여도 스킬이다.
+      if (shiftKey && this.world.boons.slots > 0) this.takeArm(place);
+      else this.useSkill(place);
     } else if (code === 'Space') {
       if (!repeat) this.pressAttack(code);
     } else if (code === 'KeyQ') {

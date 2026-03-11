@@ -19,6 +19,7 @@ export const REJECT_TEXT: Readonly<Record<number, string>> = {
   [Refusal.PotionFull]: '물약을 더 가질 수 없습니다.',
   [Refusal.AlreadyFull]: '이미 가득 차 있습니다.',
   [Refusal.BlockLimit]: '차단은 100명까지 할 수 있습니다.',
+  [Refusal.MaxBoon]: '이 은혜는 더 고를 수 없습니다.',
   [Refusal.NoTarget]: '닿는 곳에 몬스터가 없습니다.',
   [Refusal.TargetFar]: '고른 몬스터가 멀리 있습니다. Esc를 누르면 선택을 풉니다.',
   [Refusal.AllyFar]: '고른 사람이 멀리 있습니다. Esc를 누르면 선택을 풉니다.',

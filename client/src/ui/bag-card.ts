@@ -1,17 +1,25 @@
 import { GRADES, type Item, weaponOf } from '../game/data';
-import { itemOf, percentText, rivalOf, statLines, titleOf, type StatLine } from '../game/gear';
+import {
+  type StatLine,
+  isExtraSlot,
+  itemOf,
+  masteryOf,
+  percentText,
+  rivalOf,
+  statLines,
+  titleOf,
+} from '../game/gear';
+import { josa } from '../game/josa';
 import { goldText } from '../game/trade';
 import type { ItemStack, World } from '../game/world';
 import { Slot } from '../net/protocol';
 import { type Sheet, itemIcon } from '../render/sheet';
 import { h } from './dom';
 import { drawIcon } from './icon';
-import { josa } from './josa';
 
 const ICON_ZOOM = 2;
 
-/** 지금 어디에 끼고 있는지. 가방에 있으면 빈 글자. */
-export const WORN_TEXT: Readonly<Record<number, string>> = {
+const WORN_TEXT: Readonly<Record<number, string>> = {
   [Slot.Main]: '들고 있음',
   [Slot.Spare]: '예비로 낌',
   [Slot.Armor]: '입고 있음',
@@ -24,6 +32,15 @@ const SLOT_BADGES: Readonly<Record<number, string>> = {
   [Slot.Armor]: '입음',
   [Slot.Accessory]: '낌',
 };
+
+/** 지금 어디에 끼고 있는지. 가방에 있으면 undefined. */
+export function wornText({ slot }: ItemStack): string | undefined {
+  return isExtraSlot(slot) ? '추가 칸에 낌' : WORN_TEXT[slot];
+}
+
+function badgeOf({ slot }: ItemStack): string | undefined {
+  return isExtraSlot(slot) ? '추가' : SLOT_BADGES[slot];
+}
 
 export function gradeClass({ grade }: Item): string {
   return `grade-${grade}`;
@@ -39,7 +56,7 @@ export function gearSlot(
   const item = itemOf(stack)!;
   const { selected = false, fresh = false, showWorn = false } = options;
   const tooHigh = isTooHigh(item, world);
-  const badge = showWorn ? SLOT_BADGES[stack.slot] : undefined;
+  const badge = showWorn ? badgeOf(stack) : undefined;
   return h(
     'button',
     {
@@ -69,7 +86,7 @@ function gearLabel(world: World, stack: ItemStack, fresh: boolean): string {
   return [
     titleOf(stack),
     ...(fresh ? ['새로 얻음'] : []),
-    ...(stack.slot === Slot.Bag ? [] : [WORN_TEXT[stack.slot]!]),
+    ...(stack.slot === Slot.Bag ? [] : [wornText(stack)!]),
     GRADES[item.grade]!,
     ...stats,
     ...(isTooHigh(item, world) ? [`${item.level}레벨부터`] : []),
@@ -92,7 +109,7 @@ export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElem
         'p',
         {},
         h('strong', { className: gradeClass(item) }, titleOf(stack)),
-        h('span', {}, [GRADES[item.grade]!, typeText(item), WORN_TEXT[stack.slot]].filter(Boolean).join(' · ')),
+        h('span', {}, [GRADES[item.grade]!, typeText(item), wornText(stack)].filter(Boolean).join(' · ')),
       ),
     ),
     h('dl', { className: 'stats' }, ...lines(world, stack).flatMap(statRow)),
@@ -123,7 +140,7 @@ export function isTooHigh({ level }: Item, { stats }: World): boolean {
 }
 
 function lines(world: World, stack: ItemStack): StatLine[] {
-  return statLines(world.inventory, stack, world.focus.counts);
+  return statLines(world.inventory, stack, masteryOf(world));
 }
 
 function statRow({ label, value, diff, unit }: StatLine): HTMLElement[] {

@@ -1,5 +1,6 @@
 import { SHOP, kindOf } from '../game/data';
-import { titleOf } from '../game/gear';
+import { isExtraSlot, titleOf } from '../game/gear';
+import { josa } from '../game/josa';
 import {
   type ShopEntry,
   goldText,
@@ -12,10 +13,9 @@ import type { ItemStack, Stats } from '../game/world';
 import { Slot } from '../net/protocol';
 import { itemIcon } from '../render/sheet';
 import { actionButtons, actionsFor } from './bag-actions';
-import { WORN_TEXT, gearCard, gradeClass, isTooHigh } from './bag-card';
+import { gearCard, gradeClass, isTooHigh, wornText } from './bag-card';
 import { h } from './dom';
 import { drawIcon } from './icon';
-import { josa } from './josa';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
 import { walkByArrows } from './menu-grid';
 import type { Tone } from './menu-window';
@@ -138,7 +138,7 @@ export class ShopBuy {
         {},
         h('span', { className: item ? gradeClass(item) : '' }, nameOf(entry)),
         h('span', { className: poor ? 'bad' : 'price' }, goldText(entry.price)),
-        ...(worn ? [h('span', { className: 'good' }, WORN_TEXT[worn.slot]!)] : []),
+        ...(worn ? [h('span', { className: 'good' }, wornText(worn)!)] : []),
         ...(locked ? [h('span', { className: 'dim' }, `${item.level}레벨부터`)] : []),
       ),
     );
@@ -181,7 +181,8 @@ export class ShopBuy {
         buttons.querySelector('button')!.dataset['next'] = '';
         box.append(buttons);
       } else {
-        const text = `${josa(titleOf(bought), '을', '를')} ${PUT_ON_TEXT[bought.slot]!}`;
+        const put = isExtraSlot(bought.slot) ? '추가 칸에 끼웠습니다.' : PUT_ON_TEXT[bought.slot]!;
+        const text = `${josa(titleOf(bought), '을', '를')} ${put}`;
         box.append(h('p', { className: 'good', attrs: { role: 'status' } }, text));
       }
       return box;

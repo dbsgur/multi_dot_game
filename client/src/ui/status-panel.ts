@@ -10,6 +10,7 @@ export class StatusPanel {
   readonly element: HTMLElement;
   private readonly name = h('strong');
   private readonly level = h('span');
+  private readonly rebirths = h('p', { className: 'dim', hidden: true });
   private readonly hp = new Gauge('hp', '체력');
   private readonly mp = new Gauge('mp', '마력');
   private readonly exp = new Gauge('exp', '경험치');
@@ -23,6 +24,7 @@ export class StatusPanel {
       'section',
       { className: 'me panel', attrs: { 'aria-label': '내 정보' } },
       h('p', {}, this.name, this.level),
+      this.rebirths,
       this.statuses.element,
       this.hp.element,
       this.mp.element,
@@ -34,13 +36,15 @@ export class StatusPanel {
   update({ self, stats }: World, rtt: number | null, now: number): void {
     if (!self) return;
     setText(this.name, self.name);
+    this.rebirths.hidden = self.rebirths === 0;
+    setText(this.rebirths, `환생 ${self.rebirths}번`);
     setText(this.ping, rtt === null ? '응답 대기' : `응답 ${rtt}ms`);
     this.statuses.update(self.statuses.active(now), now);
     if (!stats) return;
     setText(this.level, `${weaponOf(kindOf(self.weapon)).name} Lv.${stats.level}`);
     this.hp.set(stats.hp / stats.max_hp, `${stats.hp} / ${stats.max_hp}`);
     this.mp.set(stats.mp / stats.max_mp, `${stats.mp} / ${stats.max_mp}`);
-    if (stats.level >= MAX_LEVEL) this.exp.set(1, '최고 레벨');
+    if (stats.level >= MAX_LEVEL) this.exp.set(1, '최고 레벨, 환생 가능');
     else {
       const ratio = stats.exp / stats.exp_need;
       this.exp.set(ratio, `${(Math.floor(ratio * 1000) / 10).toFixed(1)}%`);

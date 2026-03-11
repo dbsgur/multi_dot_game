@@ -45,10 +45,10 @@ export class ShopWindow extends GameWindow {
   }
 
   refresh(force = false): void {
-    const { inventory, stats, focus } = this.context.world;
+    const { inventory, stats, focus, boons } = this.context.world;
     if (!stats) return;
     const { level, gold, hp_potion, mp_potion } = stats;
-    const state = JSON.stringify([inventory, level, gold, hp_potion, mp_potion, focus.counts]);
+    const state = JSON.stringify([inventory, level, gold, hp_potion, mp_potion, focus.counts, boons]);
     if (!force && state === this.drawn) return;
     this.drawn = state;
     this.buy.settle();

@@ -195,46 +195,6 @@
   color: var(--ember);
 }
 
-.skill-card {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  z-index: 1;
-  width: 250px;
-  padding: 8px 10px;
-  word-break: keep-all;
-  /* 안내나 알림 위에 겹쳐 떠도 읽을 수 있게 한다. */
-  background: rgb(29 26 38 / 97%);
-}
-
-.deck:has(.skill-card:not([hidden])) {
-  z-index: 2;
-}
-
-.skill-card-title {
-  display: flex;
-  justify-content: space-between;
-}
-
-.skill-card strong {
-  color: var(--gold-light);
-}
-
-.skill-card-facts {
-  color: var(--paper-dim);
-}
-
-.skill-card-power {
-  color: var(--gold-light);
-}
-
-.skill-card-power span {
-  white-space: nowrap;
-}
-
-.skill-card-lock {
-  color: var(--ember);
-}
-
 /* 위 가운데. 보스, 고른 몬스터, 치유할 사람 순서로 쌓인다. */
 .foes {
   top: 0;
@@ -290,8 +250,19 @@
 }
 
 .banner-victory strong,
-.banner-rare strong {
+.banner-rare strong,
+.banner-reborn strong {
   color: var(--gold-light);
+}
+
+/* 전념과 은혜의 줄은 길다. */
+.banner-learned,
+.banner-reborn {
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  white-space: pre-wrap;
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 /* 긴 글도 양옆의 칸을 가리지 않고 두세 줄에 들어가게 한다. 뒤의 바닥 표시는 비쳐 보여야 한다. */
@@ -403,7 +374,7 @@
 
   /* 오른쪽 아래에 뜨는 알림이 칸을 가리지 않게 위로 올리고, 안내는 왼쪽으로 비킨다. */
   .deck ~ .toasts {
-    bottom: 76px;
+    bottom: calc(76px + var(--rack, 0px));
   }
 
   .deck-notes {
@@ -444,7 +415,7 @@
   }
 
   .chat {
-    bottom: 116px;
+    bottom: calc(116px + var(--rack, 0px));
     width: min(380px, 100%);
   }
 
@@ -453,12 +424,12 @@
   }
 
   .deck ~ .toasts {
-    bottom: 124px;
+    bottom: calc(124px + var(--rack, 0px));
   }
 
   .deck-notes {
     position: absolute;
-    bottom: 260px;
+    bottom: calc(260px + var(--rack, 0px));
     align-self: center;
     align-items: center;
     width: max-content;
@@ -474,7 +445,7 @@
   .low-hp-line {
     position: fixed;
     left: 0;
-    bottom: 260px;
+    bottom: calc(260px + var(--rack, 0px));
   }
 }
 
@@ -484,7 +455,7 @@
   }
 
   .deck ~ .toasts {
-    bottom: 256px;
+    bottom: calc(256px + var(--rack, 0px));
   }
 
   .hud {

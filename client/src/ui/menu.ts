@@ -20,6 +20,7 @@ import { NameMenu } from './menu-name';
 import { NpcPrompt } from './menu-prompt';
 import { ReportWindow } from './menu-report';
 import type { GameWindow } from './menu-window';
+import { RebirthWindow } from './rebirth-window';
 import { ShopWindow } from './shop-window';
 import { SmithWindow } from './smith-window';
 import { Tooltip } from './tooltip';
@@ -50,7 +51,7 @@ interface MenuOptions {
   leave(notice: string | null, loginAs?: string): void;
 }
 
-/** 가방, 상점, 대장간, 계정처럼 게임 위에 뜨는 창들. 한 번에 하나만 열린다. */
+/** 가방, 상점, 대장간, 환생, 계정처럼 게임 위에 뜨는 창들. 한 번에 하나만 열린다. */
 export class Menu {
   readonly bar: MenuBar;
   /** 창과 알림. 게임 화면 위에 얹는다. */
@@ -78,6 +79,7 @@ export class Menu {
       bag: new BagWindow(context, this.fresh, closed),
       shop: new ShopWindow(context, closed),
       smith: new SmithWindow(context, closed),
+      rebirth: new RebirthWindow(context, () => account.guest, closed),
       help: new HelpWindow(closed),
       blocked: new BlockedWindow(
         world,
@@ -123,6 +125,7 @@ export class Menu {
       bag: () => this.toggle(this.windows.bag),
       account: () => this.toggle(this.windows.account),
       help: () => this.toggle(this.windows.help),
+      rebirth: () => this.toggle(this.windows.rebirth),
     });
     this.layers = [
       this.prompt.element,
@@ -135,10 +138,11 @@ export class Menu {
 
   /** 창을 여닫는 키면 true. */
   press(code: string): boolean {
-    const { bag, help, account } = this.windows;
+    const { bag, help, account, rebirth } = this.windows;
     if (code === 'KeyI' || code === 'KeyB') this.toggle(bag);
     else if (code === 'KeyH') this.toggle(help);
     else if (code === 'KeyP') this.toggle(account);
+    else if (code === 'KeyO') this.toggle(rebirth);
     else if (code === 'KeyF') this.talkNearby();
     else return false;
     return true;
@@ -166,7 +170,7 @@ export class Menu {
 
   receive(msg: ServerMsg, now: number): void {
     const { world, account } = this.options;
-    const { bag, shop, smith } = this.windows;
+    const { bag, shop, smith, rebirth } = this.windows;
     const me = world.self?.id;
     switch (msg.type) {
       case 'Welcome':
@@ -175,6 +179,15 @@ export class Menu {
         this.lock.answered();
         shop.rejected();
         smith.rejected();
+        rebirth.answered();
+        break;
+      case 'Reborn':
+        if (msg.id !== me) break;
+        rebirth.answered();
+        rebirth.close();
+        break;
+      case 'Death':
+        if (msg.id === me) rebirth.answered();
         break;
       case 'Inventory': {
         this.lock.answered();
@@ -212,8 +225,13 @@ export class Menu {
 
   /** 창에서 한 일이 거절됐으면 이유를 보이고 true. */
   rejected(code: number, reason: string): boolean {
-    const { bag, shop, smith } = this.windows;
+    const { bag, shop, smith, rebirth } = this.windows;
     const { current, lock } = this;
+    if (rebirth.waiting) {
+      const text = rebirth.rejected(code, reason);
+      if (current !== rebirth) this.options.notify(text);
+      return true;
+    }
     // 싸우다가도 나오는 이유라, 장비를 바꿔 달라고 하고 기다리던 중일 때만 장비의 것으로 본다.
     const stale = code === RejectCode.NotFound && lock.waiting;
     lock.answered();

@@ -21,6 +21,8 @@ export interface SlotView {
   state?: 'locked' | 'poor' | 'far' | null;
   /** 전념으로 다음에 열릴 칸. */
   next?: boolean;
+  /** 열린 필살기. */
+  ultimate?: boolean;
   cooldown?: Cooldown | null;
   /** 모든 공격이 함께 쉬는 짧은 시간. 숫자 없이 덮개만 내린다. */
   rest?: Cooldown | null;
@@ -58,13 +60,14 @@ export class Slot {
 
   show(view: SlotView, now: number): void {
     const { element } = this;
-    const { icon, label, corner = '', lock = null, state = null, next = false } = view;
+    const { icon, label, corner = '', lock = null, state = null, next = false, ultimate = false } = view;
     if (icon !== this.shownIcon) {
       this.shownIcon = icon;
       this.icon.replaceChildren(drawIcon(this.sheet, icon, ICON_ZOOM, 'pixel-icon'));
     }
     for (const name of ['locked', 'poor', 'far'] as const) element.classList.toggle(name, state === name);
     element.classList.toggle('next', next);
+    element.classList.toggle('ultimate', ultimate);
     setText(this.corner, state === 'locked' ? '' : corner);
     setText(this.lock, lock?.replace(LAST_WORD, '\n') ?? '');
 

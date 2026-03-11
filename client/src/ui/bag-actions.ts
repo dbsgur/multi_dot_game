@@ -1,4 +1,5 @@
-import { itemOf } from '../game/gear';
+import { itemOf, nextArm } from '../game/gear';
+import { openSlots } from '../game/rebirth';
 import type { ItemStack, World } from '../game/world';
 import { type ClientMsg, Slot } from '../net/protocol';
 import { isTooHigh } from './bag-card';
@@ -24,23 +25,25 @@ export function actionsFor(stack: ItemStack, world: World): Action[] {
     blocked: isTooHigh(item, world) ? '레벨이 모자랍니다.' : null,
   });
   const takeOff: Action = { label: '벗기', msg: { type: 'Unequip', uid }, blocked: null };
-  const swap: Action = {
-    label: '손의 무기와 바꾸기 (Q)', msg: { type: 'Swap', slot: Slot.Spare }, blocked: null,
-  };
+  const swap = (label: string, from: number): Action => ({
+    label, msg: { type: 'Swap', slot: from }, blocked: null,
+  });
+  const extra = world.boons.slots > 0;
   switch (slot) {
-    case Slot.Main:
-      return world.worn(Slot.Spare)
-        ? [{ ...swap, label: '예비 무기와 바꾸기 (Q)' }]
-        : [];
+    case Slot.Main: {
+      const next = nextArm(world.inventory);
+      return next ? [swap(extra ? '다음 무기로 바꾸기 (Q)' : '예비 무기와 바꾸기 (Q)', next.slot)] : [];
+    }
     case Slot.Spare:
-      return [swap, takeOff];
+      return [swap('손의 무기와 바꾸기 (Q)', slot), takeOff];
     case Slot.Bag:
       if (item.slot === 'weapon') {
-        return [equip('손에 들기', Slot.Main), equip('예비로 끼우기', Slot.Spare)];
+        const empty = openSlots(world.boons).find((place) => place !== Slot.Main && !world.worn(place));
+        return [equip('손에 들기', Slot.Main), equip('예비로 끼우기', empty ?? Slot.Spare)];
       }
       return [equip('끼우기', item.slot === 'armor' ? Slot.Armor : Slot.Accessory)];
     default:
-      return [takeOff];
+      return item.slot === 'weapon' ? [swap('손에 들기', slot), takeOff] : [takeOff];
   }
 }
 
