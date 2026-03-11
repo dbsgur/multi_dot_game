@@ -3,7 +3,7 @@ import type { ServerMsgOf } from '../net/protocol';
 import { Slot } from '../net/protocol';
 import { ITEMS } from './data';
 import { Guide } from './guide';
-import { TOWN, Weapon, holding, receive, spare, stats, weaponItem, worldWith } from './testing';
+import { TOWN, Weapon, boons, holding, receive, spare, stats, weaponItem, worldWith } from './testing';
 
 const { Katana, Bow } = Weapon;
 const GATE = { x: 152, y: 128 };
@@ -159,5 +159,71 @@ describe('첫 안내', () => {
     other.dismiss();
     other.update(world);
     expect(other.hint).toBeNull();
+  });
+
+  it('더 좋은 장비로 바꿔 끼우면 끝나고, 21레벨에 새 단계를 얻으면 다시 알린다', () => {
+    const world = worldWith(Katana);
+    const guide = new Guide();
+    const hintAt = (level: number, ...having: ReturnType<typeof stack>[]) => {
+      const items = having.map((one, i) => ({ uid: i + 1, ...one }));
+      receive(world, 2000, stats({ level }), { type: 'Inventory', items });
+      guide.update(world);
+      return guide.hint?.id ?? null;
+    };
+    const [bronze, leather] = [stack('katana_2a', Slot.Main), stack('leather_armor', Slot.Armor)];
+    const steel = stack('katana_2b', Slot.Bag);
+    expect(hintAt(12, bronze, leather, steel)).toBe('second_tier');
+    expect(hintAt(12, { ...steel, slot: Slot.Main }, leather)).toBeNull();
+    const frost = stack('katana_3a', Slot.Bag);
+    expect(hintAt(20, { ...steel, slot: Slot.Main }, leather, frost)).toBeNull();
+    expect(hintAt(21, { ...steel, slot: Slot.Main }, leather, frost)).toBe('second_tier');
+  });
+});
+
+describe('환생과 안내', () => {
+  it('30레벨이 되면 환생할 수 있다고 한 번 알리고, 환생한 적이 있으면 알리지 않는다', () => {
+    const worn = [stack('katana_3a', Slot.Main), stack('fur_armor', Slot.Armor)];
+    const items = worn.map((one, i) => ({ uid: i + 1, ...one }));
+    const world = worldWith(Katana, stats({ level: 29 }), { type: 'Inventory', items });
+    const guide = new Guide();
+    guide.update(world);
+    expect(guide.hint).toBeNull();
+    receive(world, 2000, stats({ level: 30 }));
+    guide.update(world);
+    expect(guide.hint).toEqual({
+      id: 'rebirth',
+      title: '환생',
+      text: '마을에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+    });
+    receive(world, 3000, boons({ slots: 1 }));
+    guide.update(world);
+    expect(guide.hint).toBeNull();
+  });
+
+  it('환생한 사람에게는 걷기, 싸우기, 다른 무기처럼 이미 아는 것을 알리지 않는다', () => {
+    const rich = stats({ gold: 500, hp_potion: 5 });
+    const world = worldWith(Katana, rich, boons({ slots: 1 }), holding(Katana, robe));
+    world.me.teleport(TOWN.x, TOWN.y);
+    const guide = new Guide();
+    guide.update(world);
+    expect(guide.hint).toBeNull();
+    const bow = { item: weaponItem(Bow), plus: 0, slot: Slot.Bag };
+    receive(world, 2000, holding(Katana, robe, bow));
+    guide.update(world);
+    expect(guide.hint).toBeNull();
+  });
+
+  it('첫 삶에서 끝났거나 닫은 옷 입기도 환생하면 다시 알린다', () => {
+    const cloth = stack('cotton_robe', Slot.Bag);
+    const world = worldWith(Katana, stats({ level: 9 }), holding(Katana, cloth));
+    const guide = new Guide();
+    guide.update(world);
+    expect(guide.hint?.id).toBe('wear_armor');
+    guide.dismiss();
+    guide.update(world);
+    expect(guide.hint).toBeNull();
+    receive(world, 2000, boons({ slots: 1 }), stats());
+    guide.update(world);
+    expect(guide.hint?.id).toBe('wear_armor');
   });
 });

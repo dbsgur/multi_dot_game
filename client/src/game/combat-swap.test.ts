@@ -4,7 +4,7 @@ import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
 import { bandOf } from './focus';
 import {
-  ME, Weapon, focus, holding, inkDrop, receive, spare, stats, weaponItem, welcome, worldWith,
+  ME, Weapon, boons, focus, holding, inkDrop, receive, spare, stats, weaponItem, welcome, worldWith,
 } from './testing';
 import type { World } from './world';
 
@@ -32,7 +32,7 @@ const armed = (now: number) =>
 beforeEach(() => {
   world = worldWith(Katana, inkDrop(FOE, 1), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
   combat = new Combat(world);
-  combat.swap(2000);
+  combat.swap(Slot.Spare, 2000);
 });
 
 describe('무기를 바꾸는 동안 누른 스킬', () => {
@@ -58,7 +58,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
       world = worldWith(Katana, inkDrop(FOE, 1), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
       combat = new Combat(world);
       hear(1900, ...before);
-      combat.swap(2000);
+      combat.swap(Slot.Spare, 2000);
       expect(combat.skill(slot, 2080)).toBeNull();
       armed(2200);
       return combat.flush(2210);
@@ -81,7 +81,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
     combat = new Combat(world);
     expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0));
     expect(combat.skill(1, 2200)).toBeNull();
-    expect(combat.swap(2300)).toEqual({ type: 'Swap', slot: Slot.Spare });
+    expect(combat.swap(Slot.Spare, 2300)).toEqual({ type: 'Swap', slot: Slot.Spare });
     expect(combat.flush(2700)).toBeNull();
     armed(2800);
     expect(combat.flush(2810)).toBeNull();
@@ -89,12 +89,27 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
 
   it('싸우면 전념이 끝나는 무기로 바꿀 때는 기억하지 않고 조용히 버린다', () => {
     hear(5000, focus(bandOf(Katana)));
-    combat.swap(5000);
+    combat.swap(Slot.Spare, 5000);
     expect(combat.skill(0, 5080)).toBeNull();
     armed(5200);
     expect(combat.flush(5210)).toBeNull();
     // 새 무기를 든 뒤에 누른 것은 유저가 정한 것이다.
     expect(combat.skill(0, 5300)).toEqual(cast(Bow, 0));
+  });
+
+  it('함께 이어 갈 자리가 남았으면 싸움을 멈추지 않고 누른 스킬도 기억한다', () => {
+    hear(5000, focus(bandOf(Katana)), boons({ slots: 1 }));
+    combat.swap(Slot.Spare, 5000);
+    expect(combat.skill(0, 5080)).toBeNull();
+    armed(5200);
+    expect(combat.flush(5210)).toEqual(cast(Bow, 0));
+  });
+
+  it('추가 칸의 무기로 바로 바꾸고, 빈 칸이면 보내지 않는다', () => {
+    const extra = { item: weaponItem(Glaive), plus: 0, slot: Slot.Extra };
+    hear(5000, boons({ slots: 2 }), holding(Katana, spare(Bow), extra));
+    expect(combat.swap(Slot.Extra, 5000)).toEqual({ type: 'Swap', slot: Slot.Extra });
+    expect(combat.swap(Slot.Extra + 1, 7000)).toEqual(refused(Refusal.NoSpare));
   });
 
   it('바꾸기가 거절되면 버리고, 다음 스킬은 들고 있는 무기로 바로 나간다', () => {
@@ -127,7 +142,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
     armed(2200);
     expect(combat.flush(2210)).toBeNull();
 
-    combat.swap(4000);
+    combat.swap(Slot.Spare, 4000);
     combat.skill(0, 4080);
     hear(4100, welcome(), stats({ mp: 99 }), holding(Katana), inkDrop(FOE, 1));
     expect(combat.flush(4110)).toBeNull();

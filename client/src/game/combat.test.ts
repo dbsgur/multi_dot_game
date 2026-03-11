@@ -405,14 +405,14 @@ describe('치유할 사람', () => {
 describe('무기 교체와 물약', () => {
   it('예비 무기가 있어야 바꾸고, 바꾼 뒤에는 잠시 기다린다', () => {
     enterAs(Katana);
-    expect(combat.swap(2000)).toEqual(refused(Refusal.NoSpare));
+    expect(combat.swap(Slot.Spare, 2000)).toEqual(refused(Refusal.NoSpare));
     receive(world, 2000, holding(Katana, spare(Bow)));
-    expect(combat.swap(2000)).toEqual({ type: 'Swap', slot: Slot.Spare });
+    expect(combat.swap(Slot.Spare, 2000)).toEqual({ type: 'Swap', slot: Slot.Spare });
     // 답을 기다리는 동안 두 번 누른 것은 보내지 않는다.
-    expect(combat.swap(2050)).toBeNull();
+    expect(combat.swap(Slot.Spare, 2050)).toBeNull();
     hear(2100, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 });
-    expect(combat.swap(3000)).toEqual(refused(Refusal.Cooldown));
-    expect(combat.swap(3600)).toEqual({ type: 'Swap', slot: Slot.Spare });
+    expect(combat.swap(Slot.Spare, 3000)).toEqual(refused(Refusal.Cooldown));
+    expect(combat.swap(Slot.Spare, 3600)).toEqual({ type: 'Swap', slot: Slot.Spare });
   });
 
   it('물약은 있고, 덜 찼고, 기다림이 끝났을 때만 마신다', () => {

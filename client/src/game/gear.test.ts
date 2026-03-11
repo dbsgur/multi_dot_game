@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Slot } from '../net/protocol';
 import {
+  type Mastery,
+  armsOf,
   bagOf,
   isBagFull,
+  isBetter,
   isPrecious,
+  nextArm,
+  rackOf,
   rivalOf,
   statLines,
   supportOf,
@@ -18,7 +23,9 @@ const weapon = (kind: number, tier = 1, grade = 0) => (kind - 1) * 6 + (tier - 1
 const [GLAIVE, KATANA, ORB, BEADS] = [1, 2, 8, 9] as const;
 const COTTON = 55;
 const RING = 62;
-const NO_FOCUS = Array<number>(9).fill(0);
+const [TWIN, BOW] = [3, 7] as const;
+const none = Array<number>(9).fill(0);
+const NO_FOCUS: Mastery = { focus: none, powers: none };
 
 let uid = 0;
 const stack = (item: number, slot: number = Slot.Bag, plus = 0): ItemStack => ({
@@ -49,6 +56,16 @@ describe('낀 것과 비교하기', () => {
     expect(rivalOf(items, stack(weapon(KATANA)))).toBe(main);
   });
 
+  it('추가 칸의 무기와도 비교하고, 같은 종류가 여럿이면 더 센 것과 비교한다', () => {
+    const weak = stack(weapon(ORB), Slot.Spare);
+    const strong = stack(weapon(ORB), Slot.Extra + 2, 5);
+    const items = [stack(weapon(GLAIVE), Slot.Main), weak, strong];
+    expect(rivalOf(items, stack(weapon(ORB, 1, 1)))).toBe(strong);
+    // 수정 오브(6)는 유리 오브(4)보다 세지만 +5(9)보다는 약하다.
+    expect(isBetter(items, stack(weapon(ORB, 1, 1)))).toBe(false);
+    expect(isBetter(items.slice(0, 2), stack(weapon(ORB, 1, 1)))).toBe(true);
+  });
+
   it('차이는 강화까지 더한 숫자로 센다', () => {
     const items = [stack(weapon(GLAIVE), Slot.Main, 3)];
     // 나무 언월도 +3은 4 + 3, 무쇠 언월도는 7.
@@ -71,13 +88,44 @@ describe('낀 것과 비교하기', () => {
   });
 });
 
+describe('낀 무기들의 차례', () => {
+  const X = Slot.Extra;
+  /** [칸, 무기의 종류]. 번호는 종류와 같아 바꿔 들어도 그대로다. */
+  const arms = (...pairs: [slot: number, kind: number][]): ItemStack[] =>
+    pairs.map(([slot, kind]) => ({ uid: kind, item: weapon(kind), plus: 0, slot }));
+  const kinds = (stacks: readonly ItemStack[]) => stacks.map(({ uid: kind }) => kind);
+
+  it('손, 예비, 추가 칸 차례이고 가방에 있는 것과 갑옷은 뺀다', () => {
+    const items = [...arms([X + 1, BOW], [Slot.Main, KATANA], [Slot.Bag, GLAIVE], [Slot.Spare, ORB]), stack(COTTON, Slot.Armor)];
+    expect(kinds(armsOf(items))).toEqual([KATANA, ORB, BOW]);
+  });
+
+  it('다음 무기는 예비 칸이 비었으면 가장 작은 추가 칸의 것이다', () => {
+    expect(nextArm(arms([Slot.Main, KATANA], [Slot.Spare, ORB], [X, TWIN]))?.slot).toBe(Slot.Spare);
+    expect(nextArm(arms([Slot.Main, KATANA], [X + 2, BOW], [X, TWIN]))?.slot).toBe(X);
+    expect(nextArm(arms([Slot.Main, KATANA], [Slot.Bag, ORB]))).toBeNull();
+  });
+
+  it('바꿔 들어 칸이 돌아가도 걸이의 자리는 그대로다', () => {
+    const four = arms([1, KATANA], [2, ORB], [X, TWIN], [X + 1, BOW]);
+    const swappedToSpare = arms([1, ORB], [2, TWIN], [X, BOW], [X + 1, KATANA]);
+    const swappedToExtra = arms([1, TWIN], [2, BOW], [X, KATANA], [X + 1, ORB]);
+    for (const items of [four, swappedToSpare, swappedToExtra]) {
+      expect(kinds(rackOf(items))).toEqual([KATANA, ORB, TWIN, BOW]);
+    }
+    const gap = arms([1, KATANA], [X, TWIN], [X + 2, BOW]);
+    const turned = arms([1, TWIN], [X, BOW], [X + 2, KATANA]);
+    expect(kinds(rackOf(turned))).toEqual(kinds(rackOf(gap)));
+  });
+});
+
 describe('오브와 염주의 첫 스킬', () => {
   it('전념과 공격력만큼 세진다', () => {
-    const focus = NO_FOCUS.with(ORB - 1, 3);
+    const mastery = { ...NO_FOCUS, focus: none.with(ORB - 1, 3) };
     const frost = ITEMS.get(weapon(ORB, 3))!;
     // 0.2 × (1 + 0.15 × 3 + 0.01 × 공격력)
     const percent = Math.round(200 * (1 + 0.45 + 0.01 * frost.atk)) / 10;
-    expect(supportOf(frost, 0, focus)).toEqual({ name: '고양', percent });
+    expect(supportOf(frost, 0, mastery)).toEqual({ name: '고양', percent });
     expect(supportOf(frost, 0, NO_FOCUS)!.percent).toBeLessThan(percent);
   });
 

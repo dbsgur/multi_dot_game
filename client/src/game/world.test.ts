@@ -4,7 +4,7 @@ import { CooldownKey, Dir, PlayerFlag, type ServerMsg, Slot } from '../net/proto
 import { bandOf } from './focus';
 import { MAP_SIZE, WorldMap, fnv1a } from './map';
 import { STEP_MS } from './motion';
-import { Weapon, focus, holding, spare, weaponItem, welcome } from './testing';
+import { Weapon, boons, focus, holding, spare, weaponItem, welcome } from './testing';
 import { World } from './world';
 import { ZONES, isDangerous, zoneIndexAt } from './zones';
 
@@ -51,6 +51,30 @@ describe('World', () => {
     expect(world.blocked).toEqual(['심술']);
     expect([...world.cooldowns]).toEqual([
       [9, { start: 1100, ms: 3000 }], [CooldownKey.Swap, { start: 1100, ms: 1500 }],
+    ]);
+  });
+
+  it('은혜를 받으면 내 걸음, 함께 전념할 수 있는 수, 환생한 횟수가 바뀌고 다시 접속하면 처음으로 돌아간다', () => {
+    const now = () => [world.me.stepMs, world.focus.most, world.self!.rebirths];
+    expect(now()).toEqual([300, 1, 0]);
+    world.apply({ tick: 101, msgs: [boons({ slots: 2, speed: 1 })] }, 1100);
+    expect(now()).toEqual([200, 3, 3]);
+    world.apply({ tick: 102, msgs: [focus(bandOf(Weapon.Bow))] }, 1200);
+    expect(now()).toEqual([200, 3, 3]);
+    world.apply({ tick: 103, msgs: [here] }, 1300);
+    expect(now()).toEqual([300, 1, 0]);
+  });
+
+  it('남이 환생하면 1레벨이 되고 횟수와 걸음이 바뀌며, 그 자리에 두 이펙트가 겹친다', () => {
+    world.apply({ tick: 101, msgs: [{ type: 'Reborn', id: 8, rebirths: 4, step_ms: 150 }] }, 1100);
+    const other = world.entities.get(8)!;
+    expect(other).toMatchObject({ level: 1, rebirths: 4 });
+    // 흔들림을 메울 여유까지 400ms면 다 간다. 300ms 걸음이면 아직 가는 중이다.
+    const moves = [{ id: 8, x: 131, y: 127, dir: Dir.Right }];
+    world.apply({ tick: 104, msgs: [{ type: 'Moves', moves }] }, 1400);
+    expect(other.motion.sample(1400 + 400).x).toBe(131);
+    expect(world.effects.list.map(({ kind, owner }) => [kind, owner])).toEqual([
+      ['levelup', other], ['revive', other],
     ]);
   });
 

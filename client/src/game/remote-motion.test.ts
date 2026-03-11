@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Dir } from '../net/protocol';
-import { RemoteMotion } from './remote-motion';
+import { RemoteMotion, walkingGait } from './remote-motion';
 import { TickClock } from './tick-clock';
 
 const STEP = 300;
 const EXACT = { stepMs: STEP, slackMs: 0 };
-const PLAYER = { stepMs: STEP, slackMs: 100 };
+const PLAYER = walkingGait(STEP);
 const at = (tick: number) => tick * 100;
 
 describe('RemoteMotion', () => {
@@ -66,15 +66,23 @@ describe('RemoteMotion', () => {
     expect(motion.sample(at(303) + 100).x).toBe(100);
   });
 
+  it('틱으로 나누어떨어지지 않는 걸음은 여유를 반 틱 더 둔다', () => {
+    expect([300, 200, 150].map(walkingGait)).toEqual([
+      { stepMs: 300, slackMs: 100 }, { stepMs: 200, slackMs: 100 }, { stepMs: 150, slackMs: 150 },
+    ]);
+  });
+
   describe('걷는 속도가 일정하다', () => {
     const JITTER = [0, 45, 10, 60, 5, 30, 55, 0, 20, 60];
     it.each([
-      ['도착 시각이 60ms까지 흔들릴 때', [3], JITTER],
-      ['서버가 걸음을 한 틱 늦게, 다음을 한 틱 빨리 처리할 때', [3, 4, 2, 3, 3, 4, 2, 4, 2], [0]],
-      ['둘이 겹칠 때', [4, 2, 3, 4, 2, 3, 3], JITTER],
-    ])('%s', (_, gaps, jitter) => {
+      ['도착 시각이 60ms까지 흔들릴 때', 300, [3], JITTER],
+      ['서버가 걸음을 한 틱 늦게, 다음을 한 틱 빨리 처리할 때', 300, [3, 4, 2, 3, 3, 4, 2, 4, 2], [0]],
+      ['둘이 겹칠 때', 300, [4, 2, 3, 4, 2, 3, 3], JITTER],
+      ['한 칸이 200ms일 때', 200, [2], JITTER],
+      ['한 칸이 150ms라 한 틱과 두 틱을 번갈아 올 때', 150, [1, 2], JITTER],
+    ])('%s', (_, stepMs, gaps, jitter) => {
       const clock = new TickClock();
-      const motion = new RemoteMotion(0, 0, 0, Dir.Right, PLAYER);
+      const motion = new RemoteMotion(0, 0, 0, Dir.Right, walkingGait(stepMs));
       let tick = 0;
       const arrivals = Array.from({ length: 40 }, (__, i) => {
         tick += gaps[i % gaps.length]!;
@@ -83,14 +91,15 @@ describe('RemoteMotion', () => {
       clock.observe(0, 5000);
       const speeds: number[] = [];
       let previous = 0;
-      for (let now = 5000; now < 5000 + at(115); now += 16) {
+      // 걸음이 모두 도착하기 전까지만 본다.
+      for (let now = 5000; now < 5000 + (40 * stepMs * 23) / 24; now += 16) {
         while (arrivals[0] && arrivals[0].now <= now) {
           const { tick: moved, x, now: arrived } = arrivals.shift()!;
           clock.observe(moved, arrived);
           motion.push(moved, x, 0, Dir.Right, clock.timeOf(moved), arrived);
         }
         const { x } = motion.sample(now);
-        if (now > 5000 + at(8)) speeds.push(((x - previous) / 16) * STEP);
+        if (now > 5000 + at(8)) speeds.push(((x - previous) / 16) * stepMs);
         previous = x;
       }
       expect(Math.min(...speeds)).toBeGreaterThan(0.7);

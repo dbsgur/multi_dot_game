@@ -34,8 +34,10 @@ describe('사기', () => {
 });
 
 describe('팔기', () => {
-  const picks = (items: ItemStack[]) => plainOnes(items).plain.map(({ item }) => item);
-  const left = (items: ItemStack[]) => plainOnes(items).better.map(({ item }) => item);
+  const picks = (items: ItemStack[], level = 30, reborn = false) =>
+    plainOnes(items, level, reborn).plain.map(({ item }) => item);
+  const left = (items: ItemStack[], level = 30, reborn = false) =>
+    plainOnes(items, level, reborn).kept.map(({ item }) => item);
   const worn = (item: number, slot: number, plus = 0): ItemStack => ({ uid: 90 + slot, item, plus, slot });
 
   it('일반 등급을 모두 골라도 강화한 것과 낀 것은 빠진다', () => {
@@ -63,6 +65,16 @@ describe('팔기', () => {
     expect(left([...bag([bronze]), worn(wood, Slot.Main, 9)])).toEqual([bronze]);
     expect(picks([...bag([bronze]), worn(wood, Slot.Main, 10)])).toEqual([bronze]);
     expect(left([...bag([cotton]), worn(wood, Slot.Main)])).toEqual([cotton]);
+  });
+
+  it('환생한 사람에게는 아직 못 끼는 장비를 부위와 종류에 상관없이 골라 주지 않는다', () => {
+    const [wood, bronze, bow, fur] = [7, 9, 39, 59];
+    const items = [...bag([bronze], [bow], [fur], [wood]), worn(wood, Slot.Main, 10), worn(57, Slot.Armor)];
+    expect(picks(items, 5, true)).toEqual([wood]);
+    expect(left(items, 5, true)).toEqual([bronze, bow, fur]);
+    // 레벨이 되면 지금까지와 같다.
+    expect(left(items, 11, true)).toEqual([fur]);
+    expect(picks(items, 5, false)).toEqual([bronze, bow, wood]);
   });
 
   it('값은 고른 것의 판매가를 더한 것이다', () => {

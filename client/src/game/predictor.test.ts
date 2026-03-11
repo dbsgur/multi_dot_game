@@ -32,6 +32,47 @@ describe('Predictor', () => {
     expect(me.pose(4000).x).toBeCloseTo(15);
   });
 
+  it.each([200, 150])('한 칸이 %ims여도 늦은 답에 뒤로 튀지 않고 그 속도로 걷는다', (stepMs) => {
+    me.stepMs = stepMs;
+    const answers: { seq: number; x: number; at: number }[] = [];
+    let [previous, sent] = [5, 0];
+    for (let now = 1000; now < 2800; now += 16) {
+      while (answers[0] && answers[0].at <= now) {
+        const { seq, x } = answers.shift()!;
+        me.ack(seq, x, 0, true, now);
+      }
+      const step = me.step(Dir.Right, now);
+      if (step) {
+        sent += 1;
+        answers.push({ seq: step.seq, x: me.x, at: now + 180 });
+      }
+      const { x } = me.pose(now);
+      expect(x).toBeGreaterThanOrEqual(previous);
+      previous = x;
+    }
+    expect(sent).toBe(Math.ceil(1800 / stepMs));
+  });
+
+  it('빠르게 걸을 때는 칸마다 발만 바꾸고 서 있는 그림을 끼우지 않는다', () => {
+    const frames = (stepMs: number) => {
+      me.spawn(5, 0, Dir.Down);
+      me.stepMs = stepMs;
+      const shown: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const start = 9000 + i * stepMs;
+        const { seq } = me.step(Dir.Right, start)!;
+        shown.push(me.pose(start + stepMs * 0.25).frame, me.pose(start + stepMs * 0.75).frame);
+        me.ack(seq, me.x, me.y, true, start + stepMs * 0.75);
+      }
+      return shown;
+    };
+    const [slow, fast] = [frames(200), frames(150)];
+    expect([slow[1], slow[3]]).toEqual([0, 0]);
+    expect(new Set([slow[0], slow[2]])).toEqual(new Set([1, 2]));
+    expect([fast[1], fast[3]]).toEqual([fast[0], fast[2]]);
+    expect(new Set(fast)).toEqual(new Set([1, 2]));
+  });
+
   it('답을 받지 못한 요청은 3개까지만 보낸다', () => {
     for (const now of [1000, 1300, 1600]) expect(me.step(Dir.Right, now)).not.toBeNull();
     expect(me.step(Dir.Right, 1900)).toBeNull();
