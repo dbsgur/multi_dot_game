@@ -2,6 +2,7 @@ import { crc32, deflateSync } from 'node:zlib';
 
 const INDEXED = 3;
 const RGB = 2;
+const RGBA = 6;
 
 function chunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
@@ -39,3 +40,5 @@ export const encodeIndexed = (width, height, pixels, rgba) =>
   ]);
 
 export const encodeRgb = (width, height, pixels) => encode(width, height, RGB, 3, pixels, []);
+
+export const encodeRgba = (width, height, pixels) => encode(width, height, RGBA, 4, pixels, []);

@@ -1,14 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { drawAuraPreview } from './aura-preview.mjs';
+import { drawAuras } from './aura.mjs';
 import { packAtlas } from './lib/atlas.mjs';
-import { encodeIndexed } from './lib/png.mjs';
+import { packStrip } from './lib/paint.mjs';
+import { encodeIndexed, encodeRgba } from './lib/png.mjs';
 import { RGBA } from './palette.mjs';
 import { drawPreview } from './preview.mjs';
 import { drawScene } from './scene.mjs';
 import { collectFrames } from './sprites/index.mjs';
 
 const MAX_ATLAS_BYTES = 400 * 1024;
+const AURA_COLUMNS = 12;
 const FACINGS = ['down', 'up', 'side'];
 const EFFECT_COUNTS = {
   slash: 4, hit: 3, fire: 5, ice: 4, heal: 4, guard: 3, slam: 4, slam_warning: 2, levelup: 4,
@@ -93,10 +97,24 @@ const png = encodeIndexed(atlas.width, atlas.height, atlas.pixels, RGBA);
 if (png.length > MAX_ATLAS_BYTES) throw new Error(`atlas.png가 ${png.length}바이트로 한도 ${MAX_ATLAS_BYTES}를 넘는다`);
 
 const publicDir = new URL('../public/art/', import.meta.url);
-mkdirSync(publicDir, { recursive: true });
+mkdirSync(new URL('aura/', publicDir), { recursive: true });
 writeFileSync(new URL('atlas.png', publicDir), png);
-writeFileSync(new URL('atlas.json', publicDir), `${JSON.stringify(json)}\n`);
+
+// 환생을 거듭한 사람을 만날 때만 쓰므로 한 장으로 묶지 않고 저마다 떼어 둔다. 놓는 법만 atlas.json에 함께 적는다.
+const auraFrames = drawAuras();
+const auras = {};
+let auraBytes = 0;
+for (const [name, paints] of auraFrames) {
+  const { pixels, width, height, ...layout } = packStrip(paints, AURA_COLUMNS);
+  const strip = encodeRgba(width, height, pixels);
+  writeFileSync(new URL(`aura/${name}.png`, publicDir), strip);
+  auras[name] = layout;
+  auraBytes += strip.length;
+}
+writeFileSync(new URL('atlas.json', publicDir), `${JSON.stringify({ ...json, auras })}\n`);
 writeFileSync(new URL('preview.png', import.meta.url), drawPreview(frames));
 writeFileSync(new URL('scene.png', import.meta.url), drawScene(frames));
+writeFileSync(new URL('auras.png', import.meta.url), drawAuraPreview(frames, auraFrames));
 
 console.log(`그림 ${frames.size}장, atlas.png ${atlas.width}×${atlas.height}, ${(png.length / 1024).toFixed(1)}KB`);
+console.log(`오라 ${auraFrames.size}가지, 모두 ${(auraBytes / 1024).toFixed(1)}KB`);

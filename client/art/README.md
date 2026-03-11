@@ -9,7 +9,9 @@ node client/art/build.mjs
 | 결과 | 내용 |
 |---|---|
 | `client/public/art/atlas.png`, `atlas.json` | 게임이 읽는 스프라이트 시트. 같은 코드면 항상 같은 파일이 나온다 |
+| `client/public/art/aura/*.png` | 환생을 거듭한 사람의 오라. 색과 크기마다 한 장이고 처음 필요할 때 따로 받는다 |
 | `client/art/preview.png` | 전체 그림을 4배로 늘리고 이름을 붙인 검토용 |
+| `client/art/auras.png` | 오라를 바닥마다 놓아 본 검토용 |
 | `client/art/scene.png` | 실제 화면처럼 배치해 본 검토용. 게임에는 쓰지 않는다 |
 
 `shared/data`의 타일, 몬스터, 아이템, 스킬, 무기, 지속 효과 중 그림이 없는 것이 있으면 오류로 끝난다.
@@ -177,6 +179,20 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 
 `status/<kind>`. 이름은 `skills.json`의 `effects[].kind`와 같다. 지속 시간이 없는 `heal`, `mana`, `lifesteal`은 없다.
 
+### 오라
+
+`public/art/aura/<이름>.png` 한 장에 그 오라의 장면이 왼쪽 위부터 차례로 들어 있다. 불꽃은 가장자리로 갈수록 진하고 안쪽 띠가 희게 빛나 색 하나를 곱해서는 나오지 않으므로 색마다 그린다.
+
+| 이름 | 장수 | |
+|---|---|---|
+| `gray`, `green`, `blue`, `violet`, `orange`, `red`, `gold` | 12 | 금색에만 별이 반짝이고 불티가 두 배다 |
+| `rainbow` | 60 | 불꽃은 12장마다, 색은 60장에 한 바퀴 돈다 |
+| `black_100` ~ `black_300` | 12 | 25씩 커지는 아홉. 늘리지 않고 크기마다 그려 도트의 크기가 같다 |
+
+- 한 장면은 90ms이고 마지막 장면은 처음으로 이어진다.
+- 한 장면의 크기(`w`, `h`), 한 줄의 수(`columns`), 장수(`frames`), 발의 자리(`footX`, `footY`)는 `atlas.json`의 `auras`에 있다. 발은 칸의 아래 가운데다.
+- 테두리는 그림으로 두지 않는다. 화면이 사람 그림의 윤곽을 따서 색을 입힌다. 비치는 점(구슬과 불씨의 빛)은 몸 안에 갇혔으면 몸으로 치고, 밖으로 새어 나왔으면 윤곽으로 치지 않는다.
+
 ### 그 밖
 
 - `ui/shadow` 16×8: 발밑 그림자. 기준점은 가운데이고 칸 아래 가운데에서 2픽셀 위에 놓는다.
@@ -185,9 +201,10 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 
 ## 고칠 때
 
-색은 `palette.mjs`에만 있다. 그림은 `sprites/`에 글자 그림이나 작은 그리기 함수로 들어 있고, `sprites/index.mjs`가 이름을 붙인다.
+색은 `palette.mjs`에만 있다(오라의 색만 `aura.mjs`에 있다). 그림은 `sprites/`에 글자 그림이나 작은 그리기 함수로 들어 있고, `sprites/index.mjs`가 이름을 붙인다.
 
 - 사람: `sprites/heroes/<무기>.mjs`. 얼굴과 몸 틀은 `sprites/bodies.mjs`에 있어 여기를 고치면 아홉 명이 같이 바뀐다.
 - 무기 아이콘은 `weapon-icons.mjs`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
 - 필살기는 아이콘이 `ultimate-icons.mjs`, 이펙트가 `ultimate-fx.mjs`.
+- 오라는 `aura.mjs`의 식으로 그린다. 이름이나 크기를 바꾸면 `src/game/aura.ts`의 단계와 맞춘다.
 - 이펙트의 장수를 바꾸면 `build.mjs`의 `EFFECT_COUNTS`도 바꾼다.
