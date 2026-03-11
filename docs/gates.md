@@ -70,6 +70,21 @@
 - 1시간 동안 틱 36,000번 중 99.972%가 30ms 안에 끝났고 빠진 틱은 없다. 서버 메모리는 3분 뒤부터 끝까지 65~67MB로 늘지 않았다. 10초 구간의 p99가 15~150ms로 튄 때가 열일곱 번 있는데 모두 280~1,450초 사이다. 같은 맥에서 게임을 빌드해 띄우고 브라우저 여러 개로 화면을 찍던 때와 겹쳐 그 영향으로 보인다. 그 뒤 36분은 모두 10ms 아래였다.
 - 보스를 쓰러뜨렸을 때 1,000명 중 999명이 보상을 받았다. 한 명은 점수가 5점이라 규칙대로 받지 못했다(6점부터).
 
+### 환생을 넣은 뒤 (2026-12-29)
+
+같은 맥, 같은 방법으로 60초씩. 봇은 아래 "다시 재는 법"의 SQL로 섞었고, 걸음 200·150ms와 환생, 은혜, 여러 무기의 전념, 필살기가 규칙대로인지도 검사한다. 모두 위반, 끊김, 이동 거절, 저장 실패 0.
+
+| 행동 | 틱 p50 / p99 | 틱 시작 지연 p99 | 이동 응답 p99 | 봇당 받은 양 | 저장 평균 / 최대 | 환생, 필살기 |
+|---|---|---|---|---|---|---|
+| hunt, 섞음 | 3.2 / 8.7ms | 9.8ms | 105ms | 초당 1.45KB | 3.5 / 30ms 이하 | 169번, 55번 |
+| town, 모두 30레벨 | 4.1 / 15.4ms | 9.8ms | 107ms | 초당 2.70KB | 3.7 / 30ms 이하 | 500번, 0번 |
+| walk, 모두 두 배 걸음 | 3.7 / 9.9ms | 9.7ms | 104ms | 초당 2.44KB | 3.5 / 50ms 이하 | |
+| crowd, 모두 두 배 걸음 | 4.2 / 12.5ms | 9.8ms | 106ms | 초당 3.33KB | 3.7 / 30ms 이하 | |
+| boss, 섞음(세 번) | 4.0 / 24.3ms, 3.4 / 17.0ms, 3.7 / 17.1ms | 9.8ms | 109~118ms | 초당 2.54~2.61KB | 3.6 / 50ms 이하 | 0번, 22~40번 |
+
+- 보스 앞에서는 틱의 99.67~100%가 30ms 안에 끝나 기준(99%)은 지키지만, p99가 앞의 표(8ms대)보다 크다. 같은 날 같은 맥에서 환생을 넣기 전의 서버를 다시 재도 14.3ms와 20.0ms라, 대부분은 함께 돌던 다른 앱 탓으로 보인다. 조용한 기계에서 다시 재 봐야 한다.
+- 처음 잰 판에서 봇이 위반 2번을 잡았다. 방어력을 깎는 효과가 끝나는 바로 그 틱에, 독의 비만 아직 깎인 방어력으로 때렸다. 한 틱 안에서 몬스터의 효과를 먼저 지우도록 고친 뒤에 위 표를 쟀다.
+
 ### 다시 재는 법
 
 개발용 DB가 봇 캐릭터로 차지 않게 DB를 따로 만들고, 끝나면 지운다.
@@ -84,21 +99,33 @@ docker compose exec db dropdb -U mdg mdg_load
 
 `--behavior`는 `walk`, `crowd`, `hunt`, `town`, `boss`. `boss`는 서버를 `BOSS_FIRST_SECONDS=20`으로 띄워야 바로 보스가 나온다. 봇이 마을에서 제단까지 걸어가는 데 50초쯤 걸리므로 2분 넘게 잰다(위 표는 제단 곁에서 시작시켰다).
 
-레벨과 장비, 골드를 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다. `town`은 골드가 있어야 사고팔므로 꼭 한다.
+레벨과 장비, 골드, 은혜, 전념을 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다. 셋 중 하나쯤은 30레벨이고, 절반은 환생한 적이 있다. 환생한 봇은 전념이 0~6으로 고르게 섞여, 여섯인 봇은 필살기를 쓴다.
 
 ```sql
 CREATE FUNCTION mix() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   kind int := ((NEW.items -> 0 ->> 1)::int - 1) / 6;
   tier int;
+  slots int := 0;
 BEGIN
-  NEW.level := 1 + floor(random() * 30);
+  NEW.level := CASE WHEN random() < 0.3 THEN 30 ELSE 1 + floor(random() * 30) END;
   tier := (NEW.level - 1) / 10;
   NEW.items := jsonb_build_array(
     jsonb_build_array(1, kind * 6 + 1 + tier * 2, 0, 1),
     jsonb_build_array(2, 55 + tier * 2, 0, 3));
-  NEW.next_uid := 3;
   NEW.focus := jsonb_set(NEW.focus, ARRAY[kind::text], to_jsonb(NEW.level / 10));
+  IF random() < 0.5 THEN
+    slots := floor(random() * 4);
+    NEW.focus := jsonb_set(NEW.focus, ARRAY[kind::text], to_jsonb(floor(random() * 7)::int));
+    NEW.boons := jsonb_build_array(slots, floor(random() * 3)::int, NEW.boons -> 2, NEW.boons -> 3);
+    NEW.boons := jsonb_set(NEW.boons, ARRAY['2', kind::text], to_jsonb(floor(random() * 5)::int));
+    NEW.boons := jsonb_set(NEW.boons, ARRAY['3', kind::text], to_jsonb(1 + floor(random() * 12)::int));
+    FOR i IN 1..slots LOOP
+      NEW.items := NEW.items || jsonb_build_array(
+        jsonb_build_array(2 + i, (kind + i) % 9 * 6 + 1 + tier * 2, 0, 4 + i));
+    END LOOP;
+  END IF;
+  NEW.next_uid := 3 + slots;
   NEW.gold := floor(random() * 3000);
   NEW.hp := 65535;
   NEW.mp := 65535;
@@ -106,6 +133,10 @@ BEGIN
 END $$;
 CREATE TRIGGER mix BEFORE INSERT ON characters FOR EACH ROW EXECUTE FUNCTION mix();
 ```
+
+- `town`은 골드가 있어야 사고팔므로 꼭 이렇게 한다. 환생까지 보려면 `NEW.level := 30;`으로 바꿔 모두 30레벨로 넣는다. 절반의 봇이 환생하고, 30레벨이 있었는데 환생이 한 번도 없으면 실패로 끝난다. 환생한 수는 결과에 나온다.
+- `walk`와 `crowd`를 가장 빠른 걸음으로 재려면 이동 은혜의 `floor(random() * 3)::int`를 `2`로, `random() < 0.5`를 `true`로 바꾼다. 모두 두 배로 걸어 이동 요청과 보내는 양이 가장 많다.
+- 환생과 필살기까지 보려면 섞은 `hunt`, 모두 30레벨인 `town`, 가장 빠른 `walk`와 `crowd`, 섞은 `boss`를 모두 잰다.
 
 ## 관문 2: 지인 20명, 1시간
 
