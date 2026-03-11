@@ -1,7 +1,7 @@
 import type { WebSocketRoute } from '@playwright/test';
 import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
 import { BOSS, ITEMS, MONSTERS, kindOf, powerOf, weaponOf } from '../../src/game/data';
-import { STEP_MS } from '../../src/game/motion';
+import { type Boons, boostedAtk, rebirthsOf, stepMsOf } from '../../src/game/rebirth';
 import type { ItemStack } from '../../src/game/world';
 import { PlayerFlag, type ServerMsg, Slot, StatusKind } from '../../src/net/protocol';
 
@@ -27,6 +27,7 @@ export interface Member {
   nextUid: number;
   /** `band`는 `Focus.band`와 같다. */
   focus: { counts: number[]; band: number };
+  boons: Boons;
   blocked: string[];
   admin: boolean;
   guest: boolean;
@@ -36,10 +37,13 @@ export interface Member {
   y: number;
   dir: number;
   steps: { seq: number; dir: number }[];
+  /** 다음 칸을 뗄 수 있는 시각(ms). 한 칸이 틱으로 나누어떨어지지 않을 수 있다. */
   readyAt: number;
   /** 다시 쓸 수 있는 틱. 열쇠는 `Cooldown.skill`과 같다. */
   cooldowns: Map<number, number>;
   statuses: Map<number, Lasting>;
+  /** 내리고 있는 독의 비. `power`는 쓴 순간에 정해진 힘. */
+  rain: { power: number; startedAt: number; endsAt: number } | null;
   /** 스스로 돌아다니는지. */
   wanders: boolean;
   outbox: ServerMsg[];
@@ -81,7 +85,8 @@ export function weaponKind(member: Member): number {
 
 /** 레벨, 무기, 장비로 정해지는 능력치. */
 export function fullOf(member: Member): { hp: number; mp: number; atk: number; def: number } {
-  const weapon = weaponOf(weaponKind(member));
+  const kind = weaponKind(member);
+  const weapon = weaponOf(kind);
   const total = { hp: 0, mp: 0, atk: 0, def: 0 };
   for (const key of ['hp', 'mp', 'atk', 'def'] as const) {
     const [base, perLevel] = weaponData.base[key] as [number, number];
@@ -91,7 +96,7 @@ export function fullOf(member: Member): { hp: number; mp: number; atk: number; d
       if (stack) total[key] += powerOf(ITEMS.get(stack.item)!, stack.plus)[key];
     }
   }
-  return total;
+  return { ...total, atk: boostedAtk(total.atk, member.boons.powers[kind - 1]!) };
 }
 
 export function needOf(level: number): number {
@@ -112,12 +117,16 @@ export function statsOf(member: Member): ServerMsg {
 }
 
 export function enterPlayer(member: Member): ServerMsg {
-  const { id, x, y, dir, level, name, hp, admin, revivesAt } = member;
+  const { id, x, y, dir, level, name, hp, admin, revivesAt, boons } = member;
   return {
     type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), name,
-    hp_pct: percentOf(hp, fullOf(member).hp), rebirths: 0, step_ms: STEP_MS,
+    hp_pct: percentOf(hp, fullOf(member).hp), rebirths: rebirthsOf(boons), step_ms: stepMsOf(boons),
     flags: (revivesAt === null ? 0 : PlayerFlag.Dead) | (admin ? PlayerFlag.Admin : 0),
   };
+}
+
+export function boonsOf({ boons }: Member): ServerMsg {
+  return { type: 'Boons', ...boons, cooldowns: [...boons.cooldowns], powers: [...boons.powers] };
 }
 
 export function enterMonster({ id, kind, x, y, hp, maxHp }: Foe): ServerMsg {

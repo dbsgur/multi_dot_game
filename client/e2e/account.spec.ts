@@ -285,13 +285,13 @@ test('도움말에 모든 키가 있다', async ({ browser, server }) => {
   await start(page, NAME);
   await page.keyboard.press('h');
   const help = page.getByRole('dialog', { name: '도움말' });
-  for (const key of ['Space', 'Q', 'E', 'R', 'Tab', 'Esc', 'Enter', 'I', 'F', 'P', 'H']) {
+  for (const key of ['Space', 'Q', 'E', 'R', 'Tab', 'Esc', 'Enter', 'I', 'F', 'P', 'O', 'H']) {
     await expect(help.getByText(key, { exact: true }).first()).toBeVisible();
   }
   await expect(help).toContainText(
     '5~10, 10~20, 20~30레벨을 한 종류 무기로만 싸우면 그 무기의 스킬이 하나 더 열리고 모두 15% 강해집니다.',
   );
+  // 아래의 설명은 밀어서 읽더라도 키는 열자마자 모두 보인다.
   await page.setViewportSize({ width: 1024, height: 640 });
-  const body = help.locator('.window-body');
-  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  for (const keys of await help.locator('.keys').all()) await expect(keys).toBeInViewport({ ratio: 1 });
 });

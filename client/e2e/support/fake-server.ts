@@ -1,6 +1,7 @@
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { BOSS, WEAPONS } from '../../src/game/data';
 import { DELTA } from '../../src/game/motion';
+import { type Boons, NO_BOONS, stepMsOf } from '../../src/game/rebirth';
 import {
   BossState,
   Channel,
@@ -16,10 +17,12 @@ import {
 import { type Account, FakeApi } from './fake-api';
 import { addItem, handleBag, sendBag } from './fake-bag';
 import { REST, advance, afflict, attack, cast } from './fake-battle';
+import { rebirth } from './fake-rebirth';
 import {
   type Foe,
   type Member,
   type Room,
+  boonsOf,
   enterMonster,
   enterPlayer,
   fullOf,
@@ -29,12 +32,17 @@ import {
 import { map } from './walker';
 
 const TICK_MS = 100;
+/** 늦게 온 걸음을 이만큼까지 몰아서 걷게 해 준다. */
+const STEP_GRACE_MS = 300;
 const TOWN = { x: 128, y: 128 };
 
 /** 접속한 사람에게 바로 줄 수 있는 것. */
 type Change = Partial<
   Pick<Member, 'level' | 'exp' | 'hp' | 'mp' | 'gold' | 'hpPotion' | 'mpPotion' | 'focus' | 'admin'>
->;
+> & {
+  /** 적지 않은 은혜는 없는 것이 된다. */
+  boons?: Partial<Boons>;
+};
 
 /**
  * 화면만 시험할 때 쓰는 가짜 서버. 모두가 서로를 보고, 걷기, 대화, 싸움, 가방을 흉내 낸다.
@@ -124,11 +132,13 @@ export class FakeServer implements Room {
   }
 
   /** 접속한 사람의 상태를 바로 바꾼다. 레벨을 바꾸고 체력을 주지 않으면 가득 채운다. */
-  setMember(name: string, change: Change): void {
+  setMember(name: string, { boons, ...change }: Change): void {
     const member = this.named(name);
     Object.assign(member, change);
+    if (boons) member.boons = { ...NO_BOONS, ...boons };
     if (change.level !== undefined) Object.assign(member, { ...vitals(member), ...change });
     if (change.focus) member.outbox.push({ type: 'Focus', ...member.focus });
+    if (boons) member.outbox.push(boonsOf(member));
     member.outbox.push(statsOf(member));
   }
 
@@ -256,7 +266,11 @@ export class FakeServer implements Room {
       statsOf(member),
     );
     sendBag(member);
-    member.outbox.push({ type: 'Focus', ...focus }, { type: 'Blocked', names: blocked });
+    member.outbox.push(
+      { type: 'Focus', ...focus },
+      boonsOf(member),
+      { type: 'Blocked', names: blocked },
+    );
     for (const [skill, until] of member.cooldowns) {
       if (until > this.tick && skill !== REST) {
         member.outbox.push({ type: 'Cooldown', skill, ms: (until - this.tick) * TICK_MS });
@@ -298,7 +312,8 @@ export class FakeServer implements Room {
     } else if (msg.type === 'Step') {
       if (revivesAt === null) member.steps.push(msg);
       else member.outbox.push({ type: 'StepAck', seq: msg.seq, x, y, ok: false });
-    } else if (revivesAt !== null || msg.type === 'Hello' || msg.type === 'Rebirth') return;
+    } else if (revivesAt !== null || msg.type === 'Hello') return;
+    else if (msg.type === 'Rebirth') rebirth(this, member, msg);
     else if (msg.type === 'Attack') attack(this, member, msg.target);
     else if (msg.type === 'Skill') cast(this, member, msg.skill, msg.target);
     else handleBag(this, member, msg);
@@ -355,7 +370,8 @@ export class FakeServer implements Room {
         const turn = Math.random() < 0.2;
         member.steps.push({ seq: 0, dir: turn ? Math.floor(Math.random() * 4) : member.dir });
       }
-      if (this.tick < member.readyAt) continue;
+      const now = this.tick * TICK_MS;
+      if (now < member.readyAt) continue;
       const step = member.steps.shift();
       if (!step) continue;
       member.dir = step.dir;
@@ -364,7 +380,7 @@ export class FakeServer implements Room {
       if (ok) {
         member.x += dx;
         member.y += dy;
-        member.readyAt = this.tick + 3;
+        member.readyAt = Math.max(member.readyAt, now - STEP_GRACE_MS) + stepMsOf(member.boons);
       } else if (member.wanders) member.dir = Math.floor(Math.random() * 4);
       member.outbox.push({ type: 'StepAck', seq: step.seq, x: member.x, y: member.y, ok });
       moved.push(member);
@@ -381,13 +397,14 @@ function waiting(seconds: number): ServerMsg {
 }
 
 /** 고른 종류의 1단계 일반 무기를 들고 체력 물약 5개를 가진 새 캐릭터. */
-function create(name: string, weapon: number, change: Change = {}): Member {
+function create(name: string, weapon: number, { boons, ...change }: Change = {}): Member {
   const member: Member = {
     id: 0, name, level: 1, exp: 0, hp: 0, mp: 0, gold: 0, hpPotion: 5, mpPotion: 0,
     items: [{ uid: 1, item: (weapon - 1) * 6 + 1, plus: 0, slot: Slot.Main }], nextUid: 2,
     focus: { counts: Array<number>(WEAPONS.length).fill(0), band: FocusBand.None },
+    boons: { ...NO_BOONS, ...boons },
     blocked: [], admin: false, guest: true, revivesAt: null, ...TOWN, dir: 0, steps: [], readyAt: 0,
-    cooldowns: new Map(), statuses: new Map(), wanders: false, outbox: [], socket: null,
+    cooldowns: new Map(), statuses: new Map(), rain: null, wanders: false, outbox: [], socket: null,
     ...change,
   };
   return Object.assign(member, vitals(member), change);

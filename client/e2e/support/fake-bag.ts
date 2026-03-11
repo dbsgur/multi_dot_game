@@ -1,5 +1,7 @@
 import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
 import { BAG, ITEMS, SHOP } from '../../src/game/data';
+import { armsOf } from '../../src/game/gear';
+import { bagCount, openSlots } from '../../src/game/rebirth';
 import type { ItemStack } from '../../src/game/world';
 import { isInTown } from '../../src/game/zones';
 import { type ClientMsg, CooldownKey, HitKind, RejectCode, Slot } from '../../src/net/protocol';
@@ -44,7 +46,7 @@ export function addItem(member: Member, item: number, plus = 0, slot: number = S
 }
 
 function run(room: Room, member: Member, msg: BagMsg): number | null {
-  if (msg.type === 'Swap') return swap(room, member);
+  if (msg.type === 'Swap') return swap(room, member, msg.slot);
   if (msg.type === 'UsePotion') return drink(room, member, msg.kind);
   if (msg.type === 'Buy') return buy(member, msg.entry, msg.count);
   const stack = member.items.find(({ uid }) => uid === msg.uid);
@@ -52,7 +54,7 @@ function run(room: Room, member: Member, msg: BagMsg): number | null {
   if (msg.type === 'Equip') return equip(member, stack, msg.slot);
   if (msg.type === 'Unequip') {
     if (stack.slot === Slot.Main) return RejectCode.NotFound;
-    if (bagCount(member) >= BAG.size) return RejectCode.InventoryFull;
+    if (bagCount(member.items) >= BAG.size) return RejectCode.InventoryFull;
     stack.slot = Slot.Bag;
     return null;
   }
@@ -67,13 +69,14 @@ function run(room: Room, member: Member, msg: BagMsg): number | null {
   return enhance(member, stack, item.tier);
 }
 
-function swap(room: Room, member: Member): number | null {
+/** `slot`의 무기가 손에 오도록 낀 무기들을 차례를 지켜 돌린다. */
+function swap(room: Room, member: Member, slot: number): number | null {
   if (room.tick < (member.cooldowns.get(CooldownKey.Swap) ?? 0)) return RejectCode.Cooldown;
-  const main = heldBy(member, Slot.Main)!;
-  const spare = heldBy(member, Slot.Spare);
-  if (!spare) return RejectCode.NoSpare;
-  main.slot = Slot.Spare;
-  spare.slot = Slot.Main;
+  const arms = armsOf(member.items);
+  const places = arms.map((arm) => arm.slot);
+  const turn = places.indexOf(slot);
+  if (turn < 1) return RejectCode.NoSpare;
+  arms.forEach((arm, i) => (arm.slot = places[(i - turn + arms.length) % arms.length]!));
   startCooldown(room, member, CooldownKey.Swap, weaponData.swap_cooldown_ms);
   return null;
 }
@@ -83,7 +86,7 @@ function equip(member: Member, stack: ItemStack, slot: number): number | null {
   if (item.level > member.level) return RejectCode.LevelTooLow;
   const fits =
     item.slot === 'weapon'
-      ? slot === Slot.Main || slot === Slot.Spare
+      ? openSlots(member.boons).includes(slot)
       : slot === (item.slot === 'armor' ? Slot.Armor : Slot.Accessory);
   if (!fits) return RejectCode.NotFound;
   const worn = heldBy(member, slot);
@@ -98,7 +101,7 @@ function buy(member: Member, id: number, count: number): number | null {
   if (!isInTown(member.x, member.y)) return RejectCode.OutOfRange;
   if (member.gold < entry.price * count) return RejectCode.NotEnoughGold;
   if (entry.item !== undefined) {
-    if (bagCount(member) + count > BAG.size) return RejectCode.InventoryFull;
+    if (bagCount(member.items) + count > BAG.size) return RejectCode.InventoryFull;
     for (let i = 0; i < count; i++) addItem(member, entry.item);
   } else {
     const key = entry.type === 'hp_potion' ? 'hpPotion' : 'mpPotion';
@@ -143,8 +146,4 @@ function drink(room: Room, member: Member, kind: number): number | null {
 function startCooldown(room: Room, member: Member, key: number, ms: number): void {
   member.cooldowns.set(key, room.tick + ms / TICK_MS);
   member.outbox.push({ type: 'Cooldown', skill: key, ms });
-}
-
-function bagCount({ items }: Member): number {
-  return items.filter(({ slot }) => slot === Slot.Bag).length;
 }

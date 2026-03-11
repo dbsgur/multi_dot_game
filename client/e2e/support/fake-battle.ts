@@ -9,7 +9,8 @@ import {
   weaponOf,
 } from '../../src/game/data';
 import { bandOf, kindsIn } from '../../src/game/focus';
-import { distance } from '../../src/game/targeting';
+import { cooldownOf, mostFocused } from '../../src/game/rebirth';
+import { distance, isOnScreenOf } from '../../src/game/targeting';
 import { isInTown } from '../../src/game/zones';
 import { FocusBand, HitKind, RejectCode, StatusKind } from '../../src/net/protocol';
 import {
@@ -63,18 +64,30 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
         ? patient(room, member, target, skill.range)
         : member;
   if (!center) return;
+  if (skill.shape === 'screen' && reached(room, member, skill, center).length === 0) {
+    return reject(RejectCode.OutOfRange);
+  }
   member.mp -= skill.mp;
-  member.cooldowns.set(id, room.tick + skill.cooldown_ms / TICK_MS);
+  const ms = cooldownOf(skill, member.boons.cooldowns[kind - 1]!);
+  member.cooldowns.set(id, room.tick + ms / TICK_MS);
   member.cooldowns.set(REST, room.tick + SKILL_REST_MS / TICK_MS);
   fight(member);
-  member.outbox.push({ type: 'Cooldown', skill: id, ms: skill.cooldown_ms });
+  member.outbox.push({ type: 'Cooldown', skill: id, ms });
   room.broadcast({ type: 'SkillFx', src: member.id, skill: id, x: center.x, y: center.y });
+
+  if (skill.hp_left) payWithHealth(room, member, skill.hp_left);
 
   const struck = skill.power > 0 || skill.target === 'enemy' || hasFoeEffect(skill)
     ? reached(room, member, skill, center)
     : [];
+  const scale = 1 + FOCUS.power_per_band * member.focus.counts[kind - 1]!;
+  const power = Math.floor(attackOf(member) * skill.power * scale + 1e-6);
   for (let hit = 0; hit < skill.hits; hit++) {
-    for (const foe of struck) strike(room, member, foe, skill.power, HitKind.Skill);
+    for (const foe of struck) wound(room, member, foe, power, HitKind.Skill);
+  }
+  if (skill.lasts_ms) {
+    member.rain = { power, startedAt: room.tick, endsAt: room.tick + skill.lasts_ms / TICK_MS };
+    afflict(room, member, 'rain', 0, skill.lasts_ms, member.id);
   }
   if (skill.shape === 'dash') {
     Object.assign(member, beside(member, center));
@@ -94,6 +107,36 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
     }
   }
   settle(room, member, struck);
+}
+
+/** 최대 체력의 `left`만큼까지 떨어뜨린다. 이미 그보다 적으면 그대로다. */
+function payWithHealth(room: Room, member: Member, left: number): void {
+  const { id, hp } = member;
+  const max = fullOf(member).hp;
+  member.hp = Math.min(hp, Math.max(1, Math.floor(max * left)));
+  if (member.hp === hp) return;
+  const hp_pct = percentOf(member.hp, max);
+  room.broadcast({ type: 'Hit', src: id, dst: id, amount: hp - member.hp, kind: HitKind.OverTime, hp_pct });
+}
+
+/** 내리는 비가 1초마다 지금 서 있는 자리의 화면 전체를 때린다. 마을에 들어가면 그친다. */
+function pour(room: Room, member: Member): void {
+  const { rain } = member;
+  if (!rain) return;
+  if (isInTown(member.x, member.y)) {
+    member.rain = null;
+    afflict(room, member, 'rain', 0, 0, 0);
+    return;
+  }
+  if (room.tick >= rain.endsAt) {
+    member.rain = null;
+    return;
+  }
+  const age = room.tick - rain.startedAt;
+  if (age === 0 || age % 10 !== 0) return;
+  const foes = [...room.foes.values()].filter((foe) => isOnScreenOf(member, foe));
+  for (const foe of foes) wound(room, member, foe, rain.power, HitKind.Skill);
+  settle(room, member, foes);
 }
 
 /** 효과를 걸고 보는 사람에게 알린다. */
@@ -135,6 +178,7 @@ function hurt(room: Room, member: Member, amount: number, src: number): void {
     member.revivesAt = room.tick + REVIVE_TICKS;
     member.steps = [];
     member.statuses.clear();
+    member.rain = null;
     member.exp -= Math.floor(member.exp / 20);
     room.broadcast({ type: 'Death', id: member.id });
   }
@@ -165,6 +209,7 @@ export function advance(room: Room): void {
   }
   for (const member of room.members.values()) {
     expire(room, member);
+    pour(room, member);
     const regen = strengthOf(member, 'regen');
     if (everySecond && regen > 0) heal(room, member, member, regen);
   }
@@ -174,8 +219,9 @@ function fight(member: Member): void {
   const kind = weaponKind(member);
   const { band } = member.focus;
   if (member.level < FOCUS.first_level || member.level >= MAX_LEVEL) return;
-  if (band === FocusBand.Broken || kindsIn(band).includes(kind)) return;
-  member.focus.band = band === FocusBand.None ? bandOf(kind) : FocusBand.Broken;
+  const going = kindsIn(band);
+  if (band === FocusBand.Broken || going.includes(kind)) return;
+  member.focus.band = going.length < mostFocused(member.boons) ? band | bandOf(kind) : FocusBand.Broken;
   member.outbox.push({ type: 'Focus', ...member.focus });
 }
 
@@ -206,10 +252,11 @@ function patient(room: Room, member: Member, target: number, range: number): Mem
     .sort((a, b) => ratio(a) - ratio(b) || distance(a, member) - distance(b, member))[0]!;
 }
 
-/** `arc`와 `line`은 바라보는 쪽만, `circle`은 둘레를 모두 때린다. */
+/** `arc`와 `line`은 바라보는 쪽만, `circle`은 둘레를, `screen`은 화면 전체를 모두 때린다. */
 function reached(room: Room, member: Member, skill: Skill, center: Member | Foe): Foe[] {
   const foes = [...room.foes.values()];
   const { shape, size } = skill;
+  if (shape === 'screen') return foes.filter((foe) => isOnScreenOf(member, foe));
   if (shape === 'circle') return foes.filter((foe) => distance(foe, center) <= size);
   if (shape !== 'arc' && shape !== 'line') return [center as Foe];
   const [dx, dy] = [center.x - member.x, center.y - member.y];
@@ -232,10 +279,18 @@ function hasFoeEffect({ target, effects }: Skill): boolean {
   return target === 'self' && effects.some(({ to }) => to === 'target');
 }
 
+function attackOf(member: Member): number {
+  return fullOf(member).atk * (1 + strengthOf(member, 'atk_up'));
+}
+
 function strike(room: Room, member: Member, foe: Foe, power: number, kind: number): Foe {
+  return wound(room, member, foe, Math.floor(attackOf(member) * power), kind);
+}
+
+/** `power`는 방어력을 빼기 전의 피해. */
+function wound(room: Room, member: Member, foe: Foe, power: number, kind: number): Foe {
   const { def } = MONSTERS.get(foe.kind)!;
-  const atk = fullOf(member).atk * (1 + strengthOf(member, 'atk_up'));
-  const amount = Math.max(1, Math.floor(atk * power) - Math.floor(def * (1 - strengthOf(foe, 'def_down'))));
+  const amount = Math.max(1, power - Math.floor(def * (1 - strengthOf(foe, 'def_down'))));
   foe.hp = Math.max(0, foe.hp - amount);
   foe.anger = member;
   const hp_pct = percentOf(foe.hp, foe.maxHp);
@@ -304,6 +359,8 @@ function settle(room: Room, member: Member, hits: Foe[]): void {
 /** 10, 20, 30레벨이 되면 이번 구간을 끝낸다. */
 function finishBand({ level, focus }: Member): void {
   if (level % FOCUS.levels_per_band !== 0) return;
-  for (const kind of kindsIn(focus.band)) focus.counts[kind - 1]! += 1;
+  for (const kind of kindsIn(focus.band)) {
+    focus.counts[kind - 1] = Math.min(FOCUS.max, focus.counts[kind - 1]! + 1);
+  }
   focus.band = FocusBand.None;
 }

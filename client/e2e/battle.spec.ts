@@ -206,7 +206,7 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
   await page.keyboard.press('KeyQ');
-  const warning = page.getByText(/^오브로 싸우면 카타나 전념이 끝나고 8번 스킬\(무념무상\)은 앞으로 열 수 없습니다/);
+  const warning = page.getByText(/^오브로 싸우면 카타나 전념이 끝나고 8번 스킬\(무념무상\)은 환생하기 전에는 열 수 없습니다/);
   await expect(warning).toBeVisible();
   await expect(page.getByText('전념 1번: 이번엔 카타나로 이어 가는 중')).toBeVisible();
   await page.waitForTimeout(1500);
@@ -226,8 +226,8 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await expect(warning).toBeHidden();
   await expect.poll(async () => Object.keys(await game(page, 'cooldowns'))).toEqual([]);
   await page.keyboard.press('KeyQ');
-  // 경고한 대로 8번 칸은 열 수 없게 된다.
-  await expect(page.getByRole('button', { name: /^무념무상.*열 수 없음$/ })).toBeVisible();
+  // 경고한 대로 8번 칸은 이번 삶에 열 수 없게 된다.
+  await expect(page.getByRole('button', { name: /^무념무상.*환생해서 이어 쌓기$/ })).toBeVisible();
 });
 
 test('열린 스킬의 카드에 지금 내 값을 적고, 전념이 쌓이면 얼마나 강해졌는지 알린다', async ({ browser, server }) => {
