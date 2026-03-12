@@ -6,7 +6,9 @@ import { type Pose, STEP_MS } from '../game/motion';
 import { duskOf, shakeOf } from '../game/stir';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
-import { Actor, type Layers } from './actor';
+import { Actor, type AuraArt, type Layers } from './actor';
+import { AuraStrips } from './aura-strips';
+import { OutlineTextures } from './body-outline';
 import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
@@ -50,6 +52,7 @@ export class Scene {
   private readonly overlay = new Container();
   private readonly layers: Layers;
   private readonly textures: SheetTextures;
+  private readonly auraArt: AuraArt;
   private readonly terrain: Terrain;
   private readonly effects: EffectLayer;
   private readonly rain: RainLayer;
@@ -87,7 +90,9 @@ export class Scene {
     sheet: Sheet,
   ) {
     this.textures = new SheetTextures(sheet);
+    this.auraArt = { outlines: new OutlineTextures(sheet), strips: new AuraStrips(sheet) };
     this.layers = {
+      auras: new Container({ sortableChildren: true }),
       shadows: new Container(),
       sorted: new Container({ sortableChildren: true, isRenderGroup: true }),
       air: new Container(),
@@ -105,9 +110,9 @@ export class Scene {
     this.rain = new RainLayer(this.textures, floor);
     this.texts = new FloatingTexts(texts);
     this.signs = new Signs(map, this.layers.names);
-    const { shadows, sorted, air, bars, names, bubbles } = this.layers;
+    const { auras, shadows, sorted, air, bars, names, bubbles } = this.layers;
     this.field.addChild(
-      this.terrain.ground, this.slams.view, floor, this.reachMark, shadows, this.allyMark,
+      this.terrain.ground, auras, this.slams.view, floor, this.reachMark, shadows, this.allyMark,
       this.targetMark, this.rain.behind, sorted, air, this.rain.front,
     );
     this.overlay.addChild(bars, names, texts, bubbles);
@@ -135,7 +140,7 @@ export class Scene {
           },
           { type: 'EnterMonster', id: 2, kind: 1, ...at, hp_pct: 100 },
           {
-            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, rebirths: 0,
+            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, rebirths: 5,
             step_ms: STEP_MS, name: '나',
           },
           { type: 'Hit', ...damage, kind: HitKind.Normal },
@@ -287,7 +292,7 @@ export class Scene {
   private actorOf(character: Character): Actor {
     let actor = this.actors.get(character);
     if (!actor) {
-      actor = new Actor(character, this.textures, this.layers, this.pixelRatio);
+      actor = new Actor(character, this.textures, this.auraArt, this.layers, this.pixelRatio);
       this.actors.set(character, actor);
     }
     actor.drawnIn = this.frame;

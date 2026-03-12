@@ -4,6 +4,9 @@ import { DELTA, type Pose } from '../game/motion';
 import { tagText } from '../game/rebirth';
 import { type Character, FALL_MS } from '../game/world';
 import { Dir } from '../net/protocol';
+import type { AuraStrips } from './aura-strips';
+import { AuraView } from './aura-view';
+import type { OutlineTextures } from './body-outline';
 import { Fade, covers } from './cover';
 import { BAR_HEIGHT, HealthBar } from './health-bar';
 import { type NameTone, createBubble, createNameTag } from './labels';
@@ -34,6 +37,8 @@ const MONSTER_BAR = 0xd0594a;
 const PLAYER_BAR = 0x92cfad;
 
 export interface Layers {
+  /** 바닥 바로 위. 다른 캐릭터와 보스의 경고를 가리지 않는다. */
+  auras: Container;
   shadows: Container;
   sorted: Container;
   /** 캐릭터보다 앞에 그리는 이펙트. */
@@ -41,6 +46,12 @@ export interface Layers {
   bars: Container;
   names: Container;
   bubbles: Container;
+}
+
+/** 환생을 거듭한 사람에게 두를 그림. */
+export interface AuraArt {
+  outlines: OutlineTextures;
+  strips: AuraStrips;
 }
 
 /** 화면에 보이는 캐릭터 하나의 그림, 그림자, 이름, 체력, 말풍선. */
@@ -52,6 +63,7 @@ export class Actor {
   private readonly name: Text;
   private readonly bar: HealthBar;
   private readonly marks: StatusMarks;
+  private readonly aura: AuraView | null;
   private bubble: { view: Container; until: number } | null = null;
   private shownFrame = '';
   private wasLit = false;
@@ -63,6 +75,7 @@ export class Actor {
   constructor(
     readonly character: Character,
     private readonly textures: SheetTextures,
+    { outlines, strips }: AuraArt,
     private readonly layers: Layers,
     private readonly pixelRatio: number,
   ) {
@@ -73,6 +86,11 @@ export class Actor {
     this.bar = new HealthBar(character.kind === 'monster' ? MONSTER_BAR : PLAYER_BAR);
     this.marks = new StatusMarks(textures, layers.air, layers.bars);
     layers.shadows.addChild(this.shadow);
+    // 테두리는 몸보다 먼저 넣어야 몸 뒤에 놓인다.
+    this.aura =
+      character.kind === 'monster'
+        ? null
+        : new AuraView(character, outlines, strips, layers.auras, layers.sorted);
     layers.sorted.addChild(this.body);
     layers.bars.addChild(this.bar.view);
     layers.names.addChild(this.name);
@@ -98,6 +116,12 @@ export class Actor {
     );
     this.body.zIndex = pose.y * TILE_PX + TILE_PX + 0.5 + this.order / 4;
     this.shadow.position.set(footX / camera.zoom, footY / camera.zoom - 2);
+    this.aura?.update(
+      { name: this.shownFrame, mirrored: this.mirrored, sprite: this.body },
+      footX / camera.zoom,
+      footY / camera.zoom,
+      now,
+    );
     this.marks.update(character, footX / camera.zoom, footY / camera.zoom, this.body.height, now);
 
     const headX = camera.originX + footX;
@@ -162,6 +186,7 @@ export class Actor {
     this.name.destroy();
     this.bar.view.destroy({ children: true });
     this.marks.destroy();
+    this.aura?.destroy();
   }
 
   private get opacity(): number {

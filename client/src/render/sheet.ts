@@ -1,5 +1,6 @@
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
+import type { Aura } from '../game/aura';
 import { ITEMS, SKILLS, WEAPONS, weaponOf } from '../game/data';
 import { FX, type FxArt, type FxKind } from '../game/fx';
 import { describeStatus } from '../game/status';
@@ -18,6 +19,18 @@ export interface Frame {
   anchorY: number;
 }
 
+/** 오라 하나의 장면들이 같은 간격으로 놓인 그림. 아틀라스와 따로 받는다. */
+export interface AuraStrip {
+  /** 장면 하나의 크기. */
+  w: number;
+  h: number;
+  columns: number;
+  frames: number;
+  /** 장면 안에서 발이 놓이는 곳. */
+  footX: number;
+  footY: number;
+}
+
 interface AtlasJson {
   frames: Record<
     string,
@@ -26,6 +39,7 @@ interface AtlasJson {
       anchor?: { x: number; y: number };
     }
   >;
+  auras: Record<string, AuraStrip>;
 }
 
 const FACING: Readonly<Record<number, string>> = {
@@ -54,6 +68,11 @@ export function monsterName(key: string, frame: number): string {
 
 export function fxName(kind: FxKind, frame: number): string {
   return `fx/${kind}/${frame}`;
+}
+
+/** 불꽃이 없으면 null. 검은 오라는 크기마다 그림이 다르다. */
+export function auraName({ flame, size }: Pick<Aura, 'flame' | 'size'>): string | null {
+  return flame === 'black' ? `black_${size * 100}` : flame;
 }
 
 /** 독의 비의 빗줄기 무늬. 사방으로 이어진다. 차례로 넘기는 장이 아니라 앞뒤로 겹치는 두 층이다. */
@@ -92,6 +111,7 @@ export class Sheet {
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly frames: ReadonlyMap<string, Frame>,
+    readonly auras: Readonly<Record<string, AuraStrip>>,
   ) {}
 
   has(name: string): boolean {
@@ -102,6 +122,11 @@ export class Sheet {
     const frame = this.frames.get(name);
     if (!frame) throw new Error(`그림이 없습니다: ${name}`);
     return frame;
+  }
+
+  /** 살아 있는 사람을 그리는 그림의 이름들. */
+  people(): string[] {
+    return [...this.frames.keys()].filter((name) => name.startsWith('player/') && name !== GHOST);
   }
 
   /** `name`, `name#1`, `name#2`… 중 하나를 칸 좌표로 고른다. 그림이 없으면 null. */
@@ -133,7 +158,7 @@ export async function loadSheet(baseUrl: string): Promise<Sheet> {
   }
   const missing = requiredNames().filter((name) => !frames.has(name));
   if (missing.length > 0) console.warn(`대용 그림을 씁니다: ${missing.join(', ')}`);
-  return compose(atlas?.image ?? null, frames, missing);
+  return compose(atlas?.image ?? null, frames, missing, atlas?.json.auras ?? {});
 }
 
 async function loadAtlas(baseUrl: string): Promise<{ json: AtlasJson; image: ImageBitmap }> {
@@ -180,7 +205,12 @@ function requiredNames(): string[] {
 const CELL = 48;
 const COLUMNS = 16;
 
-function compose(image: ImageBitmap | null, frames: Map<string, Frame>, missing: string[]): Sheet {
+function compose(
+  image: ImageBitmap | null,
+  frames: Map<string, Frame>,
+  missing: string[],
+  auras: Record<string, AuraStrip>,
+): Sheet {
   const canvas = document.createElement('canvas');
   const top = image?.height ?? 0;
   const rows = Math.ceil(missing.length / COLUMNS);
@@ -193,7 +223,7 @@ function compose(image: ImageBitmap | null, frames: Map<string, Frame>, missing:
     const y = top + Math.floor(i / COLUMNS) * CELL;
     frames.set(name, drawSubstitute(ctx, name, x, y));
   });
-  return new Sheet(canvas, frames);
+  return new Sheet(canvas, frames, auras);
 }
 
 function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, y: number): Frame {
