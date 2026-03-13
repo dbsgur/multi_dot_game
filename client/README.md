@@ -46,7 +46,7 @@ Node 24와 [게임 서버](../crates/server)가 필요하다. 서버 주소가 �
 
 - 주소 뒤에 `?transport=ws` 또는 `?transport=wt`를 붙이면 그 방식으로만 접속한다.
 - 개발 서버이거나 주소에 `?debug`가 있으면 `window.__game`으로 내 위치와 능력치, 가방, 전념, 재사용 대기, 고른 대상, 보이는 캐릭터와 걸린 효과, 보스, fps, 응답 시간을 볼 수 있다.
-- `client`, `combat`, `battle`, `news`, `title`, `bag`, `town`, `account`, `rebirth`는 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
+- `client`, `combat`, `battle`, `news`, `title`, `bag`, `town`, `account`, `rebirth`, `ultimate`, `aura`는 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
   `e2e/multiplayer.spec.ts`는 진짜 서버로 두 사람의 이동과 대화를, `e2e/hunt.spec.ts`는 새 캐릭터가 마을을 나가 첫 몬스터를 잡는 것까지 시험한다.
   이미 떠 있는 것을 쓰려면 `E2E_API_BASE`, `E2E_CLIENT_URL`로 주소를 넘긴다.
 
