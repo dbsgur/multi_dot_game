@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use protocol::{ClientMsg, ServerMsg, reject, slot};
-use world::{MAP_SIZE, Pos, TICKS_PER_SEC, Zone, zone_at};
+use world::{MAP_SIZE, Pos, TICKS_PER_SEC, zone_at};
 
 use crate::common::Screen;
 use crate::common::rules::{Kind, Rules, Weapon};
@@ -184,7 +184,7 @@ impl<'a> Bot<'a> {
     }
 
     pub fn in_town(&self) -> bool {
-        zone_at(self.me.at) == Zone::Town
+        zone_at(self.me.at).is_safe()
     }
 
     /// 사거리 안이면 때리고 스킬을 쓴다. `friends`에는 나도 들어 있다.
@@ -246,7 +246,7 @@ impl<'a> Bot<'a> {
     pub fn approach(&mut self, at: Pos, reach: u8) {
         if self.can_step() {
             let land = self.land;
-            let near = |pos: Pos| pos.distance(at) <= reach && zone_at(pos) != Zone::Town;
+            let near = |pos: Pos| pos.distance(at) <= reach && !zone_at(pos).is_safe();
             self.path = land.path(self.me.at, near);
             self.walk();
         }
@@ -272,7 +272,7 @@ impl<'a> Bot<'a> {
         };
         let best = ways
             .filter(|&(_, to)| to.distance(from) >= here.distance(from))
-            .filter(|&(_, to)| safe(to) && zone_at(to) != Zone::Town)
+            .filter(|&(_, to)| safe(to) && !zone_at(to).is_safe())
             .max_by_key(|&(_, to)| apart(to));
         if let Some((dir, _)) = best {
             self.path = VecDeque::from([dir]);

@@ -5,6 +5,7 @@ use super::hunt::{NOTICE_PERIOD, WANDER};
 use super::*;
 use crate::world::World;
 use crate::world::testing::{KATANA, STAFF, Sim, hits};
+use crate::zone::Zone;
 
 const INK: u8 = 1;
 const GOBLIN: u8 = 4;
@@ -53,7 +54,7 @@ fn wanders_around_home_inside_its_zone() {
     let mut seen = std::collections::HashSet::new();
     for pos in trail(&mut sim, 0, 20_000) {
         assert!(pos.distance(Pos::new(73, 73)) <= 3);
-        assert_eq!(zone_at(pos), Zone::Beginner);
+        assert_eq!(Some(zone_at(pos)), Zone::named("beginner"));
         seen.insert(pos);
     }
     assert!(seen.len() > 8, "{seen:?}");
@@ -72,7 +73,7 @@ fn reappears_near_home_inside_its_zone() {
         sim.world.respawn(0);
         let pos = sim.monster(0).pos;
         assert!(pos.distance(home) <= 2);
-        assert_eq!(zone_at(pos), Zone::Middle);
+        assert_eq!(Some(zone_at(pos)), Zone::named("middle"));
         seen.insert(pos);
     }
     assert_eq!(seen.len(), 15);
@@ -271,7 +272,7 @@ fn town_is_a_refuge() {
     sim.step(id, 1, RIGHT);
     for _ in 0..200 {
         assert!(hits(&sim.tick(id)).is_empty());
-        assert_ne!(zone_at(sim.monster(0).pos), Zone::Town);
+        assert!(!zone_at(sim.monster(0).pos).is_safe());
     }
     assert_ne!(mood(&sim), Mood::Chase);
 }

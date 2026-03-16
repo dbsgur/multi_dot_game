@@ -7,8 +7,9 @@ use protocol::slot;
 
 use super::testing::Sim;
 use super::*;
-use crate::map::{MAP_SIZE, zone_at};
+use crate::map::MAP_SIZE;
 use crate::player::{CharacterSave, WEAPON_KINDS};
+use crate::zone::zone_at;
 
 #[test]
 fn joining_sends_what_is_mine_then_everyone_nearby() {
@@ -114,7 +115,7 @@ fn newcomers_start_in_town_and_bad_positions_are_corrected() {
     for save in [fresh, stuck] {
         let id = sim.world.join(save).unwrap();
         let pos = sim.world.leave(id).unwrap().pos.unwrap();
-        assert_eq!(zone_at(pos), crate::Zone::Town);
+        assert!(zone_at(pos).is_safe());
     }
 }
 

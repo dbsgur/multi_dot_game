@@ -11,10 +11,11 @@ use protocol::{channel, reject};
 use super::*;
 use crate::combat::Blow;
 use crate::data::GameData;
-use crate::map::{MAP_SIZE, Map, Pos, Zone, zone_at};
+use crate::map::{MAP_SIZE, Map, Pos};
 use crate::monster::{Monster, can_stand};
 use crate::world::Config;
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals};
+use crate::zone::{Zone, zone_at};
 
 pub(crate) const IMUGI: u8 = 10;
 const ALTAR: Pos = Pos { x: 228, y: 236 };
@@ -288,7 +289,7 @@ fn the_real_altar_is_ready_for_a_fight() {
         assert!(crate::grid::in_sight(ALTAR, pos), "{pos:?}");
     }
     for pos in square(ALTAR, rules.aim_radius) {
-        assert_eq!(zone_at(pos), Zone::Advanced);
+        assert_eq!(Some(zone_at(pos)), Zone::named("advanced"));
     }
 }
 

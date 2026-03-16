@@ -5,8 +5,9 @@ use crate::data::skill::{EffectKind, Shape, Skill, Target, To};
 use crate::data::{floor, ticks};
 use crate::effect::Casting;
 use crate::events::{Audience, Who};
-use crate::map::{Pos, Zone, zone_at};
+use crate::map::Pos;
 use crate::world::World;
+use crate::zone::zone_at;
 
 mod dash;
 mod rain;
@@ -182,7 +183,7 @@ impl World {
         let player = self.player(slot);
         let (here, dir) = (player.pos, player.dir);
         // 마을 안의 사람은 노릴 수 없으므로, 마을에서 한 도발은 아무 몬스터도 듣지 않는다.
-        if zone_at(here) == Zone::Town {
+        if zone_at(here).is_safe() {
             return Vec::new();
         }
         let mut foes = match skill.shape {

@@ -2,9 +2,10 @@ use std::ops::Range;
 
 use crate::data::GameData;
 use crate::data::monster::Kind;
-use crate::map::{MAP_SIZE, Map, Pos, Zone, index_of, zone_at};
+use crate::map::{MAP_SIZE, Map, Pos, index_of};
 use crate::monster::square;
 use crate::rng::Rng;
+use crate::zone::zone_at;
 
 /// 몬스터 한 마리가 나오는 자리.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,7 @@ pub(crate) fn is_near_altar(data: &GameData, pos: Pos) -> bool {
 pub(crate) fn place(map: &Map, data: &GameData, rng: &mut Rng) -> Vec<Home> {
     let kinds = &data.monsters;
     let mut land = map.reachable();
-    land.retain(|&pos| zone_at(pos) != Zone::Town && !is_near_altar(data, pos));
+    land.retain(|&pos| !zone_at(pos).is_safe() && !is_near_altar(data, pos));
     rng.shuffle(&mut land);
 
     let mut placer = Placer {
@@ -147,6 +148,7 @@ impl Placer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::zone::Zone;
 
     const WATER: u8 = 4;
 
@@ -174,7 +176,7 @@ mod tests {
             assert_eq!(counts(kinds, &homes), wanted);
             check(&map, kinds, &homes);
 
-            for zone in [Zone::Beginner, Zone::Middle, Zone::Advanced] {
+            for zone in ["beginner", "middle", "advanced"].map(|key| Zone::named(key).unwrap()) {
                 let mut depths: Vec<(u8, usize)> = Vec::new();
                 let own = |k: &Kind| k.zone == zone && k.count > 0;
                 for (index, kind) in kinds.iter().enumerate().filter(|(_, k)| own(k)) {
@@ -221,7 +223,9 @@ mod tests {
         }
         let (map, kinds, homes) = placed(&bytes, 1);
         check(&map, kinds, &homes);
-        let beginner = homes.iter().filter(|h| zone_at(h.pos) == Zone::Beginner);
+        let beginner = homes
+            .iter()
+            .filter(|h| Some(zone_at(h.pos)) == Zone::named("beginner"));
         assert_eq!(beginner.count(), 104 - 73);
         assert_eq!(counts(kinds, &homes)[6..], [0, 0, 0, 0]);
     }

@@ -3,9 +3,9 @@ use protocol::{ServerMsg, reject, slot};
 use crate::combat::Refusal;
 use crate::data::shop::Goods;
 use crate::events::Audience;
-use crate::map::{Zone, zone_at};
 use crate::player::Player;
 use crate::world::World;
+use crate::zone::zone_at;
 
 impl Player {
     pub fn earn(&mut self, gold: u32) {
@@ -22,9 +22,9 @@ impl Player {
 impl World {
     /// 상점과 대장간은 마을 안에만 있다.
     pub(crate) fn check_in_town(&self, slot: u16) -> Result<(), Refusal> {
-        match zone_at(self.player(slot).pos) {
-            Zone::Town => Ok(()),
-            _ => Err(reject::OUT_OF_RANGE),
+        match zone_at(self.player(slot).pos).is_safe() {
+            true => Ok(()),
+            false => Err(reject::OUT_OF_RANGE),
         }
     }
 

@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn hunting_zones_have_room_to_fight() {
         let saved = Saved::load();
-        for zone in [Zone::Beginner, Zone::Middle, Zone::Advanced] {
+        for zone in ["beginner", "middle", "advanced"].map(|key| Zone::named(key).unwrap()) {
             let tiles: Vec<_> = cells()
                 .filter(|&(x, y)| zone_at(pos(x, y)) == zone)
                 .collect();
@@ -209,7 +209,7 @@ mod tests {
             let [(x, y)] = found[..] else {
                 panic!("tile {npc} at {found:?}");
             };
-            assert_eq!(zone_at(pos(x, y)), Zone::Town);
+            assert!(zone_at(pos(x, y)).is_safe());
             for (x, y) in
                 cells().filter(|c| (x - 1..=x + 1).contains(&c.0) && (y + 1..=y + 3).contains(&c.1))
             {

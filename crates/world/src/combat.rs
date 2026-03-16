@@ -2,10 +2,11 @@ use protocol::{ServerMsg, hit_kind, reject};
 
 use crate::data::floor;
 use crate::events::{Audience, Who};
-use crate::map::{Pos, Zone, zone_at};
+use crate::map::Pos;
 use crate::movement::SETTLE_TICKS;
 use crate::output::Trace;
 use crate::world::World;
+use crate::zone::zone_at;
 
 /// 아직 때릴 수 없을 때 온 요청을 기다려 주는 틱 수.
 const WAIT_TICKS: u32 = 2;
@@ -204,9 +205,9 @@ impl World {
     }
 
     pub(crate) fn check_outside_town(&self, slot: u16) -> Result<(), Refusal> {
-        match zone_at(self.player(slot).pos) {
-            Zone::Town => Err(reject::NOT_IN_TOWN),
-            _ => Ok(()),
+        match zone_at(self.player(slot).pos).is_safe() {
+            true => Err(reject::NOT_IN_TOWN),
+            false => Ok(()),
         }
     }
 

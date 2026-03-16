@@ -8,6 +8,8 @@ mod rebirth;
 mod shape;
 mod skill;
 
+use std::sync::LazyLock;
+
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -122,19 +124,44 @@ pub fn total_exp(level: u8, exp: u32) -> u32 {
     (1..level).map(exp_need).sum::<u32>() + exp
 }
 
-/// 0은 마을, 3은 고급. `game-rules.md`의 표와 같다.
-pub fn zone_at((x, y): Pos) -> u8 {
-    let inside = |min: u8, max: u8| (min..=max).contains(&x) && (min..=max).contains(&y);
-    match () {
-        () if inside(104, 151) => 0,
-        () if inside(73, 182) => 1,
-        () if inside(36, 219) => 2,
-        () => 3,
-    }
+/// `zones.json`의 한 줄. 앞에 있는 것이 이긴다.
+#[derive(Deserialize)]
+struct Zone {
+    id: u8,
+    safe: bool,
+    /// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
+    rects: Vec<[i16; 4]>,
 }
 
+static ZONES: LazyLock<Vec<Zone>> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct File {
+        zones: Vec<Zone>,
+    }
+    let text = include_str!("../../../shared/data/zones.json");
+    let File { zones } = read(text, "zones").expect("zones.json is valid");
+    zones
+});
+
+fn zone_of((x, y): Pos) -> &'static Zone {
+    let (x, y) = (i16::from(x), i16::from(y));
+    let holds = |&[left, top, right, bottom]: &[i16; 4]| {
+        (left..=right).contains(&x) && (top..=bottom).contains(&y)
+    };
+    let mut zones = ZONES.iter();
+    zones
+        .find(|zone| zone.rects.iter().any(holds))
+        .expect("every tile is in a zone")
+}
+
+/// 구역의 번호.
+pub fn zone_at(at: Pos) -> u8 {
+    zone_of(at).id
+}
+
+/// 안전지대 안인지.
 pub fn in_town(at: Pos) -> bool {
-    zone_at(at) == 0
+    zone_of(at).safe
 }
 
 /// 가로·세로 차이 중 큰 값.
@@ -144,8 +171,6 @@ pub fn distance(a: Pos, b: Pos) -> u8 {
 
 #[cfg(test)]
 pub mod tests {
-    use std::sync::LazyLock;
-
     use super::*;
 
     pub static RULES: LazyLock<Rules> = LazyLock::new(|| Rules::load().unwrap());
@@ -158,7 +183,7 @@ pub mod tests {
     }
 
     #[test]
-    fn zones_are_nested_squares() {
+    fn zones_follow_the_table() {
         assert_eq!(
             [(104, 151), (103, 128), (72, 128), (128, 220)].map(zone_at),
             [0, 1, 2, 3]

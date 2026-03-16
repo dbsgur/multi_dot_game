@@ -37,7 +37,7 @@ fn split(rules: &Share, kind: &Kind, damage: &[(u16, u32)], helpers: &[u16]) -> 
         _ => rules.together,
     };
     let helped = rules.help_min.min(rules.together / all.len() as f64);
-    let touching_helps = kind.zone as u8 <= rules.touch_zone;
+    let touching_helps = kind.zone.rank() <= rules.touch_zone.rank();
     let part = |(id, dealt, help)| {
         let fought = together * f64::from(dealt) / f64::from(kind.hp);
         let least = match help || touching_helps {

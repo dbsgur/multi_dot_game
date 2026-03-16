@@ -92,7 +92,7 @@ fn fight(seed: u64) -> (usize, usize) {
         let target = boss(&sim).id;
         for &id in &online {
             // 쓰러져 마을로 간 사람을 다시 보스 가까이 데려온다.
-            if zone_at(sim.player(id).pos) == Zone::Town {
+            if zone_at(sim.player(id).pos).is_safe() {
                 let near = |at: u8, rng: &mut Rng| at - 6 + rng.below(13) as u8;
                 let (x, y) = (near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng));
                 put(&mut sim, id, x, y);

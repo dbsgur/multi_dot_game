@@ -1,9 +1,10 @@
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 
 use super::{Check, ensure, read};
 use crate::growth::MAX_LEVEL;
-use crate::map::{Pos, Zone, zone_at};
+use crate::map::Pos;
 use crate::monster::LEASH;
+use crate::zone::{Zone, zone_at};
 
 /// 몬스터는 플레이어와 번호를 나눠 쓴다.
 const MAX_MONSTERS: usize = 10_000;
@@ -13,7 +14,6 @@ const MAX_MONSTERS: usize = 10_000;
 pub(crate) struct Kind {
     pub id: u8,
     pub level: u8,
-    #[serde(deserialize_with = "zone")]
     pub zone: Zone,
     pub hp: u32,
     pub atk: u16,
@@ -97,7 +97,7 @@ pub(crate) struct Share {
     /// 도움 표시가 적어도 이만큼 남는다.
     pub help_ticks: u32,
     /// 이 구역까지의 몬스터는 한 대만 때려도 도운 것으로 친다.
-    pub touch_zone: u8,
+    pub touch_zone: Zone,
     /// 내 레벨보다 이만큼 높은 몬스터까지만 제값을 받는다.
     pub level_gap: u8,
 }
@@ -108,15 +108,6 @@ pub(super) struct Monsters {
     pub boss: Boss,
     pub share: Share,
     pub grade_drop_chance: [f64; 3],
-}
-
-fn zone<'de, D: Deserializer<'de>>(from: D) -> Result<Zone, D::Error> {
-    match u8::deserialize(from)? {
-        1 => Ok(Zone::Beginner),
-        2 => Ok(Zone::Middle),
-        3 => Ok(Zone::Advanced),
-        _ => Err(serde::de::Error::custom("zone must be 1, 2 or 3")),
-    }
 }
 
 pub(super) fn parse(text: &str) -> Result<Monsters, String> {
@@ -157,6 +148,7 @@ impl Kind {
             (1..=MAX_LEVEL).contains(&self.level),
             "level must be between 1 and 30",
         )?;
+        check.ensure(!self.zone.is_safe(), "its zone must not be a safe one")?;
         check.ensure(
             self.hp > 0 && self.group > 0 && self.attack_range > 0 && self.count > 0,
             "hp, group, count and attack_range must be positive",
@@ -207,8 +199,8 @@ impl Boss {
             "level must be between 1 and 30",
         )?;
         check.ensure(
-            zone_at(self.altar()) == Zone::Advanced,
-            "the altar must be in the advanced zone",
+            !zone_at(self.altar()).is_safe(),
+            "the altar must be outside the safe zones",
         )?;
         check.ensure(
             self.hp_base > 0 && self.hp_per_level_sq <= 1000,
@@ -269,7 +261,6 @@ impl Share {
         ensure(
             self.together >= 1.0 && (0.0..=1.0).contains(&self.help_min) && self.help_ticks > 0,
             "share: together must be at least 1 and help_min between 0 and 1",
-        )?;
-        ensure(self.touch_zone <= 3, "share: touch_zone must be a zone")
+        )
     }
 }

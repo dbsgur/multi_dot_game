@@ -170,7 +170,7 @@ fn death_costs_five_percent_and_ends_in_town_after_three_seconds() {
     assert!(sim.player(id).is_dead());
     let msgs = sim.tick(id);
     let pos = sim.player(id).pos;
-    assert_eq!(zone_at(pos), Zone::Town);
+    assert!(zone_at(pos).is_safe());
     assert_eq!(
         msgs[0],
         ServerMsg::Teleport {
@@ -221,7 +221,7 @@ fn leaving_while_dead_starts_over_in_town() {
     let id = sim.join(CharacterSave { mp: 0, ..save });
     let player = sim.player(id);
     assert!(!player.is_dead());
-    assert_eq!(zone_at(player.pos), Zone::Town);
+    assert!(zone_at(player.pos).is_safe());
     assert_eq!(
         (player.hp, player.mp),
         (player.stats.max_hp, player.stats.max_mp)

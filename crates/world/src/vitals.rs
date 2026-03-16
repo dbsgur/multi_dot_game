@@ -4,10 +4,10 @@ use crate::TICKS_PER_SEC;
 use crate::data::skill::EffectKind::{Rain, Shield};
 use crate::data::{ceil, floor};
 use crate::events::{Audience, Who};
-use crate::map::{Zone, zone_at};
 use crate::player::Player;
 use crate::status::ended;
 use crate::world::World;
+use crate::zone::zone_at;
 
 const REVIVE_TICKS: u32 = 3 * TICKS_PER_SEC;
 /// 맞은 뒤 이만큼 지나야 체력이 회복되기 시작한다. 싸운 뒤 이만큼은 장비도 바꾸지 못한다.
@@ -43,9 +43,9 @@ impl Player {
             return;
         }
         self.regen.next_at = now + TICKS_PER_SEC;
-        let rate = match zone_at(self.pos) {
-            Zone::Town => REGEN_IN_TOWN,
-            _ => REGEN,
+        let rate = match zone_at(self.pos).is_safe() {
+            true => REGEN_IN_TOWN,
+            false => REGEN,
         };
         let portion = |rest: &mut u32, max: u16| {
             *rest += u32::from(max) * rate;
@@ -79,7 +79,7 @@ impl World {
             let before = (player.hp, player.hp_pct());
             player.regenerate(now);
             // 마을에서는 싸울 수 없으므로 들어서자마자 비가 그친다.
-            let dried = zone_at(player.pos) == Zone::Town && player.statuses.remove(Rain);
+            let dried = zone_at(player.pos).is_safe() && player.statuses.remove(Rain);
             let dried = dried.then(|| ended(player.id, Rain));
             let mut rain = None;
             for effect in player.statuses.advance(now) {

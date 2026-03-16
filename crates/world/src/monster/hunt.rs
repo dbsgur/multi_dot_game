@@ -6,9 +6,10 @@ use super::{LEASH, Monster, Mood, REST_TICKS, can_stand, square};
 use crate::data::skill::EffectKind;
 use crate::events::{Audience, Who};
 use crate::grid::in_sight;
-use crate::map::{Pos, Zone, zone_at};
+use crate::map::Pos;
 use crate::spawn::is_near_altar;
 use crate::world::World;
+use crate::zone::zone_at;
 
 /// 할 일이 없을 때 돌아다니는 범위.
 pub(super) const WANDER: u8 = 3;
@@ -247,7 +248,7 @@ impl World {
             true => player.pos.distance(boss.altar()) <= boss.aim_radius,
             false => in_sight(monster.pos, player.pos),
         };
-        !player.is_dead() && zone_at(player.pos) != Zone::Town && near
+        !player.is_dead() && !zone_at(player.pos).is_safe() && near
     }
 
     /// 먼저 공격할 만한 가장 가까운 사람. 자기보다 안쪽 구역에 있는 사람은 건드리지 않는다.
@@ -260,7 +261,7 @@ impl World {
             let distance = entry.pos.distance(monster.pos);
             if distance <= range
                 && nearest.is_none_or(|(best, _)| distance < best)
-                && zone_at(entry.pos) as u8 >= zone as u8
+                && zone_at(entry.pos).rank() >= zone.rank()
                 && self.is_prey(monster, entry.slot)
             {
                 nearest = Some((distance, entry.slot));

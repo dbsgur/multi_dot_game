@@ -11,7 +11,6 @@ use self::compare::{
 use super::super::testing::{Client, random_skill};
 use super::fuzz::{random_boons, random_request};
 use super::*;
-use crate::Zone;
 use crate::focus::Focus;
 
 /// 무작위로 아무 요청이나 보내고, 나갔다 돌아오는 동안 모든 화면이 서버와 같은지 본다.
@@ -120,7 +119,7 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
             }
             for &id in &ids {
                 let fighter = sim.player(id);
-                if fighter.level == 30 && zone_at(fighter.pos) == Zone::Town && rng.below(5) == 0 {
+                if fighter.level == 30 && zone_at(fighter.pos).is_safe() && rng.below(5) == 0 {
                     sim.rebirth(id, 1 + rng.below(4) as u8, 1 + rng.below(9) as u8);
                 }
                 let target = match rng.below(8) {
@@ -163,9 +162,9 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
                         ..
                     } => rains += 1,
                     ServerMsg::Teleport { id: who, x, y } if who == id => {
-                        match zone_at(Pos::new(x, y)) {
-                            Zone::Town => revivals += 1,
-                            _ => leaps += 1,
+                        match zone_at(Pos::new(x, y)).is_safe() {
+                            true => revivals += 1,
+                            false => leaps += 1,
                         }
                     }
                     _ => {}
@@ -275,7 +274,7 @@ fn come_back(sim: &mut Sim, save: CharacterSave) -> u16 {
     match save.hp {
         // 쓰러진 채 나갔으면 마을에서 다시 시작한다.
         0 => {
-            assert_eq!(zone_at(back.pos.unwrap()), Zone::Town);
+            assert!(zone_at(back.pos.unwrap()).is_safe());
             let (hp, mp, pos) = (back.hp, back.mp, back.pos);
             assert_eq!(
                 back,
@@ -303,7 +302,7 @@ fn battlefield(rng: &mut Rng, field: Field) -> Vec<(u8, u8, u8)> {
     let mut spots = std::collections::HashSet::new();
     while spots.len() < 100 {
         let pos = field.spot(rng);
-        if zone_at(pos) != Zone::Town {
+        if !zone_at(pos).is_safe() {
             spots.insert((pos.x, pos.y));
         }
     }

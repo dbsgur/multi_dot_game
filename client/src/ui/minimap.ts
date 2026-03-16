@@ -89,9 +89,11 @@ function paintMap(map: WorldMap): HTMLCanvasElement {
     }
   }
   ctx.lineWidth = 2;
-  ZONES.forEach(({ from, to }, index) => {
+  ZONES.forEach(({ rects }, index) => {
     ctx.strokeStyle = ZONE_LINES[index]!;
-    ctx.strokeRect(from, from, to - from + 1, to - from + 1);
+    for (const [left, top, right, bottom] of rects) {
+      ctx.strokeRect(left, top, right - left + 1, bottom - top + 1);
+    }
   });
   return canvas;
 }

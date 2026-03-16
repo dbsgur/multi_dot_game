@@ -313,7 +313,7 @@ fn a_fallen_fighter_can_come_back() {
     }
     assert_eq!(boss(&sim).max_hp, max_hp(&[10]));
     sim.advance_by(40);
-    assert_eq!(zone_at(sim.player(id).pos), Zone::Town);
+    assert!(zone_at(sim.player(id).pos).is_safe());
     assert_eq!(boss(&sim).pos, ALTAR);
     assert_eq!(boss(&sim).mood, Mood::Idle);
     assert_eq!(boss(&sim).max_hp, max_hp(&[10]), "30초는 기다려 준다");

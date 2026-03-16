@@ -1,6 +1,6 @@
 //! 스킬을 고르는 눈. 스킬마다 지금 쓰면 얻는 것을 "준 피해" 단위로 어림한다.
 
-use world::{Pos, TICKS_PER_SEC, Zone, zone_at};
+use world::{Pos, TICKS_PER_SEC, zone_at};
 
 use crate::bot::{Bot, Friend};
 use crate::common::Monster;
@@ -206,7 +206,7 @@ impl Bot<'_> {
         let here = self.me.at;
         let around = |center: Pos, size: u8| {
             let all = self.me.monsters.values();
-            all.filter(move |m| m.at.distance(center) <= size && zone_at(m.at) != Zone::Town)
+            all.filter(move |m| m.at.distance(center) <= size && !zone_at(m.at).is_safe())
         };
         match (skill.shape, skill.target, chosen) {
             (Shape::Circle, Target::Enemy, Some(foe)) => around(foe.at, skill.size).collect(),

@@ -38,14 +38,16 @@ mod view;
 mod vitals;
 mod words;
 mod world;
+mod zone;
 
 pub use focus::Focus;
-pub use map::{MAP_SIZE, Map, MapError, Pos, Zone, fnv1a, zone_at};
+pub use map::{MAP_SIZE, Map, MapError, Pos, fnv1a};
 pub use output::Output;
 pub use player::{CharacterSave, WEAPON_KINDS};
 pub use rebirth::Boons;
 pub use words::WordFilter;
 pub use world::{Config, World};
+pub use zone::{Zone, zone_at};
 
 pub const TICK_MS: u64 = 100;
 pub const TICKS_PER_SEC: u32 = 1000 / TICK_MS as u32;

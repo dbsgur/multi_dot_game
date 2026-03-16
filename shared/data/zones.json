@@ -1,0 +1,8 @@
+{
+  "zones": [
+    {"id": 0, "key": "town", "rank": 0, "safe": true, "rects": [[104, 104, 151, 151]], "name": "마을", "detail": "안전 구역", "level": 1},
+    {"id": 1, "key": "beginner", "rank": 1, "safe": false, "rects": [[73, 73, 182, 182]], "name": "초급 사냥터", "detail": "1~10레벨", "level": 1},
+    {"id": 2, "key": "middle", "rank": 2, "safe": false, "rects": [[36, 36, 219, 219]], "name": "중급 사냥터", "detail": "11~20레벨", "level": 11},
+    {"id": 3, "key": "advanced", "rank": 3, "safe": false, "rects": [[0, 0, 255, 255]], "name": "고급 사냥터", "detail": "21~30레벨", "level": 21}
+  ]
+}

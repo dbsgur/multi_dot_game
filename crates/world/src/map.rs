@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::zone::{Zone, zone_at};
+
 /// 한 변의 칸 수.
 pub const MAP_SIZE: usize = 256;
 
@@ -57,27 +59,6 @@ impl Pos {
             protocol::dir::RIGHT => (right, down),
             _ => (down, right),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Zone {
-    Town = 0,
-    Beginner = 1,
-    Middle = 2,
-    Advanced = 3,
-}
-
-pub fn zone_at(pos: Pos) -> Zone {
-    let inside = |min: u8, max: u8| (min..=max).contains(&pos.x) && (min..=max).contains(&pos.y);
-    if inside(104, 151) {
-        Zone::Town
-    } else if inside(73, 182) {
-        Zone::Beginner
-    } else if inside(36, 219) {
-        Zone::Middle
-    } else {
-        Zone::Advanced
     }
 }
 
@@ -150,7 +131,7 @@ impl Map {
         let open_town: Vec<Pos> = (0..bytes.len())
             .filter(|&i| walkable[usize::from(bytes[i])])
             .map(pos_of)
-            .filter(|&pos| zone_at(pos) == Zone::Town)
+            .filter(|&pos| zone_at(pos) == Zone::HOME)
             .collect();
         let mut spawns: Vec<Pos> = open_town
             .iter()
@@ -235,25 +216,6 @@ mod tests {
         assert_eq!(fnv1a(b""), 0x811c_9dc5);
         assert_eq!(fnv1a(b"a"), 0xe40c_292c);
         assert_eq!(fnv1a(b"foobar"), 0xbf9c_f968);
-    }
-
-    #[test]
-    fn zones_follow_the_table_in_game_rules() {
-        let cases = [
-            (128, 128, Zone::Town),
-            (104, 151, Zone::Town),
-            (103, 128, Zone::Beginner),
-            (152, 152, Zone::Beginner),
-            (182, 73, Zone::Beginner),
-            (183, 73, Zone::Middle),
-            (219, 36, Zone::Middle),
-            (220, 128, Zone::Advanced),
-            (0, 0, Zone::Advanced),
-            (228, 236, Zone::Advanced),
-        ];
-        for (x, y, zone) in cases {
-            assert_eq!(zone_at(Pos::new(x, y)), zone, "({x}, {y})");
-        }
     }
 
     #[test]

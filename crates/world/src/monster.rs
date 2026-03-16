@@ -5,7 +5,7 @@ use protocol::ServerMsg;
 use crate::data::monster::Kind;
 use crate::grid::Grid;
 use crate::help::HelpMarks;
-use crate::map::{MAP_SIZE, Map, Pos, Zone, index_of, zone_at};
+use crate::map::{MAP_SIZE, Map, Pos, index_of};
 use crate::movement::SETTLE_TICKS;
 use crate::output::Trace;
 use crate::player::percent;
@@ -13,6 +13,7 @@ use crate::spawn::Home;
 use crate::status::Statuses;
 use crate::view::{MONSTER_VIEW_CAP, Views};
 use crate::world::NO_SLOT;
+use crate::zone::zone_at;
 
 /// 나온 자리에서 이보다 멀어지면 추격을 포기한다.
 pub(crate) const LEASH: u8 = 12;
@@ -261,7 +262,7 @@ impl Monsters {
 
 /// 몬스터가 있어도 되는 칸인지.
 pub(crate) fn can_stand(map: &Map, pos: Pos) -> bool {
-    map.is_walkable(pos) && zone_at(pos) != Zone::Town
+    map.is_walkable(pos) && !zone_at(pos).is_safe()
 }
 
 /// `center`에서 `radius` 안의 칸들. 맵 밖은 뺀다.
