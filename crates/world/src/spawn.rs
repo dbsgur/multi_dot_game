@@ -37,6 +37,7 @@ pub(crate) fn place(map: &Map, data: &GameData, rng: &mut Rng) -> Vec<Home> {
 
     let mut placer = Placer {
         free: vec![false; MAP_SIZE * MAP_SIZE],
+        nearest: vec![u8::MAX; MAP_SIZE * MAP_SIZE],
         homes: Vec::new(),
     };
     for &pos in &land {
@@ -88,6 +89,8 @@ fn depth(pos: Pos) -> usize {
 struct Placer {
     /// 아직 아무도 쓰지 않는, 걸어서 갈 수 있는 칸.
     free: Vec<bool>,
+    /// 가장 가까운 자리까지의 거리. `WIDEST_GAP`보다 먼 칸은 재지 않고 `u8::MAX`로 둔다.
+    nearest: Vec<u8>,
     homes: Vec<Home>,
 }
 
@@ -98,15 +101,11 @@ impl Placer {
         if left == 0 {
             return 0;
         }
-        let mut crowded = vec![false; MAP_SIZE * MAP_SIZE];
-        for home in &self.homes {
-            crowd(&mut crowded, home.pos, gap);
-        }
         for &pos in tiles {
             if left == 0 {
                 break;
             }
-            if crowded[index_of(pos)] {
+            if self.nearest[index_of(pos)] < gap {
                 continue;
             }
             let size = kind.group.min(left);
@@ -123,8 +122,7 @@ impl Placer {
             }
             let first = self.homes.len() as u16;
             for pos in pack {
-                self.free[index_of(pos)] = false;
-                crowd(&mut crowded, pos, gap);
+                self.take(pos);
                 self.homes.push(Home {
                     kind: index,
                     pos,
@@ -135,12 +133,14 @@ impl Placer {
         }
         left
     }
-}
 
-/// `pos`에서 `gap`칸보다 가까운 칸을 모두 표시한다.
-fn crowd(crowded: &mut [bool], pos: Pos, gap: u8) {
-    for near in square(pos, gap - 1) {
-        crowded[index_of(near)] = true;
+    /// 칸 하나를 쓰고, 둘레의 칸에 여기까지의 거리를 적는다.
+    fn take(&mut self, pos: Pos) {
+        self.free[index_of(pos)] = false;
+        for near in square(pos, WIDEST_GAP - 1) {
+            let nearest = &mut self.nearest[index_of(near)];
+            *nearest = (*nearest).min(pos.distance(near));
+        }
     }
 }
 
