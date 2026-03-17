@@ -231,28 +231,57 @@ const darkShrine = {
 
 // ── 서양 성벽 ──────────────────────────────────────────
 
-const ASHLAR = { h: 'paper2', d: 'stone2', D: 'stone1' };
-/** 네모반듯하게 다듬은 돌을 쌓은 성벽. 줄눈이 모든 변형에서 같다. */
-function ashlar(tones, paint) {
-  const canvas = new Canvas(SIZE, SIZE, 'ink2');
-  [[0, 0, 7, 7], [8, 0, 7, 7], [4, 8, 7, 7], [12, 8, 7, 7]].forEach(([left, top, w, h], i) => {
-    const [face, light, dark] = tones[i] ? ['stone2', 'stone3', 'stone1'] : ['stone3', 'paper1', 'stone2'];
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const color = y === 0 || x === 0 ? light : y === h - 1 || x === w - 1 ? dark : face;
-        canvas.set((left + x) % SIZE, top + y, color);
-      }
-    }
-  });
-  return paint(canvas);
-}
-const castleWall = [
-  ashlar([0, 0, 0, 0], (c) => c.map(['h..', '.h.'], ASHLAR, 9, 1).map(['dd'], ASHLAR, 6, 12)),
-  ashlar([1, 0, 0, 0], (c) => c.map(['..D', '.D.', '.DD', 'D..'], ASHLAR, 10, 2)),
-  ashlar([0, 0, 1, 0], (c) => c.map(['dd.', '..d'], ASHLAR, 2, 3).map(['h'], ASHLAR, 13, 9)),
+const WALL = { P: 'paper2', p: 'paper1', l: 'stone3', m: 'stone2', d: 'stone1', k: 'ink3', K: 'ink2' };
+/**
+ * 총안이 선 성벽. 두께가 한 칸인 담으로 깐다. 집과 같은 네 조각이라 지붕 자리에는 성벽 위의 길,
+ * 용마름 자리에는 길의 끝을 막는 총안, 문 자리에는 금이 간 앞면이 온다.
+ */
+const WALL_FRONT = [
+  'kkkkkkkkkkkkkkkk',
+  'PPPPPkmmPPPPPkmm',
+  'plllmkmmplllmkmm',
+  'plllmkmmplllmkmm',
+  'plllmkddplllmkdd',
+  'plllmkkkplllmkkk',
+  'pppppppppppppppp',
+  'KKKKKKKKKKKKKKKK',
+  'mmmddddkmmmddddk',
+  'ddddddkkddddddkk',
+  'kkkkkkkkkkkkkkkk',
+  'dddkmmmddddkmmmd',
+  'ddkkddddddkkdddd',
+  'kkkkkkkkkkkkkkkk',
+  'mmmddddkmmmddddk',
+  'KKKKKKKKKKKKKKKK',
 ];
+const castleWall = {
+  roof: sprite(
+    [
+      'KPPPklllmlllPPPK',
+      'KplmklllmlllplmK',
+      'KplmklllmlllplmK',
+      'KplmklllmlllplmK',
+      'KdddklllmllldddK',
+      'KkmmmlllmlllmmkK',
+      'KkmmmlllmlllmmkK',
+      'KkkkkmmmmmmmkkkK',
+      'KPPPkllllllmPPPK',
+      'KplmkllllllmplmK',
+      'KplmkllllllmplmK',
+      'KplmkllllllmplmK',
+      'KdddkllllllmdddK',
+      'KkmmmllllllmmmkK',
+      'KkmmmllllllmmmkK',
+      'KkkkkmmmmmmmkkkK',
+    ],
+    WALL,
+  ),
+  ridge: ridge(WALL_FRONT.slice(0, 7), WALL),
+  front: sprite(WALL_FRONT, WALL),
+  door: sprite(WALL_FRONT, WALL).map(['.K..', 'kK..', '..Kk', '..K.', '.K..'], WALL, 9, 8),
+};
 
-/** 직사각형으로 깔린 집을 지붕, 용마름, 앞면, 문으로 나눠 그린다. 성벽은 여느 담처럼 한 칸짜리 변형들이다. */
+/** 직사각형으로 깔린 집을 지붕, 용마름, 앞면, 문으로 나눠 그린다. */
 export const buildings = {
   giwa_house: giwaHouse,
   gable_house: gableHouse,

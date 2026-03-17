@@ -268,17 +268,17 @@ function crag(canvas, [px, py], [left, ridge, right], base, [h, l, m, d, k]) {
       rock.set(x, y, color);
     }
   }
-  canvas.blit(rock.outline('ink2'));
+  canvas.blit(rock.outline('wood0'));
 }
 
-const GREY_ROCK = ['paper1', 'stone3', 'stone2', 'stone1', 'ink3'];
-const CRACK = { k: 'ink3', d: 'stone1', h: 'paper1', l: 'stone3' };
+const BROWN_ROCK = ['wood5', 'wood3', 'wood2', 'wood1', 'wood0'];
+const CRACK = { k: 'wood0', d: 'wood1' };
 const cragSpires = [
   [[[17, 11], [12, 18, 22], 29], [[5, 13], [1, 5, 10], 29], [[11, 1], [4, 11, 19], 30]],
   [[[7, 7], [1, 7, 13], 29], [[19, 16], [14, 19, 22], 30], [[14, 4], [8, 15, 20], 28], [[8, 19], [3, 9, 14], 30]],
 ].map((peaks, i) => {
   const canvas = tall();
-  for (const [peak, foot, base] of peaks) crag(canvas, peak, foot, base, GREY_ROCK);
+  for (const [peak, foot, base] of peaks) crag(canvas, peak, foot, base, BROWN_ROCK);
   return i === 0
     ? canvas.map(['k..', '.k.', '.kk'], CRACK, 8, 19).map(['.d', 'd.', 'd.'], CRACK, 14, 14)
     : canvas.map(['.k', 'k.', 'k.'], CRACK, 5, 14).map(['k.', '.k', '.k'], CRACK, 15, 12);
@@ -325,66 +325,54 @@ const cloudPuffs = [
   [[8.5, 16, 5], [15.5, 18.5, 5.2], [4.4, 21.5, 3.6], [20, 24, 3.2], [10.5, 23, 4.6], [5.5, 26.5, 3.4], [15.5, 26, 4]],
 ].map(cloudHeap);
 
-/** 금빛 문기둥. 양옆에 창살문이 이어져 하나만 서도 문으로 보인다. */
+/** 금빛 대문의 기둥 하나와, 거기 달려 앞으로 열린 창살 문짝. 문짝이 왼쪽과 오른쪽에 달린 두 장이 한 짝이다. */
 const GATE_POST = [
-  '....Gy....',
-  '...GGgy...',
-  '..GppGgy..',
-  '..GpGGgy..',
-  '..gGGggy..',
-  '...gggy...',
+  '...GGgg...',
+  '..GpGggy..',
+  '..GGGggy..',
+  '..Ggggyy..',
+  '...ggyy...',
   '..yyyyyy..',
   'GGGGGggggy',
-  'yyyyyyyyyd',
-  '.pppPPwww.',
-  '.GGGgggyd.',
-  '.GgyyyyGd.',
-  '.GgyGgyGd.',
-  '.GgGppgGd.',
-  '.GgGpPgGd.',
-  '.GgyggyGd.',
-  '.GgyyyyGd.',
-  '.GgyGgyGd.',
-  '.GgyGgyGd.',
-  '.GgyGgyGd.',
-  '.GgyGgyGd.',
-  '.GgyyyyGd.',
-  '.GGGgggyd.',
-  'gggggyyyyd',
-  'pppPPPwwws',
-  'pPPwwwwwss',
-  'pPwwwwwsss',
+  'yyyyyyyydd',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.GGGggggy.',
+  '.ggyyyydd.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  '.GGGggggy.',
+  '.ggyyyydd.',
+  '.pPPPPwws.',
+  '.pPPPPwws.',
+  'pppPPPPwws',
+  'pPPPwwwwss',
+  'pwwwwwssss',
 ];
-const GATE_LEAF = [
-  '..k....',
-  '.kGk...',
-  '.kGk.kk',
-  '.kgkkGG',
-  '..gkGgg',
-  '.kGGgkk',
-  'kGggkgk',
-  'Gggkk.k',
-  'gkgk.gk',
-  'k.gk.gk',
-  '..gk.gk',
-  '..gk.gk',
-  '..gk.gk',
-  '..gk.gk',
-  'GGGGGGG',
-  'yyyyyyy',
-  'kkkkkkk',
-  '..gk.gk',
-  '..yk.yk',
-];
-const goldGate = (() => {
-  const leaf = sprite(GATE_LEAF, { G: 'gold3', g: 'gold2', y: 'gold1', k: 'wood1' });
-  const canvas = tall().blit(leaf, 0, 11);
-  // 오른쪽 문짝은 뒤집되 밝은 쪽이 바뀌지 않게 한 단계 어둡게 한다.
-  const far = leaf.flipX();
-  const dim = new Map([['gold3', 'gold2'], ['gold2', 'gold1'], ['gold1', 'wood2']].map((pair) => pair.map(colorIndex)));
-  far.pixels = far.pixels.map((color) => dim.get(color) ?? color);
-  return canvas.blit(far, 17, 11).blit(outlinedSprite(GATE_POST, { ...GILT, d: 'wood2' }, 'wood1'), 6, 3);
-})();
+/** 문짝. 기둥에서 멀어질수록 앞으로 나와 한 칸씩 내려앉는다. */
+function gateLeaf(canvas, hinge, away) {
+  for (let i = 0; i < 9; i++) {
+    const [x, drop] = [hinge + away * i, i >> 1];
+    const [top, bottom] = [8 + drop, 26 + drop];
+    if (i % 3 !== 0) for (let y = top; y <= bottom; y++) canvas.set(x, y, i % 3 === 1 ? 'gold2' : 'wood1');
+    if (i % 3 === 1) canvas.set(x, top - 1, 'gold3').set(x, top - 2, 'gold3');
+    for (const y of [top + 1, top + 10, bottom - 1]) canvas.set(x, y, 'gold3').set(x, y + 1, 'gold1');
+    canvas.set(x, bottom + 1, 'wood1');
+  }
+  return canvas;
+}
+const GATE_GILT = { ...GILT, d: 'wood2' };
+const goldGate = [-1, 1].map((away) => {
+  const left = away < 0 ? 8 : 4;
+  return gateLeaf(tall(), away < 0 ? left : left + 11, away).blit(outlinedSprite(GATE_POST, GATE_GILT, 'wood1'), left, 1);
+});
 
 // ── 극락 ──────────────────────────────────────────────
 
@@ -814,7 +802,7 @@ const ruinedSpire = tall()
 
 // ── 함께 ──────────────────────────────────────────────
 
-const BOARD = { h: 'wood5', l: 'wood4', m: 'wood3', d: 'wood2', k: 'wood1', K: 'wood0', e: 'leaf3', E: 'leaf2' };
+const BOARD = { h: 'wood5', l: 'wood4', m: 'wood3', d: 'wood2', k: 'wood1', K: 'wood0', T: 'stone2', t: 'stone1' };
 const signpost = new Canvas(16, 24)
   .map(
     [
@@ -836,8 +824,8 @@ const signpost = new Canvas(16, 24)
       '.....lmk......',
       '.....lmk......',
       '.....lmk......',
-      '..e..lmk..e...',
-      '.eEEelmkeEEe..',
+      '..T..lmk......',
+      '.Ttt.lmkk.Tt..',
     ],
     BOARD,
     1,
@@ -901,7 +889,7 @@ export const stands = {
   crag_spire: cragSpires,
   white_pillar: [whitePillar],
   cloud_puff: cloudPuffs,
-  gold_gate: [goldGate],
+  gold_gate: goldGate,
   bodhi: [
     bodhi(
       [[12, 7, 8, 5.5], [5.5, 11, 5, 4.6], [18.5, 11, 5, 4.6], [12, 12, 8, 5.4]],

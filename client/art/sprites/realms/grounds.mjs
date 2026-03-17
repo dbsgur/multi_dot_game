@@ -115,18 +115,83 @@ function slabFloor(plateAt, toneOf, detail = []) {
   return canvas;
 }
 
-// 판마다 높낮이가 달라 깔아 놓은 돌이 아니라 울퉁불퉁한 바위로 보이게 한다. 0은 밝은 면, 1은 꺼진 면.
-const CRAG_RIM = [[2, 1], [14, 10], [5, 14]];
-const BLUE_ROCK = [
-  { face: 'blue3', light: 'stone3', dark: 'blue2' },
-  { face: 'blue2', light: 'blue3', dark: 'blue1' },
-];
+// 푸른빛이 도는 바위산. 넓은 면은 돌빛이고 판이 어긋나 솟은 턱의 앞면과 박힌 돌에만 푸른빛이 돈다.
+// 금은 네 변의 같은 자리(옆은 y 7, 위아래는 x 11)로만 드나들어, 어떤 변형끼리 붙여도 판의 모서리가 이어진다.
+const BLUE_CRAG = { H: 'blue4', h: 'blue3', d: 'blue2', s: 'stone1' };
 const blueCrag = [
-  [[0, 0, 1, 0], [[9, 6]], [[8, 5, 'blue4'], [9, 5, 'blue4']]],
-  [[0, 0, 1, 1, 0], [[6, 6], [11, 5]], [[11, 4, 'blue4'], [12, 4, 'blue4']]],
-  [[0, 0, 1, 0, 0], [[9, 7], [4, 7]], [[9, 6, 'blue4'], [10, 7, 'blue2'], [11, 8, 'blue2']]],
-  [[0, 0, 1], [], [[8, 6, 'blue4'], [9, 6, 'blue4'], [10, 7, 'blue4'], [6, 12, 'blue1']]],
-].map(([depths, inner, detail]) => slabFloor(plates(CRAG_RIM, inner), (id) => BLUE_ROCK[depths[id]], detail));
+  [
+    '...........d....',
+    '..........hd....',
+    '..........hd....',
+    '..........hds...',
+    '........hhdds...',
+    '..hhhhhhdddds...',
+    '.hdddddddddss...',
+    'dddddddddsss...d',
+    '.sssssssss..hhd.',
+    '............dd..',
+    '............ds..',
+    '...hh......hd...',
+    '..hd.......ds...',
+    '...........d....',
+    '...........d....',
+    '...........d....',
+  ],
+  [
+    '...........d....',
+    '...........d....',
+    '..........d.....',
+    '................',
+    '................',
+    '....hhhhhhh.....',
+    '.hhhdddddddh....',
+    'dddddddddddd...d',
+    '.ddddddsssdds.d.',
+    '..sssss....s..d.',
+    '................',
+    '................',
+    '...HHh..........',
+    '...hhhd.....d...',
+    '....dds....d....',
+    '...........d....',
+  ],
+  [
+    '...........d....',
+    '...........d....',
+    '..........d.....',
+    '................',
+    '....hh..........',
+    '...hd...........',
+    '...........hhhh.',
+    'd.........hddddd',
+    '.dd......hdddds.',
+    '..s......hddss..',
+    '.........hds....',
+    '.........hds....',
+    '...hh....hdds...',
+    '..hd......hds...',
+    '..........hd....',
+    '...........d....',
+  ],
+  [
+    '...........d....',
+    '....HHHHh...d...',
+    '...Hhhhhhh......',
+    '..Hhhhhhhdd.....',
+    '..hhhhhhddds....',
+    '..dddddddddss...',
+    '...dddddddss....',
+    'd....sssss.....d',
+    '.d...........dd.',
+    '............d...',
+    '................',
+    '................',
+    '................',
+    '...s............',
+    '..s........d....',
+    '...........d....',
+  ],
+].map((rows) => plain('stone2').map(rows, BLUE_CRAG));
 
 // ── 서양 ──────────────────────────────────────────────
 
@@ -172,24 +237,82 @@ const castleFloor = [
   flagstones(-1, (c) => c.set(7, 9, 'leaf2').set(7, 10, 'leaf3').set(7, 11, 'leaf2').set(6, 8, 'leaf2').set(12, 12, 'stone1')),
 ];
 
-// 모난 바위 바닥. 왼쪽 위가 밝고 오른쪽 아래에 그늘이 진 턱이 드러난다.
-const slabs = (legend) => ({
-  wide: sprite(['..hhhhhh.', '.hlllllld', 'hlllllld.', '.ddddddd.'], legend),
-  tall: sprite(['.hhhh.', 'hllld.', 'hlllld', 'hlllld', '.dddd.'], legend),
-  small: sprite(['.hhh.', 'hllld', '.ddd.'], legend),
-  chip: sprite(['hh', '.d'], legend),
-  crack: sprite(['d....', '.dd..', '...dd'], legend),
-  split: sprite(['..d', '.d.', '.d.', 'd..'], legend),
-});
-const cragSlabs = slabs({ h: 'paper1', l: 'stone3', d: 'stone1' });
-const crag = strewn('stone2', [8, 22, 31, 47], (i) => [
-  [cragSlabs.wide, [1, 0, 1, 0][i]],
-  [cragSlabs.tall, [0, 1, 0, 1][i]],
-  [cragSlabs.small, [1, 1, 1, 0][i]],
-  [cragSlabs.crack, [1, 0, 0, 1][i]],
-  [cragSlabs.split, [0, 1, 1, 1][i]],
-  [cragSlabs.chip, 1],
-]);
+// 붉은 갈색 바위산. 낮은 턱이 층층이 지고 모난 돌이 박혀 있다. 턱은 양옆의 같은 줄로 드나들어 칸을 넘어 이어진다.
+const CRAG = { H: 'wood4', h: 'wood3', d: 'wood1' };
+const crag = [
+  [
+    '...........d....',
+    '..........hd....',
+    '.........hdd....',
+    '....hhhhhdd.....',
+    '...hddddd.......',
+    '...hdd..........',
+    'hhhdd...........',
+    'dddd............',
+    '................',
+    '.........HHH....',
+    '........Hhhhd...',
+    '........hhhd....',
+    '.........dd.....',
+    '...d............',
+    '....dd..........',
+    '................',
+  ],
+  [
+    '...........d....',
+    '...........d....',
+    '............d...',
+    '.HH..........d..',
+    'Hhhd............',
+    '.dd.............',
+    '.............hhh',
+    '............hddd',
+    '..........hhdd..',
+    '.........hddd...',
+    '.......hhdd.....',
+    '......hddd......',
+    '.....hdd........',
+    '.....dd.....HH..',
+    '...........Hhhd.',
+    '............dd..',
+  ],
+  [
+    '................',
+    '................',
+    '.........d......',
+    '........d.......',
+    '........d.......',
+    '................',
+    'hhhh........hhhh',
+    'dddhh.....hhdddd',
+    '.dddhhhhhhddddd.',
+    '...ddddddddd....',
+    '....ddddd.......',
+    '................',
+    '....HHHHH.......',
+    '...Hhhhhd.......',
+    '...hhhhhd.......',
+    '....dddd........',
+  ],
+  [
+    '................',
+    '....HHHH........',
+    '...Hhhhd........',
+    '...Hhhhdd.......',
+    '...hhhhd........',
+    '....ddd.........',
+    '................',
+    '................',
+    '..........dd....',
+    '............dd..',
+    '..............d.',
+    '................',
+    '..d......HH.....',
+    '...d......d.....',
+    '...d............',
+    '................',
+  ],
+].map((rows) => plain('wood2').map(rows, CRAG));
 
 // ── 천국 ──────────────────────────────────────────────
 
@@ -217,16 +340,32 @@ const marble = [
   marbleSlab([]),
 ];
 
-// 까마득한 아래로 흘러가는 엷은 구름. 물결로 보이지 않게 어두운 줄을 쓰지 않는다.
-const FAR = { w: 'blue4', W: 'blue5' };
+// 구름 사이로 뚫린 하늘. 물로 보이지 않게 가로줄 없이 비워 두고, 까마득한 아래로 뭉게구름이 드물게 지나간다.
+const SKY = { w: 'blue5', W: 'paper3', b: 'blue3' };
+const FAR_CLOUD = [
+  '.....WWW........',
+  '....WWWww.......',
+  '.WW.Wwwwwww.....',
+  'WWwwwwwwwwwww...',
+  'Wwwwwwwwwwwwww..',
+  '.wwwww.wwwwwww..',
+  '..www...www.w...',
+  '...........w....',
+];
+const FAR_PUFF = ['..WW...', '.WWwww.', 'wwwwwww', '.ww..w.'];
+const sky = (...stamps) => stamps.reduce((canvas, [rows, x, y]) => canvas.map(rows, SKY, x, y), plain('blue4'));
 const skyHole = [
-  [
-    [sprite(['..WWW......', '.WWWWW.WWW.', 'wWWWWWWWWWw', '.wwwwwwwww.'], FAR), 1],
-    [sprite(['.WW..', 'wWWWw', '.www.'], FAR), 1],
-  ],
-  [[sprite(['.....WWW..', '.WWWWWWWW.', 'wWWWWWWWWw', '.wwwwwwww.'], FAR), 1]],
-  [[sprite(['.WWW...', 'wWWWWWw', '.wwwww.'], FAR), 1], [sprite(['.WW.', 'wwww'], FAR), 1]],
-].map((stamps, i) => scatter(plain('blue3'), [8, 12, 23][i], stamps));
+  sky([['w'], 11, 4]),
+  sky([['w'], 3, 11], [['w'], 12, 7]),
+  sky([FAR_CLOUD, 1, 4]),
+  sky([FAR_PUFF, 8, 9], [['w'], 3, 3]),
+];
+/** 위쪽 칸이 구멍이 아닐 때 까는 하늘. 딛고 선 바닥의 두께가 드러나 아래가 뚫린 것으로 보인다. */
+const skyHoleEdge = [
+  ['bbbbbbbbbbbbbbbb', 'bbbbbb.bbbbbbbbb', '.bbbb...bbbbbb.b', '..bb......bb....'],
+  ['bbbbbbbbbbbbbbbb', 'bbb.bbbbbbb.bbbb', 'bb...bbbbb...bbb', '......bbb.......'],
+  ['bbbbbbbbbbbbbbbb', 'bbbbbbbb.bbbbbbb', '.bbbbbb...bbbb.b', '...bb......b....'],
+].map((rows) => plain('blue4').rect(0, 0, SIZE, 6, 'blue3').map(rows, SKY, 0, 6));
 
 // ── 극락 ──────────────────────────────────────────────
 
@@ -461,6 +600,7 @@ export const grounds = {
   cloud,
   marble,
   sky_hole: skyHole,
+  sky_hole_edge: skyHoleEdge,
   gold_brick: goldBrick,
   jade_grass: jadeGrass,
   lotus_pond: lotusPond,
