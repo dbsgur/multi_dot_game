@@ -152,6 +152,29 @@ test('단추를 거듭 눌러도 확인하기 전에는 환생하지 않고, 한
   expect(sent(server, 'Rebirth')).toEqual([{ type: 'Rebirth', boon: Boon.Slot, weapon: 0 }]);
 });
 
+test('더 고를 수 없는 은혜가 있어도 자판만으로 남은 은혜를 고른다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, {
+    level: 30,
+    boons: { slots: REBIRTH.max_slots, speed: REBIRTH.step_ms.length - 1 },
+  });
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await page.keyboard.press('KeyO');
+  for (const over of ['무기 칸', '이동 속도']) await expect(choice(page, over)).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await expect(dialog(page).getByRole('button', { name: '환생 닫기' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(choice(page, '스킬 재사용')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(choice(page, '스킬 재사용')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(choice(page, '공격력')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(choice(page, '공격력')).toHaveAttribute('aria-pressed', 'true');
+  await expect(next(page)).toBeEnabled();
+});
+
 test('거절되면 창 안에 이유를 적고 다시 누를 수 있다', async ({ browser, server }) => {
   server.newcomer.level = 30;
   const page = await open(browser, server);
@@ -221,6 +244,33 @@ test('무기걸이의 자리는 바꿔 들어도 그대로이고, 누르거나 S
   await expect.poll(() => arms(page)).toEqual(holding(shield!));
   expect((await self(page)).weapon).toBe(arm(SHIELD));
   expect(sent(server, 'Skill')).toHaveLength(1);
+});
+
+test('무기걸이를 자판으로 눌러 무기를 바꿔도 초점이 그 칸에 남는다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, { level: 30, boons: { slots: 1 } });
+  const page = await open(browser, server);
+  await start(page, NAME);
+  server.give(NAME, arm(ORB), 0, Slot.Spare);
+  server.give(NAME, arm(SHIELD), 0, Slot.Extra);
+  const [katana, orb, shield] = [KATANA, ORB, SHIELD].map((kind) => ITEMS.get(arm(kind))!.name);
+  await expect.poll(() => arms(page)).toEqual([`${katana}, 들고 있음`, orb, shield]);
+  await rack(page).nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(rack(page).nth(1)).toHaveAccessibleName(`${orb}, 들고 있음`);
+  await expect(rack(page).nth(1)).toBeFocused();
+  await cooled(page);
+  await page.keyboard.press('Shift+Tab');
+  await expect(rack(page).nth(0)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rack(page).nth(0)).toHaveAccessibleName(`${katana}, 들고 있음`);
+  await expect(rack(page).nth(0)).toBeFocused();
+
+  // 초점이 다른 곳에 있으면 가져오지 않는다.
+  await cooled(page);
+  await rack(page).nth(0).blur();
+  await rack(page).nth(1).click();
+  await expect(rack(page).nth(1)).toHaveAccessibleName(`${orb}, 들고 있음`);
+  await expect(rack(page).and(page.locator(':focus'))).toHaveCount(0);
 });
 
 test('함께 전념할 자리가 남아 있으면 다른 무기로 바꿔도 공격을 멈추지 않는다', async ({ browser, server }) => {

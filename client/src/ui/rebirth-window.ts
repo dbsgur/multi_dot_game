@@ -113,7 +113,8 @@ export class RebirthWindow extends GameWindow {
       }
       this.picked();
     });
-    walkByArrows(rows, '.boon');
+    // 첫 칸이 끝에 닿아 잠기면 Tab으로 들어올 수 없다.
+    walkByArrows(rows, '.boon:enabled');
     const next = h(
       'button',
       { className: 'button primary', type: 'button', disabled: !this.canGo, attrs: { 'data-key': 'next', 'data-next': '' } },

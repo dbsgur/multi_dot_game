@@ -37,7 +37,10 @@ export class WeaponRack {
     const state = JSON.stringify(cells);
     if (state === this.drawn) return;
     this.drawn = state;
+    // 자판으로 누르던 칸의 초점을 새 칸으로 옮긴다.
+    const focused = [...this.element.children].indexOf(document.activeElement!);
     this.element.replaceChildren(...cells.map(({ arm, risky }, place) => this.cell(arm, risky, place)));
+    (this.element.children[focused] as HTMLElement | undefined)?.focus({ preventScroll: true });
   }
 
   private cell(arm: ItemStack | null, risky: boolean, place: number): HTMLElement {
