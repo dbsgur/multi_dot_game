@@ -1,11 +1,14 @@
 import { type Page, expect } from '@playwright/test';
-import { RejectCode, Slot } from '../src/net/protocol';
+import { CooldownKey, RejectCode, Slot } from '../src/net/protocol';
 import { open, start, test } from './support/mock-page';
 import { self } from './support/player';
 
 const NAME = '나그네';
 /** `(종류 − 1) × 6 + (단계 − 1) × 2 + 등급 + 1` */
 const [WOOD_GLAIVE, IRON_KATANA, BRONZE_KATANA, WOOD_ORB, COTTON_ROBE, FIREFLY_RING] = [1, 8, 9, 43, 55, 62];
+const GOBLIN = 4;
+/** 동쪽 문 밖의 길. */
+const FIELD = { x: 160, y: 128 };
 
 const bag = (page: Page) => page.getByRole('dialog', { name: '가방' });
 const slot = (page: Page, name: RegExp) => bag(page).getByRole('button', { name });
@@ -164,6 +167,51 @@ test('싸우는 중이라 거절되면 창 안에 이유가 보인다', async ({
   await page.keyboard.press('i');
   server.send(NAME, { type: 'Reject', code: 8 });
   await expect(bag(page).getByRole('status')).toHaveText('싸운 지 5초가 지나야 장비를 바꿀 수 있습니다.');
+});
+
+test('싸우다 가방에서 무기를 잇달아 바꾸면 아직 바꿀 수 없다고 창 안에 알린다', async ({ browser, server }) => {
+  Object.assign(server.spawn, FIELD);
+  Object.assign(server.newcomer, { level: 30, boons: { slots: 1 } });
+  const page = await open(browser, server);
+  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.foes.get(foe)!.hp = 1e6;
+  server.afflict(foe, 'stun', 1, 60_000);
+  await start(page, NAME);
+  server.give(NAME, WOOD_ORB, 0, Slot.Spare);
+  server.give(NAME, WOOD_GLAIVE, 0, Slot.Extra);
+  await page.keyboard.press('Space');
+  await expect.poll(() => server.received.some(({ type }) => type === 'Attack')).toBe(true);
+  await page.keyboard.press('i');
+  const [status, hold] = [bag(page).getByRole('status'), bag(page).getByRole('button', { name: /^손/ })];
+  await slot(page, /^유리 오브/).click();
+  await hold.click();
+  await expect.poll(async () => (await self(page)).weapon).toBe(WOOD_ORB);
+  await slot(page, /^나무 언월도/).click();
+  await expect(hold).not.toHaveAttribute('aria-disabled');
+  await hold.click();
+  await expect(status).toHaveText('아직 쓸 수 없습니다.');
+  expect((await self(page)).weapon).toBe(WOOD_ORB);
+
+  await expect.poll(() => page.evaluate((key) => window.__game!.cooldowns[key] ?? 0, CooldownKey.Swap)).toBe(0);
+  await hold.click();
+  await expect.poll(async () => (await self(page)).weapon).toBe(WOOD_GLAIVE);
+  await expect(status).toHaveCount(0);
+
+  // 바꾸기 직전에 한 공격의 거절이 먼저 와도, 바뀌고 나면 남지 않는다.
+  await expect.poll(() => page.evaluate((key) => window.__game!.cooldowns[key] ?? 0, CooldownKey.Swap)).toBe(0);
+  await slot(page, /^유리 오브/).click();
+  await expect(hold).not.toHaveAttribute('aria-disabled');
+  server.early.push({ type: 'Reject', code: RejectCode.Cooldown });
+  await hold.click();
+  await expect.poll(async () => (await self(page)).weapon).toBe(WOOD_ORB);
+  await expect(status).toHaveCount(0);
+
+  // 가방을 열어 둔 채 때리다 온 것은 저절로 풀리므로 알리지 않는다.
+  await expect(bag(page).getByRole('button', { name: '다음 무기로 바꾸기 (Q)' })).not.toHaveAttribute('aria-disabled');
+  server.send(NAME, { type: 'Reject', code: RejectCode.Cooldown });
+  await page.waitForTimeout(300);
+  await expect(status).toHaveCount(0);
+  await expect(page.getByText('아직 쓸 수 없습니다.')).toHaveCount(0);
 });
 
 test('끼고 있던 장신구를 잃지 않고 갈아 낀다', async ({ browser, server }) => {

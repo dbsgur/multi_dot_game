@@ -67,6 +67,10 @@ export class Menu {
   private readonly fresh = new Set<number>();
   private readonly lock = new GearLock(() => this.lockChanged());
   private current: GameWindow | null = null;
+  /** 손에 든 무기의 uid. */
+  private held: number | undefined;
+  /** 아직 바꿀 수 없다고 창에 알렸다. 그 뒤에 무기가 바뀌면 거둔다. */
+  private saidTooSoon = false;
 
   constructor(private readonly options: MenuOptions) {
     const { sheet, map, world, account, send } = options;
@@ -193,6 +197,11 @@ export class Menu {
         this.lock.answered();
         const held = world.worn(Slot.Main);
         if (held) account.carry(kindOf(held.item));
+        if (this.saidTooSoon && held?.uid !== this.held) {
+          this.saidTooSoon = false;
+          bag.say('');
+        }
+        this.held = held?.uid;
         this.toasts.checkBag(world.inventory);
         this.refresh();
         break;
@@ -234,6 +243,7 @@ export class Menu {
     }
     // 싸우다가도 나오는 이유라, 장비를 바꿔 달라고 하고 기다리던 중일 때만 장비의 것으로 본다.
     const stale = code === RejectCode.NotFound && lock.waiting;
+    const tooSoon = code === RejectCode.Cooldown && lock.waiting;
     lock.answered();
     if (current === shop || current === smith) {
       if (!TRADE_REJECTS.has(code)) return false;
@@ -241,8 +251,9 @@ export class Menu {
     } else if (stale && current !== bag) {
       this.options.notify(STALE_TEXT);
       return true;
-    } else if (current !== bag || !(stale || GEAR_REJECTS.has(code))) return false;
+    } else if (current !== bag || !(stale || tooSoon || GEAR_REJECTS.has(code))) return false;
     current.say(code === RejectCode.NotFound ? STALE_TEXT : reason, 'bad');
+    this.saidTooSoon = tooSoon;
     return true;
   }
 

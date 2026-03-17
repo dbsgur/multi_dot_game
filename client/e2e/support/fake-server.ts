@@ -50,6 +50,8 @@ type Change = Partial<
  */
 export class FakeServer implements Room {
   readonly received: ClientMsg[] = [];
+  /** 다음에 가방에서 한 일의 답보다 먼저 보낼 것. */
+  readonly early: ServerMsg[] = [];
   readonly members = new Map<number, Member>();
   readonly foes = new Map<number, Foe>();
   readonly api = new FakeApi(
@@ -316,7 +318,10 @@ export class FakeServer implements Room {
     else if (msg.type === 'Rebirth') rebirth(this, member, msg);
     else if (msg.type === 'Attack') attack(this, member, msg.target);
     else if (msg.type === 'Skill') cast(this, member, msg.skill, msg.target);
-    else handleBag(this, member, msg);
+    else {
+      member.outbox.push(...this.early.splice(0));
+      handleBag(this, member, msg);
+    }
   }
 
   private say({ id, name }: Member, text: string): void {
