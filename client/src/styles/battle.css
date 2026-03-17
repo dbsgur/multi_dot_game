@@ -287,6 +287,11 @@
     top: 92px;
   }
 
+  .banner-learned,
+  .banner-reborn {
+    max-width: min(560px, calc(100vw - 448px));
+  }
+
   .foes:has(.ally:not([hidden])) ~ .banner,
   .foes:has(.boss:not([hidden])):has(.target:not([hidden])) ~ .banner {
     top: 176px;
@@ -446,6 +451,13 @@
     position: fixed;
     left: 0;
     bottom: calc(260px + var(--rack, 0px));
+  }
+}
+
+/* 이 높이부터는 걸이만큼 다 올리면 가운데의 내 캐릭터를 통째로 가린다. 더 낮으면 이미 그 위에 있다. */
+@media (max-width: 800px) and (min-height: 650px) {
+  .deck-notes {
+    bottom: calc(260px + min(var(--rack, 0px), 14px));
   }
 }
 

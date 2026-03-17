@@ -354,6 +354,69 @@ test('어느 화면에서도 걸이가 대화창, 알림과 겹치지 않고 환
   }
 });
 
+test('좁은 화면에서는 환생 창도 다른 창처럼 너비를 채우고 단추가 잘리지 않는다', async ({ browser, server }) => {
+  server.newcomer.level = 30;
+  for (const [width, wide] of [[320, 304], [360, 344], [640, 624], [641, 352]] as const) {
+    const [page, name] = [await open(browser, server, { viewport: { width, height: 740 } }), `폭${width}`];
+    await start(page, name);
+    await confirm(page, '이동 속도');
+    expect((await dialog(page).boundingBox())!.width, `${width}`).toBe(wide);
+    for (const part of [dialog(page).getByRole('button', { name: '환생 닫기' }), stop(page), go(page)]) {
+      await expect(part, `${width}`).toBeInViewport({ ratio: 1 });
+    }
+    await page.context().close();
+  }
+});
+
+test('무기걸이가 있어도 전념 안내가 내 캐릭터를 통째로 가리지 않는다', async ({ browser, server }) => {
+  Object.assign(server.newcomer, {
+    level: 7,
+    boons: { slots: 1 },
+    focus: { counts: WEAPONS.map(() => 0), band: bandOf(KATANA, GLAIVE) },
+  });
+  for (const [width, height] of [[700, 700], [800, 600], [375, 553]] as const) {
+    const [page, name] = [await open(browser, server, { viewport: { width, height } }), `높이${height}`];
+    await start(page, name);
+    server.give(name, arm(ORB), 0, Slot.Spare);
+    await expect(rack(page).nth(1)).toHaveAccessibleName(/싸우면 전념이 끝남$/);
+    await page.keyboard.press('Shift+Digit2');
+    const advice = page.getByText(/^오브로 싸우면 이어 가던 전념/);
+    await expect(advice).toBeVisible();
+    // 캐릭터는 화면 가운데에서 위로 32px, 아래로 16px이다. 몸의 절반은 보여야 한다.
+    const box = (await advice.boundingBox())!;
+    const covered = Math.min(box.y + box.height, height / 2 + 16) - Math.max(box.y, height / 2 - 32);
+    expect(covered, `${width}×${height}`).toBeLessThanOrEqual(26);
+    await page.context().close();
+  }
+});
+
+for (const width of [641, 700, 960]) {
+  test(`${width}px: 여러 무기의 전념과 환생을 알리는 배너가 양옆의 칸을 가리지 않는다`, async ({ browser, server }) => {
+    const earned = { counts: WEAPONS.map(({ id }) => (id === GLAIVE ? 0 : 1)), band: 0 };
+    const cases = [
+      [9, '염주 전념 1', (name: string) => server.setMember(name, { level: 10, focus: earned })],
+      [30, '공격력 +10%', (name: string) => server.actAs(name, { type: 'Rebirth', boon: Boon.Power, weapon: KATANA })],
+    ] as const;
+    for (const [level, text, make] of cases) {
+      Object.assign(server.newcomer, { level, boons: { slots: REBIRTH.max_slots } });
+      const [page, name] = [await open(browser, server, { viewport: { width, height: 700 } }), `레벨${level}`];
+      await start(page, name);
+      make(name);
+      await expect(page.locator('.banner')).toContainText(text);
+      const covered = await page.evaluate(() => {
+        const box = document.querySelector('.banner > div')!;
+        const { left, right, top, bottom } = box.getBoundingClientRect();
+        const others = ['.me', '.corner'].filter((part) => {
+          const other = document.querySelector(part)!.getBoundingClientRect();
+          return left < other.right && other.left < right && top < other.bottom && other.top < bottom;
+        });
+        return [...others, ...(box.scrollWidth > box.clientWidth ? ['넘침'] : [])];
+      });
+      expect(covered, text).toEqual([]);
+    }
+  });
+}
+
 /** 무기를 다시 바꿀 수 있을 때까지 기다린다. */
 async function cooled(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate((key) => window.__game!.cooldowns[key] ?? 0, CooldownKey.Swap)).toBe(0);

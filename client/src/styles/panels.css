@@ -485,8 +485,7 @@ kbd {
 }
 
 @media (max-width: 640px) {
-  .window,
-  .window.rebirth {
+  .window {
     right: 0;
     left: 0;
     width: auto;

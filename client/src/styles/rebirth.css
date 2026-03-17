@@ -1,7 +1,10 @@
 /* 환생 창과 무기걸이. 색과 글꼴은 `styles.css`에서 정한다. */
 
-.window.rebirth {
-  width: 352px;
+/* 더 좁으면 다른 창처럼 너비를 채운다. */
+@media (min-width: 641px) {
+  .window.rebirth {
+    width: 352px;
+  }
 }
 
 /* 되돌릴 수 없는 것을 묻는 동안에는 스킬 칸의 설명이 그 위를 덮지 않는다. */
