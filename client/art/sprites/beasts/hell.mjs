@@ -204,7 +204,7 @@ const cerbBody = cerb([
   '............FFFf............FFFff....',
   '...........FFFfff..........FFFFfff...',
   '...........FFfffff........FFFFffff...',
-  '............FFfffffd.....FFFffffff...',
+  '............FFfffffd..d..FFFffffff...',
   '............FFffffffdd.dFFFFffffff...',
   '............FFFfffFFFFFFFFFFffFFFF...',
   '............FFFFFFFFFFFFFFFffFFFFFf..',
@@ -251,67 +251,105 @@ function rimLit(part) {
   return out;
 }
 
+/** 용암 빛. 등선 끝에서 엉덩이, 뒷다리 바깥까지 붉은 한 줄로 잇는다. 가장 불룩한 곳이 더 밝다. */
+function emberLit(part) {
+  const out = new Canvas(part.width, part.height).blit(part);
+  for (let y = 0; y < part.height; y++) {
+    for (let x = 28; x < part.width; x++) {
+      const edge = !part.get(x + 1, y) || (y < 12 && !part.get(x, y - 1));
+      if (part.get(x, y) && edge) out.set(x, y, x > 35 ? 'red2' : 'red1');
+    }
+  }
+  return out;
+}
+
+/** 아래 머리의 목. 목걸이 뒤로 두 칸 드러나 가슴으로 이어진다. */
+const lowNeck = cerb([
+  '......FF.',
+  '......FFF',
+  '.....FFFf',
+  '....FFFf.',
+  '...FFFf..',
+  '..FFff...',
+  '.FFff....',
+  '.fff.....',
+]);
+
 const cerberus = [0, 1].map((step) => {
   const torso = new Canvas(38, 23).blit(cerbLegs[step], 9, 16).blit(cerbBody, 0, step);
   const heads = [houndOpen, step ? houndShut : houndOpen, step ? houndOpen : houndShut];
   const [low, near, far] = heads.map((head) => framed(rimLit(head)));
   return assemble(
     40, 32,
-    [framed(snake[step]), 31, 1 + step], [framed(rimLit(torso)), 0, 7],
-    [far, 17, step], [near, 0, 1 + step], [low, 0, 13 + step],
+    [framed(snake[step]), 31, 1 + step], [framed(emberLit(rimLit(torso))), 0, 7],
+    [far, 17, step], [near, 0, 1 + step], [low, 0, 13 + step], [lowNeck, 9, 19 + step],
   );
 });
 
 const GHOST = {
-  W: 'paper1', L: 'stone3', F: 'stone2', f: 'stone1', d: 'ink3', k: 'ink', K: 'ink2', y: 'gold3', h: 'ink3', b: 'wood3', B: 'wood5', q: 'wood2',
-  s: 'straw2', S: 'straw1', p: 'paper2', m: 'red0',
+  W: 'paper1', L: 'stone3', F: 'stone2', f: 'stone1', d: 'ink3', k: 'ink', K: 'ink2', y: 'gold3', h: 'ink3', H: 'stone1', b: 'wood3', B: 'wood5',
+  q: 'wood2', s: 'straw2', S: 'straw1', p: 'paper2', m: 'red0',
 };
 const ghost = (rows) => sprite(rows, GHOST);
 const ghostHead = ghost([
-  '...hh.h.h.',
-  '..WLLLFhh.',
-  'WLLLLFFFfh',
-  'LddLddFffh',
-  'LyyLyyFLfh',
-  'LLLLLFFff.',
-  '.LkkLFff..',
-  '.LmkLFf...',
-  '..LLFf....',
+  '...hh.h...',
+  '.WLLhhHhh.',
+  'WLLLFFhHhh',
+  'ddLddFfhhh',
+  'yyLyyFfhHh',
+  'WLLLFF.hhh',
+  '.kkFf...hh',
+  '.mkf....hh',
+  '........Hh',
+  '........h.',
+  '.........h',
 ]);
 const ghostBody = ghost([
-  '.....Ff........',
-  '.....Ff........',
-  '.....Ff........',
-  '.....Ff........',
-  '...LLFFff.Ff...',
-  '..LLLFFFffkFf..',
-  '.LWWLLFFFfdkFf.',
-  'LLWWLLFFFFfkFf.',
-  'LWWLLLFFFFfdkFf',
-  'LLLLLFFdFFfdkFf',
-  'LLLLFFFFFFfkFFf',
-  '.LLFFFFFFfd.ff.',
-  '..sSsSsSSS.....',
+  '..........LF.',
+  '..........LF.',
+  '..........LF.',
+  '.........LLFf',
+  '.........LLFf',
+  '..LLLL.LLfLFf',
+  '.LWWLLLLLdFFf',
+  'LWWWLLLLFdFf.',
+  'LWWLLdLLFdFf.',
+  'LLLLLLLFFdFf.',
+  'LLLLLFFFfdFf.',
+  '.LLFFFFffFf..',
+]);
+const ghostRag = ghost([
+  '.....sSsS',
+  '.sssSssSS',
+  '....sssSS',
+  '....s.sSS',
+  '......s.S',
+  '........S',
+]);
+const bowl = ghost([
+  'pppppp',
+  'BKKKKb',
+  'BppBBb',
+  '.BBbq.',
 ]);
 const ghostArm = ghost([
-  '......LF',
-  '.....LF.',
-  '.ppppF..',
-  'pKKKKB..',
-  'BppBBb..',
-  '.BBbq...',
-  '..LL....',
+  'L....L....',
+  'f....L....',
+  'f....L....',
+  '.f...LF...',
+  '..f..LF...',
+  '...f.LLLFF',
+  '.......FFf',
 ]);
-const ghostThroat = ghost(['Ff', 'Ff', 'Ff']);
 const ghostLegs = [
-  ghost(['.Lf....Ff..', '.Lf....Ff..', 'LLf...FFf..']),
-  ghost(['.Lf....Ff..', '.Lf....Ff..', 'LLf....FFf.']),
+  ghost(['.LF..LF', '.LF..LF', '.LF..Lf', '.Lf..Lf', 'LLf.LFf']),
+  ghost(['.LF..LF', '.LF..LF', '.LF..Lf', 'LFf..Ff', 'Lf..LFf']),
 ];
 const hungryGhost = [0, 1].map((step) =>
   assemble(
     22, 24,
-    [ghostLegs[step], 6, 20], [ghostBody, 5, 8 + step], [framed(ghostHead), 4, step], [framed(ghostArm), 0, 11 + step],
-    [ghostThroat, 10, 10 + step],
+    [ghostLegs[step], 8, 18], [ghostBody, 3, 7 + step], [ghostRag, 6, 16 + step], [framed(ghostHead), 9, step],
+    [framed(ghostArm), 0, 4 + step], [framed(bowl), 0, 1 + step],
   ),
 );
 
@@ -386,7 +424,7 @@ const deathMessenger = [0, 1].map((step) =>
 );
 
 const NINE = {
-  A: 'paper3', a: 'paper2', b: 'wood5', c: 'wood4', g: 'gold2', G: 'gold1', k: 'ink', r: 'red2',
+  A: 'paper3', a: 'paper2', b: 'wood5', c: 'wood4', g: 'gold2', G: 'gold1', k: 'ink', r: 'red2', R: 'red1',
   B: 'blue3', C: 'blue2', D: 'blue4', E: 'blue5', d: 'wood3',
 };
 const nine = (rows) => sprite(rows, NINE);
@@ -439,13 +477,15 @@ function fanTails(sway) {
 }
 
 const nineHead = nine([
-  '.......G...G..',
-  '......gG..gG..',
-  '......Acg.Acg.',
-  '......AcaaAcb.',
-  '.....AAgaaaab.',
+  '.....g...g....',
+  '.....gG..gG...',
+  '.....ARG.ARG..',
+  '.....ARRcARRc.',
+  '.....AARcAARc.',
+  '.....AAAaaARcb',
+  '.....AAaaaaaab',
   '....AAaakkrab.',
-  '..AAAaarkaabb.',
+  '..AAAaarkkabb.',
   'kAAAAaaaaaabbA',
   'AAAAaaaaaabbAA',
   '.kkkAaaabbAAa.',
@@ -471,12 +511,14 @@ const nineLegs = [
   ]),
 ];
 const orb = [nine(['.EE.', 'EEDD', 'EDBB', '.BC.']), nine(['.ED.', 'EEDB', 'EDDB', '.BC.'])];
+/** 꼬리가 뒤로 길어 발이 왼쪽에 몰린다. 뒤집어도 제자리에 서 있게 앞쪽을 비워 발을 가운데에 둔다. */
+const FOX_LEAD = 10;
 const nineTailedFox = [0, 1].map((step) =>
   assemble(
-    40, 34,
-    [fanTails(step ? 2.5 : -2.5), 0, 0],
-    [framed(assemble(26, 22, [nineLegs[step], 0, 15], [nineBody, 0, 8 + step], [nineHead, 3, step])), 2, 10],
-    [framed(orb[step]), 0, 15 - step],
+    40 + FOX_LEAD, 34,
+    [fanTails(step ? 2.5 : -2.5), FOX_LEAD, 0],
+    [framed(assemble(26, 24, [nineLegs[step], 0, 17], [nineBody, 0, 10 + step], [nineHead, 3, step])), FOX_LEAD + 2, 8],
+    [framed(orb[step]), FOX_LEAD, 15 - step],
   ),
 );
 

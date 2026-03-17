@@ -187,17 +187,17 @@ const alienScout = [
 
 // 외계 포식자
 const STALKER = {
-  h: 'rose', r: 'plum2', d: 'red0', D: 'plum0', M: 'plum3',
+  H: 'paper2', h: 'rose', r: 'red1', d: 'red0', D: 'plum0', M: 'plum3',
   W: 'paper3', w: 'paper1', s: 'stone2', E: 'jade3', g: 'paper3',
 };
 /** 누운 초승달. 앞으로 기울었고, 눈은 줄 하나로 이어져 있다. */
 const stalkerHead = inked([
-  '...................h',
-  '..................hr',
-  'h...............hhMd',
-  'hr............hhMrd.',
-  'hMr.......hhhhMrrrd.',
-  '.hMrhhhhhhMMrrEEEd..',
+  '...................H',
+  '..................Hr',
+  'H...............hhrd',
+  'Hr............hhrrd.',
+  'hrr.......hhhhrrrrd.',
+  '.hrrhhhhhhrrrrEEEd..',
   '.drrrrrrrrEEEEErrd..',
   '..EEgEEEEEErrrrdd...',
   '...EEErrrrrdddd.....',
@@ -286,7 +286,7 @@ const voidStalker = [
     [stalkerHead, 1, 0], [stalkerNeck, 8, 10], [stalkerArms[0], 0, 13]),
   assemble(28, 26,
     [stalkerFarBlade[1], 9, 18], [stalkerLegs[1], 16, 17], [stalkerBelly, 11, 11],
-    [stalkerHead, 0, 1], [stalkerNeck, 7, 11], [stalkerArms[1], 0, 14]),
+    [stalkerHead, 1, 0], [stalkerNeck, 8, 10], [stalkerArms[1], 0, 14]),
 ];
 
 // 우주에서 온 색
@@ -297,49 +297,41 @@ const HUES = [
   ['gold1', 'gold2', 'gold2', 'gold3', 'gold3', 'paper3'],
 ];
 /** 빛 한가운데의 빈자리. 아무것도 비치지 않는다. */
-const HOLLOW = [
-  sprite(['..k.', '.kk.', 'kkkq', 'kkkq', 'kkkq', '.kkq', '..q.'], { k: 'ink', q: 'plum2' }),
-  sprite(['.k..', '.kk.', 'kkkq', 'kkkq', '.kkq', '.kq.', '..q.'], { k: 'ink', q: 'plum2' }),
+const HOLLOW = sprite(['..k.', '.kk.', 'kkkq', 'kkkq', 'kkkq', '.kkq', '..q.'], { k: 'ink', q: 'plum2' });
+/** 한쪽으로 휘감기며 뻗는 빛 갈래들 [뻗는 방향(바퀴), 길이, 굵기, 휘감는 정도, 둘째 장에서 더 휘는 정도]. */
+const ARMS = [
+  [0.59, 14.5, 5.6, 0.12, 0], [0.7, 17.5, 6, 0.11, 0.025], [0.83, 15.6, 6, 0.13, 0.025], [0.985, 14.5, 5.6, 0.13, 0],
+  [0.15, 12.5, 5.6, 0.12, 0.03], [0.32, 12.5, 5.6, 0.12, 0], [0.45, 14, 5.6, 0.12, 0.03],
 ];
+/** 갈래마다의 빛깔. 장면이 바뀌면 옥과 금이 자리를 바꾸고 분홍은 그대로 탄다. */
+const GLOW = [[0, 1, 2, 0, 1, 2, 0], [0, 2, 1, 0, 1, 2, 0]];
 
-/**
- * 한 덩이에서 뻗어 나와 휘는 빛 갈래들 [뿌리, 휘는 곳, 끝, 굵기].
- * 칸마다 가장 밝은 갈래의 빛깔이 되고, 장면이 바뀌면 세 빛깔이 자리를 바꾼다.
- */
-function strangeLight(turn, tongues) {
+/** 칸마다 가장 밝은 갈래의 빛깔이 된다. 속은 두 장이 같고 갈래의 끝만 일렁인다. */
+function strangeLight(turn) {
   const canvas = new Canvas(32, 32);
+  const [cx, cy] = [15, 18];
+  const polar = (angle, far) => [cx + Math.cos(angle * 2 * Math.PI) * far, cy + Math.sin(angle * 2 * Math.PI) * far * 0.92];
+  const tongues = ARMS.map(([angle, far, thick, curl, more]) => [polar(angle, 2), polar(angle, far * 0.72), polar(angle + curl + turn * more, far), thick]);
   for (let y = 1; y < 31; y++) {
     for (let x = 1; x < 31; x++) {
       let [best, hue, sum] = [0, 0, 0];
-      const px = x + Math.sin(y * 0.6 + turn * 2.4) * (y < 18 ? 0.9 : 0.3);
       tongues.forEach(([[ax, ay], [bx, by], [ex, ey], thick], i) => {
         let glow = 0;
         for (let t = 0; t <= 1; t += 0.02) {
           const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
-          const radius = thick * (1 - t) ** 0.8 + 0.8;
-          const off = Math.hypot(px - a * ax - b * bx - c * ex, y - a * ay - b * by - c * ey) / radius;
+          const radius = thick * (1 - t) ** 0.9 + 0.6;
+          const off = Math.hypot(x - a * ax - b * bx - c * ex, y - a * ay - b * by - c * ey) / radius;
           if (off < 1) glow = Math.max(glow, (1 - off) * (1.1 - t * 0.6));
         }
         sum += glow;
-        if (glow > best) [best, hue] = [glow, (i + turn) % 3];
+        if (glow > best) [best, hue] = [glow, GLOW[turn][i]];
       });
-      if (best > 0) canvas.set(x, y, HUES[hue][Math.min(5, Math.floor((best * 0.6 + sum * 0.18) * 6))]);
+      if (best > 0) canvas.set(x, y, HUES[hue][Math.min(5, Math.floor((best * 0.6 + sum * 0.24) * 6))]);
     }
   }
-  return canvas.blit(HOLLOW[turn], 11, 15).outline('ink');
+  return canvas.blit(HOLLOW, 12, 15).outline('plum0');
 }
-const strangeColor = [
-  strangeLight(0, [
-    [[12, 18], [3, 13], [8, 3], 5.5], [[14, 16], [15, 8], [13, 1], 4.5], [[17, 17], [21, 11], [21, 3], 5.5],
-    [[18, 19], [27, 17], [29, 8], 5], [[16, 21], [27, 24], [30, 17], 5], [[14, 22], [21, 27], [27, 25], 4.5],
-    [[12, 21], [13, 26], [18, 28], 5], [[10, 19], [3, 22], [2, 15], 5], [[10, 20], [7, 24], [8, 26], 5],
-  ]),
-  strangeLight(1, [
-    [[12, 18], [4, 11], [11, 1], 5.5], [[14, 16], [17, 9], [17, 3], 4.5], [[17, 17], [22, 12], [26, 3], 5.5],
-    [[18, 19], [27, 19], [30, 11], 5], [[16, 21], [25, 26], [30, 21], 5], [[14, 22], [18, 28], [24, 27], 4.5],
-    [[12, 21], [10, 27], [14, 28], 5], [[10, 19], [2, 20], [3, 9], 5], [[10, 20], [5, 24], [5, 27], 5],
-  ]),
-];
+const strangeColor = [strangeLight(0), strangeLight(1)];
 
 // 미고
 const MIGO = {
@@ -510,9 +502,10 @@ const wingHeads = [
     'pPPTTTSssSSsi',
     'pTWTWTWrSSssi',
     '..W.W.rrRSsii',
+    '......rrRSsii',
     '......rRRSsii',
     '.....rrRRSsi.',
-    '...W.WRRSssi.',
+    '..W.WrRRSssi.',
     '..TTTTTSSsi..',
     '...SSSSssi...',
   ], WING),
@@ -528,33 +521,88 @@ const wingHeads = [
     '...SSSSsi....',
   ], WING),
 ];
-const wingBody = sprite([
-  '..SSss.........',
-  '.SsssssSss.....',
-  'SsiiiKiiisss...',
-  'siiiiiiKiiisK..',
-  '.iiKiiiiiKiiiK.',
-  '..iiiKiiiiKKiiK',
-  '...KKiiKKK.KK.K',
-  '.....KKK.....K.',
+const wingBody = inked([
+  '..SSSSS....',
+  '.SSsssssSS.',
+  'SsssssiissS',
+  'sssiiiiiiss',
+  'ssiiiiiiiis',
+  '.iiKiiiiii.',
+  '..KiiiKKK..',
+  '...KKKK....',
 ], WING);
-const wingFoot = sprite(['...o...', '..yoo..', '.yoyoy.', '.yoyoy.', 'yooyooy', 'y..y..y'], WING);
-const NIGHT_WING = { rib: 'stone2', skin: ['ink3', 'ink3', 'ink2'], sag: 0.2 };
-const FAR_WING = { rib: 'stone1', skin: ['ink3', 'ink2', 'ink2'], sag: 0.16 };
-/** 앞전에만 밝은 테를 두어 어두운 바닥에서도 날개가 떠오른다. */
-const nightWing = ([rx, ry], [first, ...rest], look, front) =>
-  membrane(new Canvas(28, 26), [rx, ry], [first, ...rest], look).line(rx, ry, first[0], first[1], front).outline('ink');
+/** 뒤로 늘어뜨린 물갈퀴 발. */
+const wingFoot = [
+  inked(['sS......', 'isSy....', '.isoyy..', '..yoooyy', '..yoyo..', '..yo.yo.', '..y...y.'], WING),
+  inked(['sS......', 'isSy....', '.isoyyy.', '..yooooy', '..yoyo..', '..y.oyo.', '......y.'], WING),
+];
+const wingFarFoot = inked(['ss.....', 'iso....', '.iovoo.', '..ovvvo', '..ovo..', '..o.o..'], { ...WING, v: 'wood1' });
+/** 어깨에서 솟은 팔뼈가 손목에서 손가락뼈 셋으로 갈라진다. 앞전에 밝은 테를 두어 어두운 바닥에서도 떠오른다. */
+const nearWing = [
+  inked([
+    '.P...........',
+    '.PTTT........',
+    '.TTSSTTTT....',
+    '.TSssSSsTTT..',
+    '.TSSsssSSsTTP',
+    '.TSsSsssii.S.',
+    '.TSssSssi....',
+    '.TSsssSssi...',
+    'TTSsssiSSi...',
+    'TSssSsi.SSi..',
+    'TSssSi...SSP.',
+    'TSssSi.......',
+    'TSsiSi.......',
+    'TSsi.P.......',
+    'TSi..........',
+  ], WING),
+  inked([
+    '...P.........',
+    '...PP........',
+    '....TTTT.....',
+    '..TTSssSTT...',
+    '.TTSSsssSTT..',
+    '.TSsSssssSTT.',
+    'TTsSsSssssSTT',
+    'TSsSssSssii.T',
+    'TSsSssSsi...T',
+    'TSsSsisSi...P',
+    'TSsSi.iSi....',
+    'TSiSi..Si....',
+    'TSi.S..SP....',
+    'Ti..P........',
+  ], WING),
+];
+const farWing = [
+  inked([
+    '......PP.....',
+    '..SSSSSSS....',
+    '.SsiiiiiSS...',
+    'PSiiiiisiSS..',
+    '.ii..iisiiS..',
+    '.....isiiiSS.',
+    '....SiiKiiiS.',
+    '...P..KKKiiSS',
+    '.........Kiis',
+    '..........Kis',
+  ], WING),
+  inked([
+    '........P....',
+    '.......PP....',
+    '..SSSSSSSS...',
+    '.SsiiiiisSS..',
+    'SsiiiiisiiSS.',
+    'PSiisiiiKKiSS',
+    '.iSiiKK...Kis',
+    '.SiiK......Ki',
+    'P............',
+  ], WING),
+];
 const namelessWing = [
   assemble(28, 26,
-    [nightWing([12, 13], [[4, 1], [13, 3]], FAR_WING, 'stone2'), 0, 0],
-    [wingFoot, 10, 19], [wingFoot, 19, 19], [wingBody, 9, 13],
-    [nightWing([14, 14], [[18, 1], [26, 4], [26, 14]], NIGHT_WING, 'stone3'), 0, 0],
-    [wingHeads[0], 0, 8]),
+    [farWing[0], 0, 0], [wingFarFoot, 12, 15], [wingFoot[0], 18, 14], [wingBody, 10, 10], [nearWing[0], 13, 0], [wingHeads[0], 0, 7]),
   assemble(28, 26,
-    [nightWing([12, 13], [[2, 4], [13, 6]], FAR_WING, 'stone2'), 0, 0],
-    [wingFoot, 12, 19], [wingFoot, 20, 18], [wingBody, 9, 12],
-    [nightWing([14, 14], [[26, 7], [26, 17], [19, 21]], NIGHT_WING, 'stone3'), 0, 0],
-    [wingHeads[1], 0, 9]),
+    [farWing[1], 0, 0], [wingFarFoot, 12, 15], [wingFoot[1], 18, 14], [wingBody, 10, 10], [nearWing[1], 13, 1], [wingHeads[1], 0, 7]),
 ];
 
 // 밧줄 덩이
@@ -616,32 +664,51 @@ const ropeHorror = [ropeFrame(0), ropeFrame(1)];
 const DEEP_RAMP = ['ink2', 'blue0', 'blue1', 'blue1', 'blue2', 'blue3'];
 const DEEP = {
   k: 'ink', a: 'blue0', b: 'blue1', c: 'blue2', d: 'blue3', D: 'blue4', y: 'gold3', Y: 'gold2',
-  l: 'leaf1', m: 'leaf2', M: 'leaf3', n: 'leaf4', s: 'stone1', S: 'stone2', T: 'stone3', i: 'ink3', J: 'jade3', j: 'jade2',
+  l: 'leaf1', m: 'leaf2', M: 'leaf3', n: 'leaf4', s: 'stone1', S: 'stone2', T: 'stone3', i: 'ink3', J: 'jade3',
 };
 
-/** 부서진 돌문. 새긴 소용돌이가 옥빛으로 샌다. */
-const sleeperDoor = inked([
-  '..........TT.....',
-  '..TT...TTTSSTT...',
-  '..TSTTTSSssSSST..',
-  '..TSSSssssssssSs.',
-  '..TSssJJJJJJJsSs.',
-  '..TSsJJsssssJJSSs',
-  '..TSsJssJJJssJSSs',
-  '.TSssJsJJsJJsJSSs',
-  '.TSssJsJsssJsJSs.',
-  '.TSssJsJsJJJsJSs.',
-  '.TSssJsJJssssJSs.',
-  '.TSssJssJJJJJJSSs',
-  '.TSsssssssssssSSs',
-  'TSSSSSSSiSSSSSSSs',
-  'TSssssssssisssSSs',
-  'TSsjjsjssisjjssSs',
-  'TSssjsjjsisjssSSs',
-  'TSSssssssssissSSs',
-  '.TSSSSSSSSSSiSSs.',
-  '..iisssssssssii..',
-  '....iiiiiiiii....',
+/** 오른쪽 위로 기울인다. 가로로 민 다음 세로로 밀어 칸이 새거나 겹치지 않는다. */
+function lean(part, slope) {
+  const [dx, dy] = [Math.round((part.height - 1) * slope), Math.round((part.width + part.height * slope) * slope)];
+  const out = new Canvas(part.width + dx + 2, part.height + dy + 2);
+  for (let y = 0; y < part.height; y++) {
+    for (let x = 0; x < part.width; x++) {
+      const across = x + Math.round((part.height - 1 - y) * slope);
+      const color = part.get(x, y);
+      if (color) out.set(across + 1, y + Math.round(across * slope) + 1, color);
+    }
+  }
+  return out.outline('ink');
+}
+/** 모서리가 떨어져 나간 돌문. 새긴 소용돌이가 옥빛으로 샌다. */
+const sleeperDoor = lean(sprite([
+  '.TTTT.......',
+  '.TSSST..TTTT',
+  '.TSssTT.TSST',
+  '.TsssSTTSssS',
+  '.TsssssSsssS',
+  '.TsJJJJJJJsS',
+  '.TsJsssssJsS',
+  '.TsJsJJJsJsS',
+  '.TsJsJsJsJs.',
+  '.TsJsJsJsJ..',
+  '.TsJsJsssJs.',
+  '.TsJsJJJJJsS',
+  '.TsssssssssS',
+  '.TSSiSSSSSSS',
+  '..SsisssssSS',
+  '..SsissssSSS',
+  '..TSSiSSSSS.',
+  '....TSSSSS..',
+], DEEP), 0.25);
+/** 돌문 밑을 움켜쥔 손. */
+const sleeperGrip = inked([
+  '.dd.dd.cc..',
+  'dDc.dcb.cb.',
+  'ddckdcbkcbb',
+  'dcccccbbbba',
+  '.ccccbbbba.',
+  '..bbbbbaa..',
 ], DEEP);
 const sleeperBrow = sprite([
   '.....d..........dd....',
@@ -667,27 +734,26 @@ const sleeperClaws = sprite(['d..d..d', 'D..D..D'], DEEP);
 
 function sleeperFrame(k) {
   const canvas = new Canvas(48, 48);
-  const wing = { rib: 'blue3', skin: ['blue2', 'blue2', 'blue1'], sag: 0.13 };
-  membrane(canvas, [10, 17], k ? [[1, 11], [2, 5], [9, 3]] : [[1, 9], [3, 2], [10, 1]], wing);
-  membrane(canvas, [24, 19], k ? [[17, 6], [23, 5], [28, 9]] : [[18, 3], [25, 3], [28, 8]], wing);
+  const wing = { rib: 'blue3', skin: ['blue1', 'blue1', 'blue0'], sag: 0.32 };
+  membrane(canvas, [40, 15 + k], k ? [[46, 9], [46, 20], [45, 31], [34, 30]] : [[46, 6], [46, 18], [46, 29], [34, 30]], wing)
+    .line(40, 15 + k, 46, k ? 9 : 6, 'blue4').line(40, 15 + k, 36, 25 + k, 'blue4');
   canvas.outline('ink');
-  lump(canvas, [37, 42, 6, 5], DEEP_RAMP, 0.12);
-  lump(canvas, [21, 42, 6.5, 5], DEEP_RAMP, 0.06);
-  lump(canvas, [29, 25 + k, 14, 12], DEEP_RAMP);
-  lump(canvas, [29, 34 + k, 12.5, 8.5], DEEP_RAMP, 0.05);
-  canvas.blit(mossTuft, 24, 14 + k).blit(sleeperDoor, 29, k);
-  lump(canvas, [40, 28 + k, 5.4, 6.5], DEEP_RAMP);
-  lump(canvas, [41, 21.5 + k, 4.4, 3], DEEP_RAMP);
-  lump(canvas, [13, 18.5 + k, 11, 11], DEEP_RAMP);
+  lump(canvas, [36, 41, 5, 5.6], DEEP_RAMP, 0.12);
+  lump(canvas, [28, 29.5 + k, 11.5, 10], DEEP_RAMP);
+  lump(canvas, [22, 40.5, 5, 6], DEEP_RAMP, 0.06);
+  canvas.blit(sleeperDoor, 23, k - 1);
+  lump(canvas, [32.5, 28 + k, 5, 6], DEEP_RAMP);
+  canvas.blit(sleeperGrip, 27, 17 + k);
+  lump(canvas, [13, 20 + k, 11, 11], DEEP_RAMP);
   const flesh = { ramp: ['blue0', 'blue1', 'blue2', 'blue3', 'blue4'], thin: true, halo: true, suckers: 'blue5' };
   const sway = k ? 1 : -1;
-  strand(canvas, [[20, 26], [24, 31], [23 + sway, 36], [19 + sway, 38]], 2, flesh);
-  strand(canvas, [[5, 26], [2, 31], [3 - sway, 36], [2 - sway * 0.5, 40]], 2, flesh);
-  strand(canvas, [[17, 27], [19, 34], [17 + sway, 39], [13 + sway, 41]], 2.2, flesh);
-  strand(canvas, [[8, 27], [6.5, 33], [8 - sway, 38], [5.5 - sway, 43]], 2.2, flesh);
-  strand(canvas, [[12.5, 27], [13, 35], [12 + sway, 41], [9 + sway, 45]], 2.4, flesh);
-  canvas.blit(sleeperBrow, 2, 18 + k).blit(sleeperClaws, 16, 44).blit(sleeperClaws, 32, 44)
-    .blit(mossCap, 13, 8 + k).blit(mossTuft, 37, 24 + k);
+  strand(canvas, [[20, 28], [23, 32], [21.5 + sway * 0.5, 37], [18 + sway, 38.5]], 2, flesh);
+  strand(canvas, [[4.5, 27], [8, 31.5], [8, 36], [4.5, 38], [2, 35.5 - sway * 0.5]], 2, flesh);
+  strand(canvas, [[17, 29], [18.5, 35], [16.5 + sway * 0.5, 40], [13 + sway, 42]], 2.2, flesh);
+  strand(canvas, [[9, 29], [12, 35], [11.5, 40], [8, 43.5], [4, 42.5 - sway * 0.5]], 2.2, flesh);
+  strand(canvas, [[13, 29], [15, 36], [14.5 + sway * 0.5, 42], [11 + sway * 0.5, 46]], 2.4, flesh);
+  canvas.blit(sleeperBrow, 2, 19 + k).blit(sleeperClaws, 17, 44).blit(sleeperClaws, 32, 44)
+    .blit(mossCap, 13, 9 + k).blit(mossTuft, 29, 24 + k);
   return edge(canvas);
 }
 const rlyehSleeper = [sleeperFrame(0), sleeperFrame(1)];

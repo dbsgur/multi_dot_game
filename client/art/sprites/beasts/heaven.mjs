@@ -362,11 +362,11 @@ const cornerWings = [
     '.....PPww',
   ]),
 ];
-const rimEye = wheelPart(['WWW', 'WeW', 'WWw']);
+const rimEye = wheelPart(['.WWW.', 'WAeWw', '.www.']);
 /** 테에 박힌 눈의 자리. 둘째 장에서는 테가 돌아간 만큼 옮겨 간다. */
 const RIM_EYES = [
-  [[14, 3], [5, 11], [24, 16], [14, 23]],
-  [[8, 5], [21, 5], [8, 21], [22, 20]],
+  [[13, 3], [4, 11], [23, 16], [13, 23]],
+  [[7, 5], [20, 5], [7, 21], [21, 20]],
 ];
 
 const wheelAngel = [0, 1].map((n) => {
@@ -463,29 +463,29 @@ const sleeve = maiden([
 const palm = maiden(['L.', 'sL']);
 const cloudSeats = [
   maiden([
-    '......WWWWWa.........',
-    '.WWWWWWWWWWWWWWWW....',
-    'WWWBBBWWWWWWWWWWWWW..',
-    'WWBaaaBWWWWBBBWWWWWaa',
-    'aWBaBaBaWWBaaaBWaBBb.',
-    '.aaBBaabbaBaBBaabbbb.',
-    '...bbbbb..bbbbbbbb...',
+    '......WWWWWa......',
+    '.WWWWWWWWWWWWWW...',
+    'WWWBBBWWWWWWWWWWa.',
+    'WWBaaaBWWWBBBWWWWa',
+    'aWBaBaBaWBaaaBWaa.',
+    '.aaBBaabbBaBBabb..',
+    '...bbbbb..bbbbb...',
   ]),
   maiden([
-    '.......WWWWWa........',
-    '..WWWWWWWWWWWWWWWW...',
-    '.WWWBBBWWWWWWWWWWWWW.',
-    'WWWBaaaBWWWWBBBWWWWWa',
-    '.aWBaBaBaWWBaaaBWaBB.',
-    '..aaBBaabbaBaBBaabbb.',
-    '....bbbbb..bbbbbb....',
+    '.......WWWWWa.....',
+    '..WWWWWWWWWWWWWW..',
+    '.WWWBBBWWWWWWWWWa.',
+    'WWWBaaaBWWWBBBWWWa',
+    '.aWBaBaBaWBaaaBWa.',
+    '..aaBBaabbBaBBabb.',
+    '....bbbbb..bbbb...',
   ]),
 ];
 
 /** 목 뒤로 둘러 두 손을 지나 나부끼는 비단띠의 길. */
 const STREAMERS = [
-  [[1, 20], [1, 18], [1, 14], [1, 11], [3, 7], [7, 5], [15, 5], [19, 7], [21, 11], [21, 16], [19, 19], [21, 23]],
-  [[2, 21], [1, 18], [1, 14], [1, 11], [3, 7], [7, 6], [15, 6], [19, 7], [21, 11], [21, 17], [20, 20], [20, 23]],
+  [[1, 20], [1, 18], [1, 14], [1, 11], [3, 7], [7, 5], [15, 5], [19, 7], [21, 11], [21, 16], [17, 20], [21, 23], [19, 27], [21, 29]],
+  [[2, 21], [1, 18], [1, 14], [1, 11], [3, 7], [7, 6], [15, 6], [19, 7], [21, 11], [21, 17], [18, 21], [20, 24], [20, 27], [21, 29]],
 ];
 const cloudMaiden = [0, 1].map((n) =>
   ribbon(new Canvas(24, 32), STREAMERS[n])
@@ -506,141 +506,143 @@ const cloudMaiden = [0, 1].map((n) =>
 const SONGBIRD = {
   ...MAIDEN,
   Y: 'gold3', y: 'gold2',
-  n: 'wood2', N: 'wood1', M: 'wood2', U: 'wood4', u: 'wood3', t: 'paper3',
+  n: 'wood1', N: 'wood2', U: 'wood4', u: 'wood3', v: 'wood2', t: 'paper3', P: 'stone3', Q: 'red3',
 };
 const songbird = (rows) => sprite(rows, SONGBIRD);
 const crown = songbird([
-  '....Y.....',
-  '...YYy....',
-  '.Y.YRy.y..',
-  '.YYYryyYo.',
-  '.yRYyyyRo.',
-  '..yyyyoo..',
+  '....hh....',
+  '...hTYh...',
+  '.y.hYYy.o.',
+  '.YyYRRyyo.',
+  '..yyRRoo..',
 ]);
 /** 둘째 장에서는 입을 벌려 노래한다. */
 const songHeads = [
-  songbird([
-    '.hhhhhh.',
-    'hhLLLhhh',
-    'hLLmLLsh',
-    'LeLLesSh',
-    'LeLLesSy',
-    'cLLLscSy',
-    '.LLmsSh.',
-    '..sssS..',
-  ]),
-  songbird([
-    '.hhhhhh.',
-    'hhLLLhhh',
-    'hLLmLLsh',
-    'LeLLesSh',
-    'LeLLesSy',
-    'cLLmscSy',
-    '.LLrsSh.',
-    '..sssS..',
-  ]),
+  songbird(['hhLLLhhh', 'hLLmLLsh', 'LeLLesSh', 'LeLLesSy', 'cLLLscSR', '.LLmsSky', '..sssS.r']),
+  songbird(['hhLLLhhh', 'hLLmLLsh', 'LeLLesSh', 'LeLLesSy', 'cLLmscSR', '.LLrsSky', '..sssS.r']),
 ];
 const birdBody = songbird([
-  '...RRRRrr...',
-  '..YYYRRrr...',
-  '.YYYyyyyy...',
-  '.YYyyyyyyo..',
-  'YYYyyyyyyyo.',
-  'YYyyyyyyyyo.',
-  'YYyyYyyyyyoo',
-  '.YyyyyyYyyoo',
-  '.oyyYyyyyoo.',
-  '..oyyyyyyoo.',
-  '...oyyyyoo..',
-  '....oo..oo..',
+  '...RRRRrr.....',
+  '..RRRRRrrr....',
+  '..YRYRyryro...',
+  '.WYWYwywowpp..',
+  'WWWWWWwwwwppp.',
+  'WWWwWwwwwpwppP',
+  'WWWWWWwwwwwppP',
+  'WWwWwwwpwwppP.',
+  '.WWWWwwwwpppP.',
+  '..wwwwpwpppP..',
+  '...ppwppppP...',
 ]);
-/** 옥, 금, 붉은빛, 푸른빛이 층을 이룬 날개. 끝이 꽁지 쪽으로 갈라진다. */
+/** 어깨에서 뒤로 접힌 날개. 붉은 깃, 금빛 깃, 옥빛 긴 깃이 층을 이루고 아랫단이 톱니로 갈라진다. */
 const birdWing = songbird([
-  '.JJJj.....',
-  'JJjJjj....',
-  'JjJjjYy...',
-  'jJjjYyRR..',
-  'DjjYyRRrBa',
-  '.DjYyRrBaB',
-  '..DyRRrBBA',
-  '...oRrBBA.',
-  '....rBBA..',
+  '.QRRr...',
+  'QRRRRr..',
+  'RRRRRRr.',
+  'dRRdRRdr',
+  'GdGGdGGd',
+  '.GGGgGGg',
+  '.oGoogGo',
+  '.JoJJoJJ',
+  '..JJjJJj',
+  '..DJjDJj',
+  '...D..D.',
 ]);
-const birdLegs = [
-  songbird(['..yo..yo..', '..o...o...', '..o...o...', 'oooo.oooo.']),
-  songbird(['..yo..yo..', '..o....o..', '.oo....o..', '.....oooo.']),
-];
+const birdLegs = songbird(['..yo..yo..', '..yo..yo..', '..o...o...', 'yyoo.yyoo.']);
 const bipa = songbird([
-  'nn.........',
-  '.nNn.......',
-  '..NnN......',
-  '.nnnMn.....',
-  '....nMn....',
-  '.....nMUU..',
-  '.....UtUUUu',
-  '....UUUtUuu',
-  '....UUUUtuu',
-  '....UNNuutu',
-  '....uuNNuuM',
-  '.....uuuMM.',
-  '......MMM..',
+  '.nnn.....',
+  'n.nNn....',
+  '...nN....',
+  '...nN....',
+  '....nN...',
+  '....nN...',
+  '....UNu..',
+  '....UtNu.',
+  '...UUtUu.',
+  '...UUtUuv',
+  '..UNUUtuv',
+  '..UNUUtuv',
+  '..UUnnnuv',
+  '..uUUUUv.',
+  '...uuuv..',
 ]);
-const farArm = songbird(['JR....', 'JRRr..', '.RRRrr', '..rrrr']);
+const farArm = songbird([
+  '.RR',
+  'RRr',
+  'RRr',
+]);
 const fingers = songbird(['.Ls', 'Ls.']);
-const strum = songbird(['...Rr.', '..JRRr', 'LsJRRr', 'sSJrr.']);
+const strum = songbird(['...RRr', '..JRRr', 'LsJRr.', 'sSJ...']);
 
-/** 휘어 늘어지는 꽁지깃 하나. 가운데가 넓고 끝이 뾰족하며, 넓은 곳에 둥근 무늬가 있다. */
-function plume([light, mid, dark, spot], path) {
-  const canvas = new Canvas(28, 30);
-  const [p, q, r, z] = path;
-  const on = (t, k) => (1 - t) ** 3 * p[k] + 3 * (1 - t) ** 2 * t * q[k] + 3 * (1 - t) * t * t * r[k] + t ** 3 * z[k];
-  for (let t = 0; t <= 1; t += 0.01) {
-    const [dx, dy] = [on(t + 0.01, 0) - on(t - 0.01, 0), on(t + 0.01, 1) - on(t - 0.01, 1)];
-    const length = Math.hypot(dx, dy) || 1;
-    const half = t < 0.7 ? 0.9 + t : 1.6 * Math.sqrt(Math.max(0, (1 - t) / 0.3));
-    for (let w = -half; w <= half; w += 0.25) {
-      const [x, y] = [on(t, 0) - (dy / length) * -w, on(t, 1) + (dx / length) * -w];
-      const lit = w / half;
-      canvas.set(Math.round(x), Math.round(y), lit > 0.3 ? light : lit > -0.4 ? mid : dark);
-    }
-  }
-  const [x, y] = [0, 1].map((k) => Math.round(on(0.72, k)));
-  return canvas.set(x, y, spot).set(x, y + 1, spot).outline('ink');
-}
-/** 아래 깃부터. 가장 긴 깃은 옥빛 풀 위에서도 보이게 붉다. */
-const PLUMES = [
-  ['blue4', 'blue3', 'blue2', 'gold3'],
-  ['jade3', 'jade2', 'jade1', 'gold3'],
-  ['red3', 'red2', 'red1', 'gold3'],
-];
-const TAILS = [
+const PLUMAGE = {
+  '#': 'ink',
+  Q: 'red3', R: 'red2', r: 'red1',
+  B: 'blue4', b: 'blue3', d: 'blue2',
+  J: 'jade3', j: 'jade2', D: 'jade1',
+  y: 'gold2', Y: 'gold3',
+};
+/**
+ * 엉덩이에서 함께 나와 층층이 늘어지는 긴 꽁지깃 셋. 뿌리는 날개 밑에 숨고, 끝마다 금빛 눈무늬가 있다.
+ * 둘째 장은 몸이 한 줄 내려앉는 동안 깃 끝이 뒤처져 바깥으로 들린다.
+ */
+const songTails = [
   [
-    [[17, 22], [21, 25], [24, 21], [25, 18]],
-    [[17, 21], [23, 20], [22, 10], [26, 11]],
-    [[17, 20], [22, 15], [19, 2], [25, 3]],
+    '..####...',
+    '##QQQQ#..',
+    'rrRRRQQ#.',
+    '###rRRQQ#',
+    '..#rRRQQ#',
+    '..#rRYyQ#',
+    '..#B#yyQ#',
+    '..#BB#RQ#',
+    '..#bB###.',
+    '...#bBB#.',
+    '...#BYyB#',
+    '..#J#yyB#',
+    '..#JJ#db#',
+    '..#jJ###.',
+    '..#jJJJ#.',
+    '...#JYyJ#',
+    '...#jyyJ#',
+    '....#Djj#',
+    '.....###.',
   ],
   [
-    [[17, 23], [21, 26], [24, 23], [25, 20]],
-    [[17, 22], [23, 21], [22, 13], [26, 13]],
-    [[17, 21], [22, 16], [20, 4], [25, 5]],
+    '..####...',
+    '##QQQQ##.',
+    'rrRRRQQQ#',
+    '###rRYyQ#',
+    '..#B#yyQ#',
+    '..#BB#RQ#',
+    '..#BB###.',
+    '..#bBB#..',
+    '...#bBB#.',
+    '...#BYyB#',
+    '..#J#yyB#',
+    '..#JJ#db#',
+    '..#jJ###.',
+    '..#jJJJ#.',
+    '...#JYyJ#',
+    '...#jyyJ#',
+    '....#Djj#',
+    '.....###.',
   ],
-];
-const kalavinka = [0, 1].map((n) => {
-  const canvas = new Canvas(28, 30);
-  TAILS[n].forEach((path, i) => canvas.blit(plume(PLUMES[i], path)));
-  return canvas.blit(
+].map((rows) => sprite(rows, PLUMAGE));
+
+const kalavinka = [0, 1].map((n) =>
+  new Canvas(28, 30).blit(songTails[n], 19, 10 + n).blit(
     layered(
       28, 30,
-      [[birdLegs[n], 9, 25], [birdBody, 7, 14 + n]],
-      [[birdWing, 13, 16]],
-      [[songHeads[n], 8, 6 + n]],
-      [[crown, 7, 1 + n]],
-      [[farArm, 4, 14 + n]],
-      [[bipa, 1, 9 + n]],
-      [[strum, 9, 16 + n]],
-    ).blit(fingers, 4, 12 + n),
-  );
-});
+      [[birdLegs, 9, 25], [birdBody, 7, 14 + n]],
+      [[birdWing, 14, 13 + n]],
+      [[songHeads[n], 9, 6 + n]],
+      [[crown, 8, 1 + n]],
+      [[farArm, 7, 11 + n]],
+      [[bipa, 1, 4 + n]],
+      [[strum, 8, 13 + n]],
+    ).blit(fingers, 4, 9 + n),
+  ),
+);
 
 export const beasts = {
   trumpet_angel: trumpetAngel,

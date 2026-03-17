@@ -120,137 +120,109 @@ const gangSkin = ({ along, across, nx, ny, radius }) => {
 const gangcheori = [0, 1].map((n) => {
   const [w, h] = [40, 32];
   const points = trace([
-    [14, 13, 3, 6], [20, 15 + n, 3, 5], [19, 5.6 + n, 3, 5], [27, 5.6 + n, 3.2, 5],
+    [16 - n * 2, 13 + n, 3, 6], [21 - n, 15 + n, 3, 5], [19, 5.6 + n, 3, 5], [27, 5.6 + n, 3.2, 5],
     [33.4, 5.6 + n, 3.3, 5], [36.4, 15, 3.4, 5], [29, 18.2, 3.4, 5],
     [20, 20.8, 3.4, 5], [8, 19.6, 3.4, 5], [11.5, 26, 3.2, 5],
     [14, 29.3, 2.9, 5], [22, 27.7, 2.9, 5], [28, 27.6, 2.5, 5],
     [35, 27.4, 2, 5], [38, 25, 1.4, 5], [35 + n, 19, 0.6, 5],
   ]);
   const back = fins(new Canvas(w, h), points, { from: 26, to: 92, every: 8, height: 2.6, colors: ['ink2', 'ink3', 'ink3', 'red2'] });
-  return assemble(w, h, [back, 0, 0], [tube(w, h, points, gangSkin), 0, 0], [outlined(gangHead), 0, n]);
+  return assemble(w, h, [back, 0, 0], [tube(w, h, points, gangSkin), 0, 0], [outlined(gangHead), 2 - n * 2, n]);
 });
 
-// 불가사리: 곰 몸에 코끼리 코와 소 꼬리. 온몸이 쇠 바늘이고 부러진 칼을 물었다.
+// 불가사리: 곰 몸에 코끼리 코와 소 꼬리. 등에 쇠 바늘이 눕고, 코로 부러진 칼을 들고 먹으려 한다.
 const IRON = {
   K: 'ink3', S: 'stone1', s: 'stone2', L: 'stone3', d: 'ink2', k: 'ink', y: 'gold3', o: 'gold1', r: 'red1',
-  R: 'red2', G: 'gold2', t: 'paper3', p: 'paper1', b: 'blue3', B: 'blue5', w: 'paper3', h: 'wood2', H: 'wood1',
-  e: 'wood3', E: 'wood4',
+  G: 'gold2', t: 'paper3', w: 'paper3', b: 'blue3', B: 'blue5', h: 'wood2', H: 'wood1', e: 'wood3', E: 'wood4',
 };
 const iron = (rows) => sprite(rows, IRON);
-const trunkTips = [
-  ['..LsS............', '.LSdSK....LsS....', '.Sd.dK...LSHHK...'],
-  ['.LsS.............', 'LSdSK.....LsS....', 'Sd.dK....LSHHK...'],
-];
-const ironHead = trunkTips.map((tip) =>
-  iron([
-    ...tip,
-    'LSd....LsSKHHKd..',
-    'LKSd..LsSSSSSSSd.',
-    'sSSd.LsSSSSSSSSSd',
-    '.sKSssSSkkkkSSSSd',
-    '.sSSSSSkkyyokSSKd',
-    '..sKSSKSSkkkSKSSd',
-    '...KSSSSSSSSSSKKd',
-    '.....KKktktktSSKd',
-    '.......krrrrrkSKd',
-    '.......ktktktKKd.',
-    '.......sSSKSKKd..',
-    '........KKdKdd...',
-  ]),
-);
+// 이마에서 왼쪽 아래로 내려와 끝만 위로 말린 코.
+const ironHead = iron([
+  '..........LssSS.',
+  '........LssSSSSS',
+  '.......LsSSSSSSK',
+  '......LsSkkSSSSK',
+  '......LsSSkkkSKd',
+  '......LsSyoSSSKd',
+  '......LsSSSSSSKd',
+  '......LsSSSSSKKd',
+  '......LsKSSSKKd.',
+  '......LsKttrKKd.',
+  'Ls....LsK.tkKd..',
+  'LsS..LsSK..KKd..',
+  'LsSssSSSK.......',
+  '.LsSSSSK........',
+  '..KKKKK.........',
+]);
+const ironEar = iron(['.sSSS..', 'sSSSSK.', 'sSHhHSK', 'SSHHhKK', 'SKHHHKK', 'SKKKKKK']);
 const ironBody = iron([
-  '............KKKKK...........',
-  '..........KKKKKKKKK.........',
-  '.........KKKKKKKKKKKK.......',
-  '........KKKKKKKKKKKKKKK.....',
-  '........KKKKKKKKKKKKKKKK....',
-  '........KKKKKKKKKKKKKKKKd...',
-  '........KKKKKKKKKKKKKKKKdd..',
-  '........KKKKKKKKKKKKKKKKdd..',
-  '........KKKKKKKKKKKKKKKKdd..',
-  '........KKKKKKKKKKKKKKKKdd..',
-  '........dKKKKKKKKKKKKKKddd..',
-  '........ddKKKKKKKKKKKKdddd..',
-  '........ddddddddddddddddd...',
-  '........dddddddddddddddd....',
+  '.....SSSSSSSS........',
+  '...sSSSSSSSSSKKK.....',
+  '..sSSSSSSSSKKKKKKK...',
+  '.sSSSSSSSSKKKKKKKKKK.',
+  '.SSSSSSSSKKKKKKKKKKK.',
+  '.SSSSSSSKKKKKKKKKKKKd',
+  '.SSSSSSKKKKKKKKKKKKKd',
+  '.SSSSSKKKKKKKSSSKKKKd',
+  '.SSSSSKKKKKKSSSSSKKKd',
+  '.SSSSKKKKKKKSSSSSSKKd',
+  '.SSSSKKddddKSSSSSSKKd',
 ]);
 const ironLegs = [
   iron([
-    '.LsSSSKd....dLsSSSSKKd.',
-    '.sSSSSKKdddddsSSSSSSKKd',
-    'LsSSSKSKKd..LsSSSSSKSKd',
-    'sSSSSKdKKd...KsSSSSSKKd',
-    'sSSKKKdKKd...KKsSSKKKKd',
-    'sSSSSKdKKKd..KKsSSSSKKd',
-    'tKtKtKdpKpK..pKtKtKtKK.',
+    '.sSSSKdddd.dsSSSSKKKd',
+    '.sSSSKddd...dSSSSKKd.',
+    '.sSSSKddd...dsSSSKKd.',
+    '.sSSSKddd...dsSSSKKd.',
+    '.sSSSKKdd...dsSSSKKd.',
+    '.sSSSSKKdd..sSSSSSKKd',
+    '.tStStKKSd..tStStSKKd',
   ]),
   iron([
-    '.LsSSSKd....dLsSSSSKKd.',
-    '..sSSSKKdddddsSSSSSSKKd',
-    '..LsSSSKKd..LsSSSSSKSKd',
-    '..sSSSKKKd..sSSSSSKKKKd',
-    '..sSKKKKKd..sSSKKKd.KKd',
-    '..sSSSSKKKd.sSSSSKd.KKd',
-    '..tKtKtKpKp.tKtKtKdpKp.',
+    '.sSSSKdddd.dsSSSSKKKd',
+    '.sSSSKdddd..dSSSSKKd.',
+    'sSSSKKdddd..dsSSSKKd.',
+    'sSSSKK.ddd..dsSSSKKd.',
+    'sSSSKK..ddd.dsSSSKKd.',
+    'sSSSSKK.ddd.sSSSSSKKd',
+    'tStStKK.dSd.tStStSKKd',
   ]),
 ];
-/** 뒤로 누운 쇠 바늘 한 대. 밑동은 두 칸, 끝은 한 칸이다. */
-function needle(canvas, x, y, angle, length) {
-  const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
-  for (let t = 0; t <= length; t += 0.5) {
+/** 뒤로 누운 굵은 쇠 바늘. */
+function needle(x, y, angle, length) {
+  const canvas = new Canvas(32, 28);
+  const [dx, dy] = [Math.cos(rad(angle)), Math.sin(rad(angle))];
+  for (let t = 0; t <= length; t += 0.4) {
     const [px, py] = [Math.round(x + dx * t), Math.round(y + dy * t)];
-    canvas.set(px, py, t > length - 1.5 ? 'paper3' : t > length * 0.4 ? 'blue4' : 'blue3');
-    if (t < length - 1.5) canvas.set(px + 1, py + (dx > 0.8 ? 1 : 0), 'blue1');
+    const tip = t > length - 1.6;
+    if (!tip) canvas.set(px + 1, py, t < length * 0.35 ? 'blue1' : 'blue2');
+    canvas.set(px, py, tip ? 'paper3' : t < length * 0.35 ? 'blue2' : 'blue4');
   }
+  return canvas.outline('ink');
 }
-/** 등줄기에 선 긴 바늘과, 옆구리를 엇갈려 덮은 짧은 바늘. */
-const quills = [
-  [15, 19, -60, 3], [19, 19, -56, 3], [23, 19, -52, 3],
-  [17, 16, -60, 3], [21, 16, -56, 3], [25, 17, -40, 4],
-  [15, 13, -70, 3], [19, 13, -60, 3], [23, 13, -50, 3],
-  [14, 9, -106, 5], [17, 8, -90, 6], [20, 9, -72, 6], [23, 11, -54, 6], [25, 13, -36, 6],
-];
+const quills = [[25, 15, -28, 6], [24, 13, -34, 7], [22, 11, -42, 8], [20, 9, -50, 8], [18, 8, -58, 7]];
 const cowTail = [
-  iron(['KSSS..', '...SS.', '....S.', '....S.', '...eEh', '..eEeh', '..eEhH', '..eehH', '...hH.', '...H..']),
-  iron(['KSSSS.', '....SS', '.....S', '....S.', '...eEh', '..eEeh', '.eEehH', '.eehH.', '..hH..', '..H...']),
+  iron(['.sS..', '..sS.', '..sS.', '..sS.', '..sS.', '..eEh', '.eEhH', '.eEhH', '.eehH', '..hH.', '..H..']),
+  iron(['.sS..', '..sS.', '..sS.', '..sS.', '..sS.', '..eE.', '.eEhH', 'eEehH', 'eehH.', '.hH..', '.H...']),
 ];
-const brokenSword = iron([
-  '.......G......',
-  'B.BBBBBG......',
-  'wBwwwwwGhHhHhG',
-  '.b.bbbbG....r.',
-  '.......G....R.',
-  '............R.',
-]);
+const brokenSword = iron(['B.b.', 'Bwb.', 'Bwb.', 'Bkb.', 'Bwk.', 'Bwb.', 'Bwb.', 'GGGG', '.h..', '.h..']);
 const bulgasari = [0, 1].map((n) => {
-  const [w, h] = [32, 28];
-  const canvas = new Canvas(w, h);
-  const coat = new Canvas(w, h).blit(ironBody, 2, 6 + n);
-  for (const [x, y, angle, length] of quills) needle(coat, x, y + n, rad(angle + n * 4), length);
-  canvas.blit(outlined(cowTail[n]), 24, 14 + n);
-  canvas.blit(outlined(coat), -1, -1);
-  canvas.blit(outlined(ironLegs[n]), 4, 19);
-  canvas.blit(outlined(ironHead[n]), 0, 4 + n);
-  canvas.blit(outlined(brokenSword), 0, 13 + n);
+  const canvas = new Canvas(32, 28);
+  const body = new Canvas(32, 28).blit(ironLegs[n], 6, 20).blit(ironBody, 7, 9 + n);
+  canvas.blit(body.outline('ink'));
+  canvas.blit(outlined(cowTail[n]), 25, 13 + n);
+  for (const [x, y, angle, length] of quills) canvas.blit(needle(x, y + n, angle, length));
+  canvas.blit(outlined(ironEar), 12, 3 + n);
+  canvas.blit(outlined(brokenSword), 0, 8 + n);
+  canvas.blit(outlined(ironHead), 0, 8 + n);
   return canvas;
 });
 
-// 여기부터 사신 넷. 이마의 금빛 구슬(주작은 금빛 볏)과 소용돌이 바람 무늬로 한 벌이 된다.
-const CLOUD = { W: 'paper3', c: 'blue5', C: 'blue4', D: 'blue3' };
-const cloud = (rows) => sprite(rows, CLOUD);
-/** 발치에 도는 바람. 가늘어서 먹선 없이 그린다. */
-const swirl = cloud([
-  '..WWW.....',
-  '.W...W....',
-  'W..W.W..WW',
-  'W.WC.W.WC.',
-  'CW..CWWC..',
-  '.CWWCCC...',
-]);
+// 여기부터 사신 넷. 저마다 금빛 구슬(주작은 금빛 볏)을 지녀 한 벌이 된다.
 
 // 백호
 const TIGER = {
-  W: 'paper3', w: 'paper2', p: 'paper1', s: 'stone3', d: 'stone1', k: 'ink', i: 'ink3', B: 'blue4', b: 'blue2',
+  W: 'paper3', w: 'paper2', p: 'paper1', s: 'stone3', d: 'stone1', k: 'ink', i: 'ink3', B: 'blue5', b: 'blue3',
   n: 'rose', r: 'red1', R: 'red0', t: 'paper3', G: 'gold2', g: 'gold3',
 };
 const tiger = (rows) => sprite(rows, TIGER);
@@ -258,19 +230,19 @@ const tigerHead = tiger([
   '....WW...WWW.....',
   '...WiW..WiiiW....',
   '...WWWWWWWiiw....',
-  '..WWkWkWWWWWWw...',
-  '..WWWgGWkWWWkkp..',
-  '.WWWWGGWWWWWWwp..',
-  '.kkWWWWWWWkkkkkp.',
-  '.bBkkWWkkkbBkwwp.',
-  '.WkkWWWWkkkkWkkp.',
-  'WWWWWWWWWWWWWwwps',
-  'nnnWWWkWWkkkWkkps',
-  'knkkWWWWWWWWkkwps',
-  'kkkkkkkkWkkWwwps.',
-  'tkRRRRRtkWWkkkps.',
+  '..WWkgGkWWWWWw...',
+  '..WWWGGWWkWWWwp..',
+  '.kkWWWWWWWkkkwp..',
+  '.WkkWWWWkkkWWWwp.',
+  '.BbkWWWWkBbbWWwp.',
+  '.WbWWWWWWkbbWWkp.',
+  'WWWWWWWWWWWWkkwps',
+  'nnnWWWWWWWWWWwwps',
+  'knkkWWWWWWWWkkkps',
+  'kkkkkkkkWWkkkwps.',
+  'tkRRRRRtkWWWWwps.',
   '.RrrrRRkWWWWwwps.',
-  '.trrrRtkWkkkwps..',
+  '.trrrRtkWWkkkps..',
   '..tWtWWWWwwwps...',
   '...wwwwwpppss....',
 ]);
@@ -330,8 +302,9 @@ const tigerTail = [
     '...WWWw..',
   ]),
 ];
+/** 오른쪽을 비워 발을 그림의 가운데에 맞춘다. */
 const whiteTiger = [0, 1].map((n) =>
-  assemble(32, 26, [tigerTail[n], 22, 1 + n], [tigerLegs[n], 1, 18], [tigerTrunk, 13, 8 + n], [tigerHead, 1, 1 + n]).blit(swirl, n, 20),
+  assemble(40, 26, [tigerTail[n], 22, 1 + n], [tigerLegs[n], 1, 18], [tigerTrunk, 13, 8 + n], [tigerHead, 1, 1 + n]),
 );
 
 // 주작
@@ -418,208 +391,227 @@ const vermilionBird = [0, 1].map((n) => {
   canvas.blit(outlined(birdFeet[n]), 5, 20 - n);
   canvas.blit(outlined(birdBody), 0, 4 - n);
   canvas.blit(outlined(nearWing[n]), 13, 1 - n);
-  return canvas.blit(swirl, n, 26);
+  // 왼쪽을 비워 발을 그림의 가운데에 맞춘다.
+  return new Canvas(40, 32).blit(canvas, 8, 0);
 });
 
-// 현무
+// 현무: 둥근 산 같은 등딱지를 뱀이 한 번 감고, 뒤에서 솟아 앞을 노려본다.
 const TURTLE = {
-  B: 'blue2', b: 'blue1', c: 'blue0', C: 'blue0', k: 'ink', y: 'gold3', G: 'gold2', g: 'gold3', p: 'paper1',
-  P: 'paper2', s: 'stone3', L: 'blue3', a: 'gold1', h: 'wood2', j: 'jade2', J: 'jade3', n: 'jade1', r: 'red0',
-  R: 'red2', w: 'paper3',
+  3: 'blue3', 2: 'blue2', 1: 'blue1', 0: 'blue0', k: 'ink', Y: 'gold3', y: 'gold2', g: 'gold1', h: 'wood2',
+  w: 'paper3', P: 'paper2', p: 'paper1', s: 'stone3', J: 'jade3', j: 'jade2', n: 'jade1', r: 'red0', R: 'red2',
 };
 const turtle = (rows) => sprite(rows, TURTLE);
 const turtleHead = turtle([
-  '.....LLBBb..',
-  '...LLBGgBBb.',
-  '..LBBBGGBBb.',
-  '.LBkkkkBBBbb',
-  '.LBBkyykBBbb',
-  '.PPBBkkBBBbb',
-  'PPpBBBBBBbbc',
-  'ppskkkkkBbbc',
-  'sskBBBbkbbc.',
-  '.k.bbbbbbcc.',
-  '.....bbcbbcc',
-  '.....bbbcbcc',
+  '....33yy2.....',
+  '..3332gg22....',
+  '.3332222220221',
+  '333kkkk2202202',
+  'P33kYYk2202202',
+  'pP22kk22202202',
+  '.skkkkkk210210',
+  '..2222211k0110',
+  '...11111110000',
 ]);
-const turtleLeg = turtle(['.Bbbbc', 'LBbbbc', 'LBbbcc', 'BBbbbc', 'BBbbbc', 'wBwbwc']);
-const turtleLegFar = turtle(['cccC', 'cccC', 'cccC', 'cccC', 'scsC']);
+const turtleLeg = turtle(['3222110', '3221110', '3222110', '3222211', 'w2w2w21']);
+const turtleStep = turtle(['3222110', '3221110', '3222211', 'w2w2w21']);
+const turtleLegFar = turtle(['1100', '1100', '1100', 's1s0']);
 
-/** 육각 등딱지. 판마다 왼쪽 위가 밝고 오른쪽 아래가 어두워 볼록해 보인다. */
-function shell(width, height, [cx, cy, rx, ry], plates) {
-  const canvas = new Canvas(width, height);
-  const far = (x, y, [px, py]) => Math.hypot(x - px, (y - py) * 1.1);
-  for (let y = Math.ceil(cy - ry); y <= cy; y++) {
-    for (let x = Math.ceil(cx - rx); x <= cx + rx; x++) {
-      const [nx, ny] = [(x - cx) / rx, (y - cy) / ry];
-      if (nx * nx + ny * ny > 1) continue;
-      const [first, second] = [...plates].sort((a, b) => far(x, y, a) - far(x, y, b));
-      const tilt = -((x - first[0]) * 0.07 + (y - first[1]) * 0.12);
-      const light = 0.42 + tilt - nx * 0.16 - ny * 0.05;
-      const seam = far(x, y, second) - far(x, y, first) < 0.9;
-      canvas.set(x, y, seam ? tone(['blue1', 'blue2', 'blue3'], 0.52 - nx * 0.35 - ny * 0.2) : tone(['ink2', 'ink2', 'blue0', 'blue0', 'blue1'], light));
-    }
-  }
-  return canvas;
-}
+// 육각판 여섯. 판마다 왼쪽 위가 밝고 오른쪽 아래가 어둡다.
+const turtleShell = turtle([
+  '..........33322..........',
+  '........333222211........',
+  '......3k3322222111k......',
+  '....32k332222211111k1....',
+  '...322k322222111110k10...',
+  '..322k32222211111100k10..',
+  '..21kkk222221111100kk10..',
+  '.kkk333k2222111100k21kkk.',
+  '.3332222kkkkkkkkkk222110.',
+  '33222211k33333222k3221100',
+  '32222111k32222211k3211100',
+  '32221110k32222110k2211000',
+  '32211110k32211110k2111000',
+]);
+const shellRim = turtle([
+  '.yYYyYYyYYyYYyyygyygggggggh.',
+  '322k322k322k322k221k211k1100',
+  '.22.222.222.221.211.111.100.',
+]);
 
 const snakeSkin = ({ along, across, nx, ny, radius }) => {
   const light = lambert(nx * 0.95, ny * 0.95);
-  const mark = Math.floor(along / 2.5) % 2 && Math.abs(across) < 0.45;
+  const mark = radius > 1.3 && Math.floor(along / 2.5) % 2 && Math.abs(across) < 0.5;
   return mark ? 'jade1' : tone(['jade1', 'jade2', 'jade3'], 0.42 + light * 0.55);
 };
 const snakeHead = [
   turtle([
-    '.....JJJj...',
-    '..JJJJJjjjj.',
-    'JJJJkkkjjjjn',
-    'jjjjkykjjjnn',
-    'kkwkkkjjjnn.',
-    '..rrrkkjjnn.',
-    'RR.rrrkjjn..',
-    '..w.jjjjnn..',
-    '.jjjjjjnn...',
-    '..nnnnn.....',
+    '...JJJJj..',
+    'JJJJJJjjj.',
+    'JJJkkkjjjn',
+    'jjjkYkjjnn',
+    'kwkkkkjjnn',
+    '..rrrkjjn.',
+    'RR.wjjnn..',
+    '...jnn....',
   ]),
   turtle([
-    '.....JJJj...',
-    '..JJJJJjjjj.',
-    'JJJJkkkjjjjn',
-    'jjjjkykjjjnn',
-    'kwkkkkjjjnn.',
-    '.rrrrkkjjnn.',
-    'RRRrrrkjjn..',
-    '.jwjjjjjnn..',
-    '..nnnnnnn...',
+    '...JJJJj..',
+    'JJJJJJjjj.',
+    'JJJkkkjjjn',
+    'jjjkYkjjnn',
+    'kwkkkkjjnn',
+    '.rrrkjjnn.',
+    '..wjjnn...',
   ]),
 ];
-const hexes = [[28, 16], [20, 16], [12, 16], [36, 16], [24, 9.5], [32, 9.5], [16, 9.5], [24, 22.5], [32, 22.5], [16, 22.5]];
-const shellRim = turtle(['LBBkLBBkLBBkLBBkLBBkBBbkBbbkb', 'gGGGGGGGGGGGGGaaaaaaaaaaahhhh']);
 const blackTortoise = [0, 1].map((n) => {
   const [w, h] = [40, 30];
   const canvas = new Canvas(w, h);
   const put = (part, x, y) => canvas.blit(outlined(part), x - 1, y - 1);
-  const neck = tube(w, h, trace([[28, 14, 2.3, 1], [38, 14, 2.3, 1], [40, 3 + n, 2.3, 2], [30, 4 + n, 2.3, 3]]), snakeSkin);
-  put(turtleLegFar, 15 + n, 23);
-  put(turtleLegFar, 26 - n, 23);
-  put(neck, 0, 0);
-  put(turtleLeg, 10 - n, 23);
-  put(turtleLeg, 29 + n, 23);
-  put(shell(w, h, [23, 22, 14.6, 13.2], hexes), 0, 0);
-  put(shellRim, 9, 22);
-  put(tube(w, h, trace([[22 - n, 27, 0.7, 3], [27 - n, 28, 1.4, 3], [26, 23, 2, 3], [23, 19, 2, 3], [20, 14, 2, 3], [19, 13, 2, 3], [16, 10, 2, 3]]), snakeSkin), 0, 0);
-  put(turtleHead, 1, 10 + n);
-  put(snakeHead[n], 20, 1 + n);
-  return canvas.blit(swirl, n, 24);
+  const snake = (knots) => put(tube(w, h, trace(knots), snakeSkin), 0, 0);
+  put(turtleLegFar, 17 + n, 25);
+  put(turtleLegFar, 22, 25);
+  snake([[29, 17, 1.6, 1], [33, 20, 1.7, 1], [37, 18, 1.8, 1], [37, 12, 1.8, 1], [37, 7 + n, 1.7, 1], [36.6, 4 + n, 1.6, 1], [34, 4 + n, 1.6, 1]]);
+  put(turtleHead, 0, 15 + n);
+  put(turtleShell, 9, 9);
+  put(shellRim, 7, 22);
+  snake([[32.4, 15, 1.7, 1], [29, 14.4, 1.7, 1], [26.6, 18, 1.7, 1], [25, 24.4, 1.5, 1]]);
+  put(n ? turtleStep : turtleLeg, 10 - n, 24);
+  put(turtleLeg, 26, 24);
+  put(snakeHead[n], 27, 1 + n);
+  return canvas;
 });
 
-// 청룡
+// 청룡: 구름을 뚫고 S자로 굽이친다. 앞발에 여의주를 쥐었다.
 const DRAGON = {
-  B: 'blue4', l: 'blue3', b: 'blue2', c: 'blue1', d: 'blue0', D: 'blue0', k: 'ink', y: 'gold3', Y: 'gold2',
-  a: 'wood5', A: 'wood3', m: 'jade2', M: 'jade3', n: 'jade1', t: 'paper3', r: 'red0', R: 'red2', p: 'paper1',
-  P: 'paper2', s: 'stone3', g: 'gold1', G: 'gold1',
+  5: 'blue5', 4: 'blue4', 3: 'blue3', 2: 'blue2', 1: 'blue1', 0: 'blue0', k: 'ink', Y: 'gold3', y: 'gold2', g: 'gold1',
+  J: 'jade3', j: 'jade2', d: 'jade1', w: 'paper3', P: 'paper2', p: 'paper1', s: 'stone3', r: 'red0', R: 'red2',
+  A: 'wood5', a: 'wood4', b: 'wood3', W: 'paper3', c: 'blue5', C: 'blue4', D: 'blue3',
 };
 const dragon = (rows) => sprite(rows, DRAGON);
 const dragonHead = dragon([
-  '.......a....a..a....a.',
-  '.......aa..aA..aa..aA.',
-  '........aa.aA...aa.aA.',
-  '.........aaA.....aaA..',
-  '..........aA......aA..',
-  '...BBB....aA.....aA...',
-  '..BllbB...BgYBBBaAb...',
-  '.BklllbB.BlYGmMmmkb...',
-  'BlllllbbBllmmkkkkyk...',
-  'BllllbbbllbkkyGyykbc..',
-  'llbbbbcbbllbbkkkkbcc..',
-  'ckkbcktkbcbllllbbbcc..',
-  'ktkktrkrkkcblllbbccd..',
-  '.rrrrrrrrtkcbbbbccdd..',
-  '..krRRRrrrkcbbbcccdd..',
-  '.tkRtRktkkkbbbcccd....',
-  '.ppPPPppppbbbccdd.....',
-  '...pppppppsssdd.......',
-  '......mm.mm...........',
+  '............44433...........',
+  '........J.J4333322...J......',
+  '.......JJJJJ3333222.JJ......',
+  '.444..44jjjkkkk322JJJj..JJ..',
+  '4334444333kkYYYk2JJjjjJJJj..',
+  '4kk3333333kwYkk32jJJJJJjj...',
+  '33333333333kk33322djJjjd..J.',
+  '322222222233333222JJjjJJJJj.',
+  '2kkkwkkkwkk233322JJjJJJjjj..',
+  '.wwrrrkrrrrk23322jJJJjjjd...',
+  '.w.krrRRRRrkk2222djJjjJJ....',
+  '...wkrRRRrwkk22211djjJJjJJ..',
+  '...PwwwkwwPP222111ddjjjjj...',
+  '..3pPPPPPPP22110..ddjjd.....',
+  '....sppps..11.......dd......',
 ]);
-const dragonMane = dragon([
-  '.mM.......',
-  'mmMMMm....',
-  'nmmMMMMMm.',
-  '.nmmm.....',
-  'mmMMMMMMm.',
-  'nnmmmMMMm.',
-  '.nnmmm....',
-  'mmMMMMm...',
-  'nmmMMMMMm.',
-  '.nnmmm....',
-  'mMMMMm....',
-  '.nmmMMm...',
-  '..nnm.....',
+const nearAntler = dragon([
+  '...A....A.',
+  '...A...Ab.',
+  '..AA..AA..',
+  '..Ab.AAb..',
+  '..AAAAb...',
+  '..AAab....',
+  '.AAb......',
+  '.Aab......',
+  'AAb.......',
 ]);
-const dragonArm = dragon([
-  '......cbbbb.',
-  '....cbbbbbbc',
-  '..cbbBbbbcc.',
-  '.cbbBbccd...',
-  '.cbbbcd.....',
-  'cbbbbcc.....',
-  'bbcbbcbbt...',
-  'bt.bbt.t....',
-  't..bt.......',
-  '....t.......',
+const farAntler = dragon([
+  '..a...a',
+  '..a..ab',
+  '.aa.ab.',
+  '.abaab.',
+  '.aaab..',
+  'aab....',
+  'ab.....',
 ]);
-const dragonFoot = dragon([
-  '....cbbbcc.',
-  '...cBBbbbcc',
-  '...cBbbbbcd',
-  '....cbbbcd.',
-  '..cBbccccd.',
-  '.cBbbbc....',
-  'bbcbbcc....',
-  't.btcbt....',
-  '..t........',
-]);
-const tailTuft = dragon([
-  '....M..',
-  '.M..MM.',
-  '.MM.mM.',
-  '.mMMmMm',
-  '..mMmm.',
-  '..nmmn.',
-  '...nn..',
-]);
-/** 청룡이 탄 구름. 바람 무늬와 같은 소용돌이를 넣었다. */
-const cloudBank = cloud([
-  '....cWWc...........................cWWc....',
-  '..cWWWWWWc........ccc.............cWWWWWc..',
-  '.cWWcCCWWWWc....cWWWWWc...cWWc..cWWcCCWWWc.',
-  '.WWcDDcCWWWWccccWWcCCWWcccWWWWWcWWWcDDcWWWC',
-  'cWWWWWWCWWWWWWcWWWWcDcWWWWWcCCWWWWWWWWCWWWC',
-  'CcWWWWCCccCCWWWcccWWWWcCCWWWcCWWWWcccWWWcCC',
-  '.DCCCCDDCCDDCCCCCCCCDDDCCCcccCCCCCDDCCCDDD.',
-]);
-
-const dragonKnots = (n) => [
-  [22, 14, 3.2, 6], [27, 15 + n, 3.4, 4], [25, 5.7 + n, 3.5, 3], [33, 5.7 + n, 3.6, 2],
-  [41, 5.7 + n, 3.6, 1], [42, 15, 3.6, 1], [34, 18, 3.6, 2],
-  [27, 20.5, 3.6, 4], [17, 21, 3.6, 5], [16, 27, 3.5, 6],
-  [16, 34, 3.4, 6], [27, 34, 3.2, 6], [33, 32.5, 2.7, 6],
-  [39, 31, 2.2, 6], [46, 28, 1.5, 6], [44 - n, 21, 1, 6],
+const pearl = [
+  dragon(['.YYYy.', 'YwwYyy', 'YwYYyy', 'YYYyyg', 'yyyygg', '.yggg.']),
+  dragon(['.YYYy.', 'YYwwyy', 'YwwYyy', 'YYYyyg', 'yyyygg', '.yggg.']),
 ];
-const dragonSkin = ({ along, across, nx, ny, radius }) => {
-  const light = lambert(nx * 0.95, ny * 0.95);
-  if (across > 0.4 && radius > 2) return tone(['stone3', 'paper1', 'paper2'], 0.55 + light * 0.5 - (Math.floor(along) % 3 === 0 ? 0.35 : 0));
-  return tone(['blue0', 'blue1', 'blue2', 'blue2', 'blue3', 'blue4'], 0.3 + light * 0.62 - ((Math.floor(along / 2) + (across > -0.2 ? 1 : 0)) % 2 ? 0.12 : 0));
+const dragonClaw = dragon([
+  'w.......w.......',
+  '3w.....w3..4332.',
+  '33w...w32.433221',
+  '.31w.w3124322211',
+  '..33133122221110',
+  '...22222211100..',
+  '.....1111100....',
+]);
+const tailTuft = [
+  dragon([
+    '...J....',
+    'J..JJ..J',
+    'JJ.jJ.JJ',
+    'jJJjJJJj',
+    '.jJJjJj.',
+    '.djjjj..',
+    '..ddj...',
+  ]),
+  dragon([
+    '..J.....',
+    '..JJ..J.',
+    'J.jJ.JJ.',
+    'JJJjJJjJ',
+    'jJJJjJj.',
+    '.djjjj..',
+    '..ddj...',
+  ]),
+];
+const cloudBank = dragon([
+  '.....WWWWW.........WWWW............WWWWW....',
+  '...cWWWWWWWc.....cWWWWWWc..WWW...cWWWWWWWc..',
+  '.WWWWWWWWWWcWWc.WWWWWWWWcWWWWWWcWWWWWWWWcWW.',
+  'cWWWWWWWWWcCWWWcWWWWWWWcCWWWWWcCWWWWWWWcCWWc',
+  '.CcWWCccccCCcWWCCcWWccccCcWWccCCcWWCccccCWC.',
+  '...CCDCCCCCD.DCCDCCCCCCD.DCCCCD.DCCDCCCCD...',
+]);
+/** 등마루의 불꽃 지느러미. 위쪽 둘은 뒤로, 옆의 둘은 아래로 눕는다. */
+const dragonFins = [
+  [dragon(['....J', '..JJj', '.JJj.', 'jjjj.', 'dddd.']), 27, 1],
+  [dragon(['....J.', '..JJJ.', '.JJjj.', 'jjjjd.', 'dddddd']), 33, 0],
+  [dragon(['dJJJ.', 'djjJJ', 'ddjjJ', '.ddjj', '..ddj']), 40, 4],
+  [dragon(['dJJ.', 'djJJ', 'ddjJ', '.djJ', '.ddj', '..dj']), 43, 11],
+];
+const tailFin = dragon(['...J', '.JJj', 'Jjjd', 'jjdd']);
+const upperBody = (n) => [
+  [19, 14 + n, 2.6, 1], [25, 19 + n, 2.6, 1], [24, 7.6 + n, 2.7, 1], [32.6, 6.8 + n, 2.8, 1],
+  [40, 6.2 + n, 2.9, 1], [43.6, 11, 2.9, 1], [40.8, 15.4, 2.9, 1],
+  [38, 19.4, 2.9, 2], [32, 19.8, 2.9, 3], [26.6, 20.8, 2.9, 4],
+  [18, 22.4, 2.9, 5], [13.6, 25, 2.9, 6], [15.6, 31, 3, 6],
+  [16.4, 36, 3, 6], [20, 36, 3, 6], [24, 36, 3, 6],
+];
+const lowerBody = [
+  [27, 36, 2.4, 1], [30, 32, 2.4, 1], [34, 30.6, 2.3, 1], [37.6, 32, 2, 1],
+  [41, 33.4, 1.6, 1], [43.6, 32, 1.3, 1], [43, 28, 1, 1],
+];
+const dragonSkin = ({ along, across, nx, ny, radius }, shade = 0) => {
+  const light = lambert(nx * 0.95, ny * 0.95) - shade;
+  if (across > 0.42 && radius > 1.6) return Math.floor(along) % 3 === 0 ? 'stone3' : tone(['paper1', 'paper1', 'paper2', 'paper3'], 0.2 + light * 0.75);
+  if (ny < -0.72) return nx < 0 ? 'blue5' : 'blue4';
+  const row = Math.floor((across + 1) * 2.4);
+  const scale = radius > 1.6 && Math.floor(along + (row % 2) * 2) % 4 === 0;
+  return tone(['blue0', 'blue1', 'blue2', 'blue2', 'blue3', 'blue3'], 0.3 + light * 0.56 - (scale ? 0.17 : 0));
 };
 const azureDragon = [0, 1].map((n) => {
-  const points = trace(dragonKnots(n));
-  const back = fins(new Canvas(48, 40), points, { from: 40, to: 130, every: 9, height: 3, colors: ['jade1', 'jade2', 'jade3'] });
-  const canvas = assemble(48, 40, [back, 0, 0], [tailTuft, 40 - n, 14], [tube(48, 40, points, dragonSkin), 0, 0], [dragonMane, 21, 8 + n], [dragonHead, 3, 1 + n]);
-  canvas.blit(outlined(dragonArm), 6, 20);
-  canvas.blit(outlined(cloudBank), 1 + n, 31);
-  canvas.blit(outlined(dragonFoot), 27, 27);
-  curve(canvas, [[4, 9 + n], [0, 9], [-1, 4], [3, 3 + n]], ['gold2', 'gold3', 'gold3']);
-  curve(canvas, [[4, 13 + n], [-3, 16], [0, 25], [7, 21 + n]], ['gold2', 'gold3', 'gold3', 'gold2']);
+  const [w, h] = [48, 40];
+  const canvas = new Canvas(w, h);
+  const put = (part, x, y) => canvas.blit(outlined(part), x - 1, y - 1);
+  put(tailTuft[n], 39, 22);
+  put(tailFin, 32, 27);
+  put(tube(w, h, trace(lowerBody), (hit) => dragonSkin(hit, 0.35)), 0, 0);
+  dragonFins.forEach(([fin, x, y], i) => put(fin, x, y + (i < 3 ? n : 0)));
+  put(tube(w, h, trace(upperBody(n)), dragonSkin), 0, 0);
+  put(farAntler, 14, 1 + n);
+  put(dragonHead, 3, 6 + n);
+  put(nearAntler, 18, 0 + n);
+  put(cloudBank, 2, 33);
+  put(pearl[n], 3, 23);
+  put(dragonClaw, 1, 26);
+  curve(canvas, [[3, 9 + n], [-3, 8 + n], [0, -1], [6, 2 - n]], ['gold2', 'gold3', 'gold3']);
+  curve(canvas, [[6, 2 - n], [8, 3], [9, 5], [12, 3 + n]], ['gold3', 'gold2']);
+  curve(canvas, [[3, 11 + n], [0, 12 + n], [2, 16], [0, 21]], ['gold2', 'gold3', 'gold3']);
   return canvas;
 });
 
