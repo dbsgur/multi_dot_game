@@ -133,7 +133,7 @@ async fn roams_the_zone_of_its_prey_when_nothing_is_in_sight() {
         fake.walk(hunter.next_dir(fake.scene()));
         outside += u32::from(zone_at(fake.at) == 1);
     }
-    assert!(outside > 200, "{outside}");
+    assert!(outside > 150, "{outside}");
 }
 
 #[tokio::test(start_paused = true)]

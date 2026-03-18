@@ -28,6 +28,10 @@ const EARLY: Duration = Duration::from_millis(50);
 pub struct Arms {
     /// 전념이 깨져도 다른 무기와 번갈아 싸우는지. 전념을 지키는 봇도 있어야 한다.
     pub swaps: bool,
+    /// 방금 쓴 스킬을 재사용 대기 중에 다시 써 보는지. 서버가 정말로 막는지는 이렇게만 안다.
+    pub dares: bool,
+    /// 그렇게 다시 써 볼 스킬.
+    again: Option<u8>,
     /// 마지막으로 때린 대상.
     pub engaged: Option<u16>,
     attack_at: Instant,
@@ -46,6 +50,8 @@ impl Arms {
         let now = Instant::now();
         Self {
             swaps: rng.random(),
+            dares: rng.random_ratio(1, 4),
+            again: None,
             engaged: None,
             attack_at: now,
             skill_at: now,
@@ -136,8 +142,15 @@ impl Arms {
             }
         }
         if now >= self.skill_at
+            && let Some(dare) = self.dare(scene, target)
+        {
+            self.asked = Some(now);
+            return Some(dare);
+        }
+        if now >= self.skill_at
             && let Some((skill, on)) = self.useful_skill(scene, target, weapon.range)
         {
+            self.again = self.dares.then_some(skill);
             let rest = Duration::from_millis(scene.rules.weapons.skill_rest_ms.into());
             self.ready.insert(skill, now + RETRY);
             self.skill_at = now + rest;
@@ -156,6 +169,16 @@ impl Arms {
         self.attack_at = self.attack_at.max(now) + every;
         (self.asked, self.engaged) = (Some(now), Some(target));
         Some(ClientMsg::Attack { target })
+    }
+
+    /// 방금 쓴 스킬을 재사용 대기 중에 한 번 더 쓴다. 대기만 아니면 받아들여질 때만 해 본다.
+    fn dare(&mut self, scene: Scene<'_>, target: Option<(u16, Pos)>) -> Option<ClientMsg> {
+        let skill = scene.rules.skill(self.again.take()?)?;
+        let (me, weapon) = (scene.own.stats()?, scene.own.weapon()?);
+        let held = skill.weapon == weapon.id && skill.mp <= me.mp && !self.is_ready(skill.id);
+        let target = aim(skill, scene, target, weapon.range).filter(|_| held)?;
+        let skill = skill.id;
+        Some(ClientMsg::Skill { skill, target })
     }
 
     /// 지금 쓸 수 있고 쓸모도 있는 스킬과 그 대상.
@@ -251,7 +274,7 @@ mod tests {
         fn new(weapon: u8, level: u8) -> Self {
             let mut rng = SmallRng::seed_from_u64(1);
             let mut arms = Arms::new(&mut rng);
-            arms.swaps = false;
+            (arms.swaps, arms.dares) = (false, false);
             Self {
                 fake: Fake::new(weapon, level, FIELD),
                 arms,
@@ -323,6 +346,19 @@ mod tests {
         assert_eq!(me.act(FOE), Some(ClientMsg::Attack { target: 9 }));
         tokio::time::advance(Duration::from_secs(3)).await;
         assert_eq!(me.act(FOE), skill(41, 9));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_daring_ask_once_more_before_the_cooldown_ends() {
+        let mut me = Fighter::new(STAFF, 1);
+        me.arms.dares = true;
+        assert_eq!(me.act(FOE), skill(41, 9));
+        me.arms.accepted(41, Duration::from_secs(4));
+        assert_eq!(me.act(FOE), None, "다른 스킬도 못 쓰는 때는 기다린다");
+        tokio::time::advance(Duration::from_millis(700)).await;
+        assert_eq!(me.act(FOE), skill(41, 9));
+        assert!(!me.arms.can_deal(me.fake.scene()), "거절이 올 것이다");
+        assert_eq!(me.act(FOE), skill(42, 9), "거절되므로 쉬지 않는다");
     }
 
     #[tokio::test(start_paused = true)]
