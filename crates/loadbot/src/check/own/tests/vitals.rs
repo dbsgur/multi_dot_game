@@ -118,6 +118,26 @@ fn rewards_are_at_most_those_of_a_monster_five_levels_above() {
 }
 
 #[test]
+fn only_the_highest_level_may_find_gear_without_a_reward() {
+    // 경험치는 적어도 1을 주므로 29레벨까지는 `Reward`가 꼭 온다. 30레벨은 몫이 아주 작으면
+    // 골드도 0으로 반올림되어 오지 않지만, 장비는 몫만큼의 확률로 따로 뽑는다.
+    let found = |level| {
+        let mut me = Me::at(FIELD, Truth::new(level));
+        me.truth.items.push(ItemStack {
+            uid: 2,
+            item: 5,
+            plus: 0,
+            slot: slot::BAG,
+        });
+        let loot = ServerMsg::Loot { uid: 2, item: 5 };
+        me.next(1, &[me.truth.list(), loot]);
+        me.kinds()
+    };
+    assert_eq!(found(30), []);
+    assert_eq!(found(29), [Violation::BadReward]);
+}
+
+#[test]
 fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
     let me = || {
         let mut truth = Truth::new(3);

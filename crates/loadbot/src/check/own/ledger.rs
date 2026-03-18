@@ -8,7 +8,7 @@ use super::{Notes, Own};
 use crate::check::focus::Practice;
 use crate::check::vitals::OwnStats;
 use crate::check::{Findings, Violation};
-use crate::rules::{Prize, in_town};
+use crate::rules::{MAX_LEVEL, Prize, in_town};
 
 impl Own<'_> {
     /// 앞의 상태에서 이 프레임의 일들로 지금의 상태가 되는지 본다.
@@ -115,9 +115,11 @@ impl Own<'_> {
                 },
             );
         }
-        // 보상 없이 장비가 생기지 않는다.
+        // 보상 없이 장비가 생기지 않는다. 30레벨은 경험치를 받지 않아, 몫이 작아 골드도 0이면
+        // `Reward` 없이 장비만 올 수 있다.
+        let silent = *levels.start() == MAX_LEVEL;
         out.check(
-            notes.trade.finds.is_empty() || !notes.rewards.is_empty(),
+            notes.trade.finds.is_empty() || !notes.rewards.is_empty() || silent,
             Violation::BadReward,
             || format!("tick {tick}, 보상 없이 {:?}", notes.trade.finds),
         );
