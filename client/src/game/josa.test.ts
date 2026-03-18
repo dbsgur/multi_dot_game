@@ -13,6 +13,6 @@ it('강화 수치로 끝나면 숫자를 읽은 소리에 맞춘다', () => {
 });
 
 it('영문으로 끝나는 이름에는 받침이 없는 것으로 본다', () => {
-  expect(josa('hyeok', '을', '를')).toBe('hyeok를');
+  expect(josa('sky', '을', '를')).toBe('sky를');
   expect(josa('', '을', '를')).toBe('를');
 });
