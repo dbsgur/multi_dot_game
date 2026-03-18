@@ -10,7 +10,8 @@ use crate::check::strike::Striker;
 use crate::check::vitals::{Blow, left_over, percent};
 use crate::check::{Findings, View, Violation};
 use crate::rules::{
-    HP_POTION, MAX_PERCENT, MP_POTION, SWAP, Skill, damage, floor, in_town, ticks, wounds,
+    HP_POTION, MAX_PERCENT, MP_POTION, SWAP, Skill, damage, floor, in_town, is_on_screen, ticks,
+    wounds,
 };
 
 impl Own<'_> {
@@ -173,24 +174,37 @@ impl Own<'_> {
         self.fought = Some(tick);
         notes.struck = true;
 
-        if let Some(before) = self.stats
+        if let Some(atks) = self.atks(tick, notes)
             && let Some((kind, effects)) = view.monster(dst)
             // 끝나자마자 다시 걸린 효과는 그 사이의 세기를 알 수 없다.
             && ![dst, self.self_id].iter().any(|&id| notes.is_touched(id))
         {
-            let now = notes.now.unwrap_or(before);
             let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
-            let wounds = damage(before.atk.min(now.atk), *defs.end())
-                ..=damage(before.atk.max(now.atk), *defs.start());
+            let wounds = damage(*atks.start(), *defs.end())..=damage(*atks.end(), *defs.start());
             out.check(
                 wounds.contains(&u32::from(amount)),
                 Violation::WrongDamage,
-                || {
-                    let atks = (before.atk, now.atk);
-                    format!("tick {tick}, 내 공격력 {atks:?}, 방어력 {defs:?}, {msg:?}")
-                },
+                || format!("tick {tick}, 내 공격력 {atks:?}, 방어력 {defs:?}, {msg:?}"),
             );
         }
+    }
+
+    /// 이 틱에 때리는 동안 있을 수 있는 내 공격력. 이 틱에 바뀌었으면 그 앞뒤 사이다.
+    fn atks(&self, tick: u32, notes: &Notes) -> Option<RangeInclusive<u16>> {
+        let before = self.stats?;
+        let now = notes.now.unwrap_or(before);
+        let (mut least, most) = (before.atk.min(now.atk), before.atk.max(now.atk));
+        // 버프가 끝났거나 무기를 바꾼 틱에 때려서 레벨이 올랐으면 앞뒤 어느 쪽보다도 약하게 때렸다.
+        if before.level != now.level {
+            let items = notes.trade.inventory.as_deref();
+            let items = items.unwrap_or(self.gear.items());
+            let then = self.rules.ability(before.level, items, self.boons())?;
+            let then = self
+                .effects
+                .scaled(then.atk, status::ATK_UP, status::ATK_DOWN, tick);
+            least = least.min(*then.start());
+        }
+        Some(least..=most)
     }
 
     /// 내 스킬이나, 내리고 있는 비나, 되돌려준 피해다.
@@ -209,6 +223,7 @@ impl Own<'_> {
         let striker = Striker {
             id: me,
             at: self.at,
+            rained_at: notes.leapt.unwrap_or(self.at),
             effects: &self.effects,
             casts: &notes.casts,
             may_reflect: notes.touched.contains(&(me, status::REFLECT)),
@@ -240,7 +255,9 @@ impl Own<'_> {
             false => defs,
         };
         let powers = sources.skills.iter();
-        let mut powers: Vec<_> = powers.filter_map(|s| self.power_of(s, notes)).collect();
+        let mut powers: Vec<_> = powers
+            .filter_map(|s| self.power_of(tick, s, notes))
+            .collect();
         powers.extend(self.rain.clone().filter(|_| sources.rain));
         let fits = |power| wounds(power, &defs).contains(&u32::from(amount));
         out.check(
@@ -250,14 +267,51 @@ impl Own<'_> {
         );
     }
 
+    /// 프레임을 읽기 전에, 내 비가 언제 내렸는지 본다.
+    pub(super) fn expect_rain(&self, tick: u32, view: &View<'_>, notes: &mut Notes) {
+        let [before, now] = self.effects.rained(view.tick(), tick);
+        if before {
+            let foes = view.sure_foes(|at| is_on_screen(self.at, at, 0));
+            notes.strikes.miss(self.self_id, foes);
+        }
+        // 이 틱에 풀렸으면 때리기 전에 그쳤을 수 있다.
+        notes.raining = now && !notes.touched.contains(&(self.self_id, status::RAIN));
+    }
+
+    /// 내 스킬과 비가 닿는 몬스터는 모두 맞아야 한다.
+    pub(super) fn check_missed(
+        &self,
+        tick: u32,
+        view: &View<'_>,
+        notes: &mut Notes,
+        out: &mut Findings,
+    ) {
+        let me = self.self_id;
+        for cast in notes.casts.iter().filter(|cast| cast.src == me) {
+            let skill = self.rules.skill(cast.skill);
+            if let Some(skill) = skill.filter(|skill| skill.strikes_around()) {
+                let foes = view.sure_foes(|at| skill.reaches(cast.on, cast.on, at, 0));
+                notes.strikes.expect(me, foes);
+            }
+        }
+        if notes.raining {
+            let from = notes.leapt.unwrap_or(self.at);
+            let foes = view.sure_foes(|at| is_on_screen(from, at, 0));
+            notes.strikes.expect(me, foes);
+        }
+        for (_, dst) in notes.strikes.missed() {
+            out.add(Violation::MissedHit, {
+                let (from, at) = (self.at, view.monster_at(dst));
+                format!("tick {tick}, {from:?}의 나에게 {dst}({at:?})이 맞지 않음")
+            });
+        }
+    }
+
     /// 방어력을 빼기 전, 내 `skill` 한 번의 힘. 이 틱에 공격력이 바뀌었으면 그 앞뒤 사이다.
-    fn power_of(&self, skill: &Skill, notes: &Notes) -> Option<RangeInclusive<u32>> {
-        let before = self.stats?;
-        let now = notes.now.unwrap_or(before);
-        let focus = self.focused_on(skill, notes);
+    fn power_of(&self, tick: u32, skill: &Skill, notes: &Notes) -> Option<RangeInclusive<u32>> {
+        let (atks, focus) = (self.atks(tick, notes)?, self.focused_on(skill, notes));
         let blow = |atk, focus| skill.blow(atk, self.rules.focused(focus));
-        let least = blow(before.atk.min(now.atk), *focus.start());
-        Some(least..=blow(before.atk.max(now.atk), *focus.end()))
+        Some(blow(*atks.start(), *focus.start())..=blow(*atks.end(), *focus.end()))
     }
 
     /// `skill`의 무기에 쌓인 전념. 이 틱에 레벨이 올랐으면 하나 더 쌓인 뒤에 썼을 수도 있다.
@@ -343,7 +397,7 @@ impl Own<'_> {
                 notes.causes.hp_left = notes.causes.hp_left.or(skill.hp_left);
                 self.fought = Some(tick);
                 if skill.lasts_ms.is_some() {
-                    self.rain = self.power_of(skill, notes);
+                    self.rain = self.power_of(tick, skill, notes);
                 }
                 let every = rules.cooldown_ms(skill, self.boons().cooldown(skill.weapon).into());
                 let ok = self.rhythm.cast(tick, id, ticks(every), self.rest());

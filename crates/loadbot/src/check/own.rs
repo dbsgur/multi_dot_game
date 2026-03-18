@@ -66,6 +66,9 @@ struct Notes {
     /// 보이는 모두가 쓴 스킬.
     casts: Vec<Cast>,
     strikes: Strikes,
+    /// 이 틱에 내 비가 내리는지와, 이 틱에 옮겨지기 전의 내 자리.
+    raining: bool,
+    leapt: Option<Pos>,
     /// `Cooldown`으로 받아들여진 내 스킬.
     accepted: Vec<u8>,
     struck: bool,
@@ -238,10 +241,12 @@ impl<'a> Own<'a> {
         if notes.joining || self.stats.is_none() {
             self.check_greeting(msgs, out);
         }
+        self.expect_rain(tick, view, &mut notes);
         for msg in msgs {
             self.message(tick, msg, view, &mut notes, out);
         }
         self.check_casts(tick, &notes, out);
+        self.check_missed(tick, view, &mut notes, out);
         out.check(!notes.lost_points || notes.told, Violation::BadBoss, || {
             format!("tick {tick}, 안내 없이 보스 점수를 잃음")
         });
@@ -319,6 +324,7 @@ impl<'a> Own<'a> {
                 });
             }
             ServerMsg::Teleport { id, x, y } if id == me => {
+                notes.leapt = Some(self.at);
                 self.at = (x, y);
                 notes.causes.revived = std::mem::take(&mut self.dead);
                 out.check(

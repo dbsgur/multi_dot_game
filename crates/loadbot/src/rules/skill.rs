@@ -165,6 +165,12 @@ impl Skill {
         self.power > 0.0 && (self.aim == Aim::Enemy || self.shape == Shape::Screen)
     }
 
+    /// `SkillFx`의 자리만 알면 누가 맞는지 정해지는, 여럿을 때리는 스킬인지. 나머지는 어느 쪽을
+    /// 보고 썼는지에 달렸다.
+    pub fn strikes_around(&self) -> bool {
+        self.power > 0.0 && matches!(self.shape, Shape::Circle | Shape::Screen)
+    }
+
     /// `atk`로 `strength`배 세게 때릴 때, 방어력을 빼기 전의 힘.
     pub fn blow(&self, atk: u16, strength: f64) -> u32 {
         floor(f64::from(atk) * self.power * strength)
@@ -385,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn the_power_boon_makes_an_orb_support_more_and_every_buff_stops_at_75_percent() {
+    fn the_power_boon_makes_an_orb_support_more_and_attack_and_shield_stop_at_75_percent() {
         // 먹구름 오브+8(공격력 50), 전념 3인 고양.
         let uplift = RULES.skill(57).unwrap();
         let percent = |times| {

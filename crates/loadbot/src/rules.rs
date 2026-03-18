@@ -21,7 +21,7 @@ use monster::Share;
 pub use monster::{Boss, MonsterKind, Prize, damage};
 use rebirth::Rebirth;
 pub use rebirth::{Boons, Life, NOT_YET, Wish};
-pub use shape::is_on_screen;
+pub use shape::{is_on_screen, is_surely_on_screen};
 pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, RAIN_TICKS, Shape, Skill, is_capped, wounds};
 
 pub const MAX_LEVEL: u8 = 30;

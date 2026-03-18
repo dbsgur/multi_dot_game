@@ -12,10 +12,17 @@ const ORB: u8 = 43;
 
 /// 한 번 환생한 `weapon`을 든 30레벨과, `foes`마다 하나씩 몬스터가 보인다.
 fn facing(weapon: u8, foes: &[Pos]) -> Session {
+    facing_from((1, 1), weapon, foes)
+}
+
+fn facing_from(at: Pos, weapon: u8, foes: &[Pos]) -> Session {
     let mut s = Session::new();
     let mut hero = with_past(2, 30, 1, STEP_MS);
-    if let ServerMsg::EnterPlayer { weapon: hand, .. } = &mut hero {
-        *hand = weapon;
+    if let ServerMsg::EnterPlayer {
+        x, y, weapon: hand, ..
+    } = &mut hero
+    {
+        ((*x, *y), *hand) = (at, weapon);
     }
     let foes = foes
         .iter()
@@ -114,7 +121,8 @@ fn rain_falls_ten_times_a_second_apart_around_the_caster() {
     assert_eq!(rain(&all), []);
     let wrong = [Violation::BadHit];
     assert_eq!(rain(&[19]), wrong, "1초가 되기 전");
-    assert_eq!(rain(&[110]), wrong, "열한 번째");
+    let eleventh = [&all[..], &[110]].concat();
+    assert_eq!(rain(&eleventh), wrong, "열한 번째");
     let status = |src, ms| {
         let mut s = facing(ORB, &[(1, 1)]);
         s.stream(3, &[enter(3)]);
@@ -144,8 +152,63 @@ fn rain_falls_ten_times_a_second_apart_around_the_caster() {
     s.found = Findings::default();
     s.stream(13, &[hit(2, 10, 1, SKILL, 98)]);
     assert_eq!(s.kinds(), []);
-    s.stream(23, &[hit(2, 9, 1, SKILL, 97)]);
+    s.stream(23, &[9, 10].map(|id| hit(2, id, 1, SKILL, 97)));
     assert_eq!(s.kinds(), [Violation::BadHit], "이제는 멀다");
+}
+
+/// `at`에 선 2번이 9번부터의 몬스터를 모두 때리며 비를 부른다.
+fn downpour((x, y): Pos, foes: u16) -> Vec<ServerMsg> {
+    let mut msgs = vec![ServerMsg::SkillFx {
+        src: 2,
+        skill: DOWNPOUR,
+        x,
+        y,
+    }];
+    msgs.extend((9..9 + foes).map(|id| hit(2, id, 1, SKILL, 98)));
+    msgs.push(put(2, 2, RAIN, 0, 10_000));
+    msgs
+}
+
+#[test]
+fn rain_falls_where_one_stood_before_a_dash() {
+    // 바꿔 든 카타나의 그림자 걸음.
+    const DASH: u8 = 11;
+    let (from, near, far) = ((60, 60), (64, 60), (28, 60));
+    let mut s = facing_from(from, ORB, &[near, far]);
+    s.stream(10, &downpour(from, 2));
+    s.stream(12, &[ServerMsg::Weapon { id: 2, item: 7 }]);
+    // 비가 먼저 때리고 뛰어들지만 `Teleport`가 `Hit`보다 앞에 온다.
+    let dash = ServerMsg::SkillFx {
+        src: 2,
+        skill: DASH,
+        x: near.0,
+        y: near.1,
+    };
+    let rain = [9, 10].map(|id| hit(2, id, 1, SKILL, 97));
+    let blow = hit(2, 9, 1, SKILL, 95);
+    let leap = teleport(2, (63, 60));
+    s.stream(20, &[&[dash, leap], &rain[..], &[blow]].concat());
+    assert_eq!(s.kinds(), []);
+    s.stream(30, &[9, 10].map(|id| hit(2, id, 1, SKILL, 94)));
+    assert_eq!(s.kinds(), [Violation::BadHit], "이제는 멀다");
+}
+
+#[test]
+fn rain_may_fall_ahead_of_someone_whose_steps_were_lost() {
+    let rained = |lossy: bool| {
+        let (from, far) = ((60, 60), (105, 60));
+        let mut s = facing_from(from, ORB, &[from]);
+        s.view.lossy = lossy;
+        s.stream(10, &downpour(from, 1));
+        s.stream(15, &[monster_at(10, far, 100)]);
+        // 여덟 칸을 걷는 동안 이동이 하나도 오지 않았다.
+        s.stream(20, &[hit(2, 9, 1, SKILL, 97)]);
+        s.stream(30, &[hit(2, 9, 1, SKILL, 95)]);
+        s.stream(40, &[hit(2, 9, 1, SKILL, 94), hit(2, 10, 1, SKILL, 98)]);
+        s.kinds()
+    };
+    assert_eq!(rained(true), []);
+    assert_eq!(rained(false), [Violation::BadHit]);
 }
 
 #[test]

@@ -63,6 +63,7 @@ violations! {
     CombatOrder => "한 틱에 생긴 일의 순서가 다름",
     UnseenCombat => "보이는 캐릭터와 상관없는 전투 메시지",
     BadHit => "있을 수 없는 Hit",
+    MissedHit => "스킬이나 비가 닿는데 맞지 않은 몬스터",
     BadHp => "체력 비율이 범위를 벗어나거나 피해량과 맞지 않음",
     WrongDamage => "피해량이 공격력에서 방어력을 뺀 것과 다름",
     UnknownDeath => "보이지 않거나 이미 죽은 캐릭터의 Death",

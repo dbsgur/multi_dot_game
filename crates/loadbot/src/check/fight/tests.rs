@@ -119,6 +119,19 @@ fn others_use_the_skills_of_the_weapon_in_their_hand() {
 }
 
 #[test]
+fn what_falls_on_a_target_spreads_from_where_it_fell() {
+    let burnt = |at| {
+        let mut s = Session::new();
+        s.stream(2, &[mage(2), monster_at(9, at, 100)]);
+        s.stream(3, &[skill_fx(2, 41), hit(2, 9, 5, SKILL, 92)]);
+        s.kinds()
+    };
+    assert_eq!(burnt((2, 2)), []);
+    // 떨어진 자리가 함께 오므로 쓴 사람이 걸었는지는 상관없다.
+    assert_eq!(burnt((3, 1)), [Violation::BadHit]);
+}
+
+#[test]
 fn others_keep_their_pace() {
     let mut s = Session::new();
     // 나무 쌍칼은 6틱에 한 번이고, 스킬 22를 쓰면 30% 빨라진다.

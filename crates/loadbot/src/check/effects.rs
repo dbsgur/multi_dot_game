@@ -134,6 +134,15 @@ impl Effects {
         self.0.iter().any(falls)
     }
 
+    /// `heard`까지 듣고 `tick`의 프레임을 받았을 때, 그 사이의 틱과 `tick`에 비가 때렸는지.
+    /// 알릴 것이 없는 틱에는 프레임이 오지 않는다.
+    pub fn rained(&self, heard: u32, tick: u32) -> [bool; 2] {
+        // 비는 이만큼마다 한 번 내리므로 더 앞은 보지 않아도 된다.
+        let from = tick.saturating_sub(RAIN_TICKS).max(heard.saturating_add(1));
+        let between = (from..tick).any(|tick| self.rains(tick));
+        [between, from <= tick && self.rains(tick)]
+    }
+
     /// 기절하거나 얼어서 아무것도 못 하는지. 막 걸린 틱은 순서를 알 수 없어 뺀다.
     pub fn is_helpless(&self, tick: u32) -> bool {
         self.holds(tick, |status| matches!(status, STUN | FREEZE))

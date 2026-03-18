@@ -43,6 +43,11 @@ pub fn is_on_screen(from: Pos, at: Pos, slack: u8) -> bool {
     from.0.abs_diff(at.0) <= SCREEN.0 + slack && from.1.abs_diff(at.1) <= SCREEN.1 + slack
 }
 
+/// 두 자리가 `off`칸까지 달라도 `from`에 선 사람의 화면 전체에 꼭 드는지.
+pub fn is_surely_on_screen(from: Pos, at: Pos, off: u8) -> bool {
+    from.0.abs_diff(at.0) <= SCREEN.0 - off && from.1.abs_diff(at.1) <= SCREEN.1 - off
+}
+
 /// `from`에서 `on`을 바라볼 때 `at`이 앞쪽이고 옆으로 `aside`칸 안인지.
 /// 비스듬하면 가로와 세로 가운데 어느 쪽을 보는지 모르므로 어느 쪽이든 된다.
 fn is_ahead(from: Pos, on: Pos, at: Pos, aside: i16, slack: u8) -> bool {

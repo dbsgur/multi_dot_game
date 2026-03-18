@@ -6,7 +6,7 @@ use protocol::{ServerMsg, hit_kind, status};
 
 use super::effects::Effects;
 use crate::map::Pos;
-use crate::rules::{Aim, Rules, Skill, is_on_screen};
+use crate::rules::{Aim, Rules, Shape, Skill, is_on_screen};
 
 /// `SkillFx` 하나.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,19 +24,27 @@ pub struct Strikes {
     plain: Vec<(u16, u16)>,
     /// 지금까지 읽은 스킬 피해의 (때린 쪽, 맞은 쪽)마다 횟수. 필살기 하나가 수십 마리를 때린다.
     landed: HashMap<(u16, u16), usize>,
+    /// 이 프레임에 쓰러진 대상. 스킬이 닿기 전에 쓰러졌을 수 있다.
+    slain: Vec<u16>,
+    /// 이 프레임에 맞아야 하는 (때린 쪽, 맞을 쪽)과, 이미 맞지 않은 것으로 드러난 것.
+    due: Vec<(u16, u16)>,
+    missed: Vec<(u16, u16)>,
 }
 
 /// 스킬로 때린 사람이 이 프레임에 한 일과 그의 자리.
 pub struct Striker<'a> {
     pub id: u16,
     pub at: Pos,
+    /// 이 틱에 비가 내렸다면 서 있던 자리. 비가 먼저 때리고 뛰어들지만, `Teleport`가 `Hit`보다
+    /// 앞에 온다.
+    pub rained_at: Pos,
     pub effects: &'a Effects,
     pub casts: &'a [Cast],
     /// 이 프레임에 피해를 되돌려주는 효과가 걸리거나 풀렸는지.
     pub may_reflect: bool,
     /// 맞은 쪽의 자리가 이만큼 다를 수 있다.
     pub slack: u8,
-    /// 때린 사람도 이 틱에 이만큼 걸었을 수 있다.
+    /// 때린 사람의 자리도 이만큼 다를 수 있다.
     pub stepped: u8,
 }
 
@@ -62,9 +70,14 @@ impl Strikes {
             } => Some((src, dst)),
             _ => None,
         });
+        let slain = msgs.iter().filter_map(|msg| match msg {
+            ServerMsg::Death { id } => Some(*id),
+            _ => None,
+        });
         Self {
             plain: plain.collect(),
-            landed: HashMap::new(),
+            slain: slain.collect(),
+            ..Self::default()
         }
     }
 
@@ -80,6 +93,23 @@ impl Strikes {
         self.landed.keys().any(|&(striker, _)| striker == src)
     }
 
+    /// 이 프레임에 `src`의 스킬이나 비가 `foes`를 모두 때려야 한다.
+    pub fn expect(&mut self, src: u16, foes: impl Iterator<Item = u16>) {
+        self.due.extend(foes.map(|foe| (src, foe)));
+    }
+
+    /// 프레임이 오지 않은 틱에 `src`의 비가 `foes`를 때리지 않았다.
+    pub fn miss(&mut self, src: u16, foes: impl Iterator<Item = u16>) {
+        self.missed.extend(foes.map(|foe| (src, foe)));
+    }
+
+    /// 맞아야 하는데 맞지 않은 (때린 쪽, 맞을 쪽).
+    pub fn missed(&self) -> impl Iterator<Item = (u16, u16)> {
+        let spared =
+            |hit: &&(u16, u16)| !self.landed.contains_key(hit) && !self.slain.contains(&hit.1);
+        self.due.iter().filter(spared).chain(&self.missed).copied()
+    }
+
     /// `by`가 스킬로 `dst`를 때릴 수 있는 까닭. `at`은 `dst`의 자리이고, 모르면 어디든 닿는다고 본다.
     pub fn sources<'a>(
         &self,
@@ -92,15 +122,15 @@ impl Strikes {
         let mine = by.casts.iter().filter(|cast| cast.src == by.id);
         let skills = mine.filter_map(|cast| {
             let skill = rules.skill(cast.skill)?;
-            // 자기에게 쓰는 스킬은 어디서 썼는지가 함께 온다.
-            let (from, slack) = match skill.aim {
-                Aim::Myself => (cast.on, by.slack),
-                Aim::Enemy | Aim::Ally => (by.at, by.slack + by.stepped),
+            let (from, slack) = match (skill.aim, skill.shape) {
+                // 앞쪽을 때리는 것만 쓴 사람의 자리에 달렸다. 나머지는 때린 곳이 함께 온다.
+                (Aim::Enemy, Shape::Arc | Shape::Line) => (by.at, by.slack + by.stepped),
+                _ => (cast.on, by.slack),
             };
             let reaches = at.is_none_or(|at| skill.reaches(from, cast.on, at, slack));
             (skill.power > 0.0 && reaches).then_some(skill)
         });
-        let seen = |at| is_on_screen(by.at, at, by.slack + by.stepped);
+        let seen = |at| is_on_screen(by.rained_at, at, by.slack + by.stepped);
         let reflects = by.may_reflect || by.effects.has(status::REFLECT, tick);
         let struck = self.plain.iter().filter(|&&hit| hit == (dst, by.id));
         Sources {

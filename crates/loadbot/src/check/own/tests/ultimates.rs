@@ -169,6 +169,77 @@ fn my_rain_falls_ten_times_with_the_strength_it_began_with() {
 }
 
 #[test]
+fn my_rain_falls_where_i_stood_before_a_dash() {
+    let far = 77;
+    let both = [FOE, far].map(|id| hit(ME, id, drop(), SKILL, 80));
+    let mut me = pour(0..1, drop());
+    // 다친 하나는 뛰어든 뒤의 화면에만 든다. 비가 닿지 않았어도 옳다.
+    let ahead = monster_at(78, (124, 128), 50);
+    me.next(1, &[monster_at(far, (58, 128), 100), ahead]);
+    // 비가 먼저 때리고 뛰어들지만 `Teleport`가 `Hit`보다 앞에 온다.
+    let dash = teleport(ME, (93, 128));
+    me.next(9, &[&[dash], &both[..]].concat());
+    assert_eq!(me.kinds(), []);
+    me.next(10, &both);
+    let turned = [Violation::BadHit, Violation::MissedHit];
+    assert_eq!(
+        me.kinds(),
+        turned,
+        "뒤의 것은 이제 멀고, 앞의 것은 이제 맞아야 한다"
+    );
+}
+
+#[test]
+fn my_rain_must_strike_every_wounded_foe_on_the_screen() {
+    let other = 77;
+    let rained = |at: Pos, hp_pct, msgs: &[ServerMsg]| {
+        let mut me = pour(0..1, drop());
+        me.next(1, &[monster_at(other, at, hp_pct)]);
+        let mine = hit(ME, FOE, drop(), SKILL, 80);
+        me.next(9, &[&[mine], msgs].concat());
+        me.kinds()
+    };
+    let missed = [Violation::MissedHit];
+    assert_eq!(rained((58, 144), 50, &[]), missed);
+    assert_eq!(rained((57, 128), 50, &[]), [], "화면 밖");
+    assert_eq!(rained((90, 145), 50, &[]), [], "화면 밖");
+    assert_eq!(rained((91, 128), 100, &[]), [], "돌아가는 중일 수 있다");
+    let slain = [hit(5, other, 90, NORMAL, 0), death(other)];
+    assert_eq!(rained((91, 128), 50, &slain), [], "먼저 쓰러졌다");
+
+    // 비가 멈추면 알릴 것이 없어 프레임도 오지 않을 수 있다.
+    let mut dry = pour(0..3, drop());
+    dry.next(9, &[]);
+    assert_eq!(dry.kinds(), []);
+    dry.next(2, &[]);
+    assert_eq!(dry.kinds(), missed);
+    // `Pong`은 앞 프레임의 틱을 달고 따로 온다.
+    let mut again = pour(0..3, drop());
+    again.next(0, &[ServerMsg::Pong { t: 1 }]);
+    assert_eq!(again.kinds(), []);
+    let mut over = pour(0..9, drop());
+    over.next(20, &[]);
+    assert_eq!(over.kinds(), [], "열 번을 다 내렸다");
+}
+
+#[test]
+fn heaven_must_strike_every_wounded_foe_on_the_screen() {
+    let other = 77;
+    let struck = |hits: &[ServerMsg]| {
+        let mut me = master(1, 6, Truth::new(1));
+        me.own.hurt = Some(me.tick);
+        me.next(1, &[monster_at(other, (122, 112), 30)]);
+        let paid = [price(55, 9), strike(BLOW)];
+        me.then(1, &[&accepted(HEAVEN)[..], &paid, hits].concat(), |t| {
+            (t.hp, t.mp) = (6, t.mp - 30);
+        });
+        me.kinds()
+    };
+    assert_eq!(struck(&[hit(ME, other, BLOW, SKILL, 0)]), []);
+    assert_eq!(struck(&[]), [Violation::MissedHit]);
+}
+
+#[test]
 fn rain_stops_at_the_town() {
     let walk = |ticks, at: Pos| {
         let mut me = pour(0..2, drop());

@@ -1,5 +1,7 @@
 //! 보이는 싸움. 한 프레임 안의 전투 메시지를 서로, 그리고 규칙과 맞춰 본다.
 
+mod missed;
+
 use protocol::{ServerMsg, hit_kind, status};
 
 use super::boss::BossTurn;
@@ -8,6 +10,7 @@ use super::seen::Body;
 use super::strike::{Cast, Striker, Strikes};
 use super::view::View;
 use super::{Findings, Violation};
+use crate::map::Pos;
 use crate::rules::ticks;
 
 /// 체력이 떨어지는 스킬을 쓰기 전에 이만큼(%)은 있었으면 반드시 떨어진다. 장비를 갈아입으며
@@ -38,6 +41,8 @@ pub struct Fight {
     /// 이 프레임에 바뀌는 (대상, 효과). 그 뒤에 때리고 맞은 것도 `Hit`이 `Status`보다 먼저 온다.
     touched: Vec<(u16, u8)>,
     strikes: Strikes,
+    /// 이 프레임에 옮겨진 대상과 그 앞의 자리.
+    leapt: Vec<(u16, Pos)>,
     /// 누군가는 맞아야 하는 스킬을 쓴 사람.
     aimed: Vec<u16>,
     /// 체력이 떨어져야 하는데 아직 `Hit`이 오지 않은 사람.
@@ -162,6 +167,10 @@ impl View<'_> {
         if skill.hp_left.is_some() && seen.hp_pct >= SURELY_FALLS {
             fight.falling.push(src);
         }
+        if skill.strikes_around() {
+            let foes = self.sure_foes(|at| skill.reaches(cast.on, cast.on, at, 0));
+            fight.strikes.expect(src, foes);
+        }
     }
 
     pub(super) fn hit(
@@ -262,6 +271,7 @@ impl View<'_> {
             detail,
         );
         let (at, slack) = (struck.map(|seen| seen.at), self.slack(dst));
+        let stepped = STEP + self.slack(src);
         let Some(seen) = self.seen.get_mut(&src) else {
             return;
         };
@@ -284,14 +294,16 @@ impl View<'_> {
                     out.check(ok, Violation::TooSoon, detail);
                 }
                 if kind == hit_kind::SKILL {
+                    let leapt = fight.leapt.iter().find(|&&(id, _)| id == src);
                     let striker = Striker {
                         id: src,
                         at: seen.at,
+                        rained_at: leapt.map_or(seen.at, |&(_, from)| from),
                         effects: &seen.effects,
                         casts: &fight.casts,
                         may_reflect: fight.touched.contains(&(src, status::REFLECT)),
                         slack,
-                        stepped: STEP,
+                        stepped,
                     };
                     let sources = fight.strikes.sources(tick, &striker, dst, at, rules);
                     let nth = fight.strikes.land(src, dst);
@@ -434,6 +446,7 @@ impl View<'_> {
     pub(super) fn settle_fight(&self, tick: u32, fight: Fight, out: &mut Findings) {
         self.settle_boss(tick, &fight, out);
         self.settle_people(tick, &fight, out);
+        self.settle_missed(tick, &fight, out);
         for src in fight.aimed {
             out.check(fight.strikes.has_landed(src), Violation::BadHit, || {
                 format!("tick {tick}, {src}의 스킬에 아무도 맞지 않음")

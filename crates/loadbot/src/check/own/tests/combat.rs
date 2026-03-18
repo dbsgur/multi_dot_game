@@ -218,6 +218,40 @@ fn a_blow_between_two_blessings_is_not_measured() {
 }
 
 #[test]
+fn a_blow_may_end_a_blessing_and_a_level_at_once() {
+    let worn_off = |amount| {
+        let mut truth = Truth::new(1);
+        truth.exp = 10;
+        let mut me = Me::at(FIELD, truth);
+        let others = [
+            crate::check::testing::enter(5),
+            monster_at(FOE, (91, 128), 100),
+        ];
+        me.next(1, &others);
+        let mut stats = me.truth.stats();
+        if let ServerMsg::Stats { atk, .. } = &mut stats {
+            *atk = 16;
+        }
+        let bless = put(5, ME, status::ATK_UP, 20, 15_000);
+        me.next(1, &[skill_fx(5, 57), bless, stats]);
+        let won = [
+            hit(ME, FOE, amount, NORMAL, 0),
+            death(FOE),
+            reward(11, 3),
+            ServerMsg::LevelUp { id: ME, level: 2 },
+        ];
+        me.then(150, &won, |t| {
+            (*t, t.exp, t.gold) = (Truth::new(2), 1, 3);
+        });
+        me.kinds()
+    };
+    // 앞에 들은 공격력에는 버프가, 뒤의 것에는 오른 레벨이 들어 있지만 때린 것은 14로다.
+    assert!(Truth::new(2).ability().atk > 14);
+    assert_eq!(worn_off(14 - 2), []);
+    assert_eq!(worn_off(14 - 3), [Violation::WrongDamage]);
+}
+
+#[test]
 fn help_is_paid_only_when_it_is_worth_more_than_the_blows() {
     let paid = |exp, gold, help| {
         let mut me = Me::at(FIELD, Truth::new(3));

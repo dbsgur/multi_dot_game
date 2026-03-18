@@ -87,9 +87,9 @@ impl<'a> View<'a> {
         out.check(tick >= self.tick, Violation::TickBackwards, || {
             format!("{} 다음에 {tick}", self.tick)
         });
+        let mut fight = self.start_fight(tick, msgs);
         self.tick = self.tick.max(tick);
 
-        let mut fight = Fight::new(msgs);
         for msg in msgs {
             fight.check_order(tick, msg, out);
             self.message(tick, msg, &mut fight, out);
