@@ -1,8 +1,8 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 import { colorIndex } from '../palette.mjs';
 
-const GRADE_OUTLINE = ['ink', 'jade2', 'gold2'];
-const SPARKLE = sprite(['.x.', 'xXx', '.x.'], { x: 'gold3', X: 'paper3' });
+export const GRADE_OUTLINE = ['ink', 'jade2', 'gold2'];
+export const SPARKLE = sprite(['.x.', 'xXx', '.x.'], { x: 'gold3', X: 'paper3' });
 
 /** 옷은 모두 같은 틀에 색과 무늬만 달리 얹는다. */
 const garment = (colors, paint = (c) => c) =>
