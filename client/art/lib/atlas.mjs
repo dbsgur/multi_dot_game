@@ -1,6 +1,6 @@
 import { Canvas } from './canvas.mjs';
 
-const ATLAS_WIDTH = 512;
+const ATLAS_WIDTH = 1024;
 /** 오래된 휴대폰 GPU도 받아 주는 텍스처 한 변의 크기. */
 const MAX_HEIGHT = 2048;
 const MARGIN = 1;

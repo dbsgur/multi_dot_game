@@ -3,7 +3,7 @@ import type { OutlineColor } from '../game/aura';
 import { outlineTint, traceOutline } from './outline-shape';
 import type { Sheet } from './sheet';
 
-const SHEET_WIDTH = 512;
+const SHEET_WIDTH = 1024;
 /** 옆 그림이 비치지 않게 띄우는 간격. */
 const GAP = 2;
 
