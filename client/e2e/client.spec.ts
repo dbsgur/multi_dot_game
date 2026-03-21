@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { Channel, KickReason, RejectCode } from '../src/net/protocol';
 import { open, start, test } from './support/mock-page';
 import { entity, say, self, waitOnline } from './support/player';
+import { map } from './support/walker';
 
 test('누르고 있으면 계속 걷고, 창을 벗어나면 멈춘다', async ({ browser, server }) => {
   const page = await open(browser, server);
@@ -227,6 +228,22 @@ test('다른 곳에서 접속하면 멈추고, 누르면 여기서 다시 접속
   expect(server.received.filter(({ type }) => type === 'Hello')).toHaveLength(1);
   await page.getByRole('button', { name: '여기서 다시 접속' }).click();
   await waitOnline(page);
+});
+
+test('지도는 칸마다 그 땅의 색으로 칠한다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  // 구역의 테두리와 사람들의 점이 없는 강가.
+  const [left, top, size] = [186, 66, 32];
+  const painted = () =>
+    page.locator('.minimap canvas').evaluate((canvas: HTMLCanvasElement, area) => {
+      const { data } = canvas.getContext('2d')!.getImageData(...area);
+      const hex = (at: number) => data[at]!.toString(16).padStart(2, '0');
+      return Array.from({ length: data.length / 4 }, (_, i) => `#${hex(i * 4)}${hex(i * 4 + 1)}${hex(i * 4 + 2)}`);
+    }, [left, top, size, size] as const);
+  const colors = Array.from({ length: size * size }, (_, i) => map.tile(left + (i % size), top + Math.floor(i / size))!.color);
+  expect(new Set(colors).size).toBeGreaterThan(5);
+  await expect.poll(painted).toEqual(colors);
 });
 
 test('터치 화면에서는 키보드가 있어야 걸을 수 있다고 알린다', async ({ browser, server }) => {

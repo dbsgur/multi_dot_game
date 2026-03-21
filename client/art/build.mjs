@@ -50,7 +50,8 @@ function readData(directory) {
 function requiredNames({ tiles, looks, boss, monsters, items, skills }) {
   const lasting = skills.flatMap(({ effects }) => effects ?? []).filter(({ ms }) => ms > 0);
   return [
-    ...tiles.map(({ name }) => `tile/${name}`),
+    ...tiles.flatMap(({ name, ground }) => (ground ? [`tile/${ground}`, `prop/${name}`] : [`tile/${name}`])),
+    ...tiles.filter(({ building }) => building).flatMap(({ name }) => ['ridge', 'front', 'front#1'].map((part) => `prop/${name}_${part}`)),
     ...tiles.filter(({ walkable }) => walkable).map(({ name }) => `tile/${name}#1`),
     ...looks.flatMap(({ key }) => playerNames(key)),
     ...monsters.flatMap(({ key }) => numbered(`monster/${key}`, 2)),

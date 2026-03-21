@@ -1,7 +1,7 @@
 import type { Account } from '../account';
 import { kindOf } from '../game/data';
 import type { WorldMap } from '../game/map';
-import { type Npc, Npcs } from '../game/npcs';
+import type { Npc, Npcs } from '../game/npcs';
 import type { World } from '../game/world';
 import { isInTown } from '../game/zones';
 import { type ClientMsg, HitKind, RejectCode, type ServerMsg, Slot } from '../net/protocol';
@@ -76,7 +76,7 @@ export class Menu {
     const { sheet, map, world, account, send } = options;
     const context: MenuContext = { sheet, world, tooltip: this.tooltip, lock: this.lock, send };
     const closed = () => this.closed();
-    this.npcs = new Npcs(map);
+    this.npcs = map.npcs;
     this.nudge = new Nudge(wasNudged(account.name));
     this.toasts = new Toasts(sheet);
     this.windows = {

@@ -36,6 +36,18 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 - 나무, 돌, 울타리 타일에는 바닥과 그림자가 같이 그려져 있다. `tree`는 풀, `dead_tree`는 마른 풀, `dark_tree`는 재 바닥이다.
 - `tile/shop_npc`, `tile/smith_npc`는 멍석 깔린 바닥만 있다. 사람은 `prop/`에 있다.
 
+어떻게 놓는지는 `shared/data/tiles.json`이 정한다. 화면의 코드는 타일의 이름을 모른다.
+
+| 값 | 뜻 |
+|---|---|
+| `color` | 지도와 대용 그림의 색 |
+| `barren` | 풀이 없는 맨땅 |
+| `on_barren` | 옆 칸이 맨땅이면 `tile/<그 맨땅>`에 `prop/<이름>`을 놓고, 아니면 `tile/<이름>`만 깐다 |
+| `ground` | 바닥이 같이 그려져 있지 않은 것의 바닥. 다른 타일의 이름이다. `tile/<바닥>`을 깔고 `prop/<이름>`을 세운다. `tile/<이름>`은 없어도 된다 |
+| `building` | 지붕과 용마름과 앞면으로 나눠 그린다. 아래 "건물" 참고 |
+| `bridge` | 긴 쪽으로 건너는 널다리. 옆으로 건너면 눕혀 그린다 |
+| `npc` | 말을 걸 수 있는 사람. `shop`은 상점, `smith`는 대장간. 여러 곳에 놓아도 된다 |
+
 ### 세워 그리는 것 `prop/<이름>`
 
 타일을 먼저 깔고, 그 위에 캐릭터와 함께 y 순서로 그린다.
@@ -45,12 +57,12 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 | `prop/tree`, `prop/dark_tree`, `prop/dead_tree` | 24×32 | `#1` 변형이 있다 |
 | `prop/rock` | 16×16 | 타일 `rock`은 풀 바닥이다. 다른 바닥에 놓을 때 바닥 타일 + 이 그림 |
 | `prop/shop_npc`, `prop/smith_npc` | 24×28 | |
-| `prop/house_front` | 16×16 | 아래 "집" 참고. `#1`은 문 |
+| `prop/house_front` | 16×16 | 아래 "건물" 참고. `#1`은 문 |
 
-### 집
+### 건물
 
 `house`를 직사각형으로 깔면 `tile/house`(초가지붕)가 이어진다. 바로 아래 칸이 `house`가 아닌 칸에는 `tile/house` 대신 `prop/house_front`(처마와 벽)를 그린다. 그 줄의 가운데 칸 하나는 `prop/house_front#1`(문)로 한다.
-바로 위 칸이 `house`가 아닌 칸에는 `prop/house_ridge`(용마름, 16×16)를 겹쳐 그린다.
+바로 위 칸이 `house`가 아닌 칸에는 `prop/house_ridge`(용마름, 16×16)를 겹쳐 그린다. `building`인 타일은 모두 이름만 바꿔 이렇게 그린다.
 `wall`은 돌담이고 어느 방향으로 이어도 된다.
 
 ### 캐릭터 16×24

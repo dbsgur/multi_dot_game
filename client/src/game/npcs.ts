@@ -1,4 +1,5 @@
-import { MAP_SIZE, type WorldMap } from './map';
+import type { WorldMap } from './map';
+import { TILES } from './tiles';
 
 export type NpcKind = 'shop' | 'smith';
 
@@ -9,10 +10,7 @@ export interface Npc {
   y: number;
 }
 
-const KINDS: Readonly<Record<string, Pick<Npc, 'kind' | 'name'>>> = {
-  shop_npc: { kind: 'shop', name: '상점' },
-  smith_npc: { kind: 'smith', name: '대장간' },
-};
+const NAMES: Readonly<Record<NpcKind, string>> = { shop: '상점', smith: '대장간' };
 
 /** F로 말을 걸 수 있는 거리. */
 const TALK_TILES = 3;
@@ -20,19 +18,15 @@ const TALK_TILES = 3;
 const HALF_WIDTH = 0.75;
 const HEIGHT = 1.75;
 
-/** 마을에서 말을 걸 수 있는 사람들. 자리는 맵에서 읽는다. */
+/** 안전지대에서 말을 걸 수 있는 사람들. 자리는 맵에서 읽는다. */
 export class Npcs {
   readonly all: readonly Npc[];
 
-  constructor(map: Pick<WorldMap, 'tileName'>) {
-    const all: Npc[] = [];
-    for (let y = 0; y < MAP_SIZE; y++) {
-      for (let x = 0; x < MAP_SIZE; x++) {
-        const kind = KINDS[map.tileName(x, y) ?? ''];
-        if (kind) all.push({ ...kind, x, y });
-      }
-    }
-    this.all = all;
+  constructor(map: Pick<WorldMap, 'spotsOf'>) {
+    this.all = TILES.flatMap((tile) => {
+      const { npc: kind } = tile;
+      return kind ? map.spotsOf(tile).map((spot) => ({ kind, name: NAMES[kind], ...spot })) : [];
+    });
   }
 
   /** 가장 가까운 사람. 말을 걸 만큼 가깝지 않으면 null. */

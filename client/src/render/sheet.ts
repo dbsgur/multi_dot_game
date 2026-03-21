@@ -1,11 +1,10 @@
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
-import tileData from '@shared/data/tiles.json' with { type: 'json' };
 import type { Aura } from '../game/aura';
 import { ITEMS, SKILLS, WEAPONS, weaponOf } from '../game/data';
 import { FX, type FxArt, type FxKind } from '../game/fx';
 import { describeStatus } from '../game/status';
+import { TILES } from '../game/tiles';
 import { Dir, StatusKind } from '../net/protocol';
-import { TILE_COLORS } from './tile-colors';
 
 /** 그림 이름은 모두 여기서 만든다. 이름 규칙은 `client/art/README.md`에 있다. */
 
@@ -197,7 +196,7 @@ function requiredNames(): string[] {
     ...(['bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'] as const).map(uiIcon),
   ];
   return [
-    ...tileData.tiles.map(({ name }) => `tile/${name}`),
+    ...TILES.map(({ name, ground }) => `${ground ? 'prop' : 'tile'}/${name}`),
     ...people, ...monsters, ...effects, ...Object.values(RAIN), ...icons, SHADOW, TARGET, GHOST,
   ];
 }
@@ -233,9 +232,9 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   };
   const standing = { anchorX: 0.5, anchorY: 1 };
   const [group, key, facing, index] = name.split('/');
-  if (group === 'tile') {
-    rect(TILE_COLORS[key!]!, 0, 0, 16, 16);
-    return { x, y, w: 16, h: 16, anchorX: 0, anchorY: 0 };
+  if (group === 'tile' || group === 'prop') {
+    rect(TILES.find((tile) => tile.name === key)!.color, 0, 0, 16, 16);
+    return { x, y, w: 16, h: 16, ...(group === 'prop' ? standing : { anchorX: 0, anchorY: 0 }) };
   }
   if (group === 'fx') {
     rect('#f9e294', 4, 4, 8, 8);

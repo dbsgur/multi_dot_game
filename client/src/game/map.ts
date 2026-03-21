@@ -1,25 +1,38 @@
-import tileData from '@shared/data/tiles.json' with { type: 'json' };
+import { Npcs } from './npcs';
+import { TILES, type Tile } from './tiles';
 
 export const MAP_SIZE = 256;
 
-const TILES = new Map(tileData.tiles.map((tile) => [tile.id, tile]));
+const TILE_OF = new Map(TILES.map((tile) => [tile.id, tile]));
 
 export class WorldMap {
   /** 서버가 알려 주는 해시와 비교하는 FNV-1a 32비트 값. */
   readonly hash: number;
+  readonly npcs: Npcs;
 
-  constructor(private readonly cells: Uint8Array) {
+  /** `cells`는 칸마다의 타일 번호. 윗줄부터 차례로 있다. */
+  constructor(readonly cells: Uint8Array) {
     if (cells.length !== MAP_SIZE * MAP_SIZE) throw new Error(`map size: ${cells.length}`);
     this.hash = fnv1a(cells);
+    this.npcs = new Npcs(this);
   }
 
-  tileName(x: number, y: number): string | null {
+  tile(x: number, y: number): Tile | null {
     if (!inside(x, y)) return null;
-    return TILES.get(this.cells[y * MAP_SIZE + x]!)?.name ?? null;
+    return TILE_OF.get(this.cells[y * MAP_SIZE + x]!) ?? null;
   }
 
   isWalkable(x: number, y: number): boolean {
-    return inside(x, y) && TILES.get(this.cells[y * MAP_SIZE + x]!)?.walkable === true;
+    return this.tile(x, y)?.walkable === true;
+  }
+
+  /** 이 타일이 놓인 칸 모두. */
+  spotsOf({ id }: Tile): { x: number; y: number }[] {
+    const spots = [];
+    for (let i = this.cells.indexOf(id); i >= 0; i = this.cells.indexOf(id, i + 1)) {
+      spots.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE) });
+    }
+    return spots;
   }
 }
 

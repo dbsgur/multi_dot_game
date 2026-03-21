@@ -1,6 +1,6 @@
 import type { Container, Text } from 'pixi.js';
 import type { WorldMap } from '../game/map';
-import { type Npc, Npcs } from '../game/npcs';
+import type { Npc } from '../game/npcs';
 import { createNameTag } from './labels';
 import type { Camera } from './viewport';
 
@@ -16,7 +16,7 @@ export class Signs {
     map: WorldMap,
     private readonly layer: Container,
   ) {
-    this.npcs = new Npcs(map).all;
+    this.npcs = map.npcs.all;
   }
 
   bake(pixelRatio: number): void {

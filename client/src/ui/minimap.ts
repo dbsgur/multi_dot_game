@@ -1,9 +1,9 @@
 import { BOSS } from '../game/data';
 import { MAP_SIZE, type WorldMap } from '../game/map';
-import { Npcs } from '../game/npcs';
+import type { Npc } from '../game/npcs';
+import { TILES } from '../game/tiles';
 import type { World } from '../game/world';
 import { ZONES, zoneIndexAt } from '../game/zones';
-import { TILE_COLORS } from '../render/tile-colors';
 import { h, setText } from './dom';
 
 /** 지도에서 보스 자리를 나타내는 마름모의 반지름. */
@@ -21,11 +21,11 @@ export class Minimap {
   private readonly detail = h('span');
   private readonly position = h('span');
   private readonly background: HTMLCanvasElement;
-  private readonly npcs: Npcs;
+  private readonly npcs: readonly Npc[];
 
   constructor(map: WorldMap) {
     this.background = paintMap(map);
-    this.npcs = new Npcs(map);
+    this.npcs = map.npcs.all;
     this.element = h(
       'section',
       { className: 'minimap panel', attrs: { 'aria-label': '지도' } },
@@ -58,7 +58,7 @@ export class Minimap {
       if (kind === 'player') dot(motion.x, motion.y, 4, '#fbf5e3');
     }
     // 사람이 몰려 있어도 찾아갈 수 있게 그 위에 찍는다.
-    for (const { x, y } of this.npcs.all) dot(x, y, 6, '#92cfad');
+    for (const { x, y } of this.npcs) dot(x, y, 6, '#92cfad');
     // 나타나기 전에는 제단 자리를 빈 마름모로 둔다.
     const alive = boss !== null && boss.id !== 0;
     const { x, y } = alive ? boss : BOSS;
@@ -79,15 +79,24 @@ function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, radius: nu
   ctx.fill();
 }
 
-function paintMap(map: WorldMap): HTMLCanvasElement {
+/** 타일 번호마다의 색. 한 칸을 한 번에 옮기게 네 바이트를 묶어 둔다. */
+function pixelColors(): Uint32Array {
+  const colors = new Uint32Array(256);
+  const bytes = new Uint8Array(colors.buffer);
+  const rgba = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)).concat(255);
+  for (let id = 0; id < colors.length; id++) bytes.set(rgba('#1d1a26'), id * 4);
+  for (const { id, color } of TILES) bytes.set(rgba(color), id * 4);
+  return colors;
+}
+
+function paintMap({ cells }: WorldMap): HTMLCanvasElement {
   const canvas = h('canvas', { width: MAP_SIZE, height: MAP_SIZE });
   const ctx = canvas.getContext('2d')!;
-  for (let y = 0; y < MAP_SIZE; y++) {
-    for (let x = 0; x < MAP_SIZE; x++) {
-      ctx.fillStyle = TILE_COLORS[map.tileName(x, y) ?? ''] ?? '#1d1a26';
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
+  const image = ctx.createImageData(MAP_SIZE, MAP_SIZE);
+  const pixels = new Uint32Array(image.data.buffer);
+  const colors = pixelColors();
+  for (let i = 0; i < cells.length; i++) pixels[i] = colors[cells[i]!]!;
+  ctx.putImageData(image, 0, 0);
   ctx.lineWidth = 2;
   ZONES.forEach(({ rects }, index) => {
     ctx.strokeStyle = ZONE_LINES[index]!;
