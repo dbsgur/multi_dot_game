@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { MAP_SIZE, WorldMap } from '../../src/game/map';
+import { WorldMap } from '../../src/game/map';
 import { DELTA } from '../../src/game/motion';
+import { distance } from '../../src/game/targeting';
 import { self } from './player';
 
 export const map = new WorldMap(
@@ -9,6 +10,9 @@ export const map = new WorldMap(
 );
 
 const KEYS = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'];
+
+/** 한 걸음마다 다시 찾으므로 둘레 이만큼만 살핀다. */
+const SEARCH = 64;
 
 interface Spot {
   x: number;
@@ -36,8 +40,10 @@ export async function walk(page: Page, goal: (at: Spot) => Promise<Spot | null>)
 
 /** `to`까지 가장 짧은 길의 첫걸음. 도착지에서부터 거꾸로 퍼져 나간다. */
 function firstStep(from: Spot, to: Spot): number | null {
-  const index = ({ x, y }: Spot) => y * MAP_SIZE + x;
-  const seen = new Uint8Array(MAP_SIZE * MAP_SIZE);
+  if (distance(from, to) > SEARCH) throw new Error(`너무 멀다: ${to.x}, ${to.y}`);
+  const side = SEARCH * 2 + 1;
+  const index = ({ x, y }: Spot) => (y - from.y + SEARCH) * side + (x - from.x + SEARCH);
+  const seen = new Uint8Array(side * side);
   seen[index(to)] = 1;
   let edge = [to];
   while (edge.length > 0) {
@@ -47,7 +53,7 @@ function firstStep(from: Spot, to: Spot): number | null {
         const [dx, dy] = DELTA[dir]!;
         const back = { x: x - dx, y: y - dy };
         if (back.x === from.x && back.y === from.y) return dir;
-        if (!map.isWalkable(back.x, back.y) || seen[index(back)]) continue;
+        if (distance(from, back) > SEARCH || seen[index(back)] || !map.isWalkable(back.x, back.y)) continue;
         seen[index(back)] = 1;
         next.push(back);
       }

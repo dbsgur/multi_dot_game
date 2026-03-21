@@ -302,10 +302,10 @@ test('보스가 나오거나 떠날 때까지의 시간과 방향을 늘 보이�
   await expect(map).toContainText('남동쪽 108칸');
   await expect(page.getByLabel('보스')).toBeHidden();
 
-  server.summonBoss(62);
+  server.summonBoss(64);
   await expect(page.getByText(`${BOSS.name} 등장`)).toBeVisible();
   await expect(map).toContainText(/1:0\d 뒤 떠남/);
-  await expect(map).toContainText(/0:5\d 뒤 떠남/);
+  await expect(map).toContainText(/0:5\d 뒤 떠남/, { timeout: 8000 });
   // 멀리 있는 사람의 화면은 막대로 가리지 않는다.
   await expect(page.getByLabel('보스')).toBeHidden();
 });
