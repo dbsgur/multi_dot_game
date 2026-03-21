@@ -6,18 +6,20 @@ use rand::rngs::SmallRng;
 
 use crate::arms::Arms;
 use crate::behavior::Scene;
-use crate::map::Pos;
+use crate::map::{Place, Pos, around};
 use crate::rules::{distance, in_town};
-use crate::walker::{Walker, around};
+use crate::walker::Walker;
 
 /// 보스를 기다리는 동안 제단에서 이만큼 안을 돌아다닌다.
-const GATHER_RADIUS: u8 = 8;
+pub const GATHER_RADIUS: u8 = 8;
 /// 물약을 마시는 체력과 마력(%).
 const DRINK_BELOW: [u8; 2] = [40, 25];
 
 pub struct Raider {
     pub walker: Walker,
     pub arms: Arms,
+    /// 보스를 기다리는 곳.
+    place: Place,
     /// 내려칠 자리를 피하는지. 맞는 봇도 있어야 한다.
     dodges: bool,
     /// 보스를 기다리는 동안 나를 때린 몬스터.
@@ -25,8 +27,9 @@ pub struct Raider {
 }
 
 impl Raider {
-    pub fn new(mut rng: SmallRng) -> Self {
+    pub fn new(place: Place, mut rng: SmallRng) -> Self {
         Self {
+            place,
             arms: Arms::new(&mut rng),
             dodges: rng.random(),
             walker: Walker::new(rng),
@@ -57,8 +60,7 @@ impl Raider {
                 false => self.walker.walk_to(at, scene),
             };
         }
-        self.walker
-            .stroll(scene, scene.rules.boss.altar(), GATHER_RADIUS)
+        self.walker.roam(scene, self.place)
     }
 
     pub fn next_act(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
@@ -92,7 +94,8 @@ mod tests {
     const BOSS: u16 = 900;
 
     fn raider(dodges: bool) -> Raider {
-        let mut raider = Raider::new(SmallRng::seed_from_u64(1));
+        let place = Place::Around(RULES.boss.altar(), GATHER_RADIUS);
+        let mut raider = Raider::new(place, SmallRng::seed_from_u64(1));
         (raider.dodges, raider.arms.swaps) = (dodges, false);
         raider
     }

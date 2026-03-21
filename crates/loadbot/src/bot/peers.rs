@@ -17,12 +17,17 @@ impl Bot<'_> {
     pub(super) fn audit(&mut self) {
         self.stand(self.confirmed);
         let others = self.shared.roster.others(self.id);
-        self.view.audit(
+        let compared = self.view.audit(
             (self.confirmed, self.own.step_ms()),
             others,
             &self.shared.sightings,
             &mut self.found,
         );
+        let audits = &self.shared.stats.audits;
+        self.count(&audits.times, 1);
+        self.count(&audits.people, compared.people);
+        self.count(&audits.places, compared.places);
+        self.count(&audits.monsters, compared.monsters);
         self.report_found();
     }
 

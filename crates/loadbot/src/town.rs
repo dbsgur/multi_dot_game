@@ -10,6 +10,7 @@ use tokio::time::Instant;
 
 use crate::arms::Arms;
 use crate::behavior::Scene;
+use crate::map::Place;
 use crate::pilgrim::Pilgrim;
 use crate::rules::{Goods, Item, Part, Rules, in_town};
 use crate::walker::Walker;
@@ -185,6 +186,7 @@ fn worth(rules: &Rules, stack: &ItemStack) -> u32 {
 pub struct Townie {
     pub walker: Walker,
     pub arms: Arms,
+    place: Place,
     pilgrim: Pilgrim,
     act_at: Instant,
 }
@@ -213,8 +215,9 @@ const CHORES: [Chore; 8] = [
 ];
 
 impl Townie {
-    pub fn new(pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
+    pub fn new(place: Place, pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
         Self {
+            place,
             pilgrim,
             arms: Arms::new(&mut rng),
             walker: Walker::new(rng),
@@ -228,7 +231,7 @@ impl Townie {
     }
 
     pub fn next_dir(&mut self, scene: Scene<'_>) -> Option<u8> {
-        self.walker.roam(scene, in_town)
+        self.walker.roam(scene, self.place)
     }
 
     pub fn next_act(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {

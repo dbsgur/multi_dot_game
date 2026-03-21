@@ -19,7 +19,7 @@ use tokio::time::{
 use crate::api::{Api, describe};
 use crate::behavior::{Behavior, Brain, Scene};
 use crate::check::{Finding, Findings, Own, View, Violation};
-use crate::map::{Map, Pos};
+use crate::map::{Map, Place, Pos};
 use crate::roster::{PeerVitals, Roster, Sightings};
 use crate::rules::{Prize, Rules, WEAPON_KINDS};
 use crate::stats::Stats;
@@ -53,6 +53,7 @@ pub struct Shared {
     pub roster: Roster,
     pub sightings: Sightings,
     pub behavior: Behavior,
+    pub place: Place,
     /// 분당 채팅 수.
     pub chat_rate: f64,
     /// 실행할 때마다 달라 이전 실행의 닉네임과 겹치지 않게 한다.
@@ -136,7 +137,7 @@ impl<'a> Bot<'a> {
             view: View::new(&shared.rules, lossy),
             own: Own::new(&shared.rules),
             found: Findings::default(),
-            brain: Brain::new(shared.behavior, reborns, mind),
+            brain: Brain::new(shared.behavior, shared.place, reborns, mind),
             reborns,
             rng,
             welcomed: false,

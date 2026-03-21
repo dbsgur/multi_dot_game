@@ -131,11 +131,12 @@ mod tests {
     use rand::SeedableRng;
 
     use super::*;
+    use crate::map::Pos;
     use crate::testing::{Fake, first_weapon, stack};
 
     const GLAIVE: u8 = 1;
-    const PLAZA: (u8, u8) = (128, 128);
-    const FIELD: (u8, u8) = (90, 60);
+    const PLAZA: Pos = (128, 128);
+    const FIELD: Pos = (90, 60);
 
     /// `fake`가 `count`번 청한 것마다 규칙이 셈한 답. 되는 것이면 `Ok`.
     fn answers(fake: &Fake, count: usize, seed: u64) -> Vec<(Wish, Result<(), u8>)> {

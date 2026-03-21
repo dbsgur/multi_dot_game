@@ -3,11 +3,12 @@ use std::collections::HashSet;
 use rand::SeedableRng;
 
 use super::*;
+use crate::map::Pos;
 use crate::rules::SWAP;
 use crate::rules::tests::RULES;
 use crate::testing::{Fake, stack};
 
-const PLAZA: (u8, u8) = (128, 128);
+const PLAZA: Pos = (128, 128);
 const GLAIVE: u8 = 1;
 /// 무쇠 언월도. 나무 언월도보다 낫다.
 const IRON_GLAIVE: u8 = 2;
@@ -192,7 +193,8 @@ async fn a_townie_keeps_doing_everything_the_rules_allow() {
     (fake.gold, fake.boons.slots) = (100_000, 1);
     fake.greet(&[0; 9]);
     fake.neighbor(5, (127, 127), 100);
-    let mut townie = Townie::new(Pilgrim::new(true), SmallRng::seed_from_u64(1));
+    let rng = SmallRng::seed_from_u64(1);
+    let mut townie = Townie::new(Place::Town, Pilgrim::new(true), rng);
     let mut done = HashSet::new();
     let mut moved = false;
     for _ in 0..3_000 {

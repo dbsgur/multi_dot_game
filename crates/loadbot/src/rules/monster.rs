@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 use serde::Deserialize;
 
 use super::{Ability, MAX_LEVEL, Rules, Weapon, ceil, exp_need, floor};
-use crate::map::Pos;
+use crate::map::{Coord, Pos};
 
 /// 이만큼 체력을 잃을 상대까지만 혼자 덤빈다.
 const AFFORDABLE: f64 = 0.6;
@@ -35,8 +35,8 @@ pub struct MonsterKind {
 pub struct Boss {
     #[serde(flatten)]
     pub kind: MonsterKind,
-    x: u8,
-    y: u8,
+    x: Coord,
+    y: Coord,
     hp_base: u32,
     /// 나타나서 떠날 때까지.
     pub lifetime_ticks: u32,
@@ -126,6 +126,11 @@ impl Rules {
         let last = self.monsters.len() - 1;
         let first = (self.best_prey(weapon, me) + 1).min(last);
         &self.monsters[first..=(first + 1).min(last)]
+    }
+
+    /// `zone`에 사는 것 모두.
+    pub fn residents(&self, zone: u8) -> impl Iterator<Item = &MonsterKind> {
+        self.monsters.iter().filter(move |m| m.zone == zone)
     }
 
     /// 혼자 덤빌 수 있는 가장 센 상대의 자리.

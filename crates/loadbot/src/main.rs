@@ -28,6 +28,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
+use clap::builder::PossibleValuesParser;
 use clap::{Parser, ValueEnum};
 use protocol::PROTOCOL_VERSION;
 use rand::RngExt;
@@ -42,7 +43,7 @@ use crate::bot::Shared;
 use crate::map::Map;
 use crate::report::Report;
 use crate::roster::{Roster, Sightings};
-use crate::rules::Rules;
+use crate::rules::{Rules, zones};
 use crate::stats::Stats;
 use crate::transport::WtEndpoints;
 use crate::watcher::{SAMPLE_EVERY, Watcher};
@@ -77,6 +78,9 @@ pub struct Args {
     ramp: u32,
     #[arg(long, value_enum, default_value = "walk")]
     behavior: Behavior,
+    /// 놀 구역. 고르지 않으면 행동마다 정해진 곳에서 논다
+    #[arg(long, value_parser = PossibleValuesParser::new(zones().iter().map(|zone| zone.key.as_str())))]
+    zone: Option<String>,
     /// 봇 하나가 1분에 보낼 채팅 수
     #[arg(long, default_value_t = 0.0)]
     chat_rate: f64,
@@ -137,7 +141,7 @@ async fn run(args: Args) -> Result<bool> {
         let _ = timeout(Duration::from_secs(3), wt.wait_idle()).await;
     }
 
-    let report = Report::new(&args, &shared.stats, window);
+    let report = Report::new(&args, &shared.stats, shared.place, window);
     report.print();
     if let Some(path) = &args.report {
         std::fs::write(path, serde_json::to_vec_pretty(&report)?)
@@ -152,6 +156,11 @@ async fn prepare(args: &Args) -> Result<Shared> {
     let api = Api::new(&args.api, args.admin_token.clone())?;
     let map = Map::load()?;
     let rules = Rules::load().context("게임 데이터를 읽을 수 없다")?;
+    let zone = args
+        .zone
+        .as_ref()
+        .and_then(|key| zones().iter().find(|zone| zone.key == *key));
+    let place = args.behavior.place(zone, &map, &rules.boss)?;
     let info = api.info().await.context("/api/info를 읽을 수 없다")?;
     ensure!(
         info.protocol == PROTOCOL_VERSION,
@@ -180,6 +189,7 @@ async fn prepare(args: &Args) -> Result<Shared> {
         roster: Roster::new(args.count),
         sightings: Sightings::new(),
         behavior: args.behavior,
+        place,
         chat_rate: args.chat_rate,
         name_tag: rand::rng().random(),
         wt,

@@ -10,9 +10,9 @@ use tokio::time::Instant;
 
 use crate::arms::Arms;
 use crate::behavior::Scene;
-use crate::map::Pos;
+use crate::map::{Place, Pos};
 use crate::pilgrim::Pilgrim;
-use crate::rules::{MonsterKind, distance, in_town, zone_at};
+use crate::rules::{MonsterKind, distance, in_town};
 use crate::town::Errands;
 use crate::walker::Walker;
 
@@ -32,6 +32,8 @@ const TRIP_EVERY: Duration = Duration::from_secs(60);
 pub struct Hunter {
     pub walker: Walker,
     pub arms: Arms,
+    /// 고른 구역. 고르지 않았으면 `Place::Anywhere`다.
+    place: Place,
     errands: Errands,
     pilgrim: Pilgrim,
     /// 버거운 상대에게 덤벼 죽을 때까지 싸운다.
@@ -48,13 +50,14 @@ pub struct Hunter {
 }
 
 impl Hunter {
-    pub fn new(pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
+    pub fn new(place: Place, pilgrim: Pilgrim, mut rng: SmallRng) -> Self {
         let arms = Arms::new(&mut rng);
         Self {
             // 넷 중 하나는 물러설 줄 모르게 해서 죽고 부활하는 일도 꾸준히 생기게 한다.
             reckless: rng.random_ratio(1, 4),
             flee_below: rng.random_range(20..=45),
             errands: Errands::new(arms.swaps),
+            place,
             pilgrim,
             arms,
             walker: Walker::new(rng),
@@ -95,7 +98,7 @@ impl Hunter {
         if self.homeward {
             return match in_town(scene.at) {
                 true => None,
-                false => self.walker.roam(scene, in_town),
+                false => self.walker.roam(scene, Place::Town),
             };
         }
         let weapon = scene.own.weapon()?;
@@ -110,8 +113,8 @@ impl Hunter {
             return dir;
         }
         // 보이는 것이 없으면 그런 몬스터가 사는 구역을 돌아다닌다.
-        let prey = self.prey(scene)?.choose(&mut self.walker.rng)?;
-        self.walker.roam(scene, |pos| zone_at(pos) == prey.zone)
+        let zone = self.prey(scene)?.choose(&mut self.walker.rng)?.zone;
+        self.walker.roam(scene, Place::Zone(zone))
     }
 
     pub fn next_act(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
@@ -192,16 +195,25 @@ impl Hunter {
         picked
     }
 
-    /// 지금 손에 든 무기와 장비로 덤빌 상대들.
-    fn prey<'a>(&self, scene: Scene<'a>) -> Option<&'a [MonsterKind]> {
+    /// 지금 손에 든 무기와 장비로 덤빌 상대들. 구역을 골랐으면 거기 사는 것만이고,
+    /// 그 가운데 알맞은 것이 없으면 아무것에나 덤빈다.
+    fn prey<'a>(&self, scene: Scene<'a>) -> Option<Vec<&'a MonsterKind>> {
         let level = scene.own.stats()?.level;
         let me = scene.own.gear();
         let me = scene.rules.ability(level, me.items(), me.boons())?;
         let weapon = scene.own.weapon()?;
-        Some(match self.reckless {
+        let fit = match self.reckless {
             true => scene.rules.dangerous_prey(weapon, me),
             false => scene.rules.prey(weapon, me),
-        })
+        };
+        let mut prey: Vec<_> = fit.iter().collect();
+        if let Place::Zone(zone) = self.place {
+            prey.retain(|kind| kind.zone == zone);
+            if prey.is_empty() {
+                prey.extend(scene.rules.residents(zone));
+            }
+        }
+        Some(prey)
     }
 
     fn give_up(&mut self, monster: u16) {

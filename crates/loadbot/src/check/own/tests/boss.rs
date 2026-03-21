@@ -3,6 +3,7 @@
 use protocol::boss_state;
 
 use super::*;
+use crate::map::Coord;
 
 const BOSS: u16 = 900;
 const WRONG: [Violation; 1] = [Violation::BadBoss];
@@ -12,12 +13,12 @@ fn points(points: u8) -> ServerMsg {
 }
 
 /// 제단에서 왼쪽으로 `away`칸 떨어진 자리.
-fn beside(away: u8) -> Pos {
+fn beside(away: Coord) -> Pos {
     let (x, y) = RULES.boss.altar();
     (x - away, y)
 }
 
-fn slam(away: u8, radius: u8) -> ServerMsg {
+fn slam(away: Coord, radius: u8) -> ServerMsg {
     let (x, y) = beside(away);
     ServerMsg::Slam {
         x,
@@ -28,7 +29,7 @@ fn slam(away: u8, radius: u8) -> ServerMsg {
 }
 
 /// 보스가 제단에 나와 있고, 나는 거기서 `away`칸 떨어져 있다. 접속한 지 2초가 지났다.
-fn facing(level: u8, away: u8, visible: bool) -> Me {
+fn facing(level: u8, away: Coord, visible: bool) -> Me {
     let (x, y) = RULES.boss.altar();
     let mut me = Me::at(beside(away), Truth::new(level));
     let state = ServerMsg::Boss {

@@ -5,10 +5,10 @@ use super::view::{MONSTER_CAP, PLAYER_CAP, View};
 use super::{Findings, Violation};
 use crate::map::Pos;
 use crate::roster::{Peer, PeerVitals, Sightings};
-use crate::rules::{ceil, distance};
+use crate::rules::{apart, ceil, distance};
 
 /// 서버가 보여 주는 범위.
-const SIGHT: Pos = (32, 16);
+const SIGHT: (u8, u8) = (32, 16);
 /// 목록은 0.5초에 한 번만 다시 계산되고 소식은 늦게 온다. 그사이 서로 반대로 이만큼(ms) 걸었을 수 있다.
 const APART_MS: u16 = 1000;
 /// 느린 사람끼리도 범위에서 이만큼(칸)은 뺀다.
@@ -23,6 +23,17 @@ const SETTLED_TICKS: u32 = 20;
 /// 다른 봇이 이 안에 보고 있던 몬스터는 아직 거기 있는 것으로 본다.
 const WATCHED_TICKS: u32 = 10;
 
+/// 다른 봇이 받은 것과 정말로 견준 횟수. 아무도 만나지 않으면 위반도 나올 수 없다.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Compared {
+    /// 내게 보여야 할 만큼 가까운 사람.
+    pub people: u64,
+    /// 보이는 자리를 본인의 자리와 견준 사람.
+    pub places: u64,
+    /// 다른 봇이 보고 있고 내게도 보여야 할 만큼 가까운 몬스터.
+    pub monsters: u64,
+}
+
 impl View<'_> {
     /// 한 칸에 `step_ms`가 걸리는 내가 `me`에 있다. `others`는 다른 봇들이 받은 자기 상태,
     /// `sightings`는 봇들이 함께 본 몬스터.
@@ -32,7 +43,12 @@ impl View<'_> {
         others: impl Iterator<Item = Peer>,
         sightings: &Sightings,
         out: &mut Findings,
-    ) {
+    ) -> Compared {
+        // 내가 본 것을 적기 전에 꺼내야 다른 봇이 본 것만 남는다.
+        let watched: Vec<_> = sightings
+            .watched(self.tick.saturating_sub(WATCHED_TICKS))
+            .collect();
+        let mut compared = Compared::default();
         let mut near = 0;
         for peer in others {
             // 부활한 것을 본인보다 내가 먼저 들었을 수 있다.
@@ -43,9 +59,11 @@ impl View<'_> {
             let must_see = is_near(me, peer.at, margin(step_ms, peer.step_ms));
             near += usize::from(must_see && !just_left);
             if let Some(seen) = self.seen.get(&peer.id) {
+                compared.places += u64::from(self.is_steady(seen));
                 self.audit_player(&peer, seen, out);
             }
         }
+        compared.people = near as u64;
         // 가득 찼을 때 나간 사람의 자리는 잠시 비어 있다.
         let refills = |&&left: &&u32| left.saturating_add(REFILL_TICKS) > self.tick;
         let vacant = self.vacated.iter().filter(refills).count();
@@ -68,22 +86,23 @@ impl View<'_> {
         }
         if self.seen.len() - self.players < MONSTER_CAP {
             let margin = margin(step_ms, MONSTER_STEP_MS);
-            let hidden = sightings
-                .watched(self.tick.saturating_sub(WATCHED_TICKS))
-                .filter(|&(id, at)| is_near(me, at, margin) && !self.seen.contains_key(&id));
-            for (id, at) in hidden {
-                out.add(
-                    Violation::HiddenMonster,
-                    format!("id {id}, {at:?}, 내 자리 {me:?}"),
-                );
+            for (id, at) in watched {
+                if is_near(me, at, margin) {
+                    compared.monsters += 1;
+                    out.check(
+                        self.seen.contains_key(&id),
+                        Violation::HiddenMonster,
+                        || format!("id {id}, {at:?}, 내 자리 {me:?}"),
+                    );
+                }
             }
         }
+        compared
     }
 
     fn audit_player(&self, peer: &Peer, seen: &Seen<'_>, out: &mut Findings) {
         out.check(
-            !self.is_settled(seen.since.max(seen.teleported))
-                || distance(seen.at, peer.at) <= seen.body.drift(),
+            !self.is_steady(seen) || distance(seen.at, peer.at) <= seen.body.drift(),
             Violation::WrongPosition,
             || {
                 format!(
@@ -141,6 +160,11 @@ impl View<'_> {
         }
     }
 
+    /// 나타난 지 오래되어 자리를 견줄 수 있는지.
+    fn is_steady(&self, seen: &Seen<'_>) -> bool {
+        self.is_settled(seen.since.max(seen.teleported))
+    }
+
     fn is_settled(&self, changed: u32) -> bool {
         changed.saturating_add(SETTLED_TICKS) <= self.tick
     }
@@ -170,11 +194,9 @@ fn margin(mine: u16, theirs: u16) -> u8 {
 
 /// 반드시 보여야 할 만큼 가까운지.
 fn is_near(me: Pos, at: Pos, margin: u8) -> bool {
-    let within = |a: u8, b: u8, sight: u8| {
-        let near = sight.checked_sub(margin);
-        near.is_some_and(|near| a.abs_diff(b) <= near)
-    };
-    within(at.0, me.0, SIGHT.0) && within(at.1, me.1, SIGHT.1)
+    let within = |off: u8, sight: u8| sight.checked_sub(margin).is_some_and(|near| off <= near);
+    let (dx, dy) = apart(me, at);
+    within(dx, SIGHT.0) && within(dy, SIGHT.1)
 }
 
 #[cfg(test)]

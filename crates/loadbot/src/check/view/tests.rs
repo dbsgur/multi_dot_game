@@ -2,6 +2,7 @@ use protocol::hit_kind::{NORMAL, SKILL};
 
 use super::*;
 use crate::check::testing::*;
+use crate::map::Coord;
 
 #[test]
 fn a_normal_session_has_no_findings() {
@@ -59,7 +60,7 @@ fn stroll(told: u16, pace: i64, ticks: u32, idle: fn(u32) -> bool) -> (u32, Vec<
         }
         ready_at = ready_at.max(now - 300) + pace;
         steps += 1;
-        s.stream(tick, &[move_to(2, 1 + (steps % 2) as u8, 1, 3)]);
+        s.stream(tick, &[move_to(2, 1 + (steps % 2) as Coord, 1, 3)]);
     }
     (steps, s.kinds())
 }

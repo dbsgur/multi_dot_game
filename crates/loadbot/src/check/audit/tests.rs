@@ -196,3 +196,29 @@ fn a_death_seen_by_many_is_counted_once() {
     assert_eq!(a.view.publish(3, &sightings), 1);
     assert_eq!(b.view.publish(3, &sightings), 0);
 }
+
+#[test]
+fn only_what_another_bot_really_told_counts_as_a_comparison() {
+    let compare = |s: &mut Session, others: &[Peer]| {
+        let others = others.iter().copied();
+        let me = ((1, 1), STEP_MS);
+        let compared = s.view.audit(me, others, &s.sightings, &mut s.found);
+        (compared.people, compared.places, compared.monsters)
+    };
+    let mut s = Session::new();
+    s.stream(2, &[enter(2), monster(9)]);
+    s.view.publish(2, &s.sightings);
+    s.stream(21, &[]);
+    let near = [peer(2, (1, 1)), peer(3, (60, 1))];
+    assert_eq!(compare(&mut s, &near), (1, 0, 0), "자리는 아직 모른다");
+    s.stream(50, &[]);
+    assert_eq!(compare(&mut s, &near), (1, 1, 0), "몬스터는 나만 보았다");
+    assert_eq!(s.kinds(), []);
+
+    // 그 몬스터가 다른 봇에게도 보이는지.
+    let mut other = Session::new();
+    other.sightings = s.sightings;
+    other.stream(51, &[monster(9)]);
+    assert_eq!(compare(&mut other, &[]), (0, 0, 1));
+    assert_eq!(other.kinds(), []);
+}

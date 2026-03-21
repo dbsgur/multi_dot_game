@@ -1,5 +1,6 @@
 //! 측정 결과를 판정하고 사람과 기계가 읽을 형태로 내보낸다.
 
+mod audits;
 mod judge;
 mod play;
 
@@ -12,9 +13,11 @@ use serde::Serialize;
 
 use crate::Args;
 use crate::check::Violation;
+use crate::map::Place;
 use crate::metrics::TickMetrics;
 use crate::stats::{Bytes, Percentiles, Stats};
 
+use audits::Audits;
 use play::Play;
 
 const TICKS_PER_SECOND: f64 = 10.0;
@@ -37,6 +40,7 @@ pub struct Report<'a> {
     #[serde(flatten)]
     play: Option<Play>,
     traffic_bytes_per_second: Traffic,
+    audits: Audits,
     violations: Vec<ViolationCount>,
     timeline: Vec<Sample>,
 }
@@ -111,7 +115,7 @@ pub struct Window {
 }
 
 impl<'a> Report<'a> {
-    pub fn new(args: &'a Args, stats: &Stats, window: Window) -> Self {
+    pub fn new(args: &'a Args, stats: &Stats, place: Place, window: Window) -> Self {
         let violations: Vec<_> = stats
             .violations()
             .into_iter()
@@ -133,6 +137,7 @@ impl<'a> Report<'a> {
         let step_ack = stats.ack.percentiles();
         let steps = stats.steps.load(Relaxed);
         let steps_rejected = stats.step_rejected.load(Relaxed);
+        let audits = Audits::new(stats);
         let mut criteria = vec![
             judge::connections(args.count as u64, &connections),
             judge::ticks(&ticks, args.max_tick_ms),
@@ -140,6 +145,7 @@ impl<'a> Report<'a> {
             judge::steps(steps, steps_rejected),
             judge::step_ack(&step_ack, args.max_ack_ms),
             judge::violations(&violations),
+            audits.judge(place),
         ];
         let play = Play::new(args.behavior, stats, window.seconds);
         if let Some(play) = &play {
@@ -171,6 +177,7 @@ impl<'a> Report<'a> {
             rejects_by_code: stats.rejects(),
             play,
             traffic_bytes_per_second: Traffic::new(&window.traffic, window.seconds),
+            audits,
             violations,
             timeline: window.timeline,
         }
@@ -179,11 +186,13 @@ impl<'a> Report<'a> {
     pub fn print(&self) {
         let c = &self.config;
         println!();
+        let zone = c.zone.as_ref().map(|key| format!(" ({key})"));
         println!(
-            "결과: 봇 {}개, {}, {}, {:.0}초 측정",
+            "결과: 봇 {}개, {}, {}{}, {:.0}초 측정",
             c.count,
             option_name(&c.transport),
             option_name(&c.behavior),
+            zone.unwrap_or_default(),
             self.measured_seconds
         );
         if let Some(t) = &self.ticks {
@@ -217,6 +226,7 @@ impl<'a> Report<'a> {
             bytes(t.per_bot_min),
             bytes(t.per_bot_max)
         );
+        self.audits.print();
         print_reasons("접속 실패", &self.connections.join_failures);
         print_reasons("끊김", &self.connections.disconnects);
         for v in &self.violations {

@@ -12,7 +12,8 @@ const EBONY_TIGER: u8 = 9;
 
 /// 한 무기만 쓰고 체력이 30% 아래면 물러나는 봇.
 fn hunter() -> Hunter {
-    let mut hunter = Hunter::new(Pilgrim::new(false), SmallRng::seed_from_u64(1));
+    let rng = SmallRng::seed_from_u64(1);
+    let mut hunter = Hunter::new(Place::Anywhere, Pilgrim::new(false), rng);
     (hunter.reckless, hunter.flee_below) = (false, 30);
     hunter.arms.swaps = false;
     hunter.errands = Errands::new(false);
@@ -131,9 +132,42 @@ async fn roams_the_zone_of_its_prey_when_nothing_is_in_sight() {
     for _ in 0..500 {
         hunter.next_act(fake.scene());
         fake.walk(hunter.next_dir(fake.scene()));
-        outside += u32::from(zone_at(fake.at) == 1);
+        outside += u32::from(Place::Zone(1).holds(fake.at));
     }
     assert!(outside > 150, "{outside}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_a_chosen_zone_only_what_lives_there_is_hunted() {
+    // 초급 사냥터에 사는 것과 고급 사냥터에 사는 것.
+    let mut fake = Fake::new(GLAIVE, 1, (128, 128));
+    fake.monster(9, INK_DROP, (128, 100));
+    fake.monster(8, EBONY_TIGER, (128, 102));
+    for (place, target) in [
+        (Place::Anywhere, 9),
+        (Place::Zone(1), 9),
+        (Place::Zone(3), 8),
+    ] {
+        let mut hunter = hunter();
+        hunter.place = place;
+        let picked = hunter.pick_target(fake.scene());
+        assert_eq!(picked.map(|(id, _)| id), Some(target), "{place:?}");
+    }
+
+    // 보이는 것이 없으면 멀어도 찾아가고, 가서는 그 안에 머문다.
+    let mut fake = Fake::new(GLAIVE, 1, (128, 128));
+    let mut hunter = hunter();
+    hunter.place = Place::Zone(3);
+    let mut inside = Vec::new();
+    for _ in 0..500 {
+        hunter.next_act(fake.scene());
+        fake.walk(hunter.next_dir(fake.scene()));
+        inside.push(hunter.place.holds(fake.at));
+    }
+    let arrived = inside.iter().position(|&inside| inside).unwrap();
+    assert!(arrived < 200, "{arrived}");
+    let stayed = inside[arrived..].iter().filter(|&&inside| inside).count();
+    assert!(stayed > 200, "{stayed}");
 }
 
 #[tokio::test(start_paused = true)]

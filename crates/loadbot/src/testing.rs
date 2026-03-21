@@ -1,5 +1,7 @@
 //! 행동 테스트가 함께 쓰는, 봇에게 필요한 만큼만 흉내 낸 서버. 모든 걸음이 바로 받아들여진다.
 
+use std::sync::LazyLock;
+
 use protocol::{ItemStack, PROTOCOL_VERSION, ServerMsg, boss_state, slot};
 
 use crate::behavior::Scene;
@@ -10,8 +12,10 @@ use crate::rules::{Boons, Goods, Part, SWAP, exp_need, tests::RULES};
 
 pub const ME: u16 = 1;
 
+static MAP: LazyLock<Map> = LazyLock::new(split_map);
+
 pub struct Fake {
-    pub map: Map,
+    pub map: &'static Map,
     pub view: View<'static>,
     pub own: Own<'static>,
     pub at: Pos,
@@ -30,7 +34,7 @@ impl Fake {
     /// 첫 무기를 든 `level`인 사람.
     pub fn new(weapon: u8, level: u8, at: Pos) -> Self {
         let mut fake = Self {
-            map: split_map(),
+            map: &MAP,
             view: View::new(&RULES, false),
             own: Own::new(&RULES),
             at,
@@ -181,7 +185,7 @@ impl Fake {
     pub fn scene(&self) -> Scene<'_> {
         Scene {
             rules: &RULES,
-            map: &self.map,
+            map: self.map,
             view: &self.view,
             own: &self.own,
             at: self.at,

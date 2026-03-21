@@ -3,7 +3,7 @@
 use protocol::{Move, PROTOCOL_VERSION, ServerMsg};
 
 use super::{Findings, View, Violation};
-use crate::map::Pos;
+use crate::map::{Coord, Pos};
 use crate::roster::{Peer, Sightings};
 use crate::rules::tests::RULES;
 
@@ -59,7 +59,7 @@ pub fn leave(ids: &[u16]) -> ServerMsg {
     ServerMsg::Leave { ids: ids.to_vec() }
 }
 
-pub fn move_to(id: u16, x: u8, y: u8, dir: u8) -> ServerMsg {
+pub fn move_to(id: u16, x: Coord, y: Coord, dir: u8) -> ServerMsg {
     ServerMsg::Moves {
         moves: vec![Move { id, x, y, dir }],
     }

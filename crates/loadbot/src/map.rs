@@ -1,21 +1,33 @@
 //! 봇이 벽을 피해 걷도록 `shared/map.bin`에서 길을 찾는다.
 
-use std::collections::VecDeque;
+mod route;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, ensure};
 use protocol::dir;
-use rand::RngExt;
-use rand::rngs::SmallRng;
-use rand::seq::SliceRandom;
 use serde::Deserialize;
 
-pub const SIZE: usize = 256;
+pub use route::Place;
+use route::Table;
 
-pub type Pos = (u8, u8);
+/// 맵의 왼쪽 위 칸과 가로, 세로 칸 수.
+const LEFT: i32 = 0;
+const TOP: i32 = 0;
+const WIDTH: i32 = 256;
+const HEIGHT: i32 = 256;
+const TILES: usize = (WIDTH * HEIGHT) as usize;
+
+/// 칸의 가로나 세로 번호.
+pub type Coord = u8;
+pub type Pos = (Coord, Coord);
 
 pub struct Map {
     walkable: Vec<bool>,
     pub hash: u32,
+    /// 처음 가려는 봇이 만들고 모두가 나눠 쓴다.
+    tables: Mutex<HashMap<Place, Arc<Table>>>,
 }
 
 #[derive(Deserialize)]
@@ -39,96 +51,78 @@ impl Map {
 
     fn parse(cells: &[u8], tiles: &str) -> Result<Self> {
         ensure!(
-            cells.len() == SIZE * SIZE,
+            cells.len() == TILES,
             "map.bin 크기가 {}바이트다",
             cells.len()
         );
-        let tiles: TileFile = serde_json::from_str(tiles)?;
-        let walkable = cells
-            .iter()
-            .map(|cell| tiles.tiles.iter().any(|t| t.id == *cell && t.walkable))
-            .collect();
+        let TileFile { tiles } = serde_json::from_str(tiles)?;
+        let mut open = [false; 256];
+        for tile in tiles {
+            open[usize::from(tile.id)] = tile.walkable;
+        }
         Ok(Self {
-            walkable,
+            walkable: cells.iter().map(|&cell| open[usize::from(cell)]).collect(),
             hash: fnv1a(cells),
+            tables: Mutex::default(),
         })
     }
 
-    pub fn is_walkable(&self, (x, y): Pos) -> bool {
-        self.walkable[index((x, y))]
-    }
-
-    /// 가장 짧은 길을 앞에서부터 꺼내 쓰도록 거꾸로 담아 준다. 갈 수 없으면 `None`.
-    pub fn path(&self, from: Pos, to: Pos, rng: &mut SmallRng) -> Option<Vec<u8>> {
-        const UNSEEN: u8 = u8::MAX;
-        if !self.is_walkable(to) {
-            return None;
-        }
-        // 도착지에서 출발지로 찾으면 각 칸에 적힌 방향이 곧 걸어갈 방향이다.
-        let mut came = vec![UNSEEN; SIZE * SIZE];
-        let mut queue = VecDeque::from([to]);
-        came[index(to)] = dir::DOWN;
-        // 길이가 같은 길이 여럿일 때 봇이 한 줄로 몰리지 않게 한다.
-        let mut dirs = [dir::DOWN, dir::UP, dir::LEFT, dir::RIGHT];
-        dirs.shuffle(rng);
-
-        while let Some(at) = queue.pop_front() {
-            if at == from {
-                let mut path = Vec::new();
-                let mut at = from;
-                while at != to {
-                    let d = came[index(at)];
-                    path.push(d);
-                    at = step(at, d)?;
-                }
-                path.reverse();
-                return Some(path);
-            }
-            for d in dirs {
-                let Some(next) = step(at, opposite(d)) else {
-                    continue;
-                };
-                if came[index(next)] == UNSEEN && self.is_walkable(next) {
-                    came[index(next)] = d;
-                    queue.push_back(next);
-                }
-            }
-        }
-        None
-    }
-
-    /// `wanted`인 칸 중에 걸을 수 있는 곳이 있어야 한다.
-    pub fn random_walkable(&self, rng: &mut SmallRng, wanted: impl Fn(Pos) -> bool) -> Pos {
-        loop {
-            let pos = (rng.random_range(0..=u8::MAX), rng.random_range(0..=u8::MAX));
-            if wanted(pos) && self.is_walkable(pos) {
-                return pos;
-            }
-        }
+    /// 맵 밖은 걸을 수 없다.
+    pub fn is_walkable(&self, at: Pos) -> bool {
+        index(at).is_some_and(|index| self.walkable[index])
     }
 }
 
-fn index((x, y): Pos) -> usize {
-    usize::from(y) * SIZE + usize::from(x)
+/// 배열에서의 번호. 맵 밖이면 `None`.
+pub fn index((x, y): Pos) -> Option<usize> {
+    let (column, row) = (i32::from(x) - LEFT, i32::from(y) - TOP);
+    let on_map = (0..WIDTH).contains(&column) && (0..HEIGHT).contains(&row);
+    on_map.then_some((row * WIDTH + column) as usize)
 }
 
-pub fn step((x, y): Pos, d: u8) -> Option<Pos> {
+/// 맵의 모든 칸. `index`의 차례와 같다.
+pub fn tiles() -> impl Iterator<Item = Pos> {
+    let row = |y| (LEFT..LEFT + WIDTH).map(move |x| (x as Coord, y as Coord));
+    (TOP..TOP + HEIGHT).flat_map(row)
+}
+
+/// `at`에서 오른쪽으로 `dx`, 아래로 `dy`칸 떨어진 칸. 맵 밖이면 `None`.
+fn shifted((x, y): Pos, dx: i32, dy: i32) -> Option<Pos> {
+    let x = Coord::try_from(i32::from(x) + dx).ok()?;
+    let y = Coord::try_from(i32::from(y) + dy).ok()?;
+    index((x, y)).map(|_| (x, y))
+}
+
+/// `from`에서 `to`가 오른쪽으로 몇 칸, 아래로 몇 칸인지.
+pub fn offset(from: Pos, to: Pos) -> (i32, i32) {
+    (
+        i32::from(to.0) - i32::from(from.0),
+        i32::from(to.1) - i32::from(from.1),
+    )
+}
+
+/// `d` 쪽 옆 칸. 맵 밖이거나 모르는 방향이면 `None`.
+pub fn step(at: Pos, d: u8) -> Option<Pos> {
     match d {
-        dir::DOWN => Some((x, y.checked_add(1)?)),
-        dir::UP => Some((x, y.checked_sub(1)?)),
-        dir::LEFT => Some((x.checked_sub(1)?, y)),
-        dir::RIGHT => Some((x.checked_add(1)?, y)),
+        dir::DOWN => shifted(at, 0, 1),
+        dir::UP => shifted(at, 0, -1),
+        dir::LEFT => shifted(at, -1, 0),
+        dir::RIGHT => shifted(at, 1, 0),
         _ => None,
     }
 }
 
-fn opposite(d: u8) -> u8 {
-    match d {
-        dir::DOWN => dir::UP,
-        dir::UP => dir::DOWN,
-        dir::LEFT => dir::RIGHT,
-        _ => dir::LEFT,
-    }
+/// `center`에서 `radius`칸 안의 모든 칸. 맵 밖이면 `None`이다.
+fn square(center: Pos, radius: u8) -> impl Iterator<Item = Option<Pos>> {
+    let span = -i32::from(radius)..=i32::from(radius);
+    let column = move |dx| span.clone().map(move |dy| shifted(center, dx, dy));
+    (-i32::from(radius)..=i32::from(radius)).flat_map(column)
+}
+
+/// `center`에서 `radius`칸 안의 걸을 수 있는 칸.
+pub fn around(map: &Map, center: Pos, radius: u8) -> impl Iterator<Item = Pos> {
+    let on_map = square(center, radius).flatten();
+    on_map.filter(|&at| map.is_walkable(at))
 }
 
 fn fnv1a(bytes: &[u8]) -> u32 {
@@ -140,16 +134,11 @@ fn fnv1a(bytes: &[u8]) -> u32 {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use rand::SeedableRng;
 
     /// 위에서 아래로 벽이 하나 있고 (100, 200)에만 틈이 있는 맵.
     pub fn split_map() -> Map {
-        let mut cells = vec![0u8; SIZE * SIZE];
-        for y in 0..SIZE {
-            if y != 200 {
-                cells[y * SIZE + 100] = 1;
-            }
-        }
+        let is_wall = |&(x, y): &Pos| x == 100 && y != 200;
+        let cells: Vec<_> = tiles().map(|at| u8::from(is_wall(&at))).collect();
         let tiles = r#"{"tiles":[{"id":0,"walkable":true},{"id":1,"walkable":false}]}"#;
         Map::parse(&cells, tiles).unwrap()
     }
@@ -161,24 +150,16 @@ pub mod tests {
     }
 
     #[test]
-    fn path_goes_through_the_gap_without_touching_walls() {
+    fn every_tile_has_its_own_number_and_nothing_lies_past_the_edge() {
+        assert!(tiles().map(index).eq((0..TILES).map(Some)));
+        let first = tiles().next().unwrap();
+        let last = tiles().last().unwrap();
+        assert_eq!([dir::UP, dir::LEFT].map(|d| step(first, d)), [None; 2]);
+        assert_eq!([dir::DOWN, dir::RIGHT].map(|d| step(last, d)), [None; 2]);
+        assert_eq!(offset(first, last), (WIDTH - 1, HEIGHT - 1));
+        assert_eq!(shifted(first, WIDTH - 1, HEIGHT - 1), Some(last));
         let map = split_map();
-        let mut rng = SmallRng::seed_from_u64(1);
-        let (from, to) = ((90, 10), (110, 10));
-        let mut path = map.path(from, to, &mut rng).unwrap();
-        assert_eq!(path.len(), 20 + 190 * 2);
-        let mut at = from;
-        while let Some(d) = path.pop() {
-            at = step(at, d).unwrap();
-            assert!(map.is_walkable(at));
-        }
-        assert_eq!(at, to);
-    }
-
-    #[test]
-    fn unreachable_target_has_no_path() {
-        let map = split_map();
-        let mut rng = SmallRng::seed_from_u64(1);
-        assert_eq!(map.path((0, 0), (100, 0), &mut rng).map(|p| p.len()), None);
+        assert_eq!(around(&map, first, 1).count(), 4);
+        assert_eq!(around(&map, (100, 200), 1).count(), 7);
     }
 }

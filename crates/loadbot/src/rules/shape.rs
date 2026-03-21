@@ -1,10 +1,10 @@
 //! 스킬이 닿는 곳.
 
-use super::{Aim, Shape, Skill, distance};
-use crate::map::Pos;
+use super::{Aim, Shape, Skill, apart, distance};
+use crate::map::{Pos, offset};
 
 /// 화면 전체. 쓴 사람에게서 가로와 세로로 이만큼이다.
-const SCREEN: Pos = (32, 16);
+const SCREEN: (u8, u8) = (32, 16);
 /// 방금 움직인 대상은 사거리에서 이만큼 벗어나도 된다.
 const LAG: u8 = 1;
 
@@ -30,7 +30,7 @@ impl Skill {
             Shape::Arc | Shape::Line => {
                 let aside = match self.shape {
                     Shape::Line => slack.into(),
-                    _ => i16::MAX,
+                    _ => i32::MAX,
                 };
                 within(on, 0) || within(from, self.size) && is_ahead(from, on, at, aside, slack)
             }
@@ -40,7 +40,8 @@ impl Skill {
 
 /// `from`에 선 사람의 화면 전체에 드는지.
 pub fn is_on_screen(from: Pos, at: Pos, slack: u8) -> bool {
-    from.0.abs_diff(at.0) <= SCREEN.0 + slack && from.1.abs_diff(at.1) <= SCREEN.1 + slack
+    let (dx, dy) = apart(from, at);
+    dx <= SCREEN.0 + slack && dy <= SCREEN.1 + slack
 }
 
 /// 두 자리가 `off`칸까지 달라도 `from`에 선 사람의 화면 전체에 꼭 드는지.
@@ -50,12 +51,10 @@ pub fn is_surely_on_screen(from: Pos, at: Pos, off: u8) -> bool {
 
 /// `from`에서 `on`을 바라볼 때 `at`이 앞쪽이고 옆으로 `aside`칸 안인지.
 /// 비스듬하면 가로와 세로 가운데 어느 쪽을 보는지 모르므로 어느 쪽이든 된다.
-fn is_ahead(from: Pos, on: Pos, at: Pos, aside: i16, slack: u8) -> bool {
-    let off = |to: u8, from: u8| i16::from(to) - i16::from(from);
-    let look = (off(on.0, from.0), off(on.1, from.1));
-    let it = (off(at.0, from.0), off(at.1, from.1));
-    let slack = i16::from(slack);
-    let ahead = |look: i16, other: i16, it: i16, beside: i16| {
+fn is_ahead(from: Pos, on: Pos, at: Pos, aside: i32, slack: u8) -> bool {
+    let (look, it) = (offset(from, on), offset(from, at));
+    let slack = i32::from(slack);
+    let ahead = |look: i32, other: i32, it: i32, beside: i32| {
         // 걷는 사이에 바라보는 쪽이 달라졌을 수 있다.
         let may_face = look.abs() + 2 * slack >= other.abs();
         let front = look.abs() <= slack || it * look.signum() >= -slack;

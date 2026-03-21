@@ -18,6 +18,7 @@ fn shared() -> Shared {
         roster: Roster::new(1),
         sightings: Sightings::new(),
         behavior: Behavior::Walk,
+        place: Place::Anywhere,
         chat_rate: 0.0,
         name_tag: 0,
         wt: None,
@@ -212,7 +213,8 @@ impl Veteran {
 #[tokio::test(start_paused = true)]
 async fn even_bots_are_reborn_once_however_often_they_ask() {
     let mut shared = shared();
-    (shared.behavior, shared.stats) = (Behavior::Town, Stats::new(60));
+    (shared.behavior, shared.place) = (Behavior::Town, Place::Town);
+    shared.stats = Stats::new(60);
     shared.roster = Roster::new(60);
     let (mut twice, mut quicker) = (0, 0);
     for id in 0..60 {

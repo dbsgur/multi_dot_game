@@ -123,6 +123,16 @@ pub struct Trading {
     pub rebirths: AtomicU64,
 }
 
+/// 봇마다 다른 봇들과 화면을 견준 것을 더한 것.
+#[derive(Default)]
+pub struct Audits {
+    pub times: AtomicU64,
+    /// 아래는 그때마다 정말로 견준 상대의 수.
+    pub people: AtomicU64,
+    pub places: AtomicU64,
+    pub monsters: AtomicU64,
+}
+
 /// 보스와의 싸움.
 pub struct BossFight {
     /// 봇마다 얻은 가장 높은 점수.
@@ -147,6 +157,7 @@ pub struct Stats {
     pub traffic: Vec<Traffic>,
     pub hunting: Hunting,
     pub trading: Trading,
+    pub audits: Audits,
     pub boss: BossFight,
     /// 봇마다 서버가 받아들인 거래(사고팔기, 강화, 갈아입기)의 수.
     pub deals: Vec<AtomicU64>,
@@ -179,6 +190,7 @@ impl Stats {
             traffic: (0..count).map(|_| Traffic::default()).collect(),
             hunting: Hunting::default(),
             trading: Trading::default(),
+            audits: Audits::default(),
             boss: BossFight {
                 points: (0..count).map(|_| AtomicU8::new(0)).collect(),
                 rewards: AtomicU64::new(0),

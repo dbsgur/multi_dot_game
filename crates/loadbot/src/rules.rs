@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::map::Pos;
+use crate::map::{Pos, index, offset, tiles};
 
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
 use monster::Share;
@@ -125,48 +125,72 @@ pub fn total_exp(level: u8, exp: u32) -> u32 {
 }
 
 /// `zones.json`의 한 줄. 앞에 있는 것이 이긴다.
-#[derive(Deserialize)]
-struct Zone {
-    id: u8,
-    safe: bool,
+#[derive(Debug, Deserialize)]
+pub struct Zone {
+    pub id: u8,
+    pub key: String,
+    /// 몬스터가 들어오지 못하고 싸울 수 없다.
+    pub safe: bool,
     /// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
-    rects: Vec<[i16; 4]>,
+    rects: Vec<[i32; 4]>,
 }
 
-static ZONES: LazyLock<Vec<Zone>> = LazyLock::new(|| {
+struct Zones {
+    list: Vec<Zone>,
+    /// 칸마다 `list`에서 몇 번째인지. 보이는 것이 움직일 때마다 묻는 값이라 한 번만 칠해 둔다.
+    tiles: Vec<u8>,
+}
+
+static ZONES: LazyLock<Zones> = LazyLock::new(|| {
     #[derive(Deserialize)]
     struct File {
         zones: Vec<Zone>,
     }
     let text = include_str!("../../../shared/data/zones.json");
-    let File { zones } = read(text, "zones").expect("zones.json is valid");
-    zones
+    let File { zones: list } = read(text, "zones").expect("zones.json is valid");
+    let first = |at| list.iter().position(|zone| zone.covers(at));
+    let tiles = tiles().map(|at| first(at).expect("every tile is in a zone") as u8);
+    Zones {
+        tiles: tiles.collect(),
+        list,
+    }
 });
 
-fn zone_of((x, y): Pos) -> &'static Zone {
-    let (x, y) = (i16::from(x), i16::from(y));
-    let holds = |&[left, top, right, bottom]: &[i16; 4]| {
-        (left..=right).contains(&x) && (top..=bottom).contains(&y)
-    };
-    let mut zones = ZONES.iter();
-    zones
-        .find(|zone| zone.rects.iter().any(holds))
-        .expect("every tile is in a zone")
+impl Zone {
+    fn covers(&self, (x, y): Pos) -> bool {
+        let (x, y) = (i32::from(x), i32::from(y));
+        let mut rects = self.rects.iter();
+        rects.any(|&[left, top, right, bottom]| {
+            (left..=right).contains(&x) && (top..=bottom).contains(&y)
+        })
+    }
 }
 
-/// 구역의 번호.
-pub fn zone_at(at: Pos) -> u8 {
-    zone_of(at).id
+pub fn zones() -> &'static [Zone] {
+    &ZONES.list
+}
+
+/// 맵 밖이면 `None`.
+pub fn zone_at(at: Pos) -> Option<&'static Zone> {
+    index(at).map(|index| &ZONES.list[usize::from(ZONES.tiles[index])])
 }
 
 /// 안전지대 안인지.
 pub fn in_town(at: Pos) -> bool {
-    zone_of(at).safe
+    zone_at(at).is_some_and(|zone| zone.safe)
+}
+
+/// 가로와 세로로 떨어진 칸 수. 255를 넘으면 255다.
+pub fn apart(a: Pos, b: Pos) -> (u8, u8) {
+    let (dx, dy) = offset(a, b);
+    let cap = |off: i32| off.unsigned_abs().min(u8::MAX.into()) as u8;
+    (cap(dx), cap(dy))
 }
 
 /// 가로·세로 차이 중 큰 값.
 pub fn distance(a: Pos, b: Pos) -> u8 {
-    a.0.abs_diff(b.0).max(a.1.abs_diff(b.1))
+    let (dx, dy) = apart(a, b);
+    dx.max(dy)
 }
 
 #[cfg(test)]
@@ -185,7 +209,7 @@ pub mod tests {
     #[test]
     fn zones_follow_the_table() {
         assert_eq!(
-            [(104, 151), (103, 128), (72, 128), (128, 220)].map(zone_at),
+            [(104, 151), (103, 128), (72, 128), (128, 220)].map(|at| zone_at(at).unwrap().id),
             [0, 1, 2, 3]
         );
     }

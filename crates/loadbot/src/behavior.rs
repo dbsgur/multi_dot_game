@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use anyhow::{Context, Result, ensure};
 use clap::ValueEnum;
 use protocol::ClientMsg;
 use rand::rngs::SmallRng;
@@ -9,19 +10,19 @@ use serde::Serialize;
 
 use crate::check::{Own, View};
 use crate::hunt::Hunter;
-use crate::map::{Map, Pos};
+use crate::map::{Map, Place, Pos};
 use crate::pilgrim::Pilgrim;
-use crate::raid::Raider;
-use crate::rules::Rules;
+use crate::raid::{GATHER_RADIUS, Raider};
+use crate::rules::{Boss, Rules, Zone};
 use crate::town::Townie;
 use crate::walker::Walker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Behavior {
-    /// 맵 전체에서 무작위로 고른 곳을 계속 옮겨 다닌다
+    /// 둘레에서 무작위로 고른 곳을 계속 옮겨 다니며 맵 전체로 퍼진다
     Walk,
-    /// 모두 마을 한가운데에 모여 그 안에서 계속 움직인다
+    /// 모두 한곳에 모여 그 안에서 계속 움직인다. 구역을 고르지 않으면 마을 한가운데다
     Crowd,
     /// 마을을 나가 알맞은 몬스터를 찾아 싸우고, 얻은 것으로 마을에서 장비를 갖춘다
     Hunt,
@@ -33,6 +34,41 @@ pub enum Behavior {
 
 const CROWD_CENTER: Pos = (128, 128);
 const CROWD_RADIUS: u8 = 8;
+
+impl Behavior {
+    /// 어디에서 하는지. 고른 구역에서 할 수 없는 일이면 오류다.
+    pub fn place(self, zone: Option<&Zone>, map: &Map, boss: &Boss) -> Result<Place> {
+        let chosen = zone.map(|zone| Place::Zone(zone.id));
+        let is_safe = zone.map(|zone| zone.safe);
+        Ok(match self {
+            Self::Walk => chosen.unwrap_or(Place::Anywhere),
+            Self::Crowd => {
+                let center = match zone {
+                    Some(zone) => map
+                        .clearing(zone.id, CROWD_RADIUS)
+                        .context("이 구역에는 모일 만한 자리가 없다")?,
+                    None => CROWD_CENTER,
+                };
+                Place::Around(center, CROWD_RADIUS)
+            }
+            Self::Hunt => {
+                ensure!(is_safe != Some(true), "안전지대에는 사냥할 몬스터가 없다");
+                chosen.unwrap_or(Place::Anywhere)
+            }
+            Self::Boss => {
+                ensure!(
+                    zone.is_none(),
+                    "보스는 제단에만 나온다. 구역을 고를 수 없다"
+                );
+                Place::Around(boss.altar(), GATHER_RADIUS)
+            }
+            Self::Town => {
+                ensure!(is_safe != Some(false), "안전지대가 아니면 거래할 수 없다");
+                chosen.unwrap_or(Place::Town)
+            }
+        })
+    }
+}
 
 /// 봇이 서버에게 들어서 아는 것.
 #[derive(Clone, Copy)]
@@ -48,30 +84,28 @@ pub struct Scene<'a> {
 }
 
 pub enum Brain {
-    Walk(Walker),
-    Crowd(Walker),
+    Walk(Walker, Place),
     Hunt(Hunter),
     Boss(Raider),
     Town(Townie),
 }
 
 impl Brain {
-    /// `reborns`는 30레벨이 되면 환생하는지.
-    pub fn new(behavior: Behavior, reborns: bool, rng: SmallRng) -> Self {
+    /// `place`는 `behavior`를 하는 곳, `reborns`는 30레벨이 되면 환생하는지.
+    pub fn new(behavior: Behavior, place: Place, reborns: bool, rng: SmallRng) -> Self {
         let pilgrim = Pilgrim::new(reborns);
         match behavior {
-            Behavior::Walk => Self::Walk(Walker::new(rng)),
-            Behavior::Crowd => Self::Crowd(Walker::new(rng)),
-            Behavior::Hunt => Self::Hunt(Hunter::new(pilgrim, rng)),
-            Behavior::Boss => Self::Boss(Raider::new(rng)),
-            Behavior::Town => Self::Town(Townie::new(pilgrim, rng)),
+            Behavior::Walk | Behavior::Crowd => Self::Walk(Walker::new(rng), place),
+            Behavior::Hunt => Self::Hunt(Hunter::new(place, pilgrim, rng)),
+            Behavior::Boss => Self::Boss(Raider::new(place, rng)),
+            Behavior::Town => Self::Town(Townie::new(place, pilgrim, rng)),
         }
     }
 
     /// 자리가 예상과 달라져 세워 둔 길을 못 쓰게 됐을 때 부른다.
     pub fn forget_path(&mut self) {
         match self {
-            Self::Walk(walker) | Self::Crowd(walker) => walker.forget(),
+            Self::Walk(walker, _) => walker.forget(),
             Self::Hunt(hunter) => hunter.walker.forget(),
             Self::Boss(raider) => raider.walker.forget(),
             Self::Town(townie) => townie.walker.forget(),
@@ -81,8 +115,7 @@ impl Brain {
     /// 지금 걸을 필요가 없거나 길을 못 찾으면 `None`. 다음 차례에 다른 곳을 고른다.
     pub fn next_dir(&mut self, scene: Scene<'_>) -> Option<u8> {
         match self {
-            Self::Walk(walker) => walker.roam(scene, |_| true),
-            Self::Crowd(walker) => walker.stroll(scene, CROWD_CENTER, CROWD_RADIUS),
+            Self::Walk(walker, place) => walker.roam(scene, *place),
             Self::Hunt(hunter) => hunter.next_dir(scene),
             Self::Boss(raider) => raider.next_dir(scene),
             Self::Town(townie) => townie.next_dir(scene),
@@ -92,7 +125,7 @@ impl Brain {
     /// 걷기와 말하기를 뺀 다음 요청.
     pub fn next_act(&mut self, scene: Scene<'_>) -> Option<ClientMsg> {
         match self {
-            Self::Walk(_) | Self::Crowd(_) => None,
+            Self::Walk(..) => None,
             Self::Hunt(hunter) => hunter.next_act(scene),
             Self::Boss(raider) => raider.next_act(scene),
             Self::Town(townie) => townie.next_act(scene),
@@ -143,14 +176,23 @@ impl Brain {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use rand::SeedableRng;
 
     use super::*;
+    use crate::rules::tests::RULES;
+    use crate::rules::{in_town, zones};
     use crate::testing::Fake;
 
-    fn walk(behavior: Behavior, from: Pos, steps: usize) -> Vec<Pos> {
+    fn named(key: &str) -> Option<&'static Zone> {
+        zones().iter().find(|zone| zone.key == key)
+    }
+
+    fn walk(behavior: Behavior, zone: Option<&Zone>, from: Pos, steps: usize) -> Vec<Pos> {
         let mut fake = Fake::new(1, 1, from);
-        let mut brain = Brain::new(behavior, false, SmallRng::seed_from_u64(7));
+        let place = behavior.place(zone, fake.map, &RULES.boss).unwrap();
+        let mut brain = Brain::new(behavior, place, false, SmallRng::seed_from_u64(7));
         let mut visited = Vec::new();
         for _ in 0..steps {
             let dir = brain.next_dir(fake.scene());
@@ -163,19 +205,62 @@ mod tests {
 
     #[test]
     fn walk_spreads_over_the_map_and_avoids_walls() {
-        let visited = walk(Behavior::Walk, (128, 128), 20_000);
+        let visited = walk(Behavior::Walk, None, (128, 128), 20_000);
         assert!(visited.len() > 19_000);
-        let quadrants: std::collections::HashSet<_> =
-            visited.iter().map(|(x, y)| (x / 128, y / 128)).collect();
-        assert_eq!(quadrants.len(), 4);
+        let quadrants: HashSet<_> = visited.iter().map(|(x, y)| (x / 128, y / 128)).collect();
+        assert!(quadrants.len() >= 4);
     }
 
     #[test]
     fn crowd_gathers_and_keeps_moving_inside_the_spot() {
-        let visited = walk(Behavior::Crowd, (200, 128), 1_000);
+        let visited = walk(Behavior::Crowd, None, (240, 128), 1_000);
         assert!(visited.len() > 900);
-        assert!(visited[200..].iter().all(|&(x, y)| {
-            x.abs_diff(CROWD_CENTER.0) <= CROWD_RADIUS && y.abs_diff(CROWD_CENTER.1) <= CROWD_RADIUS
-        }));
+        let spot = Place::Around(CROWD_CENTER, CROWD_RADIUS);
+        assert!(visited[200..].iter().all(|&at| spot.holds(at)));
+    }
+
+    #[test]
+    fn a_chosen_zone_is_where_they_walk_and_gather() {
+        for zone in zones().iter().filter(|zone| !zone.safe) {
+            for behavior in [Behavior::Walk, Behavior::Crowd] {
+                let visited = walk(behavior, Some(zone), (128, 128), 1_000);
+                assert!(visited.len() > 900);
+                let place = Place::Zone(zone.id);
+                let arrived = visited.iter().position(|&at| place.holds(at));
+                let stay = &visited[arrived.unwrap()..];
+                let inside = stay.iter().filter(|&&at| place.holds(at));
+                let (inside, all) = (inside.count(), stay.len());
+                assert!(inside * 2 > all, "{}, {all}칸 중 {inside}", zone.key);
+            }
+        }
+        let advanced = named("advanced").unwrap();
+        let visited = walk(Behavior::Crowd, Some(advanced), (128, 128), 1_000);
+        let place = Place::Zone(advanced.id);
+        let arrived = visited.iter().position(|&at| place.holds(at));
+        // 구역에 들어서고 모일 자리까지는 더 걷는다.
+        let spread: HashSet<_> = visited[arrived.unwrap() + 200..].iter().collect();
+        assert!(spread.len() <= 17 * 17);
+    }
+
+    #[test]
+    fn what_cannot_be_done_in_a_zone_is_refused_before_anyone_joins() {
+        let map = Map::load().unwrap();
+        let place = |behavior: Behavior, key| behavior.place(named(key), &map, &RULES.boss);
+        assert!(place(Behavior::Hunt, "town").is_err());
+        assert!(place(Behavior::Town, "beginner").is_err());
+        assert!(place(Behavior::Boss, "advanced").is_err());
+        assert_eq!(place(Behavior::Town, "town").unwrap(), Place::Zone(0));
+        assert_eq!(place(Behavior::Hunt, "middle").unwrap(), Place::Zone(2));
+        // 몬스터가 있어야 할 곳인지에 따라 볼 것이 다르다.
+        let wild = |behavior: Behavior, zone| {
+            let place = behavior.place(zone, &map, &RULES.boss);
+            place.unwrap().is_wild()
+        };
+        assert!(
+            [Behavior::Walk, Behavior::Hunt, Behavior::Boss].map(|b| wild(b, None)) == [true; 3]
+        );
+        assert!(!wild(Behavior::Crowd, None) && wild(Behavior::Crowd, named("middle")));
+        assert!(!wild(Behavior::Town, None) && !wild(Behavior::Walk, named("town")));
+        assert!(in_town(CROWD_CENTER));
     }
 }

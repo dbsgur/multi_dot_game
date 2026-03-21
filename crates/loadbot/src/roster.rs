@@ -4,13 +4,31 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
 use crate::map::Pos;
 
-/// 봇마다 한 칸. 아직 없으면 0이고, 있으면 맨 위 비트를 켜고 걸음 시간과 id, 좌표를 담는다.
+/// 봇마다 한 칸. 아직 없으면 0이다.
 pub struct Roster {
+    /// 위에서부터 있다는 표시 1비트, 걸음 시간 15, id 16, 자리 32비트.
     places: Vec<AtomicU64>,
     vitals: Vec<AtomicU64>,
 }
 
 const LISTED: u64 = 1 << 63;
+/// 걸음 시간은 여기까지만 센다.
+const MAX_STEP_MS: u16 = 0x7fff;
+
+/// 자리를 32비트에 담는다. 좌표마다 16비트라 음수도 그대로 꺼낼 수 있다.
+fn pack<T: Into<i16>>((x, y): (T, T)) -> u32 {
+    let [x, y] = [x, y].map(|at| u32::from(at.into().cast_unsigned()));
+    x << 16 | y
+}
+
+/// `pack`으로 담은 자리.
+fn unpack<T: TryFrom<i16>>(packed: u32) -> (T, T) {
+    let coord = |bits: u32| {
+        let at = T::try_from((bits as u16).cast_signed());
+        at.ok().expect("packed from the same type")
+    };
+    (coord(packed >> 16), coord(packed))
+}
 
 /// 다른 봇 하나가 서버에게서 들은 자기 상태.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,9 +97,9 @@ impl Roster {
         }
     }
 
-    pub fn set(&self, bot: usize, id: u16, (x, y): Pos, step_ms: u16) {
-        let [hi, lo] = id.to_be_bytes();
-        let packed = u64::from(step_ms) << 32 | u64::from(u32::from_be_bytes([hi, lo, x, y]));
+    pub fn set(&self, bot: usize, id: u16, at: Pos, step_ms: u16) {
+        let step_ms = u64::from(step_ms.min(MAX_STEP_MS));
+        let packed = step_ms << 48 | u64::from(id) << 32 | u64::from(pack(at));
         self.places[bot].store(LISTED | packed, Relaxed);
     }
 
@@ -103,14 +121,11 @@ impl Roster {
             .filter(move |&(other, _)| other != bot)
             .map(|(_, (place, vitals))| (place.load(Relaxed), vitals.load(Relaxed)))
             .filter(|(place, _)| place & LISTED != 0)
-            .map(|(place, vitals)| {
-                let [hi, lo, x, y] = (place as u32).to_be_bytes();
-                Peer {
-                    id: u16::from_be_bytes([hi, lo]),
-                    at: (x, y),
-                    step_ms: (place >> 32) as u16,
-                    vitals: PeerVitals::unpacked(vitals),
-                }
+            .map(|(place, vitals)| Peer {
+                id: (place >> 32) as u16,
+                at: unpack(place as u32),
+                step_ms: (place >> 48) as u16 & MAX_STEP_MS,
+                vitals: PeerVitals::unpacked(vitals),
             })
     }
 }
@@ -134,8 +149,8 @@ impl Sightings {
         }
     }
 
-    pub fn stood(&self, id: u16, tick: u32, (x, y): Pos) {
-        let seen = u64::from(tick) << 32 | u64::from(u16::from_be_bytes([x, y]));
+    pub fn stood(&self, id: u16, tick: u32, at: Pos) {
+        let seen = u64::from(tick) << 32 | u64::from(pack(at));
         self.places[usize::from(id)].fetch_max(seen, Relaxed);
     }
 
@@ -161,32 +176,45 @@ impl Sightings {
 
     /// 마지막으로 본 tick과 자리.
     pub fn place(&self, id: u16) -> Option<(u32, Pos)> {
-        let (tick, seen) = unpack(&self.places[usize::from(id)])?;
-        let [_, _, x, y] = seen.to_be_bytes();
-        Some((tick, (x, y)))
+        let (tick, seen) = latest(&self.places[usize::from(id)])?;
+        Some((tick, unpack(seen)))
     }
 
     /// 마지막으로 본 tick과 체력 비율.
     pub fn hp_pct(&self, id: u16) -> Option<(u32, u8)> {
-        let (tick, seen) = unpack(&self.hp[usize::from(id)])?;
+        let (tick, seen) = latest(&self.hp[usize::from(id)])?;
         Some((tick, seen as u8))
     }
 }
 
-fn unpack(entry: &AtomicU64) -> Option<(u32, u32)> {
+fn latest(entry: &AtomicU64) -> Option<(u32, u32)> {
     let entry = entry.load(Relaxed);
     (entry != 0).then_some(((entry >> 32) as u32, entry as u32))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use super::*;
+
+    #[test]
+    fn places_survive_packing_even_below_zero_and_at_the_ends() {
+        let ends = [-448, 703, -352, 607, i16::MIN, i16::MAX, -1, 0, 1, 255, 256];
+        let mut seen = HashSet::new();
+        for at in ends.iter().flat_map(|&x| ends.map(|y| (x, y))) {
+            assert_eq!(unpack(pack(at)), at);
+            assert!(seen.insert(pack(at)), "{at:?}");
+        }
+        let corners: [Pos; 4] = [(0, 0), (255, 0), (0, 255), (255, 255)];
+        assert_eq!(corners.map(|at| unpack(pack(at))), corners);
+    }
 
     #[test]
     fn everyone_listed_except_me() {
         let roster = Roster::new(4);
         roster.set(0, 1, (5, 6), 300);
-        roster.set(1, 65_535, (255, 0), 150);
+        roster.set(1, 65_535, (255, 0), u16::MAX);
         roster.set(3, 0, (0, 0), 300);
         let vitals = PeerVitals {
             level: 30,
@@ -207,7 +235,7 @@ mod tests {
         assert_eq!(
             roster.others(0).collect::<Vec<_>>(),
             [
-                peer(65_535, (255, 0), 150, Some(vitals)),
+                peer(65_535, (255, 0), MAX_STEP_MS, Some(vitals)),
                 peer(0, (0, 0), 300, None)
             ]
         );
@@ -264,7 +292,7 @@ mod tests {
     fn only_living_monsters_seen_lately_are_watched() {
         let seen = Sightings::new();
         for id in [7, 8, 9] {
-            seen.stood(id, 10, (id as u8, 0));
+            seen.stood(id, 10, (7, 0));
             seen.had(id, 10, 100);
         }
         seen.watch(7, 50);
