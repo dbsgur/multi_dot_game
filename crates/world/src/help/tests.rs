@@ -3,7 +3,7 @@ use protocol::ServerMsg;
 use crate::focus::Focus;
 use crate::world::testing::{KATANA, STAFF, Sim, veteran};
 
-const GOBLIN: u8 = 4;
+const BOAR: u8 = 4;
 const FOX: u8 = 7;
 const GREAT_SHIELD: u8 = 4;
 const ORB: u8 = 8;
@@ -179,7 +179,7 @@ fn a_new_monster_starts_without_helpers() {
 
 /// 25레벨 도깨비 사냥꾼들. 첫째가 쓰러뜨리고, 모두가 받은 (경험치, 도움)을 돌려준다.
 fn hunt(weapons: &[u8], help: impl Fn(&mut Sim, &[u16], u16)) -> Vec<Option<(u32, bool)>> {
-    let mut sim = Sim::with_monsters(&[(GOBLIN, 20, 20)]);
+    let mut sim = Sim::with_monsters(&[(BOAR, 20, 20)]);
     sim.hold_monsters();
     let ids = weapons.iter().zip(0..);
     let ids: Vec<u16> = ids

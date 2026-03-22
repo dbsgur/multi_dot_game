@@ -61,7 +61,7 @@ fn the_last_one_to_taunt_is_chased() {
 
 #[test]
 fn a_taunt_wakes_peaceful_monsters_too() {
-    let mut sim = Sim::with_monsters(&[(INK, 94, 90), (INK, 95, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 94, 90), (RABBIT, 95, 90)]);
     let id = sim.join(veteran("가", GREAT_SHIELD, 0, 90, 90));
     sim.advance_by(2);
     sim.cast(id, TAUNT, 0);
@@ -72,7 +72,7 @@ fn a_taunt_wakes_peaceful_monsters_too() {
 
 #[test]
 fn taunts_from_the_town_are_not_heard() {
-    let mut sim = Sim::with_monsters(&[(INK, 103, 120)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 103, 120)]);
     sim.world.monsters.all[0].move_at = u32::MAX;
     let id = sim.join(veteran("가", GREAT_SHIELD, 0, 104, 120));
     sim.advance_by(2);

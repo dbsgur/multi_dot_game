@@ -18,7 +18,7 @@ const rain = (id: number, ms = 10_000): ServerMsg => ({
 });
 const texts = ({ effects }: World, tone: string) => effects.texts.filter((text) => text.tone === tone);
 const drawn = ({ effects }: World, kind: string) => effects.list.filter((effect) => effect.kind === kind);
-/** 번호가 100부터인 먹물방울 `count`마리. */
+/** 번호가 100부터인 먹물 토끼 `count`마리. */
 const flock = (count: number) =>
   Array.from({ length: count }, (_, i) => inkDrop(100 + i, (i % 20) - 10, Math.floor(i / 20) * 3 - 6));
 

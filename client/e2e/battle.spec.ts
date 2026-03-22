@@ -287,7 +287,7 @@ test('걸린 효과를 남은 시간과 건 사람의 이름으로 보여 준다
   const mine = page.getByLabel('내 정보').getByRole('listitem');
   await expect(mine).toContainText(['공격력 증가 20%, 달빛']);
   expect((await self(page)).statuses).toEqual(['atk_up']);
-  expect((await entity(page, '등불 도깨비'))!.statuses).toEqual(['stun']);
+  expect((await entity(page, '덤불 멧돼지'))!.statuses).toEqual(['stun']);
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('대상', { exact: true }).getByRole('listitem')).toContainText(['기절']);
   await expect(mine).toHaveCount(0, { timeout: 7000 });

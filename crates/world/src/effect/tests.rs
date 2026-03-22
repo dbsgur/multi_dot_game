@@ -9,7 +9,7 @@ use crate::world::testing::{KATANA, STAFF, Sim, effects, hits, veteran};
 mod health;
 mod taunt;
 
-const INK: u8 = 1;
+const RABBIT: u8 = 1;
 const FOX: u8 = 7;
 
 const GREAT_SHIELD: u8 = 4;

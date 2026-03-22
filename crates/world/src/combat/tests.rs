@@ -8,7 +8,7 @@ use crate::monster::Mood;
 use crate::player::WEAPON_KINDS;
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals};
 
-const INK: u8 = 1;
+const RABBIT: u8 = 1;
 const FOX: u8 = 7;
 
 /// 가만히 맞기만 하는 몬스터 옆에서 카타나를 든 사람.
@@ -39,7 +39,7 @@ fn answers(sim: &mut Sim, id: u16, ticks: u32) -> Vec<(u32, Option<u8>)> {
 
 #[test]
 fn a_blow_takes_attack_minus_defence() {
-    let (mut sim, id, target) = duel(INK, 5);
+    let (mut sim, id, target) = duel(RABBIT, 5);
     let (atk, kind) = (sim.player(id).stats.atk, &sim.world.data.monsters[0]);
     sim.attack(id, target);
     let msgs = sim.tick(id);
@@ -60,7 +60,7 @@ fn a_hopeless_blow_still_takes_one() {
 
 #[test]
 fn attacking_turns_towards_the_target() {
-    let (mut sim, id, target) = duel(INK, 1);
+    let (mut sim, id, target) = duel(RABBIT, 1);
     let watcher = sim.join_at("나", 95, 90);
     sim.advance_by(5);
     sim.attack(id, target);
@@ -144,7 +144,7 @@ fn reach_is_measured_on_the_server_with_one_tile_for_moving_targets() {
             (range + 1, Some(4), false),
             (range + 2, Some(1), false),
         ] {
-            let mut sim = Sim::with_monsters(&[(INK, 80 + i16::from(distance), 81)]);
+            let mut sim = Sim::with_monsters(&[(RABBIT, 80 + i16::from(distance), 81)]);
             sim.hold_monsters();
             let id = sim.join_as("가", weapon, 1, 80, 80);
             sim.advance_by(9);
@@ -166,7 +166,7 @@ fn reach_is_measured_on_the_server_with_one_tile_for_moving_targets() {
 
 #[test]
 fn what_cannot_be_attacked() {
-    let (mut sim, id, target) = duel(INK, 1);
+    let (mut sim, id, target) = duel(RABBIT, 1);
     let friend = sim.join_at("나", 90, 91);
     for wrong in [0, 9999, id, friend] {
         sim.attack(id, wrong);
@@ -183,7 +183,7 @@ fn what_cannot_be_attacked() {
 
 #[test]
 fn nobody_attacks_from_town() {
-    let mut sim = Sim::with_monsters(&[(INK, 103, 120)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 103, 120)]);
     sim.hold_monsters();
     for (weapon, name) in [(KATANA, "가"), (STAFF, "나")] {
         let id = sim.join_as(name, weapon, 5, 104, 120);
@@ -241,7 +241,7 @@ fn finish(sim: &mut Sim, id: u16) -> Vec<ServerMsg> {
 
 #[test]
 fn a_kill_is_told_in_the_agreed_order() {
-    let (mut sim, id, target) = duel(INK, 1);
+    let (mut sim, id, target) = duel(RABBIT, 1);
     let watcher = sim.join_at("나", 95, 90);
     sim.advance_by(5);
     sim.player(id).exp = exp_need(1) - 1;
@@ -281,7 +281,7 @@ fn a_monster_killed_in_time_does_not_strike() {
 
 #[test]
 fn a_stale_target_does_not_hit_the_next_monster() {
-    let (mut sim, id, target) = duel(INK, 1);
+    let (mut sim, id, target) = duel(RABBIT, 1);
     finish(&mut sim, id);
     let respawn = sim.world.data.monsters[0].respawn_ticks;
     sim.advance_by(respawn - 1);

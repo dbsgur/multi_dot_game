@@ -40,7 +40,7 @@ fn harm_over_time_ignores_defence_and_uses_the_attack_at_casting() {
 
 #[test]
 fn poison_can_finish_a_monster_and_pays_whoever_cast_it() {
-    let mut sim = Sim::with_monsters(&[(INK, 91, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 91, 90)]);
     sim.hold_monsters();
     let id = sim.join_as("가", STAFF, 5, 90, 90);
     sim.advance_by(2);

@@ -1,6 +1,6 @@
 import { Canvas, sprite } from '../../lib/canvas.mjs';
 import { colorIndex } from '../../palette.mjs';
-import { monsters } from '../monsters.mjs';
+import { bases } from '../monsters.mjs';
 
 function assemble(width, height, ...parts) {
   const canvas = new Canvas(width, height);
@@ -263,7 +263,7 @@ function recolor(source, rules) {
 const everywhere = () => true;
 
 /** 저승길을 비추는 도깨비. 살은 푸르고 등에는 옥빛 도깨비불이 들었다. */
-const roadGoblin = monsters.lantern_goblin.map((frame, i) =>
+const roadGoblin = bases.lantern_goblin.map((frame, i) =>
   recolor(frame, [
     [(x, y) => x < 8 && y >= 14 + i, { gold1: 'jade2', gold2: 'jade3', gold3: 'blue5', red2: 'jade2' }],
     [everywhere, { plum1: 'blue1', plum2: 'blue2', plum3: 'blue3', straw1: 'red0', straw2: 'red1', straw3: 'red2' }],
@@ -271,7 +271,7 @@ const roadGoblin = monsters.lantern_goblin.map((frame, i) =>
 );
 
 /** 극락의 문을 지키는 돌탑. 옥으로 쌓고 꼭대기와 처마 끝에 금을 입혔다. */
-const jadePagoda = monsters.stone_cairn.map((frame) =>
+const jadePagoda = bases.stone_cairn.map((frame) =>
   recolor(frame, [
     [(x, y) => y < 5, { paper1: 'gold3', stone3: 'gold3', stone2: 'gold2', stone1: 'gold1', ink3: 'gold1' }],
     [everywhere, {
@@ -282,7 +282,7 @@ const jadePagoda = monsters.stone_cairn.map((frame) =>
 );
 
 /** 하늘의 군사. 흰 갑옷에 금테를 두르고 발밑의 먹구름이 흰 구름이 되었다. */
-const cloudSoldier = monsters.storm_warrior.map((frame, i) =>
+const cloudSoldier = bases.storm_warrior.map((frame, i) =>
   recolor(frame, [
     [(x, y) => y >= 18 + i, { blue0: 'blue3', blue1: 'blue3', blue2: 'blue4', blue3: 'blue5', ink2: 'stone3', ink3: 'paper2' }],
     [everywhere, {
@@ -293,7 +293,7 @@ const cloudSoldier = monsters.storm_warrior.map((frame, i) =>
 );
 
 /** 별 사이를 떠도는 방울. 먹 대신 어두운 보라, 눈은 노랗다. 어두운 땅에 묻히지 않게 가장자리 한 줄을 밝힌다. */
-const voidDrop = monsters.ink_drop.map((frame) => {
+const voidDrop = bases.ink_drop.map((frame) => {
   const rim = (dx, dy) => (x, y) => frame.get(x + dx, y + dy) === colorIndex('ink') && !frame.get(x + dx * 2, y + dy * 2);
   const [left, top, right] = [rim(-1, 0), rim(0, -1), rim(1, 0)];
   return recolor(frame, [

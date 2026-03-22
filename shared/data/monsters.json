@@ -3,14 +3,14 @@
   "share": {"together": 2.0, "help_min": 0.5, "help_ticks": 100, "touch_zone": 1, "level_gap": 5},
   "grade_drop_chance": [0.05, 0.01, 0.001],
   "monsters": [
-    {"id": 1, "key": "ink_drop", "name": "먹물방울", "level": 2, "zone": 1, "hp": 67, "atk": 6, "def": 2, "aggro_range": 0, "attack_range": 1, "move_ticks": 6, "attack_ticks": 20, "count": 70, "group": 1, "respawn_ticks": 120},
-    {"id": 2, "key": "acorn_sprite", "name": "도토리 정령", "level": 5, "zone": 1, "hp": 114, "atk": 10, "def": 5, "aggro_range": 0, "attack_range": 1, "move_ticks": 5, "attack_ticks": 18, "count": 60, "group": 1, "respawn_ticks": 120},
+    {"id": 1, "key": "ink_rabbit", "name": "먹물 토끼", "level": 2, "zone": 1, "hp": 67, "atk": 6, "def": 2, "aggro_range": 0, "attack_range": 1, "move_ticks": 6, "attack_ticks": 20, "count": 70, "group": 1, "respawn_ticks": 120},
+    {"id": 2, "key": "acorn_squirrel", "name": "도토리 다람쥐", "level": 5, "zone": 1, "hp": 114, "atk": 10, "def": 5, "aggro_range": 0, "attack_range": 1, "move_ticks": 5, "attack_ticks": 18, "count": 60, "group": 1, "respawn_ticks": 120},
     {"id": 3, "key": "pinecone_toad", "name": "솔방울 두꺼비", "level": 8, "zone": 1, "hp": 161, "atk": 15, "def": 8, "aggro_range": 0, "attack_range": 1, "move_ticks": 5, "attack_ticks": 18, "count": 60, "group": 1, "respawn_ticks": 120},
-    {"id": 4, "key": "lantern_goblin", "name": "등불 도깨비", "level": 12, "zone": 2, "hp": 279, "atk": 36, "def": 12, "aggro_range": 4, "attack_range": 1, "move_ticks": 5, "attack_ticks": 16, "count": 70, "group": 1, "respawn_ticks": 200},
+    {"id": 4, "key": "bramble_boar", "name": "덤불 멧돼지", "level": 12, "zone": 2, "hp": 279, "atk": 36, "def": 12, "aggro_range": 4, "attack_range": 1, "move_ticks": 5, "attack_ticks": 16, "count": 70, "group": 1, "respawn_ticks": 200},
     {"id": 5, "key": "reed_wolf", "name": "갈대 늑대", "level": 15, "zone": 2, "hp": 338, "atk": 42, "def": 15, "aggro_range": 6, "attack_range": 1, "move_ticks": 4, "attack_ticks": 15, "count": 70, "group": 2, "respawn_ticks": 200},
-    {"id": 6, "key": "stone_cairn", "name": "돌탑지기", "level": 18, "zone": 2, "hp": 396, "atk": 49, "def": 18, "aggro_range": 4, "attack_range": 1, "move_ticks": 6, "attack_ticks": 18, "count": 70, "group": 1, "respawn_ticks": 200},
+    {"id": 6, "key": "cairn_turtle", "name": "돌탑 거북", "level": 18, "zone": 2, "hp": 396, "atk": 49, "def": 18, "aggro_range": 4, "attack_range": 1, "move_ticks": 6, "attack_ticks": 18, "count": 70, "group": 1, "respawn_ticks": 200},
     {"id": 7, "key": "frost_fox", "name": "서리 여우", "level": 22, "zone": 3, "hp": 474, "atk": 79, "def": 22, "aggro_range": 6, "attack_range": 1, "move_ticks": 3, "attack_ticks": 15, "count": 80, "group": 2, "respawn_ticks": 250},
-    {"id": 8, "key": "storm_warrior", "name": "먹구름 무사", "level": 25, "zone": 3, "hp": 532, "atk": 86, "def": 25, "aggro_range": 6, "attack_range": 1, "move_ticks": 4, "attack_ticks": 16, "count": 80, "group": 2, "respawn_ticks": 250},
+    {"id": 8, "key": "storm_bear", "name": "먹구름 곰", "level": 25, "zone": 3, "hp": 532, "atk": 86, "def": 25, "aggro_range": 6, "attack_range": 1, "move_ticks": 4, "attack_ticks": 16, "count": 80, "group": 2, "respawn_ticks": 250},
     {"id": 9, "key": "ebony_tiger", "name": "칠흑 범", "level": 28, "zone": 3, "hp": 591, "atk": 93, "def": 28, "aggro_range": 7, "attack_range": 1, "move_ticks": 3, "attack_ticks": 15, "count": 80, "group": 2, "respawn_ticks": 250}
   ]
 }

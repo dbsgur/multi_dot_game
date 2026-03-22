@@ -4,15 +4,15 @@ use crate::growth::exp_need;
 use crate::player::CharacterSave;
 use crate::world::testing::{KATANA, Sim};
 
-const INK: u8 = 1;
-/// 솔방울 두꺼비는 초급, 등불 도깨비는 중급, 칠흑 범은 고급 구역의 몬스터다.
+const RABBIT: u8 = 1;
+/// 솔방울 두꺼비는 초급, 덤불 멧돼지는 중급, 칠흑 범은 고급 구역의 몬스터다.
 const TOAD: u8 = 3;
-const GOBLIN: u8 = 4;
+const BOAR: u8 = 4;
 const TIGER: u8 = 9;
 
-/// 가만히 맞기만 하는 먹물방울 옆에 선 1레벨.
+/// 가만히 맞기만 하는 먹물 토끼 옆에 선 1레벨.
 fn duel() -> (Sim, u16) {
-    let mut sim = Sim::with_monsters(&[(INK, 91, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 91, 90)]);
     sim.hold_monsters();
     let id = sim.join_at("가", 90, 90);
     sim.advance();
@@ -60,23 +60,23 @@ fn shares(monster: u8, damage: &[u32], helpers: &[u16]) -> Vec<f64> {
 #[test]
 fn shares_follow_the_table_in_the_rules() {
     for (what, monster, damage, helpers, expected) in [
-        ("혼자", GOBLIN, &[1000][..], &[][..], &[1.0][..]),
-        ("둘이 반씩", GOBLIN, &[500, 500], &[], &[1.0, 1.0]),
-        ("서로 고양까지", GOBLIN, &[500, 500], &[1, 2], &[1.0, 1.0]),
-        ("오브가 도움", GOBLIN, &[850, 150], &[2], &[1.0, 0.5]),
-        ("때리지 않고 도움", GOBLIN, &[1000], &[2], &[1.0, 0.5]),
-        ("염주가 치유함", GOBLIN, &[600, 400], &[2], &[1.0, 0.8]),
-        ("셋", GOBLIN, &[500, 450, 50], &[3], &[1.0, 0.9, 0.5]),
+        ("혼자", BOAR, &[1000][..], &[][..], &[1.0][..]),
+        ("둘이 반씩", BOAR, &[500, 500], &[], &[1.0, 1.0]),
+        ("서로 고양까지", BOAR, &[500, 500], &[1, 2], &[1.0, 1.0]),
+        ("오브가 도움", BOAR, &[850, 150], &[2], &[1.0, 0.5]),
+        ("때리지 않고 도움", BOAR, &[1000], &[2], &[1.0, 0.5]),
+        ("염주가 치유함", BOAR, &[600, 400], &[2], &[1.0, 0.8]),
+        ("셋", BOAR, &[500, 450, 50], &[3], &[1.0, 0.9, 0.5]),
         (
             "넷이 똑같이",
-            GOBLIN,
+            BOAR,
             &[250, 250, 250, 250],
             &[],
             &[0.5, 0.5, 0.5, 0.5],
         ),
         (
             "넷이 때리고 하나가 도움",
-            GOBLIN,
+            BOAR,
             &[250, 250, 250, 250],
             &[5],
             &[0.5, 0.5, 0.5, 0.5, 0.4],
@@ -84,7 +84,7 @@ fn shares_follow_the_table_in_the_rules() {
         ("초급 몬스터는 한 대만", TOAD, &[980, 20], &[], &[1.0, 0.5]),
         (
             "중급 몬스터는 때린 만큼",
-            GOBLIN,
+            BOAR,
             &[980, 20],
             &[],
             &[1.0, 0.04],
@@ -98,14 +98,14 @@ fn shares_follow_the_table_in_the_rules() {
 fn it_is_called_help_only_when_helping_paid_more_than_fighting() {
     let (own, helped) = (false, true);
     for (what, monster, damage, helpers, expected) in [
-        ("도발하며 혼자", GOBLIN, &[1000][..], &[1][..], &[own][..]),
-        ("버프만 건 오브", GOBLIN, &[1000], &[2], &[own, helped]),
-        ("조금 때린 오브", GOBLIN, &[850, 150], &[2], &[own, helped]),
-        ("많이 때린 염주", GOBLIN, &[600, 400], &[2], &[own, own]),
-        ("두 몫이 같음", GOBLIN, &[750, 250], &[2], &[own, own]),
+        ("도발하며 혼자", BOAR, &[1000][..], &[1][..], &[own][..]),
+        ("버프만 건 오브", BOAR, &[1000], &[2], &[own, helped]),
+        ("조금 때린 오브", BOAR, &[850, 150], &[2], &[own, helped]),
+        ("많이 때린 염주", BOAR, &[600, 400], &[2], &[own, own]),
+        ("두 몫이 같음", BOAR, &[750, 250], &[2], &[own, own]),
         ("초급에서 때리기만", TOAD, &[980, 20], &[], &[own, own]),
         ("초급에서 도움", TOAD, &[980, 20], &[2], &[own, helped]),
-        ("모두 나가고 혼자 남음", GOBLIN, &[], &[1], &[helped]),
+        ("모두 나가고 혼자 남음", BOAR, &[], &[1], &[helped]),
     ] {
         let parts = parts(monster, damage, helpers).into_iter();
         let help: Vec<bool> = parts.map(|(_, help)| help).collect();
@@ -116,13 +116,13 @@ fn it_is_called_help_only_when_helping_paid_more_than_fighting() {
 #[test]
 fn everyone_is_counted_once_and_bystanders_not_at_all() {
     // 2번은 무리의 다른 몬스터를 때려 쫓기기만 했다.
-    assert_eq!(shares(GOBLIN, &[1000, 0], &[]), [1.0]);
+    assert_eq!(shares(BOAR, &[1000, 0], &[]), [1.0]);
     assert_eq!(shares(TOAD, &[1000, 0], &[]), [1.0]);
     // 여러 번 도와도, 때리면서 도와도 한 사람이다.
-    assert_eq!(shares(GOBLIN, &[900, 100], &[2, 2]), [1.0, 0.5]);
+    assert_eq!(shares(BOAR, &[900, 100], &[2, 2]), [1.0, 0.5]);
     // 깎던 사람이 모두 나가고 도운 사람만 남았다.
-    assert_eq!(shares(GOBLIN, &[], &[1]), [0.5]);
-    assert!(shares(GOBLIN, &[], &[]).is_empty());
+    assert_eq!(shares(BOAR, &[], &[1]), [0.5]);
+    assert!(shares(BOAR, &[], &[]).is_empty());
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn halves_are_rounded_up() {
 #[test]
 fn a_kill_is_shared_by_damage_really_dealt() {
     let (mut sim, id) = duel();
-    let kind = kind(INK);
+    let kind = kind(RABBIT);
     let friend = sim.join_at("나", 92, 90);
     let gone = sim.join_at("다", 92, 91);
     let dead = sim.join_at("라", 92, 89);
@@ -196,7 +196,7 @@ fn helpers_are_paid_and_told_that_they_helped() {
     let [hitter, helper, gone] =
         ["가", "나", "다"].map(|name| sim.join_as(name, KATANA, 12, 90, 90));
     sim.leave(gone);
-    let kind = kind(GOBLIN);
+    let kind = kind(BOAR);
     sim.advance();
     // 나간 사람은 사람 수에도 들어가지 않는다.
     let damage = vec![(hitter, kind.hp / 2), (gone, kind.hp / 2)];
@@ -243,7 +243,7 @@ fn a_monster_far_above_me_pays_like_one_five_levels_above() {
     assert_eq!(pay(TIGER, 1), (23, 6, 12));
     assert_eq!(pay(TIGER, 22), (86, 27, 54));
     assert_eq!(pay(TIGER, 23), (89, 28, 56));
-    assert_eq!(pay(INK, 20), (11, 2, 4), "낮은 몬스터는 제 레벨이다");
+    assert_eq!(pay(RABBIT, 20), (11, 2, 4), "낮은 몬스터는 제 레벨이다");
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn a_scratch_earns_at_least_one_exp_but_maybe_no_gold() {
     let mut sim = Sim::new();
     let [a, b] = ["가", "나"].map(|name| sim.join_as(name, KATANA, 12, 90, 90));
     sim.advance();
-    let kind = kind(GOBLIN);
+    let kind = kind(BOAR);
     sim.world.pay_out(kind, vec![(a, kind.hp - 1), (b, 1)], &[]);
     sim.advance();
     assert_eq!(reward_of(sim.last(b)), Some((1, 0, false)));

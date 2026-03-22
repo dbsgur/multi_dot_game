@@ -60,9 +60,9 @@
 
 | 사냥터 | | | |
 |:---:|:---:|:---:|:---:|
-| 초급 1\~10 | <img src="docs/images/monsters/ink_drop.png" alt=""><br>먹물방울 Lv.2 | <img src="docs/images/monsters/acorn_sprite.png" alt=""><br>도토리 정령 Lv.5 | <img src="docs/images/monsters/pinecone_toad.png" alt=""><br>솔방울 두꺼비 Lv.8 |
-| 중급 11\~20 | <img src="docs/images/monsters/lantern_goblin.png" alt=""><br>등불 도깨비 Lv.12 | <img src="docs/images/monsters/reed_wolf.png" alt=""><br>갈대 늑대 Lv.15 | <img src="docs/images/monsters/stone_cairn.png" alt=""><br>돌탑지기 Lv.18 |
-| 고급 21\~30 | <img src="docs/images/monsters/frost_fox.png" alt=""><br>서리 여우 Lv.22 | <img src="docs/images/monsters/storm_warrior.png" alt=""><br>먹구름 무사 Lv.25 | <img src="docs/images/monsters/ebony_tiger.png" alt=""><br>칠흑 범 Lv.28 |
+| 초급 1\~10 | <img src="docs/images/monsters/ink_rabbit.png" alt=""><br>먹물 토끼 Lv.2 | <img src="docs/images/monsters/acorn_squirrel.png" alt=""><br>도토리 다람쥐 Lv.5 | <img src="docs/images/monsters/pinecone_toad.png" alt=""><br>솔방울 두꺼비 Lv.8 |
+| 중급 11\~20 | <img src="docs/images/monsters/bramble_boar.png" alt=""><br>덤불 멧돼지 Lv.12 | <img src="docs/images/monsters/reed_wolf.png" alt=""><br>갈대 늑대 Lv.15 | <img src="docs/images/monsters/cairn_turtle.png" alt=""><br>돌탑 거북 Lv.18 |
+| 고급 21\~30 | <img src="docs/images/monsters/frost_fox.png" alt=""><br>서리 여우 Lv.22 | <img src="docs/images/monsters/storm_bear.png" alt=""><br>먹구름 곰 Lv.25 | <img src="docs/images/monsters/ebony_tiger.png" alt=""><br>칠흑 범 Lv.28 |
 
 <div align="center">
 <img src="docs/images/monsters/ashen_imugi.png" alt=""><br>

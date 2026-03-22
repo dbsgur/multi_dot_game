@@ -7,9 +7,9 @@ use crate::world::World;
 use crate::world::testing::{KATANA, STAFF, Sim, hits};
 use crate::zone::Zone;
 
-const INK: u8 = 1;
-const GOBLIN: u8 = 4;
-const CAIRN: u8 = 6;
+const RABBIT: u8 = 1;
+const BOAR: u8 = 4;
+const TURTLE: u8 = 6;
 const FOX: u8 = 7;
 /// 지팡이의 범위 스킬.
 const FIREBALL: u8 = 41;
@@ -38,7 +38,7 @@ fn trail(sim: &mut Sim, slot: usize, ticks: u32) -> Vec<Pos> {
 
 #[test]
 fn sleeps_until_someone_comes_near() {
-    let mut sim = Sim::with_monsters(&[(INK, 90, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 90, 90)]);
     let far = sim.join_at("가", 150, 90);
     assert_eq!(trail(&mut sim, 0, 600).len(), 1);
     sim.leave(far);
@@ -49,7 +49,7 @@ fn sleeps_until_someone_comes_near() {
 #[test]
 fn wanders_around_home_inside_its_zone() {
     // 초급 구역의 왼쪽 위 모서리.
-    let mut sim = Sim::with_monsters(&[(INK, 73, 73)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 73, 73)]);
     sim.join_at("가", 80, 80);
     let mut seen = std::collections::HashSet::new();
     for pos in trail(&mut sim, 0, 20_000) {
@@ -64,7 +64,7 @@ fn wanders_around_home_inside_its_zone() {
 fn reappears_near_home_inside_its_zone() {
     // 초급 구역과 맞닿은 중급 구역.
     let home = Pos::new(72, 90);
-    let mut sim = Sim::with_monsters(&[(GOBLIN, home.x, home.y)]);
+    let mut sim = Sim::with_monsters(&[(BOAR, home.x, home.y)]);
     let mut seen = std::collections::HashSet::new();
     for _ in 0..500 {
         let id = sim.monster(0).id;
@@ -81,7 +81,7 @@ fn reappears_near_home_inside_its_zone() {
 
 #[test]
 fn beginner_monsters_only_strike_back() {
-    let mut sim = Sim::with_monsters(&[(INK, 91, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 91, 90)]);
     sim.world.monsters.all[0].move_at = u32::MAX;
     let id = sim.join_as("가", KATANA, 10, 90, 90);
     for _ in 0..300 {
@@ -113,7 +113,7 @@ fn strikes_back_half_an_interval_after_the_first_blow() {
 
 #[test]
 fn comes_running_one_step_after_the_first_blow() {
-    let mut sim = Sim::with_monsters(&[(INK, 95, 90)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 95, 90)]);
     let id = sim.join_as("가", STAFF, 1, 90, 90);
     sim.advance();
     // 어슬렁거리다 한참 쉬는 중이다.
@@ -121,7 +121,7 @@ fn comes_running_one_step_after_the_first_blow() {
     let target = sim.monster(0).id;
     sim.attack(id, target);
     assert_eq!(hits(&sim.tick(id)).len(), 1);
-    sim.advance_by(kind(INK).move_ticks - 1);
+    sim.advance_by(kind(RABBIT).move_ticks - 1);
     assert_eq!(sim.monster(0).pos, Pos::new(95, 90));
     sim.advance();
     assert_eq!(sim.monster(0).pos, Pos::new(94, 90));
@@ -129,9 +129,9 @@ fn comes_running_one_step_after_the_first_blow() {
 
 #[test]
 fn others_attack_first_within_their_range() {
-    let range = kind(GOBLIN).aggro_range;
+    let range = kind(BOAR).aggro_range;
     for (distance, noticed) in [(range, true), (range + 1, false)] {
-        let mut sim = Sim::with_monsters(&[(GOBLIN, 60, 60)]);
+        let mut sim = Sim::with_monsters(&[(BOAR, 60, 60)]);
         sim.world.monsters.all[0].move_at = u32::MAX;
         sim.join_as("가", KATANA, 30, 60 - i16::from(distance), 60);
         sim.advance_by(SETTLED);
@@ -142,7 +142,7 @@ fn others_attack_first_within_their_range() {
 #[test]
 fn nobody_is_attacked_first_in_an_easier_zone_than_the_monsters_own() {
     // 중급 구역의 몬스터 코앞, 초급 구역 안.
-    let mut sim = Sim::with_monsters(&[(GOBLIN, 72, 90)]);
+    let mut sim = Sim::with_monsters(&[(BOAR, 72, 90)]);
     let id = sim.join_as("가", KATANA, 30, 73, 90);
     for _ in 0..300 {
         assert!(hits(&sim.tick(id)).is_empty());
@@ -265,7 +265,7 @@ fn settles_next_to_home_when_someone_else_took_it() {
 
 #[test]
 fn town_is_a_refuge() {
-    let mut sim = Sim::with_monsters(&[(INK, 101, 120)]);
+    let mut sim = Sim::with_monsters(&[(RABBIT, 101, 120)]);
     let id = sim.join_as("가", KATANA, 30, 103, 120);
     sim.advance();
     sim.world.provoke(0, id);
@@ -300,7 +300,7 @@ fn chases_whoever_hurt_it_most() {
 
 #[test]
 fn cannot_be_shot_safely_from_where_it_cannot_go() {
-    let mut sim = Sim::with_monsters(&[(CAIRN, 50, 50)]);
+    let mut sim = Sim::with_monsters(&[(TURTLE, 50, 50)]);
     // 벽으로 둘러싸인 곳에서 쏜다.
     let nest = Pos::new(55, 50);
     for pos in square(nest, 2).filter(|pos| pos.distance(nest) == 2) {

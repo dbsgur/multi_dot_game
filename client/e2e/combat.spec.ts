@@ -26,7 +26,7 @@ test('Space를 누르고 있으면 가까운 몬스터를 잡고 경험치를 �
   await start(page, '나그네');
   await page.keyboard.down('Space');
   await expect.poll(() => target(page)).toBe(id);
-  await expect(page.getByLabel('대상')).toContainText('먹물방울Lv.2');
+  await expect(page.getByLabel('대상')).toContainText('먹물 토끼Lv.2');
   const { level, hp, def } = monsterData.monsters.find((monster) => monster.id === INK_DROP)!;
   const exp = 5 + 3 * level;
   await expect.poll(async () => (await stats(page)).exp, { timeout: 15_000 }).toBe(exp);

@@ -164,7 +164,7 @@ mod tests {
     const GLAIVE: u8 = 1;
     const KATANA: u8 = 2;
     const ORB: u8 = 8;
-    const INK: u8 = 1;
+    const RABBIT: u8 = 1;
 
     /// 레벨마다 `weapons`로 차례로 싸우고 다음 레벨로 올린다. 레벨 하나에 100틱이 걸린다.
     fn band(track: &mut FocusTrack, levels: std::ops::Range<u8>, weapons: &[u8]) {
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn fighting_and_levelling_up_are_told_and_saved() {
-        let mut sim = Sim::with_monsters(&[(INK, 91, 90)]);
+        let mut sim = Sim::with_monsters(&[(RABBIT, 91, 90)]);
         sim.hold_monsters();
         let id = sim.join_as("가", GLAIVE, 9, 90, 90);
         sim.advance();

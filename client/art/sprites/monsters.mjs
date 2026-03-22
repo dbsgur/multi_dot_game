@@ -52,34 +52,6 @@ const inkDrop = [
   ).outline('ink'),
 ];
 
-const ACORN = {
-  c: 'wood2', C: 'wood3', d: 'wood1', a: 'wood4', A: 'wood5', b: 'wood3', t: 'wood2',
-  k: 'wood1', g: 'leaf4', G: 'leaf5', e: 'ink', p: 'rose',
-};
-const acorn = (rows) => sprite(rows, ACORN);
-const acornBody = acorn([
-  '..........gGG...',
-  '.......k.gGg....',
-  '.......kgg......',
-  '....CCCkcccc....',
-  '...CCcCccdccd...',
-  '..CCcCccdccdcd..',
-  '..CcCccdccdcdd..',
-  '.CcCccdccdcdcdd.',
-  '.dddddddddddddd.',
-  '..aAAAaaaaabbb..',
-  '..aAAeaaaeabbb..',
-  '..aAAeaaaeabbb..',
-  '..aApaaaaapabb..',
-  '...aaaaeeaabb...',
-  '....aaaaabbb....',
-  '......aabb......',
-]);
-const acornSprite = [
-  assemble(16, 18, [acorn(['t..............t', '.t............t.']), 0, 12], [acorn(['.t...t.', 'tt...tt']), 5, 15], [acornBody, 0, 0]),
-  assemble(16, 18, [acorn(['.t............t.', 't..............t']), 0, 11], [acorn(['.t..t..', 'tt..tt.']), 5, 15], [acornBody, 0, 1]),
-];
-
 const TOAD = {
   g: 'straw1', G: 'straw2', h: 'straw3', l: 'paper1', L: 'paper2', m: 'red0', y: 'gold2', k: 'ink', w: 'paper3',
   s: 'wood1', c: 'wood2', C: 'wood4', d: 'wood0',
@@ -380,13 +352,16 @@ const ebonyTiger = [
 ];
 
 export const monsters = {
-  ink_drop: inkDrop,
-  acorn_sprite: acornSprite,
   pinecone_toad: pineconeToad,
-  lantern_goblin: lanternGoblin,
   reed_wolf: reedWolf,
-  stone_cairn: stoneCairn,
   frost_fox: frostFox,
-  storm_warrior: stormWarrior,
   ebony_tiger: ebonyTiger,
+};
+
+/** 색을 바꿔 바깥 땅의 몬스터로 쓰는 그림. */
+export const bases = {
+  ink_drop: inkDrop,
+  lantern_goblin: lanternGoblin,
+  stone_cairn: stoneCairn,
+  storm_warrior: stormWarrior,
 };

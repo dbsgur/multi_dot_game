@@ -37,12 +37,12 @@ const ACTORS = [
   ['player/glaive/down/0', 8, 6], ['player/staff/side/1', 13, 7], ['player/orb/down/0', 3, 7],
   ['player/great_shield/down/0', 5, 8], ['player/beads/down/1', 7, 8], ['player/sword_shield/down/0', 10, 8],
   ['player/katana/side/1', 19, 8, 'flip'], ['player/twin_blades/up/0', 7, 12], ['player/staff/up/2', 8, 14],
-  ['player/sword_shield/attack/side', 12, 16], ['monster/ink_drop/0', 11, 16], ['monster/ink_drop/1', 14, 15],
-  ['monster/acorn_sprite/0', 5, 12], ['monster/acorn_sprite/1', 18, 5], ['monster/pinecone_toad/0', 17, 17],
+  ['player/sword_shield/attack/side', 12, 16], ['monster/ink_rabbit/0', 11, 16], ['monster/ink_rabbit/1', 14, 15],
+  ['monster/acorn_squirrel/0', 5, 12], ['monster/acorn_squirrel/1', 18, 5], ['monster/pinecone_toad/0', 17, 17],
   ['player/beads/side/0', 20, 12], ['player/dead', 10, 12], ['player/glaive/attack/side', 21, 5],
-  ['monster/lantern_goblin/0', 30, 4], ['player/bow/attack/side', 34, 4], ['monster/reed_wolf/0', 30, 10],
-  ['monster/reed_wolf/1', 29, 13], ['monster/stone_cairn/0', 32, 16], ['player/katana/attack/up', 30, 11],
-  ['player/staff/attack/side', 32, 12], ['monster/frost_fox/0', 36, 3], ['monster/storm_warrior/0', 38, 6],
+  ['monster/bramble_boar/0', 30, 4], ['player/bow/attack/side', 34, 4], ['monster/reed_wolf/0', 30, 10],
+  ['monster/reed_wolf/1', 29, 13], ['monster/cairn_turtle/0', 32, 16], ['player/katana/attack/up', 30, 11],
+  ['player/staff/attack/side', 32, 12], ['monster/frost_fox/0', 36, 3], ['monster/storm_bear/0', 38, 6],
   ['monster/ebony_tiger/0', 36, 10], ['monster/ebony_tiger/1', 38, 12], ['player/twin_blades/attack/down', 36, 9],
   ['boss/ashen_imugi/0', 37, 17], ['player/great_shield/attack/side', 34, 15, 'flip'], ['player/orb/side/0', 33, 18, 'flip'],
   ['player/beads/attack/side', 34, 17, 'flip'], ['player/bow/down/0', 22, 14],
@@ -108,7 +108,7 @@ export function drawScene(frames) {
   for (const [name, x, y, flip] of ACTORS) {
     const [px, py] = [x * TILE + TILE / 2, (y + 1) * TILE];
     if (!name.startsWith('boss/')) drawAt('ui/shadow', px, py - 2);
-    if (name === 'monster/ink_drop/0') drawAt('ui/target', px, py - 2);
+    if (name === 'monster/ink_rabbit/0') drawAt('ui/target', px, py - 2);
     standing.push([name, px, py, flip]);
   }
   standing.sort((a, b) => a[2] - b[2]);

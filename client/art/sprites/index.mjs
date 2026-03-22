@@ -1,3 +1,4 @@
+import { beasts as novice } from './beasts/novice.mjs';
 import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
 import { deadPlayer } from './heroes/dead.mjs';
@@ -37,7 +38,7 @@ export function collectFrames(items) {
     for (const [facing, { canvas, anchor }] of Object.entries(attack)) add(`player/${weapon}/attack/${facing}`, canvas, anchor);
   }
 
-  for (const [key, list] of Object.entries(monsters)) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
+  for (const [key, list] of Object.entries({ ...monsters, ...novice })) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
   for (const [key, list] of Object.entries(boss)) list.forEach((c, i) => add(`boss/${key}/${i}`, c, FEET));
 
   for (const { key, grade } of items) {

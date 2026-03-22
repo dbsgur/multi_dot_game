@@ -6,7 +6,7 @@ import { join } from './support/player';
 import { walk } from './support/walker';
 
 /** 새 캐릭터가 혼자 잡을 수 있는 몬스터. */
-const PREY = '먹물방울';
+const PREY = '먹물 토끼';
 const EAST_GATE = { x: 155, y: 128 };
 
 for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'staff'].includes(key))) {
