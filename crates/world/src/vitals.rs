@@ -47,14 +47,14 @@ impl Player {
             true => REGEN_IN_TOWN,
             false => REGEN,
         };
-        let portion = |rest: &mut u32, max: u16| {
-            *rest += u32::from(max) * rate;
+        let portion = |rest: &mut u32, max: u32| {
+            *rest += max * rate;
             let whole = *rest / 100;
             *rest %= 100;
-            whole as u16
+            whole
         };
-        self.mp +=
-            portion(&mut self.regen.mp_rest, self.stats.max_mp).min(self.stats.max_mp - self.mp);
+        let mp = portion(&mut self.regen.mp_rest, self.stats.max_mp.into());
+        self.mp += mp.min((self.stats.max_mp - self.mp).into()) as u16;
         if now >= self.regen.hp_from {
             self.hp += portion(&mut self.regen.hp_rest, self.stats.max_hp)
                 .min(self.stats.max_hp - self.hp);
@@ -89,7 +89,7 @@ impl World {
                 }
                 let gained = floor(f64::from(player.stats.max_hp) * effect.value);
                 let room = player.stats.max_hp - player.hp;
-                player.hp += gained.min(room.into()) as u16;
+                player.hp += gained.min(room);
             }
             self.show_recovery(slot, slot, before);
             self.tell_status(Who::Player(slot), dried);
@@ -101,7 +101,7 @@ impl World {
 
     /// `slot`의 체력이 `before`에서 달라진 것을 회복으로 알린다. 남들에게는 `Hit`이 체력을 아는
     /// 유일한 길이라 저절로 회복하거나 최대치가 바뀐 것도 보내지만, 보이는 비율이 그대로면 보내지 않는다.
-    pub(crate) fn show_recovery(&mut self, by: u16, slot: u16, before: (u16, u8)) {
+    pub(crate) fn show_recovery(&mut self, by: u16, slot: u16, before: (u32, u8)) {
         let (src, player) = (self.player(by).id, self.player(slot));
         let (hp, hp_pct) = before;
         if player.hp_pct() == hp_pct {
@@ -135,11 +135,12 @@ impl World {
         }
 
         let least = match by_boss {
-            true => ceil(f64::from(atk) * self.data.boss.min_damage_ratio) as u16,
+            true => ceil(f64::from(atk) * self.data.boss.min_damage_ratio),
             false => 0,
         };
         let player = self.player_mut(slot);
-        let damage = atk.saturating_sub(player.def()).max(least).max(1);
+        let damage = u32::from(atk.saturating_sub(player.def()));
+        let damage = damage.max(least).max(1);
         let damage = player.statuses.soften(damage);
         let returned = player.statuses.returned(damage);
         let (blocked, shield_broke) = player.statuses.absorb(damage);

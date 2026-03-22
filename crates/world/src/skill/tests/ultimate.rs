@@ -65,7 +65,7 @@ fn focus_past_the_third_keeps_making_every_skill_stronger() {
         let msgs = sim.cast(id, DRAW, fox);
         let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
         let blow = boosted(sim.player(id).stats.atk, skill_of(DRAW).power * scale);
-        assert_eq!(hits(&msgs)[0].2, blow as u16 - def, "전념 {focus}");
+        assert_eq!(hits(&msgs)[0].2, blow - u32::from(def), "전념 {focus}");
     }
 }
 

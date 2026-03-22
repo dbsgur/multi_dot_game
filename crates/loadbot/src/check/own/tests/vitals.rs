@@ -4,7 +4,7 @@ use super::*;
 
 const WRONG: [Violation; 1] = [Violation::UnexplainedVitals];
 
-fn hurt(amount: u16) -> ServerMsg {
+fn hurt(amount: u32) -> ServerMsg {
     hit(8, ME, amount, NORMAL, 50)
 }
 

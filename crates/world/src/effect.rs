@@ -44,7 +44,7 @@ impl World {
         let now = self.tick;
         let by = self.player(cast.by).id;
         let player = self.player_mut(slot);
-        let share_of = |max: u16| floor(f64::from(max) * cast.value);
+        let share_of = |max: u32| floor(f64::from(max) * cast.value);
         let worked = match cast.kind {
             Heal => {
                 let amount = share_of(player.stats.max_hp);
@@ -52,7 +52,7 @@ impl World {
             }
             Mana => {
                 let room = player.stats.max_mp - player.mp;
-                let gained = share_of(player.stats.max_mp).min(room.into()) as u16;
+                let gained = share_of(player.stats.max_mp.into()).min(room.into()) as u16;
                 player.mp += gained;
                 gained > 0
             }
@@ -73,10 +73,10 @@ impl World {
     }
 
     /// `by`가 `slot`의 체력을 채우고 알린다. 실제로 채운 양을 돌려준다.
-    pub(crate) fn heal(&mut self, by: u16, slot: u16, amount: u32) -> u16 {
+    pub(crate) fn heal(&mut self, by: u16, slot: u16, amount: u32) -> u32 {
         let src = self.player(by).id;
         let player = self.player_mut(slot);
-        let gained = amount.min((player.stats.max_hp - player.hp).into()) as u16;
+        let gained = amount.min(player.stats.max_hp - player.hp);
         if gained == 0 {
             return 0;
         }

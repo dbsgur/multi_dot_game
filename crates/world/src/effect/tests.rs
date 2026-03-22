@@ -42,7 +42,7 @@ fn duel(kind: u8, weapon: u8, focus: u8) -> (Sim, u16, u16) {
 }
 
 /// 몬스터 0이 다음 틱에 때리게 하고 맞은 (양, 종류)를 돌려준다.
-fn struck(sim: &mut Sim, id: u16) -> (u16, u8) {
+fn struck(sim: &mut Sim, id: u16) -> (u32, u8) {
     let monster = &mut sim.world.monsters.all[0];
     monster.mood = Mood::Chase;
     monster.attack_at = 0;
@@ -117,11 +117,11 @@ fn a_weakened_monster_hits_softer_and_is_hit_harder() {
     let (mut sim, id, target) = duel(FOX, ORB, 0);
     let slot = sim.world.slot(id).unwrap();
     let scale = sim.world.effect_scale(slot);
-    let def = sim.player(id).def();
+    let def = u32::from(sim.player(id).def());
     let full = struck(&mut sim, id);
     assert_eq!(full, (79 - def, hit_kind::NORMAL));
     sim.cast(id, WEAKEN, target);
-    let atk = (79.0 * (1.0 - 0.2 * scale)).floor() as u16;
+    let atk = (79.0 * (1.0 - 0.2 * scale)).floor() as u32;
     assert_eq!(struck(&mut sim, id), (atk - def, hit_kind::NORMAL));
 
     sim.cast(id, RIFT, target);
@@ -129,7 +129,7 @@ fn a_weakened_monster_hits_softer_and_is_hit_harder() {
     sim.advance_by(7);
     sim.attack(id, target);
     let blow = hits(&sim.tick(id))[0];
-    assert_eq!(blow.2, sim.player(id).atk() - foe_def);
+    assert_eq!(blow.2, u32::from(sim.player(id).atk() - foe_def));
 }
 
 #[test]
@@ -240,7 +240,7 @@ fn no_effect_grows_past_its_cap() {
     let now = sim.world.tick;
     let strongest = Lasting::new(Reduce, Reduce.capped(2.0), 0, id, now, 50);
     sim.world.player_mut(slot).statuses.put(strongest, id, now);
-    let damage = 79 - sim.player(id).def();
+    let damage = u32::from(79 - sim.player(id).def());
     assert_eq!(struck(&mut sim, id).0, damage.div_ceil(4));
 }
 

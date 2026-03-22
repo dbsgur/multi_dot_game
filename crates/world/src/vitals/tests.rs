@@ -12,7 +12,7 @@ const TIGER: u8 = 9;
 const DRAW: u8 = 9;
 
 /// 다음 틱에 몬스터 0에게 맞는다. 체력은 `hp`만 남아 있다.
-fn about_to_be_hit(sim: &mut Sim, id: u16, hp: u16) {
+fn about_to_be_hit(sim: &mut Sim, id: u16, hp: u32) {
     sim.player(id).hp = hp;
     let monster = &mut sim.world.monsters.all[0];
     monster.statuses.clear();
@@ -34,7 +34,7 @@ fn a_monster_takes_attack_minus_defence() {
     let (hp, def) = (sim.player(id).hp, sim.player(id).stats.def);
     about_to_be_hit(&mut sim, id, hp);
     let msgs = sim.tick(id);
-    let damage = sim.world.data.monsters[8].atk - def;
+    let damage = u32::from(sim.world.data.monsters[8].atk - def);
     let src = sim.monster(0).id;
     assert_eq!(sim.player(id).hp, hp - damage);
     let pct = sim.player(id).hp_pct();
@@ -46,7 +46,7 @@ fn a_monster_takes_attack_minus_defence() {
 }
 
 /// `ticks` 동안 회복한 (체력, 마력).
-fn recovered(sim: &mut Sim, id: u16, ticks: u32) -> (u16, u16) {
+fn recovered(sim: &mut Sim, id: u16, ticks: u32) -> (u32, u16) {
     let before = (sim.player(id).hp, sim.player(id).mp);
     sim.advance_by(ticks);
     (sim.player(id).hp - before.0, sim.player(id).mp - before.1)
@@ -62,7 +62,10 @@ fn rest_restores_two_percent_a_second_and_ten_in_town() {
         let (max_hp, max_mp) = (sim.player(id).stats.max_hp, sim.player(id).stats.max_mp);
         assert_eq!(
             recovered(&mut sim, id, 50),
-            (max_hp * percent * 5 / 100, max_mp * percent * 5 / 100)
+            (
+                max_hp * percent * 5 / 100,
+                max_mp * percent as u16 * 5 / 100
+            )
         );
         sim.advance_by(600);
         assert_eq!((sim.player(id).hp, sim.player(id).mp), (max_hp, max_mp));

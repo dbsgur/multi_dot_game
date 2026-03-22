@@ -3,7 +3,7 @@
 use super::*;
 
 /// 지금 든 무기로 몬스터를 때려 `amount`를 깎았다.
-fn strike(amount: u16) -> ServerMsg {
+fn strike(amount: u32) -> ServerMsg {
     hit(ME, FOE, amount, NORMAL, 80)
 }
 
@@ -153,7 +153,7 @@ fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
     let mut me = Me::at(FIELD, Truth::new(6));
     me.next(1, &[monster_at(FOE, (91, 128), 100)]);
     let hold = |item| ServerMsg::Weapon { id: ME, item };
-    let blow = strike(me.truth.ability().atk - 2);
+    let blow = strike(u32::from(me.truth.ability().atk) - 2);
     me.next(1, &[hold(99), blow.clone()]);
     assert_eq!(me.kinds(), [Violation::WrongGear]);
     // 다시 아는 무기로 때린 것은 전념으로 센다.

@@ -73,7 +73,7 @@ fn fight(seed: u64) -> (usize, usize) {
             let mut save = offline.swap_remove(rng.below(offline.len()));
             let near = |at: i16, rng: &mut Rng| at - 20 + rng.below(41) as i16;
             save.pos = Some(Pos::new(near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng)));
-            save.hp = u16::MAX;
+            save.hp = u32::MAX;
             online.push(sim.join(save));
         }
         if rng.below(30) == 0 && !online.is_empty() {

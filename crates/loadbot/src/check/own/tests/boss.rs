@@ -59,7 +59,7 @@ fn facing(level: u8, away: Coord, visible: bool) -> Me {
 
 #[test]
 fn armor_never_stops_a_quarter_of_the_boss() {
-    let struck = |def: u16, amount: u16, weak: bool| {
+    let struck = |def: u16, amount: u32, weak: bool| {
         let mut me = facing(30, 2, true);
         me.own.stats.as_mut().unwrap().def = def;
         if weak {

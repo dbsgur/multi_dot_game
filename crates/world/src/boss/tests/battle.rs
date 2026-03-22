@@ -17,7 +17,7 @@ fn slams(msgs: &[ServerMsg]) -> Vec<(i16, i16, u8, u16)> {
 }
 
 /// `id`가 맞은 피해들. 저절로 회복한 것은 뺀다.
-fn blows(msgs: &[ServerMsg], id: u16) -> Vec<u16> {
+fn blows(msgs: &[ServerMsg], id: u16) -> Vec<u32> {
     let all = hits(msgs).into_iter();
     all.filter(|hit| hit.1 == id && hit.3 == hit_kind::NORMAL)
         .map(|hit| hit.2)
@@ -49,7 +49,7 @@ fn is_hit_the_same_way_as_any_monster() {
     let struck = hits(&sim.tick(id));
     assert_eq!(
         (struck[0].0, struck[0].1, struck[0].2),
-        (id, target, atk - def)
+        (id, target, u32::from(atk - def))
     );
     sim.advance_by(10);
     sim.skill(id, FIREBALL, target);
@@ -73,7 +73,7 @@ fn waits_two_seconds_then_strikes_whoever_stands_within_eight_tiles() {
     for tick in 1..60 {
         let msgs = sim.tick(near);
         struck.extend(blows(&msgs, near).iter().map(|&amount| {
-            assert_eq!(amount, atk - def);
+            assert_eq!(amount, u32::from(atk - def));
             tick
         }));
     }
@@ -136,7 +136,7 @@ fn slams_every_eight_seconds_and_warns_a_second_and_a_half_before() {
     let id = sturdy(&mut sim, "가", 226, 236);
     let since = sim.world.boss.since.unwrap();
     let (mut warned, mut struck) = (Vec::new(), Vec::new());
-    let damage = 170 - sim.player(id).stats.def;
+    let damage = u32::from(170 - sim.player(id).stats.def);
     for _ in 0..4 * SLAM_EVERY {
         let msgs = sim.tick(id);
         let elapsed = sim.world.tick - since;
@@ -194,7 +194,7 @@ fn standing_far_away_and_shooting_is_not_safe() {
     let warned = sim.clients[&archer].pos.unwrap();
     assert_eq!(slams(sim.last(archer)), [(warned.x, warned.y, 2, 1500)]);
     sim.advance_by(WARNING);
-    let damage = 170 - sim.player(archer).stats.def;
+    let damage = u32::from(170 - sim.player(archer).stats.def);
     let struck = hits(sim.last(archer));
     assert_eq!(struck.len(), 1);
     assert_eq!((struck[0].1, struck[0].2), (archer, damage));

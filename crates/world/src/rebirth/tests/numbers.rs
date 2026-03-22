@@ -70,7 +70,7 @@ fn the_boon_follows_the_weapon_in_hand() {
 }
 
 #[test]
-fn blows_never_wrap_around() {
+fn blows_grow_past_sixteen_bits() {
     let mut sim = Sim::with_monsters(&[(FOX, 91, 90)]);
     sim.hold_monsters();
     let id = sim.join(CharacterSave {
@@ -88,10 +88,13 @@ fn blows_never_wrap_around() {
     sim.attack(id, fox);
     let blow = hits(&sim.tick(id))[0].2;
     let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
-    assert_eq!(blow, u16::MAX - def);
+    assert_eq!(blow, u32::from(u16::MAX - def));
     sim.advance_by(10);
+    let before = sim.monster(0).hp;
     sim.skill(id, DRAW, fox);
-    assert_eq!(hits(&sim.tick(id))[0].2, u16::MAX);
+    let blow = hits(&sim.tick(id))[0].2;
+    assert!(blow > u16::MAX.into());
+    assert_eq!(sim.monster(0).hp, before - blow);
 }
 
 #[test]

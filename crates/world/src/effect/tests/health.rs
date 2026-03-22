@@ -15,7 +15,7 @@ const CHANT: u8 = 67;
 #[test]
 fn harm_over_time_ignores_defence_and_uses_the_attack_at_casting() {
     let (mut sim, id, target) = duel(FOX, BOW, 1);
-    let each = (f64::from(sim.player(id).atk()) * 0.35 * 1.15).floor() as u16;
+    let each = (f64::from(sim.player(id).atk()) * 0.35 * 1.15).floor() as u32;
     sim.cast(id, POISON, target);
     assert_eq!(told(&sim, id), [(target, status::POISON, 40, 6000, id)]);
     // 그 뒤에 약해져도 이미 건 독은 그대로다.
@@ -76,10 +76,10 @@ fn damage_is_reduced_then_shielded_then_taken() {
     let bare = 79 - sim.player(id).def();
     sim.cast(id, READ, 0);
     // 간파 50% × 1.15.
-    let softened = (f64::from(bare) * (1.0 - 0.575)).ceil() as u16;
+    let softened = (f64::from(bare) * (1.0 - 0.575)).ceil() as u32;
     assert_eq!(struck(&mut sim, id), (softened, hit_kind::NORMAL));
 
-    shield(&mut sim, id, softened.into());
+    shield(&mut sim, id, softened);
     let hp = sim.player(id).hp;
     assert_eq!(struck(&mut sim, id), (softened, hit_kind::BLOCKED));
     assert_eq!(sim.player(id).hp, hp, "모두 막으면 다치지 않는다");
@@ -101,8 +101,8 @@ fn a_shield_is_a_share_of_the_receivers_own_hp() {
     sim.cast(id, BARRIER, 0);
     for who in [id, tank] {
         let player = sim.player(who);
-        let expected = (f64::from(player.stats.max_hp) * ratio).floor() as u16;
-        assert_eq!(player.statuses.absorb(u16::MAX), (expected, true));
+        let expected = (f64::from(player.stats.max_hp) * ratio).floor() as u32;
+        assert_eq!(player.statuses.absorb(u32::MAX), (expected, true));
     }
 }
 
@@ -110,8 +110,8 @@ fn a_shield_is_a_share_of_the_receivers_own_hp() {
 fn blows_are_returned_past_the_monsters_defence() {
     let (mut sim, id, target) = duel(FOX, GREAT_SHIELD, 2);
     sim.cast(id, COUNTER, 0);
-    let damage = 79 - sim.player(id).def();
-    let returned = (f64::from(damage) * 0.4 * 1.3).floor() as u16;
+    let damage = u32::from(79 - sim.player(id).def());
+    let returned = (f64::from(damage) * 0.4 * 1.3).floor() as u32;
     let hp = sim.monster(0).hp;
     assert_eq!(struck(&mut sim, id).0, damage);
     let back = hits(sim.last(id))[1];
@@ -119,10 +119,10 @@ fn blows_are_returned_past_the_monsters_defence() {
         (back.0, back.1, back.2, back.3),
         (id, target, returned, hit_kind::SKILL)
     );
-    assert_eq!(sim.monster(0).hp, hp - u32::from(returned));
+    assert_eq!(sim.monster(0).hp, hp - returned);
     assert_eq!(
         sim.monster(0).damage,
-        [(id, u32::from(returned))],
+        [(id, returned)],
         "돌려준 피해도 내가 준 것이다"
     );
     // 보호막이 모두 막아도 그대로 돌려준다.
@@ -144,7 +144,7 @@ fn recovery_is_a_share_of_the_receivers_maximum() {
     let scale = sim.world.effect_scale(slot);
     sim.advance_by(2);
     let max = sim.player(friend).stats.max_hp;
-    let part = |ratio: f64| (f64::from(max) * ratio * scale).floor() as u16;
+    let part = |ratio: f64| (f64::from(max) * ratio * scale).floor() as u32;
     sim.player(friend).hp = 10;
     sim.cast(id, TOUCH, friend);
     assert_eq!(sim.player(friend).hp, 10 + part(0.25));
@@ -202,7 +202,7 @@ fn lifesteal_counts_only_hp_that_was_really_there() {
     let hp = sim.monster(0).hp;
     sim.cast(id, DRAIN, target);
     let dealt = hp - sim.monster(0).hp;
-    assert_eq!(u32::from(sim.player(id).hp), 100 + dealt / 2);
+    assert_eq!(sim.player(id).hp, 100 + dealt / 2);
     let heal = *hits(sim.last(id)).last().unwrap();
     assert_eq!((heal.0, heal.1, heal.3), (id, id, hit_kind::HEAL));
 
@@ -219,7 +219,7 @@ fn lifesteal_counts_only_hp_that_was_really_there() {
     sim.player(id).hp = 1;
     sim.cast(id, FINALE, 0);
     let dealt: u32 = sim.world.monsters.all.iter().map(|m| m.max_hp - m.hp).sum();
-    let expected = (f64::from(dealt) * 0.2 * 1.45 + 1e-6) as u16;
+    let expected = (f64::from(dealt) * 0.2 * 1.45 + 1e-6) as u32;
     assert_eq!(sim.player(id).hp, 1 + expected);
     assert!(sim.player(id).hp < sim.player(id).stats.max_hp);
 }

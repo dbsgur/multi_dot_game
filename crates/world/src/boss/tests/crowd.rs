@@ -8,7 +8,7 @@ const WEST: (i16, i16) = (200, 236);
 const EAST: (i16, i16) = (240, 236);
 
 /// 체력만 다시 알리는 `Hit`.
-fn summary(sim: &Sim) -> (u16, u16, u16, u8, u8) {
+fn summary(sim: &Sim) -> (u16, u16, u32, u8, u8) {
     let boss = boss(sim);
     (boss.id, boss.id, 0, hit_kind::HEAL, boss.hp_pct())
 }

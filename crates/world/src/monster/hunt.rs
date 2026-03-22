@@ -192,7 +192,7 @@ impl World {
             let msg = ServerMsg::Hit {
                 src: monster.id,
                 dst: monster.id,
-                amount: healed.min(u16::MAX.into()) as u16,
+                amount: healed,
                 kind: hit_kind::HEAL,
                 hp_pct: 100,
             };

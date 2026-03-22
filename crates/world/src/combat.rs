@@ -268,7 +268,6 @@ impl World {
             return 0;
         }
         let before = monster.hp_pct();
-        let amount = amount.min(u16::MAX.into());
         // 보상은 실제로 깎은 체력으로 나눈다.
         let dealt = amount.min(monster.hp);
         monster.hp -= dealt;
@@ -277,7 +276,7 @@ impl World {
         let msg = ServerMsg::Hit {
             src,
             dst: monster.id,
-            amount: amount as u16,
+            amount,
             kind,
             hp_pct,
         };

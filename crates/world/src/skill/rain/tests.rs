@@ -60,7 +60,7 @@ fn falling(statuses: &Statuses) -> bool {
 }
 
 /// `id`가 때린 (맞은 번호, 양). 모두 스킬로 때린 것이어야 한다.
-fn drops(msgs: &[ServerMsg], id: u16) -> Vec<(u16, u16)> {
+fn drops(msgs: &[ServerMsg], id: u16) -> Vec<(u16, u32)> {
     let own = hits(msgs).into_iter().filter(|hit| hit.0 == id);
     own.map(|(_, dst, amount, kind, _)| {
         assert_eq!(kind, hit_kind::SKILL);
@@ -74,8 +74,8 @@ fn it_falls_ten_times_a_second_apart_wherever_i_go_with_the_strength_it_began_wi
     // 왼쪽 여우는 처음에만, 오른쪽 여우는 다섯 칸 걸은 뒤에만 화면에 들어온다.
     let (mut sim, id) = sky(60, 60, &[(30, 60), (62, 60), (95, 60)]);
     let [west, near, east] = [0, 1, 2].map(|slot| sim.monster(slot).id);
-    let def = GameData::load().monsters[usize::from(FOX) - 1].def;
-    let blow = boosted(sim.player(id).stats.atk, 2.0 * 1.9) as u16 - def;
+    let def = u32::from(GameData::load().monsters[usize::from(FOX) - 1].def);
+    let blow = boosted(sim.player(id).stats.atk, 2.0 * 1.9) - def;
 
     let mut fell = Vec::new();
     for tick in 0..=130 {
@@ -109,15 +109,15 @@ fn it_falls_ten_times_a_second_apart_wherever_i_go_with_the_strength_it_began_wi
 #[test]
 fn a_weakness_is_gone_before_the_drop_of_the_tick_it_ends() {
     let (mut sim, id) = sky(60, 60, &[(62, 60)]);
-    let def = GameData::load().monsters[usize::from(FOX) - 1].def;
-    let blow = boosted(sim.player(id).stats.atk, 2.0 * 1.9) as u16;
+    let def = u32::from(GameData::load().monsters[usize::from(FOX) - 1].def);
+    let blow = boosted(sim.player(id).stats.atk, 2.0 * 1.9);
     call(&mut sim, id);
     let now = sim.world.tick;
     let fox = &mut sim.world.monsters.all[0];
     let weakness = Lasting::new(DefDown, 0.5, 0, id, now, 20);
     assert!(fox.statuses.put(weakness, fox.id, now).is_some());
 
-    let fell: Vec<u16> = (1..=20)
+    let fell: Vec<u32> = (1..=20)
         .flat_map(|_| drops(&sim.tick(id), id))
         .map(|(_, amount)| amount)
         .collect();

@@ -276,7 +276,7 @@ fn gear_and_gold_change_only_as_announced() {
             let mut save = sim.world.save(ids[who]).unwrap();
             assert_eq!(sim.leave(ids[who]), save);
             // 다쳐서 들어오면 물약도 마시고 죽기도 한다.
-            (save.hp, save.mp) = (1 + rng.below(5) as u16, 0);
+            (save.hp, save.mp) = (1 + rng.below(5) as u32, 0);
             save.pos = Some(random_place(&mut rng));
             if rng.below(4) == 0 {
                 // 환생할 수 있게 한다.

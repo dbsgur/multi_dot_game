@@ -66,7 +66,7 @@ impl Own<'_> {
         if kind == hit_kind::NORMAL {
             let expected = self.expected_wound(tick, src, view, notes);
             out.check(
-                expected.is_none_or(|wounds| wounds.contains(&u32::from(amount))),
+                expected.is_none_or(|wounds| wounds.contains(&amount)),
                 Violation::WrongDamage,
                 || {
                     let def = self.stats.map(|stats| stats.def);
@@ -181,11 +181,9 @@ impl Own<'_> {
         {
             let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
             let wounds = damage(*atks.start(), *defs.end())..=damage(*atks.end(), *defs.start());
-            out.check(
-                wounds.contains(&u32::from(amount)),
-                Violation::WrongDamage,
-                || format!("tick {tick}, 내 공격력 {atks:?}, 방어력 {defs:?}, {msg:?}"),
-            );
+            out.check(wounds.contains(&amount), Violation::WrongDamage, || {
+                format!("tick {tick}, 내 공격력 {atks:?}, 방어력 {defs:?}, {msg:?}")
+            });
         }
     }
 
@@ -259,7 +257,7 @@ impl Own<'_> {
             .filter_map(|s| self.power_of(tick, s, notes))
             .collect();
         powers.extend(self.rain.clone().filter(|_| sources.rain));
-        let fits = |power| wounds(power, &defs).contains(&u32::from(amount));
+        let fits = |power| wounds(power, &defs).contains(&amount);
         out.check(
             powers.is_empty() || powers.iter().any(fits),
             Violation::WrongDamage,

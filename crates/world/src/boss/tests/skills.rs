@@ -53,7 +53,7 @@ fn master(sim: &mut Sim, name: &str, weapon: u8, away: i16) -> u16 {
 }
 
 /// 보스가 `id`를 `atk`으로 때린 (양, 종류).
-fn struck(sim: &mut Sim, id: u16, atk: u16) -> (u16, u8) {
+fn struck(sim: &mut Sim, id: u16, atk: u16) -> (u32, u8) {
     let (by, slot) = (sim.world.boss.slot, slot_of(sim, id));
     sim.world.hurt_player(by, slot, atk);
     let msgs = sim.tick(id);
@@ -196,7 +196,7 @@ fn a_shield_bearer_can_hold_it_without_a_break() {
             continue;
         }
         for (count, id) in blows.iter_mut().zip([tank, dealer]) {
-            let hurt = |hit: &&(u16, u16, u16, u8, u8)| hit.0 == imugi && hit.1 == id;
+            let hurt = |hit: &&(u16, u16, u32, u8, u8)| hit.0 == imugi && hit.1 == id;
             *count += hits(sim.last(id)).iter().filter(hurt).count();
         }
     }
@@ -211,7 +211,7 @@ fn its_blows_and_slams_are_weakened_reduced_and_shielded() {
     for (atk, blow) in [(ATK, "기본 공격"), (SLAM, "내려치기")] {
         assert_eq!(
             struck(&mut sim, id, atk),
-            (atk - def, hit_kind::NORMAL),
+            (u32::from(atk - def), hit_kind::NORMAL),
             "{blow}"
         );
     }
@@ -219,7 +219,8 @@ fn its_blows_and_slams_are_weakened_reduced_and_shielded() {
     let (slot, imugi) = (slot_of(&sim, id), boss(&sim).id);
     let ratio = 0.2 * sim.world.effect_scale(slot);
     sim.cast(id, WEAKEN, imugi);
-    let weak = |atk: u16| (f64::from(atk) * (1.0 - ratio)).floor() as u16;
+    let weak = |atk: u16| (f64::from(atk) * (1.0 - ratio)).floor() as u32;
+    let def = u32::from(def);
     sim.player(id).fill();
     assert_eq!(
         struck(&mut sim, id, SLAM),
@@ -228,7 +229,7 @@ fn its_blows_and_slams_are_weakened_reduced_and_shielded() {
 
     sim.player(id).fill();
     sim.cast(id, BARRIER, 0);
-    let shield = (f64::from(sim.player(id).stats.max_hp) * ratio).floor() as u16;
+    let shield = (f64::from(sim.player(id).stats.max_hp) * ratio).floor() as u32;
     assert_eq!(
         struck(&mut sim, id, SLAM),
         (weak(SLAM) - def - shield, hit_kind::NORMAL),
@@ -281,7 +282,7 @@ fn a_weakened_defence_lets_more_through() {
     let blow = hits(&sim.tick(dealer))
         .into_iter()
         .find(|hit| hit.0 == dealer);
-    assert_eq!(blow.unwrap().2, atk - def);
+    assert_eq!(blow.unwrap().2, u32::from(atk - def));
 }
 
 #[test]
@@ -290,7 +291,7 @@ fn returned_blows_hurt_it_and_may_even_finish_it() {
     let id = master(&mut sim, "가", GREAT_SHIELD, 1);
     sim.cast(id, WALL, 0);
     sim.cast(id, COUNTER, 0);
-    let damage = ATK - sim.player(id).def();
+    let damage = u32::from(ATK - sim.player(id).def());
     assert_eq!(struck(&mut sim, id, ATK).0, damage);
     let returned = (f64::from(damage) * 0.4 * 1.45).floor() as u32;
     // 맞은 것이 참여라 체력이 먼저 늘고, 그 뒤에 깎인다.

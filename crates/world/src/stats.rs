@@ -12,7 +12,7 @@ use crate::world::World;
 /// 레벨, 손에 든 무기, 낀 장비로 정해지는 능력치.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stats {
-    pub max_hp: u16,
+    pub max_hp: u32,
     pub max_mp: u16,
     pub atk: u16,
     pub def: u16,
@@ -25,13 +25,13 @@ impl Stats {
         let data = GameData::load();
         let (base, weapon) = (&data.weapons.base, bag.weapon());
         let at = |[start, per_level]: [f64; 2], scale: f64| {
-            floor((start + per_level * f64::from(level)) * scale) as u16
+            floor((start + per_level * f64::from(level)) * scale)
         };
         let bare = Self {
             max_hp: at(base.hp, weapon.hp),
-            max_mp: at(base.mp, weapon.mp),
-            atk: at(base.atk, weapon.atk),
-            def: at(base.def, weapon.def),
+            max_mp: at(base.mp, weapon.mp) as u16,
+            atk: at(base.atk, weapon.atk) as u16,
+            def: at(base.def, weapon.def) as u16,
         };
         let sum = bag.worn().fold(bare, |sum, stack| {
             let gear = data.item(stack.item).expect("the bag holds known items");
@@ -63,7 +63,7 @@ impl Item {
         };
         let least = |main: bool| if main { main_min } else { 0 };
         Stats {
-            max_hp: raise(self.hp, 0),
+            max_hp: raise(self.hp, 0).into(),
             max_mp: raise(self.mp, 0),
             atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))),
             def: raise(self.def, least(self.kind == ItemKind::Armor)),
@@ -72,8 +72,8 @@ impl Item {
 }
 
 /// 최대치가 바뀌어도 비율을 지킨다(내림).
-fn keep_ratio(now: u16, old_max: u16, new_max: u16) -> u16 {
-    (u32::from(now) * u32::from(new_max) / u32::from(old_max).max(1)) as u16
+fn keep_ratio(now: u32, old_max: u32, new_max: u32) -> u32 {
+    (u64::from(now) * u64::from(new_max) / u64::from(old_max).max(1)) as u32
 }
 
 impl Player {
@@ -81,7 +81,7 @@ impl Player {
     fn refresh_stats(&mut self) {
         let new = Stats::of(self.level, &self.bag, &self.boons);
         let old = std::mem::replace(&mut self.stats, new);
-        self.mp = keep_ratio(self.mp, old.max_mp, self.stats.max_mp);
+        self.mp = keep_ratio(self.mp.into(), old.max_mp.into(), self.stats.max_mp.into()) as u16;
         if !self.is_dead() {
             self.hp = keep_ratio(self.hp, old.max_hp, self.stats.max_hp).max(1);
         }
@@ -130,8 +130,14 @@ mod tests {
         Stats::of(level, bag, &Boons::default())
     }
 
-    fn numbers(stats: Stats) -> [u16; 4] {
-        [stats.max_hp, stats.max_mp, stats.atk, stats.def]
+    fn numbers(stats: Stats) -> [u32; 4] {
+        let Stats {
+            max_hp,
+            max_mp,
+            atk,
+            def,
+        } = stats;
+        [max_hp, max_mp.into(), atk.into(), def.into()]
     }
 
     #[test]
@@ -167,7 +173,7 @@ mod tests {
         let data = GameData::load();
         for item in data.items() {
             let mut last = numbers(item.stats(0));
-            assert_eq!(last, [item.hp, item.mp, item.atk, item.def]);
+            assert_eq!(last, [item.hp, item.mp, item.atk, item.def].map(u32::from));
             for plus in 1..=data.shop.enhance.max {
                 let next = numbers(item.stats(plus));
                 assert!(next.iter().zip(last).all(|(now, before)| *now >= before));

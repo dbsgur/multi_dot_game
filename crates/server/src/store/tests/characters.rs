@@ -10,6 +10,7 @@ on_both_stores!(
 
 async fn everything_the_game_changes_comes_back(f: Fixture) {
     let new = CharacterSave {
+        hp: 140_000,
         boons: Boons {
             slots: 1,
             powers: [0, 0, 0, 0, 0, 0, 0, 0, u16::MAX],

@@ -14,8 +14,8 @@ const DEATH_LOSS: f64 = 0.05;
 pub struct OwnStats {
     pub level: u8,
     pub exp: u32,
-    pub hp: u16,
-    pub max_hp: u16,
+    pub hp: u32,
+    pub max_hp: u32,
     pub mp: u16,
     pub max_mp: u16,
     pub atk: u16,
@@ -65,7 +65,7 @@ impl OwnStats {
     }
 
     pub fn mp_pct(&self) -> u8 {
-        percent(self.mp, self.max_mp)
+        percent(self.mp.into(), self.max_mp.into())
     }
 
     /// 레벨과 경험치가 있을 수 있는 값인지.
@@ -77,15 +77,15 @@ impl OwnStats {
 }
 
 /// 보이는 비율. 살아 있으면 1 이상이다.
-pub fn percent(now: u16, max: u16) -> u8 {
-    let percent = u32::from(now) * 100 / u32::from(max.max(1));
+pub fn percent(now: u32, max: u32) -> u8 {
+    let percent = now * 100 / max.max(1);
     percent.clamp(u32::from(now > 0), 100) as u8
 }
 
 /// 내 체력을 바꾼 `Hit`.
 #[derive(Debug, Clone, Copy)]
 pub struct Blow {
-    pub amount: u16,
+    pub amount: u32,
     pub heals: bool,
     /// 내가 나를 회복시켰거나 깎았는지. 저절로 찬 것도 이렇게 온다.
     pub own: bool,
@@ -106,7 +106,7 @@ pub struct Causes {
     /// 마신 체력 물약과 마력 물약.
     pub drank: [bool; 2],
     /// 낀 장비가 바뀐 뒤의 최대 체력과 마력.
-    pub geared: Option<(u16, u16)>,
+    pub geared: Option<(u32, u16)>,
     /// 누군가 마력을 채워 주는 스킬을 썼거나 썼을 수 있다.
     pub mana: bool,
     /// 체력이 저절로 찰 수 있었는지.
@@ -208,23 +208,23 @@ impl Causes {
 
     /// 레벨이 올라 채워진 것이 아닐 때의 마력.
     fn explain_kept_mp(&self, before: &OwnStats, now: &OwnStats, rules: &Rules) -> bool {
-        let max = self.geared.map_or(before.max_mp, |(_, mp)| mp);
+        let max = self.geared.map_or(before.max_mp, |(_, mp)| mp).into();
         let start = match self.geared {
-            Some(_) => rescaled(before.mp, before.max_mp, max),
-            None => before.mp,
+            Some(_) => rescaled(before.mp.into(), before.max_mp.into(), max),
+            None => before.mp.into(),
         };
         let (low, high) = self.drink(1, start, max, rules);
         let high = add(high, self.natural(max), max);
-        let low = low.saturating_sub(self.spent);
+        let low = low.saturating_sub(self.spent.into());
         let high = match self.mana {
-            true => Some(now.max_mp),
-            false => high.checked_sub(self.spent),
+            true => Some(now.max_mp.into()),
+            false => high.checked_sub(self.spent.into()),
         };
-        high.is_some_and(|high| (low..=high).contains(&now.mp))
+        high.is_some_and(|high| (low..=high).contains(&now.mp.into()))
     }
 
     /// 물약(0은 체력, 1은 마력)을 마신 뒤의 범위.
-    fn drink(&self, kind: usize, start: u16, max: u16, rules: &Rules) -> (u16, u16) {
+    fn drink(&self, kind: usize, start: u32, max: u32, rules: &Rules) -> (u32, u32) {
         if !self.drank[kind] {
             return (start, start);
         }
@@ -237,7 +237,7 @@ impl Causes {
     }
 
     /// 1초에 한 번 저절로 차는 양. 지난번에 남은 소수점까지 더해질 수 있다.
-    fn natural(&self, max: u16) -> u16 {
+    fn natural(&self, max: u32) -> u32 {
         let rate = if self.in_town { REGEN_IN_TOWN } else { REGEN };
         share(max, rate) + 1
     }
@@ -267,19 +267,19 @@ impl Causes {
 }
 
 /// 체력을 `ratio`만큼만 남길 때 남는 체력. 이것으로 쓰러지지는 않는다.
-pub fn left_over(max: u16, ratio: f64) -> u16 {
+pub fn left_over(max: u32, ratio: f64) -> u32 {
     share(max, ratio).max(1)
 }
 
 /// 최대치가 바뀌어도 비율을 지킨다(내림).
-fn rescaled(now: u16, old_max: u16, new_max: u16) -> u16 {
-    (u32::from(now) * u32::from(new_max) / u32::from(old_max).max(1)) as u16
+fn rescaled(now: u32, old_max: u32, new_max: u32) -> u32 {
+    (u64::from(now) * u64::from(new_max) / u64::from(old_max).max(1)) as u32
 }
 
-fn share(max: u16, ratio: f64) -> u16 {
-    floor(f64::from(max) * ratio) as u16
+fn share(max: u32, ratio: f64) -> u32 {
+    floor(f64::from(max) * ratio)
 }
 
-fn add(now: u16, more: u16, max: u16) -> u16 {
+fn add(now: u32, more: u32, max: u32) -> u32 {
     now.saturating_add(more).min(max)
 }

@@ -24,7 +24,7 @@ const FOE: u16 = 9;
 struct Truth {
     level: u8,
     exp: u32,
-    hp: u16,
+    hp: u32,
     mp: u16,
     gold: u32,
     potions: [u8; 2],

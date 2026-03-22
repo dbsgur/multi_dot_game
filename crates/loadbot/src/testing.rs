@@ -83,14 +83,14 @@ impl Fake {
 
     pub fn stats(&self) -> ServerMsg {
         let ability = RULES.ability(self.level, &self.items, &self.boons).unwrap();
-        let share = |max: u16, ratio: f64| (f64::from(max) * ratio) as u16;
+        let share = |max: u32, ratio: f64| (f64::from(max) * ratio) as u32;
         ServerMsg::Stats {
             level: self.level,
             exp: 0,
             exp_need: exp_need(self.level),
             hp: share(ability.max_hp, self.health),
             max_hp: ability.max_hp,
-            mp: share(ability.max_mp, self.mana),
+            mp: share(ability.max_mp.into(), self.mana) as u16,
             max_mp: ability.max_mp,
             atk: ability.atk,
             def: ability.def,

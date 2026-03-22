@@ -221,7 +221,7 @@ fn gives_up_beyond_twelve_tiles_and_heals_on_the_way_home() {
     assert!(monster.damage.is_empty(), "예전에 때린 사람은 잊는다");
     assert_eq!(
         hits(sim.last(id)),
-        [(target, target, max_hp as u16 - 100, hit_kind::HEAL, 100)]
+        [(target, target, max_hp - 100, hit_kind::HEAL, 100)]
     );
 
     // 돌아가는 동안은 공격도, 범위 스킬도 맞지 않는다.

@@ -275,7 +275,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
     CharacterSave {
         level,
         // 필살기가 몬스터를 금방 쓸어버려도 쓰러지는 사람이 있게 다친 채 들어온다.
-        hp: 1 + rng.below(250) as u16,
+        hp: 1 + rng.below(250) as u32,
         items,
         next_uid: 5,
         gold: 2000,

@@ -83,7 +83,7 @@ fn an_accepted_skill_is_paid_for_and_told() {
     assert_eq!(sim.player(id).dir, RIGHT);
 
     let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
-    let damage = boosted(sim.player(id).stats.atk, skill.power * 1.9) as u16 - def;
+    let damage = boosted(sim.player(id).stats.atk, skill.power * 1.9) - u32::from(def);
     assert_eq!(victims(&msgs), [targets[0]]);
     let hit = hits(&msgs)[0];
     assert_eq!((hit.2, hit.3), (damage, hit_kind::SKILL));
@@ -253,7 +253,7 @@ fn healed_at(sim: &mut Sim, id: u16, target: u16) -> Result<Pos, u8> {
         // 저절로 회복해서 순서가 바뀌지 않게 한다.
         player.regen.hp_from = u32::MAX;
     }
-    let hps: Vec<u16> = sim.world.players.iter().flatten().map(|p| p.hp).collect();
+    let hps: Vec<u32> = sim.world.players.iter().flatten().map(|p| p.hp).collect();
     sim.skill(id, TOUCH, target);
     let msgs = sim.tick(id);
     for (player, hp) in sim.world.players.iter_mut().flatten().zip(hps) {

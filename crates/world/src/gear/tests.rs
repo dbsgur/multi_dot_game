@@ -367,8 +367,8 @@ fn taking_armor_on_and_off_never_heals() {
     let hp = player.hp;
     sim.world.handle(id, equip(2, slot::ARMOR));
     let player = sim.player(id);
-    let expected = u32::from(hp) * u32::from(player.stats.max_hp) / u32::from(old.max_hp);
-    assert_eq!(u32::from(player.hp), expected);
+    let expected = hp * player.stats.max_hp / old.max_hp;
+    assert_eq!(player.hp, expected);
     assert!(player.stats.max_hp > old.max_hp);
     for _ in 0..50 {
         sim.world.handle(id, Unequip { uid: 2 });
@@ -376,7 +376,7 @@ fn taking_armor_on_and_off_never_heals() {
         sim.world.handle(id, equip(3, slot::ACCESSORY));
         sim.world.handle(id, Unequip { uid: 3 });
     }
-    assert!(u32::from(sim.player(id).hp) <= expected);
+    assert!(sim.player(id).hp <= expected);
     assert!(sim.player(id).hp > 0);
 }
 

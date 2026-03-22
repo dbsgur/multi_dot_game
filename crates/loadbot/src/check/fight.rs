@@ -357,8 +357,8 @@ impl View<'_> {
             let heals = kind == hit_kind::HEAL;
             let expected = beast.hp.map(|left| {
                 let left = match heals {
-                    true => (left + u32::from(amount)).min(kind_of.hp),
-                    false => left.saturating_sub(amount.into()),
+                    true => (left + amount).min(kind_of.hp),
+                    false => left.saturating_sub(amount),
                 };
                 (left, (left * 100 / kind_of.hp) as u8)
             });

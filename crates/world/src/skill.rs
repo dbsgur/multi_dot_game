@@ -78,7 +78,7 @@ impl World {
     /// 체력을 최대 체력의 `left`만큼으로 떨어뜨리고 알린다. 이미 그보다 적으면 그대로고, 죽지는 않는다.
     fn pay_with_health(&mut self, slot: u16, left: f64) {
         let player = self.player_mut(slot);
-        let left = floor(f64::from(player.stats.max_hp) * left) as u16;
+        let left = floor(f64::from(player.stats.max_hp) * left);
         let paid = player.hp.saturating_sub(left.max(1));
         if paid == 0 {
             return;
@@ -113,7 +113,7 @@ impl World {
         });
         let most_hurt = near.min_by(|(a, a_far, x), (b, b_far, y)| {
             // 체력 비율은 나누지 않고 엇갈려 곱해 비교한다.
-            let ratio = |hp: u16, other_max: u16| u32::from(hp) * u32::from(other_max);
+            let ratio = |hp: u32, other_max: u32| u64::from(hp) * u64::from(other_max);
             ratio(x.hp, y.stats.max_hp)
                 .cmp(&ratio(y.hp, x.stats.max_hp))
                 .then((*a != slot, a_far, x.id).cmp(&(*b != slot, b_far, y.id)))

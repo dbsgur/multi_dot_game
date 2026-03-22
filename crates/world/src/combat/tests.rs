@@ -43,8 +43,8 @@ fn a_blow_takes_attack_minus_defence() {
     let (atk, kind) = (sim.player(id).stats.atk, &sim.world.data.monsters[0]);
     sim.attack(id, target);
     let msgs = sim.tick(id);
-    let damage = atk - kind.def;
-    let left = kind.hp - u32::from(damage);
+    let damage = u32::from(atk - kind.def);
+    let left = kind.hp - damage;
     assert_eq!(sim.monster(0).hp, left);
     let pct = (left * 100 / kind.hp) as u8;
     assert_eq!(hits(&msgs), [(id, target, damage, NORMAL, pct)]);

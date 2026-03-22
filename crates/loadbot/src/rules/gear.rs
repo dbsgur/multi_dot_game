@@ -122,7 +122,7 @@ pub enum Goods {
 /// 버프와 디버프를 뺀 능력치.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ability {
-    pub max_hp: u16,
+    pub max_hp: u32,
     pub max_mp: u16,
     pub atk: u16,
     pub def: u16,
@@ -152,7 +152,7 @@ impl Rules {
             floor((start + per * f64::from(level)) * scale) as u16
         };
         let bare = Ability {
-            max_hp: at(base.hp, weapon.hp),
+            max_hp: at(base.hp, weapon.hp).into(),
             max_mp: at(base.mp, weapon.mp),
             atk: at(base.atk, weapon.atk),
             def: at(base.def, weapon.def),
@@ -196,7 +196,7 @@ impl Rules {
             false => 0,
         };
         Some(Ability {
-            max_hp: raise(item.hp, 0),
+            max_hp: raise(item.hp, 0).into(),
             max_mp: raise(item.mp, 0),
             atk: raise(item.atk, least(Part::Weapon)),
             def: raise(item.def, least(Part::Armor)),
@@ -259,10 +259,10 @@ mod tests {
         items.map(stack).collect()
     }
 
-    fn numbers(level: u8, items: &[(u8, u8, u8)]) -> [u16; 4] {
+    fn numbers(level: u8, items: &[(u8, u8, u8)]) -> [u32; 4] {
         let a = RULES.ability(level, &worn(items), &Boons::default());
         let a = a.unwrap();
-        [a.max_hp, a.max_mp, a.atk, a.def]
+        [a.max_hp, a.max_mp.into(), a.atk.into(), a.def.into()]
     }
 
     #[test]
@@ -345,7 +345,7 @@ mod tests {
     fn enhancing_adds_a_rounded_up_share_and_at_least_one_to_the_main_stat() {
         let gear = |item, plus| {
             let a = RULES.gear(item, plus).unwrap();
-            [a.max_hp, a.max_mp, a.atk, a.def]
+            [a.max_hp, a.max_mp.into(), a.atk.into(), a.def.into()]
         };
         // 나무 대방패(공격력 3, 방어력 2).
         assert_eq!(gear(19, 3), [0, 0, 6, 3]);

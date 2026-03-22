@@ -95,7 +95,7 @@ pub fn welcome((x, y): Pos) -> ServerMsg {
     }
 }
 
-pub fn hit(src: u16, dst: u16, amount: u16, kind: u8, hp_pct: u8) -> ServerMsg {
+pub fn hit(src: u16, dst: u16, amount: u32, kind: u8, hp_pct: u8) -> ServerMsg {
     ServerMsg::Hit {
         src,
         dst,

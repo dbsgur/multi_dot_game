@@ -15,21 +15,25 @@ impl World {
         let rules = &self.data.shop.potion;
         let player = self.player_mut(slot);
         let before = (player.hp, player.hp_pct());
-        let (cooldown, owned, filled, max) = match kind {
-            0 => {
-                let max = player.stats.max_hp;
-                (HP_POTION, &mut player.hp_potion, &mut player.hp, max)
-            }
-            1 => {
-                let max = player.stats.max_mp;
-                (MP_POTION, &mut player.mp_potion, &mut player.mp, max)
-            }
+        let (cooldown, owned, left, max) = match kind {
+            0 => (
+                HP_POTION,
+                &mut player.hp_potion,
+                player.hp,
+                player.stats.max_hp,
+            ),
+            1 => (
+                MP_POTION,
+                &mut player.mp_potion,
+                player.mp.into(),
+                player.stats.max_mp.into(),
+            ),
             _ => return Err(reject::NOT_FOUND),
         };
         if *owned == 0 {
             return Err(reject::NO_POTION);
         }
-        if *filled >= max {
+        if left >= max {
             return Err(reject::ALREADY_FULL);
         }
         if !player.cooldowns.is_ready(cooldown, now) {
@@ -37,7 +41,11 @@ impl World {
         }
         *owned -= 1;
         let healed = floor(f64::from(max) * rules.heal_ratio).max(1);
-        *filled = (u32::from(*filled) + healed).min(max.into()) as u16;
+        let filled = (left + healed).min(max);
+        match kind {
+            0 => player.hp = filled,
+            _ => player.mp = filled as u16,
+        }
         let ms = rules.cooldown_ms;
         player.cooldowns.start(cooldown, now, now + ticks(ms));
         player.send(&ServerMsg::Cooldown {

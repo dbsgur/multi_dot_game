@@ -179,10 +179,7 @@ impl Skill {
 
 /// 방어력을 빼기 전의 힘과 방어력이 이 범위일 때 깎을 수 있는 체력.
 pub fn wounds(powers: &RangeInclusive<u32>, defs: &RangeInclusive<u16>) -> RangeInclusive<u32> {
-    let wound = |power: u32, def: u16| {
-        let cut = power.saturating_sub(def.into());
-        cut.clamp(1, u16::MAX.into())
-    };
+    let wound = |power: u32, def: u16| power.saturating_sub(def.into()).max(1);
     wound(*powers.start(), *defs.end())..=wound(*powers.end(), *defs.start())
 }
 
@@ -436,7 +433,7 @@ mod tests {
         assert_eq!(RULES.skill(80).unwrap().blow(100, RULES.focused(6)), 380);
         assert_eq!(wounds(&(100..=120), &(5..=20)), 80..=115);
         assert_eq!(wounds(&(3..=3), &(20..=20)), 1..=1);
-        assert_eq!(wounds(&(900_000..=900_000), &(20..=20)), 65_535..=65_535);
+        assert_eq!(wounds(&(900_000..=900_000), &(20..=20)), 899_980..=899_980);
         let half = [73, 76].map(|id| RULES.skill(id).unwrap().hp_left);
         assert_eq!(half, [Some(0.1); 2]);
     }

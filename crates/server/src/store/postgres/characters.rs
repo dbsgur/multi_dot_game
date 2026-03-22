@@ -17,7 +17,7 @@ struct Row {
     #[sqlx(try_from = "i64")]
     exp: u32,
     #[sqlx(try_from = "i32")]
-    hp: u16,
+    hp: u32,
     #[sqlx(try_from = "i32")]
     mp: u16,
     x: Option<i16>,
@@ -168,7 +168,7 @@ impl Postgres {
         .bind(&save.name)
         .bind(i16::from(save.level))
         .bind(i64::from(save.exp))
-        .bind(i32::from(save.hp))
+        .bind(save.hp.cast_signed())
         .bind(i32::from(save.mp))
         .bind(save.pos.map(|pos| pos.x))
         .bind(save.pos.map(|pos| pos.y))
@@ -272,7 +272,7 @@ impl Postgres {
         .bind(column(batch, |r| r.seq.cast_signed()))
         .bind(column(batch, |r| i16::from(r.save.level)))
         .bind(column(batch, |r| i64::from(r.save.exp)))
-        .bind(column(batch, |r| i32::from(r.save.hp)))
+        .bind(column(batch, |r| r.save.hp.cast_signed()))
         .bind(column(batch, |r| i32::from(r.save.mp)))
         .bind(column(batch, |r| r.save.pos.map(|pos| pos.x)))
         .bind(column(batch, |r| r.save.pos.map(|pos| pos.y)))

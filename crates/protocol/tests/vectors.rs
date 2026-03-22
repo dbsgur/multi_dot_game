@@ -131,7 +131,7 @@ fn server_samples() -> Vec<ServerMsg> {
             exp: 123_456,
             exp_need: 980,
             hp: 1,
-            max_hp: 300,
+            max_hp: 70_000,
             mp: 40,
             max_mp: 50,
             atk: 33,
@@ -143,7 +143,7 @@ fn server_samples() -> Vec<ServerMsg> {
         ServerMsg::Hit {
             src: 5,
             dst: 9,
-            amount: 999,
+            amount: 70_000,
             kind: hit_kind::SKILL,
             hp_pct: 0,
         },

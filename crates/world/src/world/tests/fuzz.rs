@@ -236,7 +236,7 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
     CharacterSave {
         level: rng.below(256) as u8,
         exp: rng.next() as u32,
-        hp: rng.below(3) as u16 * 40,
+        hp: rng.below(3) as u32 * 40,
         mp: rng.next() as u16,
         dir: rng.below(4) as u8,
         items: (0..rng.below(8))

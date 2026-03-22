@@ -13,7 +13,7 @@ const HEAVEN: u8 = 73;
 const DOWNPOUR: u8 = 80;
 const ORB: u8 = 43;
 /// 1레벨에 언월도로 전념 여섯이면 14 × 8 × 1.9 = 212이고, 몬스터의 방어력은 2다.
-const BLOW: u16 = 210;
+const BLOW: u32 = 210;
 
 /// `weapon`의 전념이 `focus`이고 몬스터 옆에 선 1레벨.
 fn master(weapon: u8, focus: u8, truth: Truth) -> Me {
@@ -28,16 +28,16 @@ fn master(weapon: u8, focus: u8, truth: Truth) -> Me {
     me
 }
 
-fn price(amount: u16, hp_pct: u8) -> ServerMsg {
+fn price(amount: u32, hp_pct: u8) -> ServerMsg {
     hit(ME, ME, amount, OVER_TIME, hp_pct)
 }
 
-fn strike(amount: u16) -> ServerMsg {
+fn strike(amount: u32) -> ServerMsg {
     hit(ME, FOE, amount, SKILL, 0)
 }
 
 /// 체력 `hp`에서 천지개벽을 써 `left`가 남았다.
-fn cast(focus: u8, hp: u16, hits: &[ServerMsg], left: u16) -> Vec<Violation> {
+fn cast(focus: u8, hp: u32, hits: &[ServerMsg], left: u32) -> Vec<Violation> {
     let mut truth = Truth::new(1);
     truth.hp = hp;
     let mut me = master(1, focus, truth);
@@ -108,7 +108,7 @@ fn skills_strike_only_what_they_reach() {
         me.kinds()
     };
     // 휩쓸기는 앞쪽 두 칸에 공격력의 1.2배.
-    let power = (14.0 * RULES.skill(1).unwrap().power) as u16 - 2;
+    let power = (14.0 * RULES.skill(1).unwrap().power) as u32 - 2;
     assert_eq!(sweep((92, 130), power), []);
     assert_eq!(sweep((92, 130), power + 1), [Violation::WrongDamage; 2]);
     assert_eq!(sweep((88, 128), power), [Violation::BadHit], "등 뒤");
@@ -122,7 +122,7 @@ fn skills_strike_only_what_they_reach() {
 }
 
 /// 오브를 든 1레벨이 독의 비를 내린 뒤 `falls`의 틱마다 `amount`를 깎는다.
-fn pour(falls: Range<u32>, amount: u16) -> Me {
+fn pour(falls: Range<u32>, amount: u32) -> Me {
     let mut truth = Truth::new(1);
     truth.items[0].item = ORB;
     let ability = truth.ability();
@@ -143,10 +143,10 @@ fn pour(falls: Range<u32>, amount: u16) -> Me {
 }
 
 /// 1레벨이 나무 오브로 내리는 비의 한 번.
-fn drop() -> u16 {
+fn drop() -> u32 {
     let mut truth = Truth::new(1);
     truth.items[0].item = ORB;
-    (f64::from(truth.ability().atk) * 2.0 * 1.9) as u16 - 2
+    (f64::from(truth.ability().atk) * 2.0 * 1.9) as u32 - 2
 }
 
 #[test]

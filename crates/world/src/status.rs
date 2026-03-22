@@ -183,28 +183,28 @@ impl Statuses {
     }
 
     /// 받는 피해를 줄인다.
-    pub fn soften(&self, damage: u16) -> u16 {
-        ceil(f64::from(damage) * (1.0 - self.value(Reduce))) as u16
+    pub fn soften(&self, damage: u32) -> u32 {
+        ceil(f64::from(damage) * (1.0 - self.value(Reduce)))
     }
 
     /// 받은 피해 가운데 때린 쪽에게 돌려줄 것.
-    pub fn returned(&self, damage: u16) -> u32 {
+    pub fn returned(&self, damage: u32) -> u32 {
         floor(f64::from(damage) * self.value(Reflect))
     }
 
     /// 보호막이 피해를 대신 받는다. 막은 피해와, 이번에 보호막이 깨졌는지를 돌려준다.
-    pub fn absorb(&mut self, damage: u16) -> (u16, bool) {
+    pub fn absorb(&mut self, damage: u32) -> (u32, bool) {
         let Some(at) = self.0.iter().position(|effect| effect.kind == Shield) else {
             return (0, false);
         };
         let left = &mut self.0[at].amount;
-        let blocked = (*left).min(damage.into());
+        let blocked = (*left).min(damage);
         *left -= blocked;
         let broke = *left == 0;
         if broke {
             self.0.remove(at);
         }
-        (blocked as u16, broke)
+        (blocked, broke)
     }
 }
 

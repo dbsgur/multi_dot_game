@@ -286,6 +286,6 @@ fn worn_gear_can_be_enhanced_and_keeps_the_hp_ratio() {
     sim.world.handle(id, Enhance { uid: 2 });
     let player = sim.player(id);
     assert_eq!(player.stats.max_hp, old.max_hp + 2);
-    let expected = u32::from(hp) * u32::from(player.stats.max_hp) / u32::from(old.max_hp);
-    assert_eq!(u32::from(player.hp), expected);
+    let expected = hp * player.stats.max_hp / old.max_hp;
+    assert_eq!(player.hp, expected);
 }

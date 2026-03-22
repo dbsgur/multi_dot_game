@@ -278,7 +278,7 @@ pub fn refusals(msgs: &[ServerMsg]) -> Vec<u8> {
 }
 
 /// 메시지에 담긴 `Hit`마다 (src, dst, 양, 종류, 남은 체력 %).
-pub fn hits(msgs: &[ServerMsg]) -> Vec<(u16, u16, u16, u8, u8)> {
+pub fn hits(msgs: &[ServerMsg]) -> Vec<(u16, u16, u32, u8, u8)> {
     msgs.iter()
         .filter_map(|msg| match *msg {
             ServerMsg::Hit {

@@ -26,7 +26,7 @@ pub struct CharacterSave {
     /// 지금 레벨에서 쌓은 경험치.
     pub exp: u32,
     /// 최대치보다 크면 들어올 때 최대치로 맞춘다. 0이면 마을에서 체력과 마력을 채우고 시작한다.
-    pub hp: u16,
+    pub hp: u32,
     pub mp: u16,
     pub guest: bool,
     pub admin: bool,
@@ -53,7 +53,7 @@ impl CharacterSave {
             name,
             level: 1,
             exp: 0,
-            hp: u16::MAX,
+            hp: u16::MAX.into(),
             mp: u16::MAX,
             guest: true,
             admin: false,
@@ -77,7 +77,7 @@ pub(crate) struct Player {
     pub level: u8,
     pub exp: u32,
     pub stats: Stats,
-    pub hp: u16,
+    pub hp: u32,
     pub mp: u16,
     pub guest: bool,
     pub admin: bool,
@@ -123,7 +123,7 @@ impl Player {
     }
 
     pub fn hp_pct(&self) -> u8 {
-        percent(self.hp.into(), self.stats.max_hp.into())
+        percent(self.hp, self.stats.max_hp)
     }
 
     pub fn fill(&mut self) {

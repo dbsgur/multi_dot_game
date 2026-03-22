@@ -15,8 +15,8 @@ pub const MAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin
 #[derive(Clone, Copy, Default)]
 pub struct Stats {
     pub level: u8,
-    pub hp: u16,
-    pub max_hp: u16,
+    pub hp: u32,
+    pub max_hp: u32,
     pub mp: u16,
     pub max_mp: u16,
     pub atk: u16,

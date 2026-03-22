@@ -183,8 +183,8 @@ fn hp_and_mp_keep_their_ratio() {
     sim.swap(id);
     let player = sim.player(id);
     let new = player.stats;
-    let expected = u32::from(hp) * u32::from(new.max_hp) / u32::from(old.max_hp);
-    assert_eq!(u32::from(player.hp), expected);
+    let expected = hp * new.max_hp / old.max_hp;
+    assert_eq!(player.hp, expected);
     assert_eq!(player.mp, 1);
 
     sim.advance_by(15);

@@ -256,7 +256,7 @@ fn every_skill_reaches_exactly_whom_it_should() {
 
             let gain = |kind: EffectKind, whole: f64| {
                 let found = effects.iter().find(|effect| effect.0 == kind);
-                found.map_or(0, |&(_, value, _)| (whole * value + 1e-6) as u16)
+                found.map_or(0, |&(_, value, _)| (whole * value + 1e-6) as u32)
             };
             let (max_hp, max_mp) = (player.stats.max_hp, player.stats.max_mp);
             let healed =
@@ -264,7 +264,7 @@ fn every_skill_reaches_exactly_whom_it_should() {
             let hp = if alive { 10 + healed } else { 0 };
             assert_eq!(player.hp, hp.min(max_hp), "{place}");
             let left = if is_me { mp - skill.mp } else { 0 };
-            let filled = gain(EffectKind::Mana, max_mp.into());
+            let filled = gain(EffectKind::Mana, max_mp.into()) as u16;
             if alive {
                 assert_eq!(player.mp, (left + filled).min(max_mp), "{place}");
             }
