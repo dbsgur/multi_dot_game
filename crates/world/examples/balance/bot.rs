@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use protocol::{ClientMsg, ServerMsg, reject, slot};
-use world::{MAP_SIZE, Pos, TICKS_PER_SEC, zone_at};
+use world::{Pos, TICKS_PER_SEC, zone_at};
 
 use crate::common::Screen;
 use crate::common::rules::{Kind, Rules, Weapon};
@@ -307,7 +307,7 @@ impl<'a> Bot<'a> {
             let width = (outer - inner) / peers.len();
             let ring = inner + rank * width + 1..=inner + (rank + 1) * width;
             let goal = loop {
-                let pos = Pos::new(self.roll(MAP_SIZE) as u8, self.roll(MAP_SIZE) as u8);
+                let pos = Pos::new(self.roll(256) as i16, self.roll(256) as i16);
                 if ring.contains(&depth(pos)) && pos.distance(self.me.at) < 60 {
                     break pos;
                 }

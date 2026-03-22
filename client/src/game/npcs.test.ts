@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_SIZE, WorldMap } from './map';
+import { MAP, WorldMap, cellOf } from './map';
 import type { NpcKind } from './npcs';
 import { TILES } from './tiles';
 
 /** 이 사람들이 선 맵. 나머지는 풀밭이다. */
 function npcsAt(...spots: [npc: NpcKind, x: number, y: number][]) {
-  const cells = new Uint8Array(MAP_SIZE * MAP_SIZE);
-  for (const [kind, x, y] of spots) cells[y * MAP_SIZE + x] = TILES.find(({ npc }) => npc === kind)!.id;
+  const cells = new Uint8Array(MAP.width * MAP.height);
+  for (const [kind, x, y] of spots) cells[cellOf(x, y)] = TILES.find(({ npc }) => npc === kind)!.id;
   return new WorldMap(cells).npcs;
 }
 

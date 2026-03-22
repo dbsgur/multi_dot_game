@@ -20,6 +20,13 @@ export interface Zone {
 /** 앞에 있는 구역이 이긴다. 번호는 0부터 차례대로다. */
 export const ZONES = zoneData.zones as unknown as readonly Zone[];
 
+/** 처음 시작하는 마을의 한가운데. */
+export const TOWN_CENTER = centerOf(ZONES[0]!.rects[0]!);
+
+function centerOf([left, top, right, bottom]: Rect) {
+  return { x: (left + right + 1) / 2, y: (top + bottom + 1) / 2 };
+}
+
 export function zoneIndexAt(x: number, y: number): number {
   return ZONES.findIndex(({ rects }) =>
     rects.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom));

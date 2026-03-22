@@ -2,37 +2,50 @@ use serde::Deserialize;
 
 use crate::zone::{Zone, zone_at};
 
-/// 한 변의 칸 수.
-pub const MAP_SIZE: usize = 256;
+/// 왼쪽 위 칸의 좌표.
+pub const LEFT: i16 = 0;
+pub const TOP: i16 = 0;
+pub const WIDTH: usize = 256;
+pub const HEIGHT: usize = 256;
+pub(crate) const TILES: usize = WIDTH * HEIGHT;
 
 const TILES_JSON: &str = include_str!("../../../shared/data/tiles.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Pos {
-    pub x: u8,
-    pub y: u8,
+    pub x: i16,
+    pub y: i16,
 }
 
 impl Pos {
-    pub fn new(x: u8, y: u8) -> Self {
+    pub fn new(x: i16, y: i16) -> Self {
         Self { x, y }
     }
 
-    /// 가로·세로 차이 중 큰 값.
+    pub fn is_on_map(self) -> bool {
+        let inside = |at: i16, from: i16, len: usize| {
+            usize::try_from(i32::from(at) - i32::from(from)).is_ok_and(|at| at < len)
+        };
+        inside(self.x, LEFT, WIDTH) && inside(self.y, TOP, HEIGHT)
+    }
+
+    /// 가로·세로 차이 중 큰 값. 이보다 먼 거리를 가르는 규칙은 없어 255에서 멈춘다.
     pub fn distance(self, other: Pos) -> u8 {
-        self.x.abs_diff(other.x).max(self.y.abs_diff(other.y))
+        let far = self.x.abs_diff(other.x).max(self.y.abs_diff(other.y));
+        u8::try_from(far).unwrap_or(u8::MAX)
     }
 
     /// `dir` 쪽 옆 칸. 맵 밖이거나 모르는 방향이면 `None`.
     pub(crate) fn step(self, dir: u8) -> Option<Pos> {
         let Pos { x, y } = self;
-        match dir {
-            protocol::dir::DOWN => Some(Pos::new(x, y.checked_add(1)?)),
-            protocol::dir::UP => Some(Pos::new(x, y.checked_sub(1)?)),
-            protocol::dir::LEFT => Some(Pos::new(x.checked_sub(1)?, y)),
-            protocol::dir::RIGHT => Some(Pos::new(x.checked_add(1)?, y)),
-            _ => None,
-        }
+        let to = match dir {
+            protocol::dir::DOWN => Pos::new(x, y + 1),
+            protocol::dir::UP => Pos::new(x, y - 1),
+            protocol::dir::LEFT => Pos::new(x - 1, y),
+            protocol::dir::RIGHT => Pos::new(x + 1, y),
+            _ => return None,
+        };
+        to.is_on_map().then_some(to)
     }
 
     /// `to` 쪽을 보는 방향. 가로와 세로 차이가 같으면 가로로 본다. 같은 칸이면 `None`.
@@ -51,8 +64,7 @@ impl Pos {
 
     /// 여기서 `dir`을 볼 때 `to`가 앞으로 몇 칸, 옆으로 몇 칸인지. 뒤쪽이면 앞이 음수다.
     pub(crate) fn seen_from(self, dir: u8, to: Pos) -> (i16, i16) {
-        let right = i16::from(to.x) - i16::from(self.x);
-        let down = i16::from(to.y) - i16::from(self.y);
+        let (right, down) = (to.x - self.x, to.y - self.y);
         match dir {
             protocol::dir::UP => (-down, right),
             protocol::dir::LEFT => (-right, down),
@@ -76,7 +88,7 @@ pub enum MapError {
 impl std::fmt::Display for MapError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Size(len) => write!(f, "map must be {} bytes, got {len}", MAP_SIZE * MAP_SIZE),
+            Self::Size(len) => write!(f, "map must be {TILES} bytes, got {len}"),
             Self::UnknownTile { pos, tile } => {
                 write!(f, "unknown tile {tile} at ({}, {})", pos.x, pos.y)
             }
@@ -111,7 +123,7 @@ impl Map {
             tiles: Vec<Tile>,
         }
 
-        if bytes.len() != MAP_SIZE * MAP_SIZE {
+        if bytes.len() != TILES {
             return Err(MapError::Size(bytes.len()));
         }
         let defs: Tiles = serde_json::from_str(TILES_JSON).expect("tiles.json is valid");
@@ -153,9 +165,9 @@ impl Map {
         })
     }
 
+    /// 맵 밖은 걸을 수 없다.
     pub fn is_walkable(&self, pos: Pos) -> bool {
-        let tile = self.tiles[index_of(pos)];
-        self.walkable[usize::from(tile)]
+        pos.is_on_map() && self.walkable[usize::from(self.tiles[index_of(pos)])]
     }
 
     pub fn hash(&self) -> u32 {
@@ -168,7 +180,7 @@ impl Map {
 
     /// 마을에서 걸어서 갈 수 있는 모든 칸.
     pub(crate) fn reachable(&self) -> Vec<Pos> {
-        let mut seen = vec![false; MAP_SIZE * MAP_SIZE];
+        let mut seen = vec![false; TILES];
         let mut found = self.spawns.clone();
         for &pos in &found {
             seen[index_of(pos)] = true;
@@ -189,12 +201,14 @@ impl Map {
     }
 }
 
+/// 맵 안의 칸이 `map.bin`에서 몇 번째인지.
 pub(crate) fn index_of(pos: Pos) -> usize {
-    usize::from(pos.y) * MAP_SIZE + usize::from(pos.x)
+    debug_assert!(pos.is_on_map(), "{pos:?}");
+    (pos.y - TOP) as usize * WIDTH + (pos.x - LEFT) as usize
 }
 
 fn pos_of(index: usize) -> Pos {
-    Pos::new((index % MAP_SIZE) as u8, (index / MAP_SIZE) as u8)
+    Pos::new(LEFT + (index % WIDTH) as i16, TOP + (index / WIDTH) as i16)
 }
 
 /// FNV-1a 32비트. 브라우저가 가진 맵이 서버와 같은지 비교할 때 쓴다.
@@ -220,8 +234,8 @@ mod tests {
 
     #[test]
     fn walkability_comes_from_tiles_json() {
-        let mut bytes = vec![GRASS; MAP_SIZE * MAP_SIZE];
-        bytes[2 * MAP_SIZE + 5] = WATER;
+        let mut bytes = vec![GRASS; TILES];
+        bytes[index_of(Pos::new(5, 2))] = WATER;
         let map = Map::load(&bytes).unwrap();
         assert!(!map.is_walkable(Pos::new(5, 2)));
         assert!(map.is_walkable(Pos::new(2, 5)));
@@ -232,8 +246,8 @@ mod tests {
     fn bad_maps_are_rejected() {
         assert_eq!(Map::load(&[0; 10]).err(), Some(MapError::Size(10)));
 
-        let mut bytes = vec![GRASS; MAP_SIZE * MAP_SIZE];
-        bytes[MAP_SIZE + 3] = 200;
+        let mut bytes = vec![GRASS; TILES];
+        bytes[index_of(Pos::new(3, 1))] = 200;
         assert_eq!(
             Map::load(&bytes).err(),
             Some(MapError::UnknownTile {
@@ -242,17 +256,50 @@ mod tests {
             })
         );
 
-        let bytes = vec![WATER; MAP_SIZE * MAP_SIZE];
+        let bytes = vec![WATER; TILES];
         assert_eq!(Map::load(&bytes).err(), Some(MapError::NoSpawn));
     }
 
     #[test]
     fn stepping_off_the_map_is_not_a_tile() {
-        assert_eq!(Pos::new(0, 0).step(protocol::dir::LEFT), None);
-        assert_eq!(Pos::new(0, 0).step(protocol::dir::UP), None);
-        assert_eq!(Pos::new(255, 255).step(protocol::dir::RIGHT), None);
-        assert_eq!(Pos::new(255, 255).step(protocol::dir::DOWN), None);
+        let (first, last) = (Pos::new(LEFT, TOP), pos_of(TILES - 1));
+        assert_eq!(first.step(protocol::dir::LEFT), None);
+        assert_eq!(first.step(protocol::dir::UP), None);
+        assert_eq!(last.step(protocol::dir::RIGHT), None);
+        assert_eq!(last.step(protocol::dir::DOWN), None);
         assert_eq!(Pos::new(9, 9).step(4), None);
+
+        let map = Map::load(&vec![GRASS; TILES]).unwrap();
+        assert!(map.is_walkable(first) && map.is_walkable(last));
+        for (x, y) in [
+            (first.x - 1, first.y),
+            (first.x, first.y - 1),
+            (last.x + 1, last.y),
+            (last.x, last.y + 1),
+            (i16::MIN, 0),
+            (0, i16::MAX),
+        ] {
+            assert!(!map.is_walkable(Pos::new(x, y)), "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn far_away_is_as_far_as_it_gets() {
+        let from = |x, y| Pos::new(-100, 40).distance(Pos::new(x, y));
+        assert_eq!((from(-100, 40), from(-90, 47), from(154, 0)), (0, 10, 254));
+        assert_eq!(
+            (from(155, 0), from(156, 0), from(703, 607)),
+            (255, 255, 255)
+        );
+    }
+
+    #[test]
+    fn tiles_are_numbered_row_by_row() {
+        assert_eq!(index_of(Pos::new(LEFT, TOP)), 0);
+        assert_eq!(index_of(Pos::new(LEFT, TOP + 1)), WIDTH);
+        for index in [0, 1, WIDTH - 1, WIDTH, TILES - 1] {
+            assert_eq!(index_of(pos_of(index)), index);
+        }
     }
 
     #[test]
@@ -271,14 +318,14 @@ mod tests {
 
     #[test]
     fn an_island_is_not_reachable() {
-        let mut bytes = vec![GRASS; MAP_SIZE * MAP_SIZE];
+        let mut bytes = vec![GRASS; TILES];
         for i in 0..=4 {
             for (x, y) in [(i, 0), (i, 4), (0, i), (4, i)] {
-                bytes[(20 + y) * MAP_SIZE + 20 + x] = WATER;
+                bytes[index_of(Pos::new(20 + x, 20 + y))] = WATER;
             }
         }
         let found = Map::load(&bytes).unwrap().reachable();
-        assert_eq!(found.len(), MAP_SIZE * MAP_SIZE - 25);
+        assert_eq!(found.len(), TILES - 25);
         assert!(!found.contains(&Pos::new(22, 22)));
     }
 }

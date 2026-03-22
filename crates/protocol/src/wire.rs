@@ -72,7 +72,7 @@ macro_rules! wire_int {
     )*};
 }
 
-wire_int!(u8, u16, u32);
+wire_int!(u8, u16, i16, u32);
 
 impl Wire for bool {
     fn put(&self, out: &mut Vec<u8>) {

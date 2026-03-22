@@ -222,7 +222,7 @@ mod tests {
         let mut grid = Grid::new(11);
         grid.insert(0, me);
         for slot in 1..=10 {
-            grid.insert(slot, Pos::new(128 + slot as u8, 128));
+            grid.insert(slot, Pos::new(128 + slot as i16, 128));
         }
         let mut views = Views::new(11, 11, 3);
         views.refresh(&grid, 0, me, Some(0));

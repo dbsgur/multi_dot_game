@@ -39,14 +39,14 @@ const DEF: u16 = 35;
 const SLAM: u16 = 170;
 
 /// 전념이 없는 30레벨. 보스에서 `away`칸 왼쪽에 선다.
-fn fighter(sim: &mut Sim, name: &str, weapon: u8, away: u8) -> u16 {
+fn fighter(sim: &mut Sim, name: &str, weapon: u8, away: i16) -> u16 {
     let id = sim.join(veteran(name, weapon, 0, ALTAR.x - away, ALTAR.y));
     sim.advance();
     id
 }
 
 /// 모든 스킬이 열린 30레벨. 스킬이 1.45배 세다.
-fn master(sim: &mut Sim, name: &str, weapon: u8, away: u8) -> u16 {
+fn master(sim: &mut Sim, name: &str, weapon: u8, away: i16) -> u16 {
     let id = sim.join(veteran(name, weapon, 3, ALTAR.x - away, ALTAR.y));
     sim.advance();
     id

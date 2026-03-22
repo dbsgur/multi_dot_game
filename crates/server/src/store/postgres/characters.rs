@@ -89,8 +89,7 @@ impl TryFrom<Row> for (CharacterSave, Standing) {
             mp: row.mp,
             guest: standing.guest,
             admin: standing.admin,
-            // 0~255라는 것은 표의 CHECK가 보장한다.
-            pos: row.x.zip(row.y).map(|(x, y)| Pos::new(x as u8, y as u8)),
+            pos: row.x.zip(row.y).map(|(x, y)| Pos::new(x, y)),
             dir: row.dir,
             gold: row.gold,
             hp_potion: row.hp_potion,
@@ -171,8 +170,8 @@ impl Postgres {
         .bind(i64::from(save.exp))
         .bind(i32::from(save.hp))
         .bind(i32::from(save.mp))
-        .bind(save.pos.map(|pos| i16::from(pos.x)))
-        .bind(save.pos.map(|pos| i16::from(pos.y)))
+        .bind(save.pos.map(|pos| pos.x))
+        .bind(save.pos.map(|pos| pos.y))
         .bind(i16::from(save.dir))
         .bind(save.guest)
         .bind(save.admin)
@@ -275,8 +274,8 @@ impl Postgres {
         .bind(column(batch, |r| i64::from(r.save.exp)))
         .bind(column(batch, |r| i32::from(r.save.hp)))
         .bind(column(batch, |r| i32::from(r.save.mp)))
-        .bind(column(batch, |r| r.save.pos.map(|pos| i16::from(pos.x))))
-        .bind(column(batch, |r| r.save.pos.map(|pos| i16::from(pos.y))))
+        .bind(column(batch, |r| r.save.pos.map(|pos| pos.x)))
+        .bind(column(batch, |r| r.save.pos.map(|pos| pos.y)))
         .bind(column(batch, |r| i16::from(r.save.dir)))
         .bind(column(batch, |r| i64::from(r.save.gold)))
         .bind(column(batch, |r| i16::from(r.save.hp_potion)))

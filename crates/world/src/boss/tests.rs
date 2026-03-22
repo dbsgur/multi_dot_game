@@ -11,7 +11,7 @@ use protocol::{channel, reject};
 use super::*;
 use crate::combat::Blow;
 use crate::data::GameData;
-use crate::map::{MAP_SIZE, Map, Pos};
+use crate::map::{Map, Pos, TILES};
 use crate::monster::{Monster, can_stand};
 use crate::world::Config;
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals};
@@ -20,7 +20,7 @@ use crate::zone::{Zone, zone_at};
 pub(crate) const IMUGI: u8 = 10;
 const ALTAR: Pos = Pos { x: 228, y: 236 };
 /// 제단에서 20칸. 참여로 치는 가장 먼 거리다.
-const EDGE: (u8, u8) = (208, 236);
+const EDGE: (i16, i16) = (208, 236);
 /// 보스가 사라지기까지.
 const LIFETIME: u32 = 6000;
 const INTERVAL: u32 = 18_000;
@@ -67,7 +67,7 @@ fn max_hp(levels: &[u8]) -> u32 {
 }
 
 /// 걷지 않고 자리를 옮긴다.
-fn put(sim: &mut Sim, id: u16, x: u8, y: u8) {
+fn put(sim: &mut Sim, id: u16, x: i16, y: i16) {
     let (slot, to) = (slot_of(sim, id), Pos::new(x, y));
     let from = std::mem::replace(&mut sim.player(id).pos, to);
     sim.world.grid.relocate(slot, from, to);
@@ -240,7 +240,7 @@ fn a_test_server_can_call_it_early() {
             seed: 1,
             boss_first_ticks: Some(3),
         },
-        Map::load(&vec![0; MAP_SIZE * MAP_SIZE]).unwrap(),
+        Map::load(&vec![0; TILES]).unwrap(),
     );
     for tick in 1..=5 {
         world.tick(|_, _| {});

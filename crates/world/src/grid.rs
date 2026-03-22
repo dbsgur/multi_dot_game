@@ -1,7 +1,8 @@
-use crate::map::{MAP_SIZE, Pos};
+use crate::map::{HEIGHT, LEFT, Pos, TOP, WIDTH};
 
 const SECTOR: usize = 16;
-const SIDE: usize = MAP_SIZE / SECTOR;
+const COLUMNS: usize = WIDTH.div_ceil(SECTOR);
+const ROWS: usize = HEIGHT.div_ceil(SECTOR);
 /// 자기 구역에서 몇 구역 떨어진 곳까지 보는지.
 const REACH_X: usize = 2;
 const REACH_Y: usize = 1;
@@ -22,7 +23,7 @@ pub(crate) struct Grid {
 impl Grid {
     pub fn new(capacity: usize) -> Self {
         Self {
-            sectors: vec![Vec::new(); SIDE * SIDE],
+            sectors: vec![Vec::new(); COLUMNS * ROWS],
             index: vec![0; capacity],
         }
     }
@@ -55,22 +56,29 @@ impl Grid {
 
     /// `pos`에서 보이는 5×3 구역 안의 모두.
     pub fn around(&self, pos: Pos) -> impl Iterator<Item = &Entry> {
-        let (sx, sy) = (usize::from(pos.x) / SECTOR, usize::from(pos.y) / SECTOR);
-        let xs = sx.saturating_sub(REACH_X)..=(sx + REACH_X).min(SIDE - 1);
-        let ys = sy.saturating_sub(REACH_Y)..=(sy + REACH_Y).min(SIDE - 1);
-        ys.flat_map(move |y| xs.clone().map(move |x| y * SIDE + x))
+        let (sx, sy) = sector(pos);
+        let xs = sx.saturating_sub(REACH_X)..=(sx + REACH_X).min(COLUMNS - 1);
+        let ys = sy.saturating_sub(REACH_Y)..=(sy + REACH_Y).min(ROWS - 1);
+        ys.flat_map(move |y| xs.clone().map(move |x| y * COLUMNS + x))
             .flat_map(|sector| &self.sectors[sector])
     }
 }
 
 /// 서로의 5×3 구역 안에 있는지.
 pub(crate) fn in_sight(a: Pos, b: Pos) -> bool {
-    let apart = |a: u8, b: u8| (usize::from(a) / SECTOR).abs_diff(usize::from(b) / SECTOR);
-    apart(a.x, b.x) <= REACH_X && apart(a.y, b.y) <= REACH_Y
+    let ((ax, ay), (bx, by)) = (sector(a), sector(b));
+    ax.abs_diff(bx) <= REACH_X && ay.abs_diff(by) <= REACH_Y
+}
+
+/// 몇 번째 열과 줄의 구역인지.
+fn sector(pos: Pos) -> (usize, usize) {
+    let (x, y) = ((pos.x - LEFT) as usize, (pos.y - TOP) as usize);
+    (x / SECTOR, y / SECTOR)
 }
 
 fn sector_of(pos: Pos) -> usize {
-    usize::from(pos.y) / SECTOR * SIDE + usize::from(pos.x) / SECTOR
+    let (x, y) = sector(pos);
+    y * COLUMNS + x
 }
 
 #[cfg(test)]

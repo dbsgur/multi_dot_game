@@ -1,6 +1,6 @@
 import { Dir, FocusBand, PROTOCOL_VERSION, type ServerMsg, type ServerMsgOf, Slot } from '../net/protocol';
 import { ITEMS, type Item, WEAPONS } from './data';
-import { MAP_SIZE, WorldMap } from './map';
+import { MAP, WorldMap } from './map';
 import { STEP_MS } from './motion';
 import { type Boons, NO_BOONS } from './rebirth';
 import { type ItemStack, type Monster, World } from './world';
@@ -84,7 +84,7 @@ export function receive(world: World, now: number, ...msgs: ServerMsg[]): void {
 
 /** `kind` 종류의 무기를 들고 접속한 세계. */
 export function worldWith(kind: number, ...msgs: ServerMsg[]): World {
-  const world = new World(new WorldMap(new Uint8Array(MAP_SIZE * MAP_SIZE)));
+  const world = new World(new WorldMap(new Uint8Array(MAP.width * MAP.height)));
   receive(world, 1000, welcome(), stats(), holding(kind), focus(), ...msgs);
   return world;
 }

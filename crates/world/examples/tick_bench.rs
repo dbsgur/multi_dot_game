@@ -41,19 +41,19 @@ fn main() {
         "모두 나가기"
     );
     let town = |_| Pos::new(128, 120);
-    let sector = |i: u16| Pos::new(114 + (i % 12) as u8, 114 + (i / 12 % 12) as u8);
-    let everywhere = |i: u16| Pos::new(4 + (i % 32 * 7) as u8, 4 + (i / 32 * 7) as u8);
+    let sector = |i: u16| Pos::new(114 + (i % 12) as i16, 114 + (i / 12 % 12) as i16);
+    let everywhere = |i: u16| Pos::new(4 + (i % 32 * 7) as i16, 4 + (i / 32 * 7) as i16);
     // 마을과 맞닿은 초급 구역. 몬스터가 가장 빽빽하다.
-    let beginner = |i: u16| Pos::new(93 + (i % 4) as u8, 120 + (i / 4 % 4) as u8);
+    let beginner = |i: u16| Pos::new(93 + (i % 4) as i16, 120 + (i / 4 % 4) as i16);
     // 먼저 공격하는 몬스터가 사방에서 몰려온다.
-    let advanced = |i: u16| Pos::new(20 + (i % 8) as u8, 120 + (i / 8 % 8) as u8);
+    let advanced = |i: u16| Pos::new(20 + (i % 8) as i16, 120 + (i / 8 % 8) as i16);
     let raid = |i: u16| match i {
-        0..RAIDERS => Pos::new(220 + (i % 16) as u8, 228 + (i / 16 % 16) as u8),
+        0..RAIDERS => Pos::new(220 + (i % 16) as i16, 228 + (i / 16 % 16) as i16),
         _ => everywhere(i),
     };
-    let all_raid = |i: u16| Pos::new(212 + (i % 32) as u8, 221 + (i / 32) as u8);
-    let toads = |i: u16| Pos::new(76 + (i % 4) as u8, 100 + (i / 4 % 4) as u8);
-    let pack = |at: Pos| move |i: u16| Pos::new(at.x + (i % 8) as u8, at.y + (i / 8 % 8) as u8);
+    let all_raid = |i: u16| Pos::new(212 + (i % 32) as i16, 221 + (i / 32) as i16);
+    let toads = |i: u16| Pos::new(76 + (i % 4) as i16, 100 + (i / 4 % 4) as i16);
+    let pack = |at: Pos| move |i: u16| Pos::new(at.x + (i % 8) as i16, at.y + (i / 8 % 8) as i16);
     // 화면에 가장 많은 몬스터가 들어오는 곳(42마리)과, 가장 튼튼한 몬스터가 많은 곳(26마리).
     let (many, tough) = (pack(Pos::new(132, 85)), pack(Pos::new(34, 233)));
 

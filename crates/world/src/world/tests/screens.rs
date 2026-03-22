@@ -12,6 +12,7 @@ use super::super::testing::{Client, random_skill};
 use super::fuzz::{random_boons, random_request};
 use super::*;
 use crate::focus::Focus;
+use crate::map::{HEIGHT, LEFT, TOP, WIDTH};
 
 /// 무작위로 아무 요청이나 보내고, 나갔다 돌아오는 동안 모든 화면이 서버와 같은지 본다.
 #[test]
@@ -38,6 +39,22 @@ fn every_screen_matches_the_server_around_the_boss() {
     check_rare((4..7).map(|seed| random_play(seed, 100, field)));
 }
 
+#[test]
+fn every_screen_matches_the_server_in_the_corners_of_the_map() {
+    let (right, bottom) = (LEFT + WIDTH as i16 - 1, TOP + HEIGHT as i16 - 1);
+    let corners = [(LEFT, TOP), (right, TOP), (LEFT, bottom), (right, bottom)];
+    let field = |(x, y)| Field {
+        center: Pos::new(x, y),
+        area: 100,
+        has_boss: false,
+    };
+    check_rare(
+        (7..)
+            .zip(corners.map(field))
+            .map(|(seed, field)| random_play(seed, 120, field)),
+    );
+}
+
 /// 드물어서 한 판에서는 못 볼 수도 있는 것들을 여러 판에 걸쳐 봤는지 확인한다.
 fn check_rare(plays: impl Iterator<Item = (usize, usize)>) {
     let (leaps, rains): (Vec<_>, Vec<_>) = plays.unzip();
@@ -50,14 +67,20 @@ fn check_rare(plays: impl Iterator<Item = (usize, usize)>) {
 struct Field {
     center: Pos,
     /// 한 변의 길이.
-    area: u8,
+    area: i16,
     has_boss: bool,
 }
 
 impl Field {
     fn spot(&self, rng: &mut Rng) -> Pos {
-        let near = |at: u8, rng: &mut Rng| at - self.area / 2 + rng.below(self.area.into()) as u8;
-        Pos::new(near(self.center.x, rng), near(self.center.y, rng))
+        let near =
+            |at: i16, rng: &mut Rng| at - self.area / 2 + rng.below(self.area as usize) as i16;
+        loop {
+            let pos = Pos::new(near(self.center.x, rng), near(self.center.y, rng));
+            if pos.is_on_map() {
+                return pos;
+            }
+        }
     }
 }
 
@@ -69,10 +92,10 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
     let mut rng = Rng::new(seed);
     let mut sim = Sim::with_monsters(&battlefield(&mut rng, field));
     for i in 0..60 {
-        let near = |at: u8, step: usize| at - 38 + (i * step % 57) as u8;
-        let (x, y) = (near(field.center.x, 7), near(field.center.y, 13));
-        if Pos::new(x, y) != field.center {
-            sim.wall(x, y);
+        let near = |at: i16, step: usize| at - 38 + (i * step % 57) as i16;
+        let pos = Pos::new(near(field.center.x, 7), near(field.center.y, 13));
+        if pos != field.center && pos.is_on_map() {
+            sim.wall(pos.x, pos.y);
         }
     }
     if field.has_boss {
@@ -246,7 +269,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
     };
     // 30레벨은 가끔 환생하러 마을 모서리에 들어온다.
     let pos = match level == 30 && rng.below(3) == 0 {
-        true => Pos::new(104 + rng.below(4) as u8, 104 + rng.below(4) as u8),
+        true => Pos::new(104 + rng.below(4) as i16, 104 + rng.below(4) as i16),
         false => field.spot(rng),
     };
     CharacterSave {
@@ -298,7 +321,7 @@ fn random_weapon(rng: &mut Rng) -> u8 {
 }
 
 /// 마을 밖의 서로 다른 칸에 종류를 섞어 100마리.
-fn battlefield(rng: &mut Rng, field: Field) -> Vec<(u8, u8, u8)> {
+fn battlefield(rng: &mut Rng, field: Field) -> Vec<(u8, i16, i16)> {
     let mut spots = std::collections::HashSet::new();
     while spots.len() < 100 {
         let pos = field.spot(rng);

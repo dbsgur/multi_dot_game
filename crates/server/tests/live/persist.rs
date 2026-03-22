@@ -20,17 +20,17 @@ use crate::client::{
 use crate::database::Database;
 
 /// 저장된 자리. 한 번도 저장되지 않았으면 `None`.
-pub async fn saved_place(db: &mut PgConnection, name: &str) -> Option<(u8, u8)> {
+pub async fn saved_place(db: &mut PgConnection, name: &str) -> Option<(i16, i16)> {
     let (x, y): (Option<i16>, Option<i16>) =
         sqlx::query_as("SELECT x, y FROM characters WHERE name = $1")
             .bind(name)
             .fetch_one(db)
             .await
             .unwrap();
-    x.zip(y).map(|(x, y)| (x as u8, y as u8))
+    x.zip(y)
 }
 
-async fn wait_until_saved_at(db: &mut PgConnection, name: &str, place: (u8, u8)) {
+async fn wait_until_saved_at(db: &mut PgConnection, name: &str, place: (i16, i16)) {
     let started = Instant::now();
     while saved_place(db, name).await != Some(place) {
         assert!(started.elapsed() < 2 * PATIENCE, "{name}이 저장되지 않음");
@@ -144,7 +144,7 @@ struct Backlog {
     server: Server,
     conn: PgConnection,
     token: String,
-    left_at: (u8, u8),
+    left_at: (i16, i16),
     _db: Database,
 }
 

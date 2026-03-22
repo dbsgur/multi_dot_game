@@ -66,7 +66,7 @@ impl Process {
         written
     }
 
-    async fn join(&self, token: &str) -> (Client, (u8, u8)) {
+    async fn join(&self, token: &str) -> (Client, (i16, i16)) {
         let url = format!("ws://{}/ws", self.addr);
         let mut client = Client::over_websocket(connect_async(url).await.unwrap().0);
         client.hello(token).await;

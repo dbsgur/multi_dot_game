@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import tileData from '@shared/data/tiles.json' with { type: 'json' };
 import { CooldownKey, Dir, PlayerFlag, type ServerMsg, Slot } from '../net/protocol';
 import { bandOf } from './focus';
-import { MAP_SIZE, WorldMap, fnv1a } from './map';
+import { MAP, WorldMap, cellOf, fnv1a } from './map';
 import { STEP_MS } from './motion';
 import { Weapon, boons, focus, holding, spare, weaponItem, welcome } from './testing';
 import { World } from './world';
@@ -18,8 +18,8 @@ const enter = (id: number, x = 130, y = 127): ServerMsg => ({
 describe('World', () => {
   let world: World;
   beforeEach(() => {
-    const cells = new Uint8Array(MAP_SIZE * MAP_SIZE);
-    cells[127 * MAP_SIZE + 129] = WATER;
+    const cells = new Uint8Array(MAP.width * MAP.height);
+    cells[cellOf(129, 127)] = WATER;
     world = new World(new WorldMap(cells));
     world.apply({ tick: 100, msgs: [here, enter(7), enter(8)] }, 1000);
   });

@@ -7,7 +7,7 @@ use protocol::slot;
 
 use super::testing::Sim;
 use super::*;
-use crate::map::MAP_SIZE;
+use crate::map::TILES;
 use crate::player::{CharacterSave, WEAPON_KINDS};
 use crate::zone::zone_at;
 
@@ -149,7 +149,7 @@ fn a_full_world_refuses_until_someone_leaves() {
         seed: 1,
         boss_first_ticks: None,
     };
-    let map = Map::load(&vec![0; MAP_SIZE * MAP_SIZE]).unwrap();
+    let map = Map::load(&vec![0; TILES]).unwrap();
     let mut world = World::new(config, map);
     let guest = || CharacterSave::new_guest("가".into(), 2);
     let first = world.join(guest()).unwrap();

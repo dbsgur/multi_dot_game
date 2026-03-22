@@ -10,7 +10,7 @@ const FOX: u8 = 7;
 const LEAP: u8 = 11;
 
 /// (60, 60)에 선 카타나와, 가만히 있는 여우들. 첫째가 대상이다.
-fn field(foxes: &[(u8, u8)]) -> (Sim, u16, u16) {
+fn field(foxes: &[(i16, i16)]) -> (Sim, u16, u16) {
     let foxes: Vec<_> = foxes.iter().map(|&(x, y)| (FOX, x, y)).collect();
     let mut sim = Sim::with_monsters(&foxes);
     sim.hold_monsters();
@@ -21,7 +21,7 @@ fn field(foxes: &[(u8, u8)]) -> (Sim, u16, u16) {
     (sim, id, target)
 }
 
-fn leaps(msgs: &[ServerMsg]) -> Vec<(u16, u8, u8)> {
+fn leaps(msgs: &[ServerMsg]) -> Vec<(u16, i16, i16)> {
     let all = msgs.iter().filter_map(|msg| match *msg {
         ServerMsg::Teleport { id, x, y } => Some((id, x, y)),
         _ => None,

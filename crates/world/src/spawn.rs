@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::data::GameData;
 use crate::data::monster::Kind;
-use crate::map::{MAP_SIZE, Map, Pos, index_of};
+use crate::map::{Map, Pos, TILES, index_of};
 use crate::monster::square;
 use crate::rng::Rng;
 use crate::zone::zone_at;
@@ -37,8 +37,8 @@ pub(crate) fn place(map: &Map, data: &GameData, rng: &mut Rng) -> Vec<Home> {
     rng.shuffle(&mut land);
 
     let mut placer = Placer {
-        free: vec![false; MAP_SIZE * MAP_SIZE],
-        nearest: vec![u8::MAX; MAP_SIZE * MAP_SIZE],
+        free: vec![false; TILES],
+        nearest: vec![u8::MAX; TILES],
         homes: Vec::new(),
     };
     for &pos in &land {
@@ -81,9 +81,10 @@ fn ring(zone: &[Pos], rank: usize, of: usize) -> Vec<Pos> {
         .collect()
 }
 
-/// 맵 한가운데에서 떨어진 정도. 구역의 경계는 모두 한가운데를 둘러싼 정사각형이다.
+/// 마을 한가운데에서 떨어진 정도. 구역은 마을을 겹겹이 둘러싼다.
 fn depth(pos: Pos) -> usize {
-    let off = |at: u8| (2 * usize::from(at)).abs_diff(MAP_SIZE - 1) / 2;
+    // 한가운데는 127번 칸과 128번 칸 사이다.
+    let off = |at: i16| (2 * i32::from(at) - 255).unsigned_abs() as usize / 2;
     off(pos.x).max(off(pos.y))
 }
 
@@ -214,7 +215,7 @@ mod tests {
     #[test]
     fn a_cramped_map_gets_as_many_as_fit() {
         // 마을에서 왼쪽으로 난 길 하나와, 갈 수 없는 섬이 전부다.
-        let mut bytes = vec![WATER; MAP_SIZE * MAP_SIZE];
+        let mut bytes = vec![WATER; TILES];
         for x in 60..=128 {
             bytes[index_of(Pos::new(x, 128))] = 0;
         }

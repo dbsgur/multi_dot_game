@@ -4,8 +4,8 @@ use super::*;
 use crate::rng::Rng;
 
 /// 이 칸에서는 보스가 보이지만 `EAST`에 있는 사람은 보이지 않는다.
-const WEST: (u8, u8) = (200, 236);
-const EAST: (u8, u8) = (240, 236);
+const WEST: (i16, i16) = (200, 236);
+const EAST: (i16, i16) = (240, 236);
 
 /// 체력만 다시 알리는 `Hit`.
 fn summary(sim: &Sim) -> (u16, u16, u16, u8, u8) {

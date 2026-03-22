@@ -1,5 +1,5 @@
 import { BOSS } from '../game/data';
-import { MAP_SIZE, type WorldMap } from '../game/map';
+import { MAP, type WorldMap } from '../game/map';
 import type { Npc } from '../game/npcs';
 import { TILES } from '../game/tiles';
 import type { World } from '../game/world';
@@ -13,8 +13,8 @@ const ZONE_LINES = ['#fbf5e3', '#b5bd86', '#e8b650', '#e08d64'];
 export class Minimap {
   readonly element: HTMLElement;
   private readonly canvas = h('canvas', {
-    width: MAP_SIZE,
-    height: MAP_SIZE,
+    width: MAP.width,
+    height: MAP.height,
     attrs: { role: 'img', 'aria-label': '지도' },
   });
   private readonly zoneName = h('strong');
@@ -90,9 +90,9 @@ function pixelColors(): Uint32Array {
 }
 
 function paintMap({ cells }: WorldMap): HTMLCanvasElement {
-  const canvas = h('canvas', { width: MAP_SIZE, height: MAP_SIZE });
+  const canvas = h('canvas', { width: MAP.width, height: MAP.height });
   const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(MAP_SIZE, MAP_SIZE);
+  const image = ctx.createImageData(MAP.width, MAP.height);
   const pixels = new Uint32Array(image.data.buffer);
   const colors = pixelColors();
   for (let i = 0; i < cells.length; i++) pixels[i] = colors[cells[i]!]!;

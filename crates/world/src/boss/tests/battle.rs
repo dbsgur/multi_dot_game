@@ -8,7 +8,7 @@ const SLAM_EVERY: u32 = 80;
 const WARNING: u32 = 15;
 
 /// 그 틱에 표시된 내려치기 (x, y, 넓이, ms).
-fn slams(msgs: &[ServerMsg]) -> Vec<(u8, u8, u8, u16)> {
+fn slams(msgs: &[ServerMsg]) -> Vec<(i16, i16, u8, u16)> {
     let slams = msgs.iter().filter_map(|msg| match *msg {
         ServerMsg::Slam { x, y, radius, ms } => Some((x, y, radius, ms)),
         _ => None,
@@ -31,7 +31,7 @@ fn advance_to(sim: &mut Sim, elapsed: u32) {
 }
 
 /// 여러 번 맞아도 쓰러지지 않는 30레벨.
-fn sturdy(sim: &mut Sim, name: &str, x: u8, y: u8) -> u16 {
+fn sturdy(sim: &mut Sim, name: &str, x: i16, y: i16) -> u16 {
     let id = sim.join_as(name, STAFF, 30, x, y);
     (sim.player(id).stats.max_hp, sim.player(id).hp) = (60_000, 60_000);
     id

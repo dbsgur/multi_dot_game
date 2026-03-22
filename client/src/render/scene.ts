@@ -1,10 +1,11 @@
 import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
 import { BOSS, SKILLS } from '../game/data';
-import { MAP_SIZE, type WorldMap } from '../game/map';
+import type { WorldMap } from '../game/map';
 import type { View } from '../game/effects';
 import { type Pose, STEP_MS } from '../game/motion';
 import { duskOf, shakeOf } from '../game/stir';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
+import { TOWN_CENTER } from '../game/zones';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type AuraArt, type Layers } from './actor';
 import { AuraStrips } from './aura-strips';
@@ -160,11 +161,10 @@ export class Scene {
       },
       0,
     );
-    const middle = { x: MAP_SIZE / 2, y: MAP_SIZE / 2 };
     const marks = { target: world.entities.get(2) as Monster, ally: world.self, reach: 1 };
-    this.draw(middle, world, marks, 0);
+    this.draw(TOWN_CENTER, world, marks, 0);
     this.say(world.self!, '가', 0);
-    this.draw(middle, world, marks, 0);
+    this.draw(TOWN_CENTER, world, marks, 0);
   }
 
   /** `world`가 없으면 `focus`가 비추는 마을만 그린다. */

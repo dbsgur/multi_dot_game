@@ -27,12 +27,12 @@ fn skill_of(id: u8) -> &'static Skill {
 const SKILLS: std::ops::RangeInclusive<u8> = 1..=WEAPON_KINDS * 9;
 
 /// 필살기까지 모든 스킬이 열린 사람. 전념이 여섯이라 스킬이 90% 세다.
-fn master(name: &str, weapon: u8, x: u8, y: u8) -> CharacterSave {
+fn master(name: &str, weapon: u8, x: i16, y: i16) -> CharacterSave {
     veteran(name, weapon, 6, x, y)
 }
 
 /// (90, 90)에 선 사람과, 맞기만 하는 몬스터들.
-fn arena(weapon: u8, monsters: &[(u8, u8)]) -> (Sim, u16, Vec<u16>) {
+fn arena(weapon: u8, monsters: &[(i16, i16)]) -> (Sim, u16, Vec<u16>) {
     let foxes: Vec<_> = monsters.iter().map(|&(x, y)| (FOX, x, y)).collect();
     let mut sim = Sim::with_monsters(&foxes);
     sim.hold_monsters();

@@ -46,8 +46,7 @@ fn spot(dir: u8, (ahead, aside): (i16, i16)) -> Pos {
         RIGHT => (ahead, aside),
         _ => (-ahead, -aside),
     };
-    let at = |from: u8, by: i16| (i16::from(from) + by) as u8;
-    Pos::new(at(HERE.x, dx), at(HERE.y, dy))
+    Pos::new(HERE.x + dx, HERE.y + dy)
 }
 
 fn far((a, b): (i16, i16), (x, y): (i16, i16)) -> i16 {

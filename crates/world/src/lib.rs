@@ -41,7 +41,7 @@ mod world;
 mod zone;
 
 pub use focus::Focus;
-pub use map::{MAP_SIZE, Map, MapError, Pos, fnv1a};
+pub use map::{HEIGHT, LEFT, Map, MapError, Pos, TOP, WIDTH, fnv1a};
 pub use output::Output;
 pub use player::{CharacterSave, WEAPON_KINDS};
 pub use rebirth::Boons;

@@ -22,7 +22,7 @@ pub struct Outcome {
 /// 모두 `level`인 `team`이 제단 둘레에서 기다렸다가 싸운다.
 pub fn raid(stage: &Stage, team: &[u8], level: u8, seed: u64) -> Outcome {
     let altar = Pos::new(stage.rules.altar.x, stage.rules.altar.y);
-    let saves = team.iter().zip(0u8..).map(|(&weapon, i)| {
+    let saves = team.iter().zip(0..).map(|(&weapon, i)| {
         let near = Pos::new(altar.x - 8 + i % 4 * 4, altar.y - 8 + i / 4 * 4);
         CharacterSave {
             name: format!("동료{i}"),

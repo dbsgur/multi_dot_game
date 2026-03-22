@@ -2,6 +2,7 @@ import mapUrl from '@shared/map.bin?url';
 import { exposeDebug } from './debug';
 import { Game } from './game';
 import { type WorldMap, loadMap } from './game/map';
+import { TOWN_CENTER } from './game/zones';
 import { fetchInfo } from './net/api';
 import { type TransportPreference, createDialer } from './net/transport';
 import { type Sheet, loadSheet } from './render/sheet';
@@ -12,7 +13,6 @@ import { showTitle } from './ui/title';
 import type { CameBack } from './ui/title-first';
 
 const FONT_WAIT_MS = 3000;
-const TOWN_CENTER = { x: 128, y: 128 };
 
 const params = new URLSearchParams(location.search);
 const ui = document.querySelector<HTMLElement>('#ui')!;

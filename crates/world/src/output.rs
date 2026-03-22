@@ -4,7 +4,7 @@ use crate::map::Pos;
 
 /// `Moves` 메시지 번호. 이동은 메시지 객체를 거치지 않고 바이트를 바로 이어 붙인다.
 const MOVES_OP: u8 = 0x05;
-const MOVE_BYTES: usize = 5;
+const MOVE_BYTES: usize = 7;
 const TICK_BYTES: usize = 4;
 /// 데이터그램 하나의 최대 크기. 어느 네트워크에서나 쪼개지지 않고 지나가는 크기다.
 const DATAGRAM_BYTES: usize = 1100;
@@ -30,8 +30,8 @@ impl Trace {
 }
 
 fn record(id: u16, pos: Pos, dir: u8) -> [u8; MOVE_BYTES] {
-    let [lo, hi] = id.to_le_bytes();
-    [lo, hi, pos.x, pos.y, dir]
+    let ([a, b], [c, d], [e, f]) = (id.to_le_bytes(), pos.x.to_le_bytes(), pos.y.to_le_bytes());
+    [a, b, c, d, e, f, dir]
 }
 
 /// 한 사람에게 이번 틱에 보낼 것. 전송 방식에 맞는 함수로 꺼내 쓴다.
@@ -113,8 +113,8 @@ mod tests {
         let moves: Vec<Move> = (0..n)
             .map(|i| Move {
                 id: i + 1,
-                x: i as u8,
-                y: 7,
+                x: 200 - i as i16,
+                y: -7,
                 dir: (i % 4) as u8,
             })
             .collect();

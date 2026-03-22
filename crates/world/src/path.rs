@@ -87,14 +87,14 @@ impl PathFinder {
 
 /// `home`이 한가운데인 네모 안에서 `pos`의 순번. 밖이면 `None`.
 fn cell(home: Pos, pos: Pos) -> Option<usize> {
-    let offset = |at: u8, home: u8| (usize::from(at) + REACH).checked_sub(usize::from(home));
+    let offset = |at: i16, home: i16| usize::try_from(i32::from(at - home) + REACH as i32).ok();
     let (x, y) = (offset(pos.x, home.x)?, offset(pos.y, home.y)?);
     (x < SIDE && y < SIDE).then_some(y * SIDE + x)
 }
 
 /// 목표에 가까울수록 작다. 거리가 같으면 가로·세로 차이의 합을 본다.
 fn closeness(pos: Pos, goal: Pos) -> (u8, u16) {
-    let sum = u16::from(pos.x.abs_diff(goal.x)) + u16::from(pos.y.abs_diff(goal.y));
+    let sum = pos.x.abs_diff(goal.x) + pos.y.abs_diff(goal.y);
     (pos.distance(goal), sum)
 }
 
@@ -124,7 +124,7 @@ mod tests {
     const HOME: Pos = Pos { x: 100, y: 100 };
 
     /// `walls`를 피해 목표에 닿거나 멈출 때까지 걷고, 지나간 칸을 돌려준다.
-    fn walk(walls: &[(u8, u8)], goal: (u8, u8), reach: u8) -> (Vec<Pos>, bool) {
+    fn walk(walls: &[(i16, i16)], goal: (i16, i16), reach: u8) -> (Vec<Pos>, bool) {
         let mut paths = PathFinder::new();
         let goal = Pos::new(goal.0, goal.1);
         let mut trail = vec![HOME];
@@ -151,7 +151,7 @@ mod tests {
     #[test]
     fn leaves_a_dead_end_and_goes_around() {
         // 오른쪽이 막힌 ㄷ자 안에서 시작한다.
-        let mut walls: Vec<(u8, u8)> = (96..=104).map(|y| (103, y)).collect();
+        let mut walls: Vec<(i16, i16)> = (96..=104).map(|y| (103, y)).collect();
         walls.extend((98..=103).flat_map(|x| [(x, 96), (x, 104)]));
         let (trail, arrived) = walk(&walls, (106, 100), 0);
         assert!(arrived);
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn stops_at_the_nearest_tile_when_there_is_no_way() {
-        let moat: Vec<(u8, u8)> = (0..=255).map(|y| (104, y)).collect();
+        let moat: Vec<(i16, i16)> = (0..=255).map(|y| (104, y)).collect();
         let (trail, arrived) = walk(&moat, (107, 100), 1);
         assert!(!arrived);
         assert_eq!(trail.last(), Some(&Pos::new(103, 100)));
@@ -171,7 +171,7 @@ mod tests {
     fn does_not_look_beyond_the_leash() {
         let (trail, arrived) = walk(&[], (130, 100), 1);
         assert!(!arrived);
-        assert_eq!(trail.last(), Some(&Pos::new(100 + LEASH + 1, 100)));
+        assert_eq!(trail.last(), Some(&Pos::new(101 + i16::from(LEASH), 100)));
     }
 
     #[test]

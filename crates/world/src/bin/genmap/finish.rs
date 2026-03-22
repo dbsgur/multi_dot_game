@@ -9,7 +9,7 @@ use crate::wild::tree_on;
 pub fn fill_narrow_gaps(map: &mut Canvas) {
     let before = Map::load(map.tiles()).expect("map is complete");
     for ((x, y), roomy) in cells().zip(two_wide_reach(&before)) {
-        if roomy || !before.is_walkable(Pos::new(x as u8, y as u8)) {
+        if roomy || !before.is_walkable(Pos::new(x as i16, y as i16)) {
             continue;
         }
         let shores = beside(x, y).filter(|&(x, y)| map.tile(x, y) == WATER);
@@ -28,7 +28,7 @@ pub fn two_wide_reach(map: &Map) -> Vec<bool> {
     const BODY: [(i32, i32); 4] = [(0, 0), (1, 0), (0, 1), (1, 1)];
     let inside = |v: i32| (0..SIZE).contains(&v);
     let open =
-        |x: i32, y: i32| inside(x) && inside(y) && map.is_walkable(Pos::new(x as u8, y as u8));
+        |x: i32, y: i32| inside(x) && inside(y) && map.is_walkable(Pos::new(x as i16, y as i16));
     let at = |x: i32, y: i32| (y * SIZE + x) as usize;
 
     let mut reached = vec![false; (SIZE * SIZE) as usize];

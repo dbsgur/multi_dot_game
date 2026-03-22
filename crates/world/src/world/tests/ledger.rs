@@ -195,8 +195,8 @@ fn random_request(rng: &mut Rng, save: &CharacterSave, weapon: u8, target: u16) 
 /// 마을 안이나, 먼저 덤비는 몬스터 옆.
 fn random_place(rng: &mut Rng) -> Pos {
     match rng.below(3) {
-        0 => Pos::new(110 + rng.below(30) as u8, 110 + rng.below(30) as u8),
-        _ => Pos::new(59 + rng.below(6) as u8, 117 + rng.below(6) as u8),
+        0 => Pos::new(110 + rng.below(30) as i16, 110 + rng.below(30) as i16),
+        _ => Pos::new(59 + rng.below(6) as i16, 117 + rng.below(6) as i16),
     }
 }
 
@@ -206,7 +206,7 @@ fn random_place(rng: &mut Rng) -> Pos {
 fn gear_and_gold_change_only_as_announced() {
     let mut rng = Rng::new(5);
     let monsters: Vec<_> = (0..8)
-        .map(|i| (4 + i % 3, 60 + i % 4, 118 + i / 2))
+        .map(|i| (4 + i % 3, 60 + i16::from(i % 4), 118 + i16::from(i / 2)))
         .collect();
     let mut sim = Sim::with_monsters(&monsters);
     let mut ids: Vec<u16> = (0..6u8)

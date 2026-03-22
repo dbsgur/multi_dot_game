@@ -23,7 +23,7 @@ fn fight(seed: u64) -> (usize, usize) {
     let mut sim = Sim::new();
     let rules = &GameData::load().boss;
     for _ in 0..60 {
-        let near = |at: u8, rng: &mut Rng| at - 15 + rng.below(31) as u8;
+        let near = |at: i16, rng: &mut Rng| at - 15 + rng.below(31) as i16;
         let (x, y) = (near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng).min(254));
         if (x, y) != (ALTAR.x, ALTAR.y) {
             sim.wall(x, y);
@@ -71,7 +71,7 @@ fn fight(seed: u64) -> (usize, usize) {
         let alive = sim.world.boss.since.is_some();
         if !offline.is_empty() && rng.below(4) == 0 {
             let mut save = offline.swap_remove(rng.below(offline.len()));
-            let near = |at: u8, rng: &mut Rng| at.saturating_add(rng.below(41) as u8) - 20;
+            let near = |at: i16, rng: &mut Rng| at - 20 + rng.below(41) as i16;
             save.pos = Some(Pos::new(near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng)));
             save.hp = u16::MAX;
             online.push(sim.join(save));
@@ -93,7 +93,7 @@ fn fight(seed: u64) -> (usize, usize) {
         for &id in &online {
             // 쓰러져 마을로 간 사람을 다시 보스 가까이 데려온다.
             if zone_at(sim.player(id).pos).is_safe() {
-                let near = |at: u8, rng: &mut Rng| at - 6 + rng.below(13) as u8;
+                let near = |at: i16, rng: &mut Rng| at - 6 + rng.below(13) as i16;
                 let (x, y) = (near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng));
                 put(&mut sim, id, x, y);
             }

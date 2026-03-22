@@ -189,8 +189,8 @@ wire_struct! {
     /// 이동 하나. 5바이트.
     pub struct Move {
         id: u16,
-        x: u8,
-        y: u8,
+        x: i16,
+        y: i16,
         dir: u8,
     }
 }
@@ -216,8 +216,8 @@ wire_messages! {
             self_id: u16,
             /// `shared/map.bin`의 FNV-1a 32비트 해시. 다르면 새로고침해야 한다.
             map_hash: u32,
-            x: u8,
-            y: u8,
+            x: i16,
+            y: i16,
             dir: u8,
             guest: bool,
             admin: bool,
@@ -225,8 +225,8 @@ wire_messages! {
         },
         0x02 => EnterPlayer {
             id: u16,
-            x: u8,
-            y: u8,
+            x: i16,
+            y: i16,
             dir: u8,
             level: u8,
             /// 0~100. 살아 있으면 1 이상.
@@ -240,14 +240,14 @@ wire_messages! {
             step_ms: u16,
             name: String,
         },
-        0x03 => EnterMonster { id: u16, kind: u8, x: u8, y: u8, dir: u8, hp_pct: u8 },
+        0x03 => EnterMonster { id: u16, kind: u8, x: i16, y: i16, dir: u8, hp_pct: u8 },
         0x04 => Leave { ids: Vec<u16> },
         /// WebTransport에서는 데이터그램으로 온다. 움직인 사람만 들어 있다.
         0x05 => Moves { moves: Vec<Move> },
         /// 내 `Step`에 대한 답. `ok`가 거짓이면 x, y로 되돌린다.
-        0x06 => StepAck { seq: u16, x: u8, y: u8, ok: bool },
+        0x06 => StepAck { seq: u16, x: i16, y: i16, ok: bool },
         /// 걷지 않고 자리가 바뀜(부활 등).
-        0x07 => Teleport { id: u16, x: u8, y: u8 },
+        0x07 => Teleport { id: u16, x: i16, y: i16 },
         0x08 => Chat { channel: u8, id: u16, name: String, text: String },
         0x09 => Stats {
             level: u8,
@@ -266,7 +266,7 @@ wire_messages! {
         0x0A => Hit { src: u16, dst: u16, amount: u16, kind: u8, hp_pct: u8 },
         0x0B => Death { id: u16 },
         /// `skill`은 `shared/data/skills.json`의 `id`.
-        0x0C => SkillFx { src: u16, skill: u8, x: u8, y: u8 },
+        0x0C => SkillFx { src: u16, skill: u8, x: i16, y: i16 },
         /// 가진 장비 전부. 접속할 때와 하나라도 바뀔 때마다 온다.
         0x0D => Inventory { items: Vec<ItemStack> },
         /// 장비를 얻음. 새 `Inventory`가 먼저 온다.
@@ -276,7 +276,7 @@ wire_messages! {
         0x10 => LevelUp { id: u16, level: u8 },
         /// 보스 상태. `next_in`은 `WAITING`이면 나타날 때까지, `ALIVE`면 떠날 때까지 남은 초.
         /// `WAITING`이면 나머지는 의미가 없다.
-        0x11 => Boss { state: u8, next_in: u16, id: u16, x: u8, y: u8, hp: u32, max_hp: u32 },
+        0x11 => Boss { state: u8, next_in: u16, id: u16, x: i16, y: i16, hp: u32, max_hp: u32 },
         /// 스킬이 받아들여짐. 접속할 때는 남아 있는 것마다 하나씩 온다.
         /// `skill`이 0이면 무기 교체, 254는 체력 물약, 255는 마력 물약이다.
         0x12 => Cooldown { skill: u8, ms: u32 },
@@ -292,7 +292,7 @@ wire_messages! {
         /// `band`는 이번 구간에 싸운 무기들. 값은 `focus_band`.
         0x19 => Focus { counts: Vec<u8>, band: u16 },
         /// 보스가 곧 내려칠 자리. 가운데에서 `radius`칸까지.
-        0x1A => Slam { x: u8, y: u8, radius: u8, ms: u16 },
+        0x1A => Slam { x: i16, y: i16, radius: u8, ms: u16 },
         /// 보스와 함께 싸운 점수. `need`를 채우면 보상을 받는다.
         0x1B => BossPoints { points: u8, need: u8 },
         /// 가방이 가득 차 저절로 판 장비.

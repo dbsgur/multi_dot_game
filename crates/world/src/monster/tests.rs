@@ -133,7 +133,7 @@ fn others_attack_first_within_their_range() {
     for (distance, noticed) in [(range, true), (range + 1, false)] {
         let mut sim = Sim::with_monsters(&[(GOBLIN, 60, 60)]);
         sim.world.monsters.all[0].move_at = u32::MAX;
-        sim.join_as("가", KATANA, 30, 60 - distance, 60);
+        sim.join_as("가", KATANA, 30, 60 - i16::from(distance), 60);
         sim.advance_by(SETTLED);
         assert_eq!(mood(&sim) == Mood::Chase, noticed, "{distance}칸");
     }
@@ -341,7 +341,7 @@ fn a_pack_fights_together() {
     for monster in &mut sim.world.monsters.all {
         monster.move_at = u32::MAX;
     }
-    sim.join_as("가", KATANA, 30, 20 - range, 20);
+    sim.join_as("가", KATANA, 30, 20 - i16::from(range), 20);
     sim.advance_by(SETTLED);
     assert_eq!(sim.monster(1).mood, Mood::Chase);
     assert_eq!(sim.monster(2).mood, Mood::Idle);

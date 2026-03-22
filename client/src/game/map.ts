@@ -1,7 +1,8 @@
 import { Npcs } from './npcs';
 import { TILES, type Tile } from './tiles';
 
-export const MAP_SIZE = 256;
+/** 맵의 왼쪽 위 칸과 가로, 세로 칸 수. */
+export const MAP = { left: 0, top: 0, width: 256, height: 256 };
 
 const TILE_OF = new Map(TILES.map((tile) => [tile.id, tile]));
 
@@ -12,14 +13,14 @@ export class WorldMap {
 
   /** `cells`는 칸마다의 타일 번호. 윗줄부터 차례로 있다. */
   constructor(readonly cells: Uint8Array) {
-    if (cells.length !== MAP_SIZE * MAP_SIZE) throw new Error(`map size: ${cells.length}`);
+    if (cells.length !== MAP.width * MAP.height) throw new Error(`map size: ${cells.length}`);
     this.hash = fnv1a(cells);
     this.npcs = new Npcs(this);
   }
 
   tile(x: number, y: number): Tile | null {
     if (!inside(x, y)) return null;
-    return TILE_OF.get(this.cells[y * MAP_SIZE + x]!) ?? null;
+    return TILE_OF.get(this.cells[cellOf(x, y)]!) ?? null;
   }
 
   isWalkable(x: number, y: number): boolean {
@@ -30,14 +31,20 @@ export class WorldMap {
   spotsOf({ id }: Tile): { x: number; y: number }[] {
     const spots = [];
     for (let i = this.cells.indexOf(id); i >= 0; i = this.cells.indexOf(id, i + 1)) {
-      spots.push({ x: i % MAP_SIZE, y: Math.floor(i / MAP_SIZE) });
+      spots.push({ x: MAP.left + (i % MAP.width), y: MAP.top + Math.floor(i / MAP.width) });
     }
     return spots;
   }
 }
 
+/** `cells`에서 몇 번째 칸인지. */
+export function cellOf(x: number, y: number): number {
+  return (y - MAP.top) * MAP.width + x - MAP.left;
+}
+
 function inside(x: number, y: number): boolean {
-  return x >= 0 && y >= 0 && x < MAP_SIZE && y < MAP_SIZE;
+  const [column, row] = [x - MAP.left, y - MAP.top];
+  return column >= 0 && row >= 0 && column < MAP.width && row < MAP.height;
 }
 
 export function fnv1a(bytes: Uint8Array): number {

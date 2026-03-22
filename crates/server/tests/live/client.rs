@@ -280,14 +280,14 @@ impl Client {
     }
 
     /// 접속하고 `Welcome`까지 받는다. (id, x, y)
-    pub async fn join(server: &Server, via: Via, token: &str) -> (Self, (u16, u8, u8)) {
+    pub async fn join(server: &Server, via: Via, token: &str) -> (Self, (u16, i16, i16)) {
         let mut client = Self::connect(server, via).await;
         client.hello(token).await;
         let me = client.welcome().await;
         (client, me)
     }
 
-    pub async fn welcome(&mut self) -> (u16, u8, u8) {
+    pub async fn welcome(&mut self) -> (u16, i16, i16) {
         self.expect("Welcome", |msg| match msg {
             ServerMsg::Welcome { self_id, x, y, .. } => Some((*self_id, *x, *y)),
             _ => None,
@@ -318,7 +318,7 @@ impl Client {
     }
 
     /// 받아들여질 때까지 기다리며 한 칸 걷고, 도착한 자리를 돌려준다.
-    pub async fn walk(&mut self, seq: u16, dir: u8) -> (u8, u8) {
+    pub async fn walk(&mut self, seq: u16, dir: u8) -> (i16, i16) {
         self.step(seq, dir).await;
         self.expect("StepAck", |msg| match msg {
             ServerMsg::StepAck { seq: got, x, y, .. } => (*got == seq).then_some((*x, *y)),

@@ -20,7 +20,7 @@ const HEIGHT: i32 = 256;
 const TILES: usize = (WIDTH * HEIGHT) as usize;
 
 /// 칸의 가로나 세로 번호.
-pub type Coord = u8;
+pub type Coord = i16;
 pub type Pos = (Coord, Coord);
 
 pub struct Map {

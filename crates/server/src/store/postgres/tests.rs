@@ -187,6 +187,29 @@ async fn characters_from_before_rebirth_keep_the_band_they_were_in() {
 
 #[tokio::test]
 #[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn every_corner_of_the_wide_map_is_remembered() {
+    let db = Database::new().await;
+    let store = open(&db).await;
+    let id = add(&store, "나그네").await;
+    let mut seq = store.seq_base().await.unwrap();
+    for (x, y) in [(-448, -352), (703, -352), (-448, 607), (703, 607)] {
+        let mut request = request(id, seq, 30);
+        request.save.pos = Some(world::Pos::new(x, y));
+        store.save(&[&request]).await.unwrap();
+        let (save, _) = store.load(TokenHash::of("나그네")).await.unwrap().unwrap();
+        assert_eq!(save.pos, request.save.pos);
+        seq += 1;
+    }
+    let mut conn = db.connect().await;
+    for outside in ["x = -449", "x = 704", "y = -353", "y = 608"] {
+        let sql = format!("UPDATE characters SET {outside}");
+        let refused = conn.execute(AssertSqlSafe(sql)).await.unwrap_err();
+        assert!(refused.to_string().contains("check"), "{refused}");
+    }
+}
+
+#[tokio::test]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
 async fn save_numbers_go_on_after_a_restart() {
     let db = Database::new().await;
     let store = open(&db).await;

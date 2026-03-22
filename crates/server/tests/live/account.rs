@@ -38,7 +38,7 @@ async fn assert_dead(server: &Server, token: &str) {
 }
 
 /// 끊기지 않고 게임을 하고 있다.
-async fn assert_playing(client: &mut Client, seq: u16) -> (u8, u8) {
+async fn assert_playing(client: &mut Client, seq: u16) -> (i16, i16) {
     client.walk(seq, dir::DOWN).await
 }
 

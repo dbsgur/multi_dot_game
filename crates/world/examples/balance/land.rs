@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 use protocol::dir;
-use world::{MAP_SIZE, Map, Pos};
+use world::{HEIGHT, LEFT, Map, Pos, TOP, WIDTH};
 
 pub struct Land {
     open: Vec<bool>,
@@ -11,7 +11,7 @@ pub struct Land {
 
 impl Land {
     pub fn new(map: &Map) -> Self {
-        let all = (0..MAP_SIZE * MAP_SIZE).map(|i| map.is_walkable(tile(i)));
+        let all = (0..WIDTH * HEIGHT).map(|i| map.is_walkable(tile(i)));
         Self {
             open: all.collect(),
         }
@@ -21,12 +21,12 @@ impl Land {
     pub fn step(&self, from: Pos, dir: u8) -> Option<Pos> {
         let Pos { x, y } = from;
         let to = match dir {
-            dir::RIGHT => Pos::new(x.checked_add(1)?, y),
-            dir::LEFT => Pos::new(x.checked_sub(1)?, y),
-            dir::DOWN => Pos::new(x, y.checked_add(1)?),
-            _ => Pos::new(x, y.checked_sub(1)?),
+            dir::RIGHT => Pos::new(x + 1, y),
+            dir::LEFT => Pos::new(x - 1, y),
+            dir::DOWN => Pos::new(x, y + 1),
+            _ => Pos::new(x, y - 1),
         };
-        self.open[index(to)].then_some(to)
+        (to.is_on_map() && self.open[index(to)]).then_some(to)
     }
 
     /// `done`인 칸까지 가장 짧은 길의 방향들.
@@ -63,16 +63,16 @@ impl Land {
     }
 }
 
-/// 맵 한가운데에서 떨어진 정도.
+/// 마을 한가운데에서 떨어진 정도.
 pub fn depth(pos: Pos) -> usize {
-    let off = |at: u8| (2 * usize::from(at)).abs_diff(MAP_SIZE - 1) / 2;
+    let off = |at: i16| (2 * i32::from(at) - 255).unsigned_abs() as usize / 2;
     off(pos.x).max(off(pos.y))
 }
 
 fn index(pos: Pos) -> usize {
-    usize::from(pos.y) * MAP_SIZE + usize::from(pos.x)
+    (pos.y - TOP) as usize * WIDTH + (pos.x - LEFT) as usize
 }
 
 fn tile(i: usize) -> Pos {
-    Pos::new((i % MAP_SIZE) as u8, (i / MAP_SIZE) as u8)
+    Pos::new(LEFT + (i % WIDTH) as i16, TOP + (i / WIDTH) as i16)
 }

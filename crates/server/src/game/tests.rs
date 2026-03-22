@@ -32,7 +32,7 @@ fn fixture() -> Fixture {
 }
 
 /// 몬스터가 오지 않는 마을 광장.
-fn save_at(x: u8) -> CharacterSave {
+fn save_at(x: i16) -> CharacterSave {
     CharacterSave {
         pos: Some(Pos::new(x, 128)),
         ..CharacterSave::new_guest("가나".into(), 2)

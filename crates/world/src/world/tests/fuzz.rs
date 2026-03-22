@@ -203,7 +203,7 @@ pub(super) fn random_boons(rng: &mut Rng) -> Boons {
 fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> CharacterSave {
     let monsters = &world.monsters.all;
     let near = monsters[rng.below(monsters.len())].pos;
-    let jitter = |at: u8, rng: &mut Rng| at.saturating_add(rng.below(5) as u8).saturating_sub(2);
+    let jitter = |at: i16, rng: &mut Rng| at - 2 + rng.below(5) as i16;
     let pos = Pos::new(jitter(near.x, rng), jitter(near.y, rng));
     let weapon = |rng: &mut Rng| 1 + rng.below(usize::from(WEAPON_KINDS)) as u8;
     let mut save = CharacterSave {

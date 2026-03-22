@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
@@ -108,6 +108,11 @@ class Writer {
     this.view.setUint16(at, value, true);
   }
 
+  i16(value: number): void {
+    const at = this.grow(2);
+    this.view.setInt16(at, value, true);
+  }
+
   u32(value: number): void {
     const at = this.grow(4);
     this.view.setUint32(at, value, true);
@@ -150,6 +155,10 @@ class Reader {
     return this.view.getUint16(this.take(2), true);
   }
 
+  i16(): number {
+    return this.view.getInt16(this.take(2), true);
+  }
+
   u32(): number {
     return this.view.getUint32(this.take(4), true);
   }
@@ -167,6 +176,7 @@ interface Codec<T> {
 
 const u8: Codec<number> = { put: (w, v) => w.u8(v), get: (r) => r.u8() };
 const u16: Codec<number> = { put: (w, v) => w.u16(v), get: (r) => r.u16() };
+const i16: Codec<number> = { put: (w, v) => w.i16(v), get: (r) => r.i16() };
 const u32: Codec<number> = { put: (w, v) => w.u32(v), get: (r) => r.u32() };
 const bool: Codec<boolean> = { put: (w, v) => w.u8(v ? 1 : 0), get: (r) => r.u8() !== 0 };
 
@@ -246,7 +256,7 @@ function messages<M extends Messages>(defs: M): Codec<Union<M>> {
   };
 }
 
-const move = struct({ id: u16, x: u8, y: u8, dir: u8 });
+const move = struct({ id: u16, x: i16, y: i16, dir: u8 });
 const itemStack = struct({ uid: u32, item: u8, plus: u8, slot: u8 });
 
 const clientMsg = messages({
@@ -275,8 +285,8 @@ const serverMsg = messages({
       version: u8,
       self_id: u16,
       map_hash: u32,
-      x: u8,
-      y: u8,
+      x: i16,
+      y: i16,
       dir: u8,
       guest: bool,
       admin: bool,
@@ -287,8 +297,8 @@ const serverMsg = messages({
     0x02,
     {
       id: u16,
-      x: u8,
-      y: u8,
+      x: i16,
+      y: i16,
       dir: u8,
       level: u8,
       hp_pct: u8,
@@ -299,11 +309,11 @@ const serverMsg = messages({
       name: str,
     },
   ],
-  EnterMonster: [0x03, { id: u16, kind: u8, x: u8, y: u8, dir: u8, hp_pct: u8 }],
+  EnterMonster: [0x03, { id: u16, kind: u8, x: i16, y: i16, dir: u8, hp_pct: u8 }],
   Leave: [0x04, { ids: list(u16) }],
   Moves: [0x05, { moves: list(move) }],
-  StepAck: [0x06, { seq: u16, x: u8, y: u8, ok: bool }],
-  Teleport: [0x07, { id: u16, x: u8, y: u8 }],
+  StepAck: [0x06, { seq: u16, x: i16, y: i16, ok: bool }],
+  Teleport: [0x07, { id: u16, x: i16, y: i16 }],
   Chat: [0x08, { channel: u8, id: u16, name: str, text: str }],
   Stats: [
     0x09,
@@ -324,12 +334,12 @@ const serverMsg = messages({
   ],
   Hit: [0x0a, { src: u16, dst: u16, amount: u16, kind: u8, hp_pct: u8 }],
   Death: [0x0b, { id: u16 }],
-  SkillFx: [0x0c, { src: u16, skill: u8, x: u8, y: u8 }],
+  SkillFx: [0x0c, { src: u16, skill: u8, x: i16, y: i16 }],
   Inventory: [0x0d, { items: list(itemStack) }],
   Loot: [0x0e, { uid: u32, item: u8 }],
   Reward: [0x0f, { exp: u32, gold: u32, help: bool }],
   LevelUp: [0x10, { id: u16, level: u8 }],
-  Boss: [0x11, { state: u8, next_in: u16, id: u16, x: u8, y: u8, hp: u32, max_hp: u32 }],
+  Boss: [0x11, { state: u8, next_in: u16, id: u16, x: i16, y: i16, hp: u32, max_hp: u32 }],
   Cooldown: [0x12, { skill: u8, ms: u32 }],
   Pong: [0x13, { t: u32 }],
   Kick: [0x14, { reason: u8, text: str }],
@@ -338,7 +348,7 @@ const serverMsg = messages({
   Status: [0x17, { id: u16, status: u8, value: u8, ms: u16, src: u16 }],
   Weapon: [0x18, { id: u16, item: u8 }],
   Focus: [0x19, { counts: list(u8), band: u16 }],
-  Slam: [0x1a, { x: u8, y: u8, radius: u8, ms: u16 }],
+  Slam: [0x1a, { x: i16, y: i16, radius: u8, ms: u16 }],
   BossPoints: [0x1b, { points: u8, need: u8 }],
   AutoSold: [0x1c, { item: u8, plus: u8, gold: u32 }],
   Blocked: [0x1d, { names: list(str) }],

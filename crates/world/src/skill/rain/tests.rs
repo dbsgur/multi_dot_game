@@ -19,7 +19,7 @@ const GLASS_ORB: u8 = 43;
 const WOODEN_KATANA: u8 = 7;
 
 /// 오브를 들고 예비로 카타나를 낀, 필살기가 열린 사람.
-fn caller(x: u8, y: u8) -> CharacterSave {
+fn caller(x: i16, y: i16) -> CharacterSave {
     let gear = [(GLASS_ORB, slot::MAIN), (WOODEN_KATANA, slot::SPARE)];
     let items = gear.iter().zip(1..).map(|(&(item, slot), uid)| ItemStack {
         uid,
@@ -35,7 +35,7 @@ fn caller(x: u8, y: u8) -> CharacterSave {
 }
 
 /// 비를 부를 사람과, 맞기만 하고 쓰러지지 않는 여우들.
-fn sky(x: u8, y: u8, foxes: &[(u8, u8)]) -> (Sim, u16) {
+fn sky(x: i16, y: i16, foxes: &[(i16, i16)]) -> (Sim, u16) {
     let foxes: Vec<_> = foxes.iter().map(|&(x, y)| (FOX, x, y)).collect();
     let mut sim = Sim::with_monsters(&foxes);
     sim.hold_monsters();

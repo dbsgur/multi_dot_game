@@ -13,7 +13,7 @@ fn chat(text: &str) -> ClientMsg {
 }
 
 /// 두 사람이 서로 보일 만큼 가까운 곳(마을 한가운데)에서 시작한다.
-async fn two_players(server: &Server, a: Via, b: Via) -> [(Client, (u16, u8, u8)); 2] {
+async fn two_players(server: &Server, a: Via, b: Via) -> [(Client, (u16, i16, i16)); 2] {
     let (first, second) = (guest(server, "먼저온").await, guest(server, "나중온").await);
     let mut a = Client::join(server, a, &first).await;
     let mut b = Client::join(server, b, &second).await;
@@ -110,7 +110,7 @@ async fn a_steady_walker_is_never_refused() {
             })
             .collect();
         let expected: Vec<_> = (1..=20)
-            .map(|seq| (seq, x + (seq % 2) as u8, y, true))
+            .map(|seq| (seq, x + (seq % 2) as i16, y, true))
             .collect();
         assert_eq!(acks, expected);
     }

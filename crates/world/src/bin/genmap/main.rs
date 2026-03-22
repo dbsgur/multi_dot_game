@@ -77,7 +77,7 @@ mod tests {
     }
 
     fn pos(x: i32, y: i32) -> Pos {
-        Pos::new(x as u8, y as u8)
+        Pos::new(x as i16, y as i16)
     }
 
     /// 이어진 `true`가 `min`개 이상인 구간의 수.
@@ -222,7 +222,7 @@ mod tests {
     fn boss_has_an_open_altar() {
         let json: Value =
             serde_json::from_str(include_str!("../../../../../shared/data/monsters.json")).unwrap();
-        let at = |key: &str| json["boss"][key].as_u64().unwrap() as u8;
+        let at = |key: &str| json["boss"][key].as_i64().unwrap() as i16;
         let boss = Pos::new(at("x"), at("y"));
         let saved = Saved::load();
         assert_eq!(saved.tile(boss.x.into(), boss.y.into()), tile::ALTAR);

@@ -5,7 +5,7 @@ use protocol::ServerMsg;
 use crate::data::monster::Kind;
 use crate::grid::Grid;
 use crate::help::HelpMarks;
-use crate::map::{MAP_SIZE, Map, Pos, index_of};
+use crate::map::{Map, Pos, TILES, index_of};
 use crate::movement::SETTLE_TICKS;
 use crate::output::Trace;
 use crate::player::percent;
@@ -141,7 +141,7 @@ impl Monsters {
             views: Views::new(viewers, count, MONSTER_VIEW_CAP),
             traces: vec![Trace::Still; count],
             slot_of: vec![NO_SLOT; usize::from(u16::MAX) + 1],
-            occupied: vec![false; MAP_SIZE * MAP_SIZE],
+            occupied: vec![false; TILES],
             fallen: Vec::new(),
         }
     }
@@ -163,7 +163,9 @@ impl Monsters {
 
     /// `center`에서 가로 `across`칸, 세로 `along`칸 안에 있는, 때릴 수 있는 몬스터들.
     fn hittable_in(&self, center: Pos, [across, along]: [u8; 2]) -> Vec<u16> {
-        let near = |at: Pos| at.x.abs_diff(center.x) <= across && at.y.abs_diff(center.y) <= along;
+        let near = |at: Pos| {
+            at.x.abs_diff(center.x) <= across.into() && at.y.abs_diff(center.y) <= along.into()
+        };
         self.grid
             .around(center)
             .filter(|entry| near(entry.pos))
@@ -267,8 +269,10 @@ pub(crate) fn can_stand(map: &Map, pos: Pos) -> bool {
 
 /// `center`에서 `radius` 안의 칸들. 맵 밖은 뺀다.
 pub(crate) fn square(center: Pos, radius: u8) -> impl Iterator<Item = Pos> {
-    let span = move |at: u8| at.saturating_sub(radius)..=at.saturating_add(radius);
-    span(center.y).flat_map(move |y| span(center.x).map(move |x| Pos::new(x, y)))
+    let span = move |at: i16| at - i16::from(radius)..=at + i16::from(radius);
+    span(center.y)
+        .flat_map(move |y| span(center.x).map(move |x| Pos::new(x, y)))
+        .filter(|pos| pos.is_on_map())
 }
 
 #[cfg(test)]

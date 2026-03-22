@@ -8,7 +8,7 @@ use crate::rng::Rng;
 use crate::world::testing::Sim;
 
 /// (seq, x, y, ok)
-type Ack = (u16, u8, u8, bool);
+type Ack = (u16, i16, i16, bool);
 
 fn acks(sim: &mut Sim, id: u16) -> Vec<Ack> {
     sim.tick(id)

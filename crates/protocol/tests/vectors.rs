@@ -11,7 +11,7 @@ const PATH: &str = concat!(
 fn client_samples() -> Vec<ClientMsg> {
     vec![
         ClientMsg::Hello {
-            version: 3,
+            version: PROTOCOL_VERSION,
             token: "abc123".into(),
         },
         ClientMsg::Step {
@@ -71,8 +71,8 @@ fn server_samples() -> Vec<ServerMsg> {
         },
         ServerMsg::EnterPlayer {
             id: 301,
-            x: 0,
-            y: 255,
+            x: -448,
+            y: 607,
             dir: dir::LEFT,
             level: 30,
             hp_pct: 55,
@@ -103,8 +103,8 @@ fn server_samples() -> Vec<ServerMsg> {
                 },
                 Move {
                     id: 4097,
-                    x: 255,
-                    y: 0,
+                    x: 703,
+                    y: -352,
                     dir: 3,
                 },
             ],
@@ -344,7 +344,7 @@ fn rejects_garbage() {
 }
 
 #[test]
-fn one_move_is_five_bytes() {
+fn one_move_is_seven_bytes() {
     let mut out = Vec::new();
     Move {
         id: 1,
@@ -353,5 +353,5 @@ fn one_move_is_five_bytes() {
         dir: 1,
     }
     .put(&mut out);
-    assert_eq!(out.len(), 5);
+    assert_eq!(out.len(), 7);
 }

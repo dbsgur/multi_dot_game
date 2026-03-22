@@ -10,7 +10,7 @@ use protocol::{ClientMsg, ItemStack, ServerMsg, slot};
 use super::*;
 use crate::data::skill::EffectKind;
 use crate::focus::Focus;
-use crate::map::{MAP_SIZE, index_of};
+use crate::map::{TILES, index_of};
 use crate::monster::Monster;
 use crate::player::CharacterSave;
 use crate::status::Lasting;
@@ -42,7 +42,7 @@ impl Sim {
     }
 
     /// 몬스터마다 (종류의 `id`, x, y). 따로 노는 몬스터들이고, 가만히 두면 돌아다닌다.
-    pub fn with_monsters(monsters: &[(u8, u8, u8)]) -> Self {
+    pub fn with_monsters(monsters: &[(u8, i16, i16)]) -> Self {
         let kinds = &GameData::load().monsters;
         let homes = monsters.iter().zip(0..).map(|(&(id, x, y), slot)| Home {
             kind: kinds.iter().position(|kind| kind.id == id).unwrap(),
@@ -53,7 +53,7 @@ impl Sim {
     }
 
     pub fn with_homes(homes: Vec<Home>) -> Self {
-        let tiles = vec![0; MAP_SIZE * MAP_SIZE];
+        let tiles = vec![0; TILES];
         let map = Map::load(&tiles).unwrap();
         let mut world = World::with_monsters(300, map, homes.clone(), Rng::new(1));
         // 자기 자리 근처가 아니라 바로 그 칸에서 시작한다.
@@ -90,7 +90,7 @@ impl Sim {
         self.world.player_mut(slot)
     }
 
-    pub fn wall(&mut self, x: u8, y: u8) {
+    pub fn wall(&mut self, x: i16, y: i16) {
         self.tiles[index_of(Pos::new(x, y))] = 7;
         self.world.map = Map::load(&self.tiles).unwrap();
     }
@@ -101,12 +101,12 @@ impl Sim {
         id
     }
 
-    pub fn join_at(&mut self, name: &str, x: u8, y: u8) -> u16 {
+    pub fn join_at(&mut self, name: &str, x: i16, y: i16) -> u16 {
         self.join_as(name, KATANA, 1, x, y)
     }
 
     /// `weapon` 종류의 1단계 일반 무기만 든 사람.
-    pub fn join_as(&mut self, name: &str, weapon: u8, level: u8, x: u8, y: u8) -> u16 {
+    pub fn join_as(&mut self, name: &str, weapon: u8, level: u8, x: i16, y: i16) -> u16 {
         self.join(CharacterSave {
             level,
             pos: Some(Pos::new(x, y)),
@@ -115,7 +115,7 @@ impl Sim {
     }
 
     /// 장비마다 (장비 번호, `protocol::slot`). 번호(uid)는 1부터 차례로 붙는다.
-    pub fn join_with(&mut self, name: &str, level: u8, items: &[(u8, u8)], x: u8, y: u8) -> u16 {
+    pub fn join_with(&mut self, name: &str, level: u8, items: &[(u8, u8)], x: i16, y: i16) -> u16 {
         let items = items.iter().zip(1..).map(|(&(item, slot), uid)| ItemStack {
             uid,
             item,
@@ -222,7 +222,7 @@ impl Sim {
     }
 
     /// 마지막 틱에 받은 이동 (id, x, y, dir).
-    pub fn moves(&self, id: u16) -> Vec<(u16, u8, u8, u8)> {
+    pub fn moves(&self, id: u16) -> Vec<(u16, i16, i16, u8)> {
         self.last(id)
             .iter()
             .flat_map(|msg| match msg {
@@ -310,7 +310,7 @@ pub fn effects(msgs: &[ServerMsg]) -> Vec<(u16, u8, u8, u16, u16)> {
 }
 
 /// 30레벨이고 모든 무기의 전념이 `focus`만큼 쌓인 사람. `weapon` 종류의 1단계 일반 무기만 들었다.
-pub fn veteran(name: &str, weapon: u8, focus: u8, x: u8, y: u8) -> CharacterSave {
+pub fn veteran(name: &str, weapon: u8, focus: u8, x: i16, y: i16) -> CharacterSave {
     CharacterSave {
         level: 30,
         pos: Some(Pos::new(x, y)),

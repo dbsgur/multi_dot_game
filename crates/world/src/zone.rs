@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Deserializer};
 
-use crate::map::{MAP_SIZE, Pos, index_of};
+use crate::map::{Pos, TILES, index_of};
 
 const ZONES_JSON: &str = include_str!("../../../shared/data/zones.json");
 
@@ -96,19 +96,16 @@ impl Zones {
         }
 
         // 앞에 있는 구역이 이기므로 뒤에서부터 칠한다.
-        let mut tiles = vec![u8::MAX; MAP_SIZE * MAP_SIZE];
+        let mut tiles = vec![u8::MAX; TILES];
         for def in defs.iter().rev() {
             for &[left, top, right, bottom] in &def.rects {
-                let on_map = |at: i16| usize::try_from(at).is_ok_and(|at| at < MAP_SIZE);
-                if ![left, top, right, bottom].into_iter().all(on_map)
-                    || left > right
-                    || top > bottom
-                {
+                let (first, last) = (Pos::new(left, top), Pos::new(right, bottom));
+                if !first.is_on_map() || !last.is_on_map() || left > right || top > bottom {
                     return Err(format!("{}: a rect is not on the map", def.key));
                 }
                 for y in top..=bottom {
-                    let row = y as usize * MAP_SIZE;
-                    tiles[row + left as usize..=row + right as usize].fill(def.id);
+                    let row = index_of(Pos::new(left, y))..=index_of(Pos::new(right, y));
+                    tiles[row].fill(def.id);
                 }
             }
         }

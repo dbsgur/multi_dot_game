@@ -144,7 +144,7 @@ fn reach_is_measured_on_the_server_with_one_tile_for_moving_targets() {
             (range + 1, Some(4), false),
             (range + 2, Some(1), false),
         ] {
-            let mut sim = Sim::with_monsters(&[(INK, 80 + distance, 81)]);
+            let mut sim = Sim::with_monsters(&[(INK, 80 + i16::from(distance), 81)]);
             sim.hold_monsters();
             let id = sim.join_as("가", weapon, 1, 80, 80);
             sim.advance_by(9);

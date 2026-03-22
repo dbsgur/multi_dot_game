@@ -226,7 +226,7 @@ impl Bot<'_> {
 /// `here`에서 `front` 쪽을 볼 때 `at`이 앞에 있는지. 직선이면 바로 앞줄만이다.
 fn ahead(here: Pos, front: Pos, at: Pos, is_line: bool) -> bool {
     let off = |to: Pos| {
-        let axis = |to: u8, from: u8| i32::from(to) - i32::from(from);
+        let axis = |to: i16, from: i16| i32::from(to) - i32::from(from);
         (axis(to.x, here.x), axis(to.y, here.y))
     };
     let ((fx, fy), (x, y)) = (off(front), off(at));

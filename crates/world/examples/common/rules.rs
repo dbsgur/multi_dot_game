@@ -26,8 +26,8 @@ pub struct Kind {
 /// 보스가 나오는 자리.
 #[derive(Deserialize)]
 pub struct Altar {
-    pub x: u8,
-    pub y: u8,
+    pub x: i16,
+    pub y: i16,
 }
 
 #[derive(Deserialize)]

@@ -1,8 +1,8 @@
-use world::MAP_SIZE;
+use world::WIDTH;
 
 use crate::places::Place;
 
-pub const SIZE: i32 = MAP_SIZE as i32;
+pub const SIZE: i32 = WIDTH as i32;
 
 /// `shared/data/tiles.json`의 번호.
 pub mod tile {
