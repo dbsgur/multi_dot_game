@@ -63,6 +63,22 @@ export function powerPercent(count: number): number {
   return 100 + REBIRTH.atk_percent * count;
 }
 
+/** 최대 체력과 방어력에 곱하는 백분율. 무엇을 골랐든 환생한 횟수만큼 오른다. */
+export function bodyPercent(rebirths: number): number {
+  return 100 + REBIRTH.body_percent * rebirths;
+}
+
+/** `rebirths`번 환생한 사람의 최대 체력이나 방어력. `sum`은 레벨과 낀 장비를 합친 것. */
+export function boostedBody(sum: number, rebirths: number): number {
+  return Math.floor((sum * bodyPercent(rebirths)) / 100);
+}
+
+/** 환생할 때마다 저절로 오르는 것. "최대 체력과 방어력 +10% → +20%" */
+export function bodyGainText(rebirths: number): string {
+  const [now, next] = [rebirths, rebirths + 1].map((count) => bodyPercent(count) - 100);
+  return `최대 체력과 방어력 ${now! > 0 ? `+${now}% → ` : ''}+${next}%`;
+}
+
 /** 재사용 은혜를 `count`번 고른 무기의 스킬을 다시 쓰기까지의 시간. */
 export function cooldownOf({ cooldown_ms }: Pick<Skill, 'cooldown_ms'>, count: number): number {
   const least = (cooldown_ms * REBIRTH.cooldown_min_percent) / 100;

@@ -1,7 +1,7 @@
 import type { WebSocketRoute } from '@playwright/test';
 import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
 import { BOSS, ITEMS, MONSTERS, kindOf, powerOf, weaponOf } from '../../src/game/data';
-import { type Boons, boostedAtk, rebirthsOf, stepMsOf } from '../../src/game/rebirth';
+import { type Boons, boostedAtk, boostedBody, rebirthsOf, stepMsOf } from '../../src/game/rebirth';
 import type { ItemStack } from '../../src/game/world';
 import { PlayerFlag, type ServerMsg, Slot, StatusKind } from '../../src/net/protocol';
 
@@ -96,7 +96,8 @@ export function fullOf(member: Member): { hp: number; mp: number; atk: number; d
       if (stack) total[key] += powerOf(ITEMS.get(stack.item)!, stack.plus)[key];
     }
   }
-  return { ...total, atk: boostedAtk(total.atk, member.boons.powers[kind - 1]!) };
+  const [hp, def] = [total.hp, total.def].map((sum) => boostedBody(sum, rebirthsOf(member.boons)));
+  return { ...total, hp: hp!, def: def!, atk: boostedAtk(total.atk, member.boons.powers[kind - 1]!) };
 }
 
 export function needOf(level: number): number {

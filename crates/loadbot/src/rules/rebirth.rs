@@ -20,6 +20,8 @@ pub struct Rebirth {
     cooldown_min_percent: u32,
     /// 공격력 은혜 하나에 더하는 비율(%).
     pub atk_percent: u32,
+    /// 환생 한 번에 최대 체력과 방어력에 더하는 비율(%).
+    pub body_percent: u32,
     /// 이동 은혜를 0, 1, 2번 골랐을 때 한 칸 가는 시간.
     step_ms: Vec<u16>,
 }

@@ -3,7 +3,7 @@ import { Boon, Slot } from '../net/protocol';
 import { ITEMS, SKILLS, WEAPONS, powerOf, skillsOf } from './data';
 import { percentText, supportOf, titleOf } from './gear';
 import {
-  type Boons, NO_BOONS, boonText, boostedAtk, bagCount, canPick, canShorten, cooldownOf, gainText, gearAfter,
+  type Boons, NO_BOONS, bagCount, bodyGainText, boonText, boostedAtk, boostedBody, canPick, canShorten, cooldownOf, gainText, gearAfter,
   mostFocused, openSlots, overflowOf, pickedBetween, rebirthsOf, stepMsOf, tagText, whyNotReborn, withBoon,
 } from './rebirth';
 import { Weapon } from './testing';
@@ -79,6 +79,13 @@ describe('은혜의 세기', () => {
     expect(at(15, [0, 1, 2, 10, 30])).toEqual([15, 16, 18, 30, 60]);
     expect(at(142, [0, 1, 2, 10, 30])).toEqual([142, 156, 170, 284, 568]);
     expect(at(142, [4605, 4606, 65_535])).toEqual([65_533, 65_535, 65_535]);
+  });
+
+  it('무엇을 골랐든 환생할 때마다 최대 체력과 방어력이 처음의 10%씩 오른다', () => {
+    const at = (sum: number) => [0, 1, 2, 10, 1000].map((count) => boostedBody(sum, count));
+    expect(at(734)).toEqual([734, 807, 880, 1468, 74_134]);
+    expect(at(63)).toEqual([63, 69, 75, 126, 6363]);
+    expect([0, 1].map(bodyGainText)).toEqual(['최대 체력과 방어력 +10%', '최대 체력과 방어력 +10% → +20%']);
   });
 
   it('오브는 손에 든 무기의 공격력에도 같은 비율을 곱한다', () => {

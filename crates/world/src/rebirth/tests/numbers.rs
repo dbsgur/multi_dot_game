@@ -28,12 +28,62 @@ fn atk(level: u8, items: &[(u8, u8, u8)], power: u16) -> u16 {
     let player = sim.player(id);
     let bare = Stats::of(level, &player.bag, &Boons::default());
     let now = player.stats;
+    let grown = |whole: u32| whole * boons.body_percent() / 100;
     assert_eq!(
-        (now.max_hp, now.max_mp, now.def),
-        (bare.max_hp, bare.max_mp, bare.def),
-        "공격력만 오른다"
+        (now.max_hp, now.max_mp, u32::from(now.def)),
+        (
+            grown(bare.max_hp),
+            bare.max_mp,
+            grown(bare.def.into()).min(65_535)
+        ),
+        "공격력 은혜는 공격력에만 곱한다"
     );
     now.atk
+}
+
+/// 무엇을 골랐든 환생한 횟수만큼 몸이 단단해진다.
+#[test]
+fn every_rebirth_hardens_the_body_by_a_tenth_of_the_first() {
+    let gear = [
+        (12, 10, slot::MAIN),
+        (59, 10, slot::ARMOR),
+        (65, 10, slot::ACCESSORY),
+    ];
+    let body = |boons: Boons| {
+        let mut sim = Sim::new();
+        let id = sim.join(CharacterSave {
+            level: 30,
+            ..elder(&gear, boons)
+        });
+        let Stats {
+            max_hp,
+            max_mp,
+            def,
+            ..
+        } = sim.player(id).stats;
+        (max_hp, max_mp, def)
+    };
+    let times = [0, 1, 3, 35, 1000].map(|times| body(chosen(KATANA, 0, times)));
+    let mp = times[0].1;
+    assert_eq!(
+        times.map(|(_, max_mp, _)| max_mp),
+        [mp; 5],
+        "마력은 그대로다"
+    );
+    let (hp, def) = (times[0].0, u32::from(times[0].2));
+    for ((max_hp, _, now), percent) in times.into_iter().zip([100, 110, 130, 450, 10_100]) {
+        assert_eq!(max_hp, hp * percent / 100);
+        assert_eq!(u32::from(now), def * percent / 100);
+    }
+    let boons = |slots, speed| Boons {
+        slots,
+        speed,
+        ..Boons::default()
+    };
+    assert_eq!(body(boons(1, 2)), times[2], "어느 은혜인지는 묻지 않는다");
+    // 끝없이 환생해도 넘치지 않는다.
+    let (most_hp, _, most_def) = body(chosen(KATANA, 0, u16::MAX));
+    assert_eq!((most_hp, most_def), (hp * 655_450 / 100, 65_535));
 }
 
 #[test]

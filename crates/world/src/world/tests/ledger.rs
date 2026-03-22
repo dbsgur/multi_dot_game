@@ -221,8 +221,8 @@ fn gear_and_gold_change_only_as_announced() {
                 },
                 boons: Boons {
                     slots: i,
-                    // 필살기를 자주 쓴다.
-                    cooldowns: [90; 9],
+                    // 절반은 필살기를 자주 쓴다. 대신 많이 환생한 몸이라 좀처럼 쓰러지지 않는다.
+                    cooldowns: [90 * (i % 2); 9],
                     ..Boons::default()
                 },
                 ..CharacterSave::new_guest(format!("p{i}"), 1 + i)
@@ -233,7 +233,7 @@ fn gear_and_gold_change_only_as_announced() {
 
     let mut seen = Seen::new();
     let mut requests = 0;
-    for _ in 0..12_000 {
+    for _ in 0..15_000 {
         for id in &mut ids {
             for _ in 0..rng.below(9) {
                 let before = sim.world.save(*id).unwrap();
@@ -278,6 +278,9 @@ fn gear_and_gold_change_only_as_announced() {
             // 다쳐서 들어오면 물약도 마시고 죽기도 한다.
             (save.hp, save.mp) = (1 + rng.below(5) as u32, 0);
             save.pos = Some(random_place(&mut rng));
+            // 환생이 쌓여 몬스터가 못 이길 만큼 단단해지지 않게, 끝없이 쌓이는 것은 비운다.
+            save.boons.powers = [0; 9];
+            save.boons.cooldowns = [90 * (who as u8 % 2); 9];
             if rng.below(4) == 0 {
                 // 환생할 수 있게 한다.
                 (save.level, save.exp, save.focus.band) = (30, 0, 0);

@@ -20,6 +20,8 @@ pub(crate) struct Rebirth {
     pub cooldown_min_percent: u32,
     /// 공격력을 한 번 고를 때마다 더하는 %.
     pub atk_percent: u32,
+    /// 환생할 때마다 최대 체력과 방어력에 더하는 %. 무엇을 골랐든 오른다.
+    pub body_percent: u32,
     /// 이동 속도를 고른 횟수마다, 한 칸 걷는 데 걸리는 시간.
     pub step_ms: Vec<u16>,
 }
@@ -37,8 +39,10 @@ impl Rebirth {
             "rebirth: max_slots is more than the slots there are",
         )?;
         ensure(
-            this.cooldown_step_ms > 0 && this.atk_percent > 0,
-            "rebirth: cooldown_step_ms and atk_percent must be positive",
+            [this.cooldown_step_ms, this.atk_percent, this.body_percent]
+                .iter()
+                .all(|&grows| grows > 0),
+            "rebirth: cooldown_step_ms, atk_percent and body_percent must be positive",
         )?;
         ensure(
             (1..=100).contains(&this.cooldown_min_percent),

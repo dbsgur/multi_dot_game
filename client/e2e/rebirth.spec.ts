@@ -99,6 +99,7 @@ test('끝까지 골라 환생하면 1레벨이 되고, 남에게도 이름표가
   await next(page).click();
   const parts = dialog(page).locator('dl');
   await expect(parts).toContainText('카타나 공격력 +0% → +10%');
+  await expect(parts).toContainText('최대 체력과 방어력 +10%');
   await expect(parts).toContainText('전념: 카타나 3번');
   await expect(parts).toContainText('손에 들 무기: 나무 카타나');
   await expect(parts).toContainText('가방으로 가는 장비 1개');

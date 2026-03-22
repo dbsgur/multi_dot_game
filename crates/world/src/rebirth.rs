@@ -93,6 +93,11 @@ impl Boons {
         100 + GameData::load().rebirth.atk_percent * u32::from(self.powers[index_of(weapon)])
     }
 
+    /// 환생한 횟수만큼 최대 체력과 방어력에 곱하는 비율(%).
+    pub(crate) fn body_percent(&self) -> u32 {
+        100 + GameData::load().rebirth.body_percent * u32::from(self.rebirths())
+    }
+
     /// `skill`을 다시 쓸 수 있을 때까지의 시간.
     pub(crate) fn cooldown_ms(&self, skill: &Skill) -> u32 {
         let rules = &GameData::load().rebirth;
