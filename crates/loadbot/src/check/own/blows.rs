@@ -133,11 +133,13 @@ impl Own<'_> {
         if self.rules.is_boss(kind) && view.is_slammed(tick, self.at) {
             powers.push(self.rules.boss.slam_atk);
         }
+        let rebirths = self.boons().total();
         let mut wounds = Vec::new();
         for power in powers {
             let atks = effects.scaled(power, status::ATK_UP, status::ATK_DOWN, tick);
-            let least = self.rules.wound(kind, *atks.start(), *defs.end());
-            wounds.extend(least..=self.rules.wound(kind, *atks.end(), *defs.start()));
+            let least = self.rules.wound(kind, *atks.start(), *defs.end(), rebirths);
+            let most = self.rules.wound(kind, *atks.end(), *defs.start(), rebirths);
+            wounds.extend(least..=most);
         }
         Some(wounds)
     }

@@ -45,6 +45,31 @@ fn reborn(sim: &mut Sim, id: u16) {
     assert_eq!(sim.player(id).level, 1);
 }
 
+/// 0번과 여러 번 환생한 사람이 같은 보스 앞에 함께 서도 저마다 제 몸만큼 맞는다.
+#[test]
+fn it_strikes_each_person_as_hard_as_their_body_has_grown() {
+    let mut sim = arena();
+    let (atk, by) = (sim.world.boss_kind().atk, sim.world.boss.slot);
+    let mut blow = |name: &str, times: u16, def: u16| {
+        let id = blessed(&mut sim, name, 30, [times, 0]);
+        let player = sim.player(id);
+        (player.stats.def, player.stats.max_hp) = (def, 1_000_000);
+        player.fill();
+        let slot = slot_of(&sim, id);
+        sim.world.hurt_player(by, slot, atk);
+        1_000_000 - sim.player(id).hp
+    };
+    assert_eq!(atk, 80);
+    assert_eq!([blow("가", 0, 10), blow("나", 0, 63)], [70, 20]);
+    assert_eq!([blow("다", 3, 14), blow("라", 3, 81)], [90, 26]);
+    assert_eq!(blow("마", 1000, 6363), 2020);
+    assert_eq!(
+        blow("바", u16::MAX, u16::MAX),
+        458_825,
+        "끝없이 환생해도 넘치지 않는다"
+    );
+}
+
 #[test]
 fn the_load_follows_level_and_the_boon_of_the_weapon_in_hand() {
     for (level, power, expected) in [

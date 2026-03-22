@@ -134,13 +134,17 @@ impl World {
             attacker.struck.push(id);
         }
 
-        let least = match by_boss {
-            true => ceil(f64::from(atk) * self.data.boss.min_damage_ratio),
-            false => 0,
-        };
+        let ratio = self.data.boss.min_damage_ratio;
         let player = self.player_mut(slot);
-        let damage = u32::from(atk.saturating_sub(player.def()));
-        let damage = damage.max(least).max(1);
+        let (atk, least) = match by_boss {
+            // 보스는 맞는 사람의 몸이 단단한 만큼 세게 때려, 환생을 거듭해도 싱거워지지 않는다.
+            true => {
+                let grown = u64::from(atk) * u64::from(player.boons.body_percent()) / 100;
+                (grown as u32, ceil(grown as f64 * ratio))
+            }
+            false => (atk.into(), 0),
+        };
+        let damage = atk.saturating_sub(player.def().into()).max(least).max(1);
         let damage = player.statuses.soften(damage);
         let returned = player.statuses.returned(damage);
         let (blocked, shield_broke) = player.statuses.absorb(damage);

@@ -104,13 +104,17 @@ impl Rules {
         kind.id == self.boss.kind.id
     }
 
-    /// `kind`가 공격력 `atk`로 방어력 `def`인 사람을 때려 깎는 체력.
-    pub fn wound(&self, kind: &MonsterKind, atk: u16, def: u16) -> u32 {
-        let least = match self.is_boss(kind) {
-            true => ceil(f64::from(atk) * self.boss.min_damage_ratio),
-            false => 0,
+    /// `kind`가 공격력 `atk`로 방어력이 `def`이고 `rebirths`번 환생한 사람을 때려 깎는 체력.
+    /// 보스는 맞는 사람의 몸이 단단해진 만큼 세게 때린다.
+    pub fn wound(&self, kind: &MonsterKind, atk: u16, def: u16, rebirths: u16) -> u32 {
+        let (atk, least) = match self.is_boss(kind) {
+            true => {
+                let atk = u32::from(atk) * self.toughened(rebirths) / 100;
+                (atk, ceil(f64::from(atk) * self.boss.min_damage_ratio))
+            }
+            false => (atk.into(), 0),
         };
-        damage(atk, def).max(least)
+        atk.saturating_sub(def.into()).max(least).max(1)
     }
 
     /// 이 능력치에 알맞은 상대. 약한 것부터이고 비어 있지 않다.
@@ -315,12 +319,16 @@ mod tests {
     #[test]
     fn the_boss_always_wounds_by_a_quarter_of_its_attack() {
         let (boss, foe) = (&RULES.boss.kind, RULES.monster(1).unwrap());
-        assert_eq!(RULES.wound(boss, 80, 10), 70);
-        assert_eq!(RULES.wound(boss, 80, 84), 20);
-        assert_eq!(RULES.wound(boss, 170, 84), 86);
-        assert_eq!(RULES.wound(boss, 170, 160), 43, "올림");
-        assert_eq!(RULES.wound(boss, 60, 84), 15, "약화된 공격력의 25%");
-        assert_eq!(RULES.wound(foe, 6, 84), 1);
+        assert_eq!(RULES.wound(boss, 80, 10, 0), 70);
+        assert_eq!(RULES.wound(boss, 80, 84, 0), 20);
+        assert_eq!(RULES.wound(boss, 170, 84, 0), 86);
+        assert_eq!(RULES.wound(boss, 170, 160, 0), 43, "올림");
+        assert_eq!(RULES.wound(boss, 60, 84, 0), 15, "약화된 공격력의 25%");
+        assert_eq!(RULES.wound(foe, 6, 84, 0), 1);
+        // 세 번 환생한 사람은 공격력 104로, 천 번이면 8,080으로 때린다.
+        assert_eq!(RULES.wound(boss, 80, 81, 3), 26);
+        assert_eq!(RULES.wound(boss, 80, 6363, 1000), 2020);
+        assert_eq!(RULES.wound(foe, 90, 81, 3), 9, "보스가 아니면 그대로다");
     }
 
     #[test]
