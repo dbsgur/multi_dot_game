@@ -302,7 +302,7 @@ mod tests {
                 &[
                     (1, 1, 99, slot::MAIN),
                     (2, 0, 0, slot::BAG),
-                    (3, 67, 0, slot::ARMOR),
+                    (3, 200, 0, slot::ARMOR),
                     (4, 7, 0, slot::MAIN),
                     (5, 55, 0, slot::ACCESSORY),
                     (6, 55, 0, 9),

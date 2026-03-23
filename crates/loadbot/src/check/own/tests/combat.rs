@@ -154,7 +154,7 @@ fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
     me.next(1, &[monster_at(FOE, (91, 128), 100)]);
     let hold = |item| ServerMsg::Weapon { id: ME, item };
     let blow = strike(u32::from(me.truth.ability().atk) - 2);
-    me.next(1, &[hold(99), blow.clone()]);
+    me.next(1, &[hold(250), blow.clone()]);
     assert_eq!(me.kinds(), [Violation::WrongGear]);
     // 다시 아는 무기로 때린 것은 전념으로 센다.
     let focus = ServerMsg::Focus {

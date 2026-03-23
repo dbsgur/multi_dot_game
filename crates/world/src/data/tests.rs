@@ -18,7 +18,7 @@ fn rounding_ignores_float_noise() {
 #[test]
 fn the_real_tables_say_what_the_rules_say() {
     let data = GameData::load();
-    assert_eq!((data.skills.len(), data.items.len()), (81, 66));
+    assert_eq!((data.skills.len(), data.items.len()), (81, 176));
     let ranges = (1..=9).map(|kind| data.weapons.kind(kind).range);
     assert_eq!(ranges.collect::<Vec<_>>(), [2, 1, 1, 1, 1, 5, 6, 4, 1]);
     let supporters = (1..=9).filter(|&kind| data.weapons.kind(kind).supports);
@@ -83,13 +83,42 @@ fn the_real_tables_say_what_the_rules_say() {
     assert_eq!(rebirth.atk_percent, 10);
 }
 
+/// 바깥 땅의 장비는 셋째 단계의 같은 장비를 단계마다 정한 만큼 키운 것이다.
+#[test]
+fn outer_gear_is_the_third_tier_grown_by_the_same_ratio() {
+    let data = GameData::load();
+    let of_tier = |tier: u8| {
+        let mut items: Vec<_> = data.items.iter().filter(|item| item.tier == tier).collect();
+        items.sort_by_key(|item| item.id);
+        items
+    };
+    let third = of_tier(3);
+    assert_eq!(third.len(), 22);
+    for (tier, tenths) in (4..).zip([13, 16, 19, 22, 25]) {
+        let items = of_tier(tier);
+        assert_eq!(items.len(), third.len());
+        for (item, base) in items.into_iter().zip(&third) {
+            assert_eq!(
+                (item.kind, item.grade, item.level),
+                (base.kind, base.grade, 21),
+                "{}",
+                item.id
+            );
+            let stats = |of: &item::Item| [of.atk, of.def, of.hp, of.mp].map(u32::from);
+            let grown = |base: u32| (base * tenths + 5) / 10;
+            assert_eq!(stats(item), stats(base).map(grown), "{}", item.id);
+            assert_eq!(item.sell_price, grown(base.sell_price), "{}", item.id);
+        }
+    }
+}
+
 #[test]
 fn numbers_outside_the_tables_find_nothing() {
     let data = GameData::load();
     for id in [0, 82, 255] {
         assert!(data.skill(id).is_none());
     }
-    for id in [0, 67, 255] {
+    for id in [0, 177, 255] {
         assert!(data.item(id).is_none() && data.weapon_of(id).is_none());
     }
     assert!(data.weapon_of(54).is_some() && data.weapon_of(55).is_none());
@@ -272,7 +301,7 @@ fn bad_items_and_shops_are_refused_at_start() {
         refuses(Files { items, ..FILES }, why);
     }
     for (from, to, why) in [
-        (r#""item": 3"#, r#""item": 90"#, "no such item"),
+        (r#""item": 3"#, r#""item": 190"#, "no such item"),
         (r#""price": 8"#, r#""price": 0"#, "price"),
         ("0.25, 0.15]", "0.25]", "one chance"),
         ("0.25, 0.15]", "0.25, 1.5]", "one chance"),

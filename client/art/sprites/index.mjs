@@ -1,6 +1,7 @@
 import { beasts as novice } from './beasts/novice.mjs';
 import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
+import { gearIcons } from './gear/index.mjs';
 import { deadPlayer } from './heroes/dead.mjs';
 import { heroes } from './heroes/index.mjs';
 import { consumables, itemIcon } from './items.mjs';
@@ -45,7 +46,7 @@ export function collectFrames(items) {
     const icon = itemIcon(key, grade);
     if (icon) add(`item/${key}`, icon, TOP_LEFT);
   }
-  for (const [key, canvas] of Object.entries(weaponIcons)) add(`item/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries({ ...weaponIcons, ...gearIcons })) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(consumables)) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries({ ...weaponSkillIcons, ...ultimateIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(statusIcons)) add(`status/${key}`, canvas, TOP_LEFT);

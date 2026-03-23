@@ -5,6 +5,9 @@ use serde::Deserialize;
 
 use super::{Boons, Rules, floor};
 
+/// 가운데 땅의 장비 단계.
+const HOME_TIERS: u8 = 3;
+
 #[derive(Deserialize)]
 pub struct Weapons {
     base: Base,
@@ -98,7 +101,7 @@ pub struct EnhanceRules {
     bonus_per_plus: f64,
     main_min_per_plus: u32,
     /// 장비 단계마다.
-    cost_base: [u32; 3],
+    cost_base: Vec<u32>,
     /// 지금 강화 수치마다 성공할 확률.
     pub chance: Vec<f64>,
 }
@@ -213,9 +216,13 @@ impl Rules {
         })
     }
 
-    /// `kind`인 무기를 끝까지 강화했을 때 가장 높은 공격력.
-    pub fn best_atk(&self, kind: u8) -> u16 {
-        let same = self.items.iter().filter(|item| item.weapon == Some(kind));
+    /// `rebirths`번 환생한 사람이 `kind`인 무기를 끝까지 강화했을 때 가장 높은 공격력.
+    /// 바깥 땅의 장비는 환생한 적이 있어야 얻는다.
+    pub fn best_atk(&self, kind: u8, rebirths: u16) -> u16 {
+        let same = self
+            .items
+            .iter()
+            .filter(|item| item.weapon == Some(kind) && (rebirths > 0 || item.tier <= HOME_TIERS));
         let atks = same.filter_map(|item| Some(self.gear(item.id, self.shop.enhance.max)?.atk));
         atks.max().unwrap_or(0)
     }

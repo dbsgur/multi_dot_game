@@ -6,7 +6,12 @@ use super::{Check, ensure, read};
 use crate::growth::MAX_LEVEL;
 use crate::player::WEAPON_KINDS;
 
-const TIERS: u8 = 3;
+pub(super) const TIERS: u8 = 8;
+/// 가운데 땅의 단계. 여기까지는 번호가 종류, 단계 순서다.
+const HOME_TIERS: u8 = 3;
+/// 바깥 땅의 장비는 단계마다 이만큼 이 번호부터 차례로 있다.
+const OUTER_FROM: u8 = 67;
+const OUTER_PER_TIER: u8 = 22;
 /// 단계마다 일반과 고급이 하나씩.
 const PER_TIER: u8 = 2;
 const WEAPON_ITEMS: u8 = WEAPON_KINDS * TIERS * PER_TIER;
@@ -16,7 +21,7 @@ const LAST_EXTRA: u8 = slot::EXTRA + MOST_SLOTS - 1;
 pub(crate) struct Item {
     pub id: u8,
     pub kind: ItemKind,
-    /// 1~3.
+    /// 1~8.
     pub tier: u8,
     /// 0 일반, 1 고급, 2 희귀.
     pub grade: u8,
@@ -141,6 +146,16 @@ pub(super) fn parse(text: &str) -> Result<Items, String> {
     })
 }
 
+/// 무기 장비의 번호. 겉모습이 번호로 정해지므로 브라우저도 같은 식을 쓴다.
+fn weapon_id(weapon: u8, tier: u8, grade: u8) -> u8 {
+    match tier {
+        1..=HOME_TIERS => (weapon - 1) * HOME_TIERS * PER_TIER + (tier - 1) * PER_TIER + grade + 1,
+        _ => {
+            OUTER_FROM + (tier - HOME_TIERS - 1) * OUTER_PER_TIER + (weapon - 1) * PER_TIER + grade
+        }
+    }
+}
+
 impl Row {
     fn check(self, id: u8) -> Result<Item, String> {
         let check = Check {
@@ -166,14 +181,9 @@ impl Row {
             "accessories are rare, everything else is not",
         )?;
         if let ItemKind::Weapon(weapon) = kind {
-            // 겉모습은 item id로 정해진다. 브라우저도 같은 식을 쓴다.
             check.ensure(
                 (1..=WEAPON_KINDS).contains(&weapon)
-                    && id
-                        == (weapon - 1) * TIERS * PER_TIER
-                            + (self.tier - 1) * PER_TIER
-                            + self.grade
-                            + 1,
+                    && id == weapon_id(weapon, self.tier, self.grade),
                 "weapon ids must follow kind, tier and grade",
             )?;
         }

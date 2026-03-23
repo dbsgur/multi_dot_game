@@ -250,7 +250,10 @@ impl Rules {
     /// 남이 쓴 스킬이라 전념과 강화, 은혜를 모를 때 `strength`가 있을 수 있는 범위.
     /// 은혜 하나는 많아야 환생한 횟수만큼이다.
     pub fn strengths(&self, skill: &Skill, rebirths: u16) -> RangeInclusive<f64> {
-        let (focus, atk) = (self.most_focus(rebirths), self.best_atk(skill.weapon));
+        let (focus, atk) = (
+            self.most_focus(rebirths),
+            self.best_atk(skill.weapon, rebirths),
+        );
         1.0..=self.strength(skill, focus, atk, rebirths)
     }
 

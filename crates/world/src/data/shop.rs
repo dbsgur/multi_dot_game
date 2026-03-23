@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::item::Item;
+use super::item::{Item, TIERS};
 use super::{Check, ensure, read};
 
 pub(crate) struct Shop {
@@ -25,8 +25,8 @@ pub(crate) struct Enhance {
     pub percent: u32,
     /// 무기의 공격력과 갑옷의 방어력이 강화 하나마다 적어도 오르는 값.
     pub main_min: u32,
-    /// 단계(1~3)마다. 비용은 여기에 `지금 강화 + 1`을 곱한다.
-    pub cost_base: [u32; 3],
+    /// 단계(1~8)마다. 비용은 여기에 `지금 강화 + 1`을 곱한다.
+    pub cost_base: [u32; TIERS as usize],
     /// 지금 강화 수치마다 성공할 확률.
     pub chance: Vec<f64>,
 }
@@ -57,7 +57,7 @@ struct EnhanceRow {
     max: u8,
     bonus_per_plus: f64,
     main_min_per_plus: u32,
-    cost_base: [u32; 3],
+    cost_base: [u32; TIERS as usize],
     chance: Vec<f64>,
 }
 

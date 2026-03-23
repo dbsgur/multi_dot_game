@@ -249,7 +249,7 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
         items: (0..rng.below(8))
             .map(|_| ItemStack {
                 uid: rng.below(6) as u32,
-                item: rng.below(70) as u8,
+                item: rng.below(180) as u8,
                 plus: rng.below(15) as u8,
                 slot: rng.below(14) as u8,
             })

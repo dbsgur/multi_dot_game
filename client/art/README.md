@@ -218,7 +218,7 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 색은 `palette.mjs`에만 있다(오라의 색만 `aura.mjs`에 있다). 그림은 `sprites/`에 글자 그림이나 작은 그리기 함수로 들어 있고, `sprites/index.mjs`가 이름을 붙인다.
 
 - 사람: `sprites/heroes/<무기>.mjs`. 얼굴과 몸 틀은 `sprites/bodies.mjs`에 있어 여기를 고치면 아홉 명이 같이 바뀐다.
-- 무기 아이콘은 `weapon-icons.mjs`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
+- 셋째 단계까지의 무기 아이콘은 `weapon-icons.mjs`, 그 위 단계의 무기와 갑옷과 장신구는 `gear/`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
 - 필살기는 아이콘이 `ultimate-icons.mjs`, 이펙트가 `ultimate-fx.mjs`.
 - 오라는 `aura.mjs`의 식으로 그린다. 이름이나 크기를 바꾸면 `src/game/aura.ts`의 단계와 맞춘다.
 - 이펙트의 장수를 바꾸면 `build.mjs`의 `EFFECT_COUNTS`도 바꾼다.
