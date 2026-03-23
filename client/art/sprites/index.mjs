@@ -7,6 +7,10 @@ import { heroes } from './heroes/index.mjs';
 import { consumables, itemIcon } from './items.mjs';
 import { monsters } from './monsters.mjs';
 import { props } from './props.mjs';
+import { buildings } from './realms/buildings.mjs';
+import { fringe } from './realms/fringe.mjs';
+import { grounds } from './realms/grounds.mjs';
+import { stands } from './realms/stands.mjs';
 import { GROUNDED, skillEffects } from './skill-fx.mjs';
 import { statusIcons } from './status.mjs';
 import { tiles } from './tiles.mjs';
@@ -22,16 +26,26 @@ const FEET = { x: 0.5, y: 1 };
 
 const variantName = (base, i) => (i === 0 ? base : `${base}#${i}`);
 
-/** 이름 → { canvas, anchor }. 이름은 브라우저 코드와의 약속이다. */
-export function collectFrames(items) {
+/** 이름 → { canvas, anchor }. 이름은 브라우저 코드와의 약속이다. `lands`는 맞닿은 땅 위로 술이 넘어가는 타일들. */
+export function collectFrames(items, lands) {
   const frames = new Map();
   const add = (name, canvas, anchor) => {
     if (frames.has(name)) throw new Error(`duplicate frame "${name}"`);
     frames.set(name, { canvas, anchor });
   };
 
-  for (const [key, list] of Object.entries(tiles)) list.forEach((c, i) => add(variantName(`tile/${key}`, i), c, TOP_LEFT));
-  for (const [key, list] of Object.entries(props)) list.forEach((c, i) => add(variantName(`prop/${key}`, i), c, FEET));
+  const floors = { ...tiles, ...grounds };
+  const standing = { ...props, ...stands };
+  for (const [key, { roof, ridge, front, door }] of Object.entries(buildings)) {
+    floors[key] = [roof];
+    standing[`${key}_ridge`] = [ridge];
+    standing[`${key}_front`] = [front, door];
+  }
+  for (const [key, list] of Object.entries(floors)) list.forEach((c, i) => add(variantName(`tile/${key}`, i), c, TOP_LEFT));
+  for (const [key, list] of Object.entries(standing)) list.forEach((c, i) => add(variantName(`prop/${key}`, i), c, FEET));
+  for (const { id, name } of lands) {
+    for (const [side, canvas] of Object.entries(fringe(floors[name][0], id))) add(`fringe/${name}/${side}`, canvas, TOP_LEFT);
+  }
 
   add('player/dead', deadPlayer, FEET);
   for (const [weapon, { attack, ...walks }] of Object.entries(heroes)) {

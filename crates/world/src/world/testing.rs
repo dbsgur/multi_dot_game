@@ -43,19 +43,23 @@ impl Sim {
 
     /// 몬스터마다 (종류의 `id`, x, y). 따로 노는 몬스터들이고, 가만히 두면 돌아다닌다.
     pub fn with_monsters(monsters: &[(u8, i16, i16)]) -> Self {
-        let kinds = &GameData::load().monsters;
+        Self::with_data(GameData::load(), monsters)
+    }
+
+    pub fn with_data(data: &'static GameData, monsters: &[(u8, i16, i16)]) -> Self {
+        let kinds = &data.monsters;
         let homes = monsters.iter().zip(0..).map(|(&(id, x, y), slot)| Home {
             kind: kinds.iter().position(|kind| kind.id == id).unwrap(),
             pos: Pos::new(x, y),
             pack: slot..slot + 1,
         });
-        Self::with_homes(homes.collect())
+        Self::with_homes(data, homes.collect())
     }
 
-    pub fn with_homes(homes: Vec<Home>) -> Self {
+    pub fn with_homes(data: &'static GameData, homes: Vec<Home>) -> Self {
         let tiles = vec![0; TILES];
         let map = Map::load(&tiles).unwrap();
-        let mut world = World::with_monsters(300, map, homes.clone(), Rng::new(1));
+        let mut world = World::with_monsters(300, map, data, homes.clone(), Rng::new(1));
         // 자기 자리 근처가 아니라 바로 그 칸에서 시작한다.
         for (slot, home) in homes.iter().enumerate() {
             let id = world.ids.take().unwrap();

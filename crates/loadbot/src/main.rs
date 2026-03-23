@@ -68,6 +68,9 @@ pub struct Args {
     /// 모두 접속한 뒤 측정할 시간(초)
     #[arg(long, default_value_t = 3600, value_parser = clap::value_parser!(u64).range(1..))]
     duration: u64,
+    /// 모두 접속한 뒤 재기 전에 기다릴 시간(초). 먼 구역까지 걸어가는 동안을 재지 않게 한다
+    #[arg(long, default_value_t = 0)]
+    warmup: u64,
     /// 서버의 HTTP 주소
     #[arg(long, default_value = "http://127.0.0.1:8090")]
     api: String,
@@ -127,9 +130,17 @@ async fn run(args: Args) -> Result<bool> {
     let mut watcher = Watcher::new(&shared);
 
     println!("봇 {}개를 초당 {}개씩 접속시킨다", args.count, args.ramp);
+    let ready = async {
+        ramp_up(&args, &shared, &stopped, &mut bots, &mut watcher).await?;
+        if args.warmup > 0 {
+            println!("{}초 동안 자리를 잡게 둔다", args.warmup);
+            sleep(Duration::from_secs(args.warmup)).await;
+        }
+        anyhow::Ok(())
+    };
     tokio::select! {
-        ramped = ramp_up(&args, &shared, &stopped, &mut bots, &mut watcher) => ramped?,
-        _ = tokio::signal::ctrl_c() => bail!("접속하는 중에 중단함"),
+        ready = ready => ready?,
+        _ = tokio::signal::ctrl_c() => bail!("재기 전에 중단함"),
     }
     println!("{}초 동안 측정한다", args.duration);
     let window = watcher.measure(Duration::from_secs(args.duration)).await?;
@@ -141,7 +152,8 @@ async fn run(args: Args) -> Result<bool> {
         let _ = timeout(Duration::from_secs(3), wt.wait_idle()).await;
     }
 
-    let report = Report::new(&args, &shared.stats, shared.place, window);
+    let is_wild = shared.place.is_wild(&shared.rules);
+    let report = Report::new(&args, &shared.stats, is_wild, window);
     report.print();
     if let Some(path) = &args.report {
         std::fs::write(path, serde_json::to_vec_pretty(&report)?)
@@ -160,7 +172,7 @@ async fn prepare(args: &Args) -> Result<Shared> {
         .zone
         .as_ref()
         .and_then(|key| zones().iter().find(|zone| zone.key == *key));
-    let place = args.behavior.place(zone, &map, &rules.boss)?;
+    let place = args.behavior.place(zone, &map, &rules)?;
     let info = api.info().await.context("/api/info를 읽을 수 없다")?;
     ensure!(
         info.protocol == PROTOCOL_VERSION,

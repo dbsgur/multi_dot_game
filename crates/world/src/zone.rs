@@ -20,14 +20,20 @@ struct Def {
     rank: u8,
     /// 몬스터가 들어오지 못하고 싸울 수 없다.
     safe: bool,
-    /// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
-    rects: Vec<[i16; 4]>,
+    /// 여기서 쓰러지면 깨어나는 안전지대. 없으면 가장 가까운 곳이다.
+    home: Option<u8>,
+    rects: Vec<Rect>,
 }
+
+/// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
+type Rect = [i16; 4];
 
 struct Zones {
     defs: Vec<Def>,
     /// 칸마다 구역 번호. 몬스터마다 묻는 값이라 한 번만 칠해 둔다.
     tiles: Vec<u8>,
+    /// 칸마다, 몬스터가 스스로 들어서지 않는 곳인지.
+    quiet: Vec<bool>,
 }
 
 static ZONES: LazyLock<Zones> = LazyLock::new(|| {
@@ -38,6 +44,16 @@ pub fn zone_at(pos: Pos) -> Zone {
     Zone(ZONES.tiles[index_of(pos)])
 }
 
+/// 몬스터가 나오거나 어슬렁거리지 않는 곳인지. 문과 안전지대를 잇는 길이다. 쫓아올 수는 있다.
+pub(crate) fn is_quiet(pos: Pos) -> bool {
+    ZONES.quiet[index_of(pos)]
+}
+
+/// `pos`에서 쓰러지면 깨어나는 안전지대.
+pub(crate) fn home_of(pos: Pos) -> Zone {
+    ZONES.home_of(zone_at(pos), pos)
+}
+
 impl Zone {
     /// 처음 시작하는 안전지대.
     pub const HOME: Zone = Zone(0);
@@ -45,6 +61,19 @@ impl Zone {
     pub fn named(key: &str) -> Option<Zone> {
         let mut defs = ZONES.defs.iter();
         defs.find(|def| def.key == key).map(|def| Zone(def.id))
+    }
+
+    /// 표에 적힌 차례대로의 안전지대들.
+    pub(crate) fn safe_ones() -> impl Iterator<Item = Zone> {
+        let defs = ZONES.defs.iter().filter(|def| def.safe);
+        defs.map(|def| Zone(def.id))
+    }
+
+    /// 안전지대의 한가운데. 가운데 칸이 둘이면 오른쪽과 아래의 것이다. `/ 2`는 0보다 작은
+    /// 자리에서 반대쪽 것을 고른다.
+    pub(crate) fn center(self) -> Pos {
+        let [left, top, right, bottom] = self.def().rects[0];
+        Pos::new((left + right + 1) >> 1, (top + bottom + 1) >> 1)
     }
 
     pub fn is_safe(self) -> bool {
@@ -81,8 +110,10 @@ impl Zones {
         #[derive(Deserialize)]
         struct File {
             zones: Vec<Def>,
+            quiet: Vec<Rect>,
         }
-        let File { zones: defs } = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        let File { zones: defs, quiet } =
+            serde_json::from_str(text).map_err(|why| why.to_string())?;
         for (index, def) in defs.iter().enumerate() {
             if usize::from(def.id) != index {
                 return Err(format!("{}: ids must count up from 0", def.key));
@@ -94,31 +125,69 @@ impl Zones {
         if !defs.first().is_some_and(|home| home.safe) {
             return Err("the first zone must be safe to start in".to_owned());
         }
+        for def in &defs {
+            let is_home = |home: u8| defs.get(usize::from(home)).is_some_and(|home| home.safe);
+            if def.safe && def.home != Some(def.id) || !def.home.is_none_or(is_home) {
+                return Err(format!("{}: its home is not a safe zone", def.key));
+            }
+            if def.safe && def.rects.len() != 1 {
+                return Err(format!("{}: a safe zone is one rect", def.key));
+            }
+        }
 
         // 앞에 있는 구역이 이기므로 뒤에서부터 칠한다.
         let mut tiles = vec![u8::MAX; TILES];
         for def in defs.iter().rev() {
-            for &[left, top, right, bottom] in &def.rects {
-                let (first, last) = (Pos::new(left, top), Pos::new(right, bottom));
-                if !first.is_on_map() || !last.is_on_map() || left > right || top > bottom {
-                    return Err(format!("{}: a rect is not on the map", def.key));
-                }
-                for y in top..=bottom {
-                    let row = index_of(Pos::new(left, y))..=index_of(Pos::new(right, y));
-                    tiles[row].fill(def.id);
-                }
+            for &rect in &def.rects {
+                paint(&mut tiles, rect, def.id).map_err(|why| format!("{}: {why}", def.key))?;
             }
         }
         if tiles.contains(&u8::MAX) {
             return Err("some tiles belong to no zone".to_owned());
         }
-        Ok(Self { defs, tiles })
+        let mut still = vec![false; TILES];
+        for rect in quiet {
+            paint(&mut still, rect, true).map_err(|why| format!("quiet: {why}"))?;
+        }
+        Ok(Self {
+            defs,
+            tiles,
+            quiet: still,
+        })
     }
+
+    fn home_of(&self, zone: Zone, pos: Pos) -> Zone {
+        let away = |def: &Def| {
+            let [left, top, right, bottom] = def.rects[0];
+            let off = |at: i16, from: i16, to: i16| at.abs_diff(at.clamp(from, to));
+            off(pos.x, left, right) + off(pos.y, top, bottom)
+        };
+        let nearest = || {
+            let safe = self.defs.iter().filter(|def| def.safe);
+            safe.min_by_key(|def| away(def))
+                .expect("the first is safe")
+                .id
+        };
+        Zone(self.defs[usize::from(zone.0)].home.unwrap_or_else(nearest))
+    }
+}
+
+fn paint<T: Copy>(tiles: &mut [T], rect: Rect, value: T) -> Result<(), &'static str> {
+    let [left, top, right, bottom] = rect;
+    let corners = [Pos::new(left, top), Pos::new(right, bottom)];
+    if !corners.iter().all(|pos| pos.is_on_map()) || left > right || top > bottom {
+        return Err("a rect is not on the map");
+    }
+    for y in top..=bottom {
+        tiles[index_of(Pos::new(left, y))..=index_of(Pos::new(right, y))].fill(value);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::{HEIGHT, LEFT, TOP, WIDTH};
 
     #[test]
     fn zones_follow_the_table_in_game_rules() {
@@ -145,31 +214,98 @@ mod tests {
     #[test]
     fn a_broken_table_is_rejected() {
         let zone = |id: u8, key: &str, safe: bool, rects: &str| {
+            let home = if safe {
+                format!(r#""home": {id}, "#)
+            } else {
+                String::new()
+            };
             format!(
-                r#"{{"id": {id}, "key": "{key}", "rank": 0, "safe": {safe}, "rects": {rects}}}"#
+                r#"{{"id": {id}, "key": "{key}", "rank": 0, "safe": {safe}, {home}"rects": {rects}}}"#
             )
         };
-        let all = "[[0, 0, 255, 255]]";
+        let (right, bottom) = (LEFT + WIDTH as i16 - 1, TOP + HEIGHT as i16 - 1);
+        let rect = |left, top, right, bottom| format!("[[{left}, {top}, {right}, {bottom}]]");
+        let all = &rect(LEFT, TOP, right, bottom);
+        let town = || zone(0, "a", true, all);
         let cases = [
             (vec![zone(1, "a", true, all)], "count up"),
-            (
-                vec![zone(0, "a", true, all), zone(1, "a", false, all)],
-                "used twice",
-            ),
+            (vec![town(), zone(1, "a", false, all)], "used twice"),
             (vec![zone(0, "a", false, all)], "safe"),
             (vec![], "safe"),
-            (vec![zone(0, "a", true, "[[0, 0, 256, 255]]")], "on the map"),
             (
-                vec![zone(0, "a", true, "[[-1, 0, 255, 255]]")],
+                vec![zone(0, "a", true, &rect(LEFT, TOP, right + 1, bottom))],
                 "on the map",
             ),
-            (vec![zone(0, "a", true, "[[9, 0, 8, 255]]")], "on the map"),
-            (vec![zone(0, "a", true, "[[0, 0, 255, 254]]")], "no zone"),
+            (
+                vec![zone(0, "a", true, &rect(LEFT - 1, TOP, right, bottom))],
+                "on the map",
+            ),
+            (
+                vec![zone(0, "a", true, &rect(9, TOP, 8, bottom))],
+                "on the map",
+            ),
+            (
+                vec![zone(0, "a", true, &rect(LEFT, TOP, right, bottom - 1))],
+                "no zone",
+            ),
+            (
+                vec![zone(0, "a", true, "[[0, 0, 9, 9], [0, 0, 9, 9]]")],
+                "one rect",
+            ),
+            (vec![town().replace(r#""home": 0, "#, "")], "home"),
+            (
+                vec![
+                    town(),
+                    zone(1, "b", false, all).replace("rects", r#"home": 1, "rects"#),
+                ],
+                "home",
+            ),
+            (
+                vec![
+                    town(),
+                    zone(1, "b", false, all).replace("rects", r#"home": 2, "rects"#),
+                ],
+                "home",
+            ),
         ];
+        let table = |zones: &[String], quiet: &str| {
+            Zones::parse(&format!(
+                r#"{{"zones": [{}], "quiet": {quiet}}}"#,
+                zones.join(",")
+            ))
+        };
         for (zones, why) in cases {
-            let text = format!(r#"{{"zones": [{}]}}"#, zones.join(","));
-            let error = Zones::parse(&text).err().unwrap_or_default();
-            assert!(error.contains(why), "{text}: {error}");
+            let error = table(&zones, "[]").err().unwrap_or_default();
+            assert!(error.contains(why), "{zones:?}: {error}");
+        }
+        assert!(table(&[town()], "[]").is_ok());
+        let error = table(&[town()], &rect(0, TOP - 1, 9, 9)).err().unwrap();
+        assert!(error.contains("quiet"), "{error}");
+    }
+
+    #[test]
+    fn everyone_has_a_safe_home() {
+        for def in &ZONES.defs {
+            for &[left, top, right, bottom] in &def.rects {
+                for pos in [Pos::new(left, top), Pos::new(right, bottom)] {
+                    assert!(home_of(pos).is_safe(), "{}", def.key);
+                }
+            }
+        }
+        assert_eq!(home_of(Pos::new(0, 0)), Zone::HOME);
+    }
+
+    #[test]
+    fn the_center_of_a_safe_zone_is_in_the_middle() {
+        assert_eq!(Zone::HOME.center(), Pos::new(128, 128));
+        let heaven = Zone::named("heaven_town").unwrap();
+        assert_eq!(heaven.center(), Pos::new(123, -68));
+        for zone in Zone::safe_ones() {
+            let [left, top, right, bottom] = zone.def().rects[0];
+            let Pos { x, y } = zone.center();
+            for (before, after) in [(x - left, right - x), (y - top, bottom - y)] {
+                assert!(before == after || before == after + 1, "{zone:?}");
+            }
         }
     }
 }

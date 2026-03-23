@@ -2,14 +2,14 @@
 
 use protocol::{ServerMsg, hit_kind};
 
-use super::{LEASH, Monster, Mood, REST_TICKS, can_stand, square};
+use super::{LEASH, Monster, Mood, REST_TICKS, can_stand};
 use crate::data::skill::EffectKind;
 use crate::events::{Audience, Who};
 use crate::grid::in_sight;
-use crate::map::Pos;
+use crate::map::{Pos, square};
 use crate::spawn::is_near_altar;
 use crate::world::World;
-use crate::zone::zone_at;
+use crate::zone::{is_quiet, zone_at};
 
 /// 할 일이 없을 때 돌아다니는 범위.
 pub(super) const WANDER: u8 = 3;
@@ -53,6 +53,7 @@ impl World {
         let open: Vec<Pos> = square(home, RESPAWN_SPREAD)
             .filter(|&pos| {
                 zone_at(pos) == kind.zone
+                    && !is_quiet(pos)
                     && !is_near_altar(self.data, pos)
                     && self.monsters.is_open(&self.map, pos)
             })
@@ -91,6 +92,7 @@ impl World {
         if pos.step(dir).is_some_and(|to| {
             to.distance(home) <= WANDER
                 && zone_at(to) == zone
+                && !is_quiet(to)
                 && !is_near_altar(self.data, to)
                 && self.monsters.is_open(&self.map, to)
         }) {

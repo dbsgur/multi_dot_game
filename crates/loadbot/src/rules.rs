@@ -7,14 +7,13 @@ mod monster;
 mod rebirth;
 mod shape;
 mod skill;
-
-use std::sync::LazyLock;
+mod zone;
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::map::{Pos, index, offset, tiles};
+use crate::map::{Pos, offset};
 
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
 use monster::Share;
@@ -23,6 +22,7 @@ use rebirth::Rebirth;
 pub use rebirth::{Boons, Life, NOT_YET, Wish};
 pub use shape::{is_on_screen, is_surely_on_screen};
 pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, RAIN_TICKS, Shape, Skill, is_capped, wounds};
+pub use zone::{Zone, home_of, in_town, is_quiet, zone_at, zones};
 
 pub const MAX_LEVEL: u8 = 30;
 pub const TICK_MS: u32 = 100;
@@ -124,62 +124,6 @@ pub fn total_exp(level: u8, exp: u32) -> u32 {
     (1..level).map(exp_need).sum::<u32>() + exp
 }
 
-/// `zones.json`의 한 줄. 앞에 있는 것이 이긴다.
-#[derive(Debug, Deserialize)]
-pub struct Zone {
-    pub id: u8,
-    pub key: String,
-    /// 몬스터가 들어오지 못하고 싸울 수 없다.
-    pub safe: bool,
-    /// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
-    rects: Vec<[i32; 4]>,
-}
-
-struct Zones {
-    list: Vec<Zone>,
-    /// 칸마다 `list`에서 몇 번째인지. 보이는 것이 움직일 때마다 묻는 값이라 한 번만 칠해 둔다.
-    tiles: Vec<u8>,
-}
-
-static ZONES: LazyLock<Zones> = LazyLock::new(|| {
-    #[derive(Deserialize)]
-    struct File {
-        zones: Vec<Zone>,
-    }
-    let text = include_str!("../../../shared/data/zones.json");
-    let File { zones: list } = read(text, "zones").expect("zones.json is valid");
-    let first = |at| list.iter().position(|zone| zone.covers(at));
-    let tiles = tiles().map(|at| first(at).expect("every tile is in a zone") as u8);
-    Zones {
-        tiles: tiles.collect(),
-        list,
-    }
-});
-
-impl Zone {
-    fn covers(&self, (x, y): Pos) -> bool {
-        let (x, y) = (i32::from(x), i32::from(y));
-        let mut rects = self.rects.iter();
-        rects.any(|&[left, top, right, bottom]| {
-            (left..=right).contains(&x) && (top..=bottom).contains(&y)
-        })
-    }
-}
-
-pub fn zones() -> &'static [Zone] {
-    &ZONES.list
-}
-
-/// 맵 밖이면 `None`.
-pub fn zone_at(at: Pos) -> Option<&'static Zone> {
-    index(at).map(|index| &ZONES.list[usize::from(ZONES.tiles[index])])
-}
-
-/// 안전지대 안인지.
-pub fn in_town(at: Pos) -> bool {
-    zone_at(at).is_some_and(|zone| zone.safe)
-}
-
 /// 가로와 세로로 떨어진 칸 수. 255를 넘으면 255다.
 pub fn apart(a: Pos, b: Pos) -> (u8, u8) {
     let (dx, dy) = offset(a, b);
@@ -195,6 +139,8 @@ pub fn distance(a: Pos, b: Pos) -> u8 {
 
 #[cfg(test)]
 pub mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
 
     pub static RULES: LazyLock<Rules> = LazyLock::new(|| Rules::load().unwrap());
@@ -204,14 +150,6 @@ pub mod tests {
         assert_eq!(exp_need(3), 180);
         assert_eq!(total_exp(1, 5), 5);
         assert_eq!(total_exp(3, 7), 20 + 80 + 7);
-    }
-
-    #[test]
-    fn zones_follow_the_table() {
-        assert_eq!(
-            [(104, 151), (103, 128), (72, 128), (128, 220)].map(|at| zone_at(at).unwrap().id),
-            [0, 1, 2, 3]
-        );
     }
 
     #[test]

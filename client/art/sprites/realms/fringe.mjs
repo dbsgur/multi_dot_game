@@ -33,19 +33,21 @@ function jagged(rng) {
   return depth;
 }
 
+const SIDES = {
+  top: (along, d) => [along, d],
+  right: (along, d) => [SIZE - 1 - d, along],
+  bottom: (along, d) => [along, SIZE - 1 - d],
+  left: (along, d) => [d, along],
+};
+
 /**
- * 이웃 땅이 넘어오는 들쭉날쭉한 띠 네 장. [위, 오른, 아래, 왼] 차례이고, 이름은 그 땅이 있는 쪽이다.
+ * 이웃 땅이 넘어오는 들쭉날쭉한 띠 네 장. 이름은 그 땅이 있는 쪽이다.
  * tile은 넘어오는 쪽의 바닥 그림이다. 끝 한 줄이 어두워 위에 얹힌 것으로 보인다.
  */
 export function fringe(tile, seed) {
   const rng = random(seed);
   const rim = rimOf(tile);
-  return [
-    (along, d) => [along, d],
-    (along, d) => [SIZE - 1 - d, along],
-    (along, d) => [along, SIZE - 1 - d],
-    (along, d) => [d, along],
-  ].map((place) => {
+  const strip = (place) => {
     const canvas = new Canvas(SIZE, SIZE);
     jagged(rng).forEach((depth, along) => {
       for (let d = 0; d < depth; d++) {
@@ -55,5 +57,6 @@ export function fringe(tile, seed) {
       }
     });
     return canvas;
-  });
+  };
+  return Object.fromEntries(Object.entries(SIDES).map(([side, place]) => [side, strip(place)]));
 }

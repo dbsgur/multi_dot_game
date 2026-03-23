@@ -1,15 +1,21 @@
-use crate::canvas::SIZE;
+use crate::layout::Rect;
 
 /// 칸마다 가장 가까운 곡선까지의 거리. `REACH`칸보다 멀면 무한대.
-pub struct Distance(Vec<f32>);
+pub struct Distance {
+    area: Rect,
+    nearest: Vec<f32>,
+}
 
 const REACH: i32 = 9;
 const STEPS: i32 = 64;
 
 impl Distance {
-    /// 점들을 차례로 지나는 매끄러운 곡선(Catmull-Rom)들까지의 거리.
-    pub fn to_curves(curves: &[&[(i32, i32)]]) -> Self {
-        let mut distance = Self(vec![f32::INFINITY; (SIZE * SIZE) as usize]);
+    /// `area`의 칸에서, 점들을 차례로 지나는 매끄러운 곡선(Catmull-Rom)들까지의 거리.
+    pub fn within(area: Rect, curves: &[&[(i32, i32)]]) -> Self {
+        let mut distance = Self {
+            area,
+            nearest: vec![f32::INFINITY; (area.width() * area.height()) as usize],
+        };
         for curve in curves {
             // 1부터 센다. 양 끝 너머는 끝점을 한 번 더 쓴다.
             let point = |i: usize| {
@@ -28,18 +34,21 @@ impl Distance {
     }
 
     pub fn at(&self, x: i32, y: i32) -> f32 {
-        self.0[(y * SIZE + x) as usize]
+        if !self.area.contains(x, y) {
+            return f32::INFINITY;
+        }
+        self.nearest[self.area.index(x, y)]
     }
 
     fn mark(&mut self, px: f32, py: f32) {
-        let around = |center: f32| {
+        let around = |center: f32, first: i32, last: i32| {
             let center = center as i32;
-            (center - REACH).max(0)..=(center + REACH).min(SIZE - 1)
+            (center - REACH).max(first)..=(center + REACH).min(last)
         };
-        for y in around(py) {
-            for x in around(px) {
+        for y in around(py, self.area.top, self.area.bottom) {
+            for x in around(px, self.area.left, self.area.right) {
                 let (dx, dy) = (x as f32 - px, y as f32 - py);
-                let nearest = &mut self.0[(y * SIZE + x) as usize];
+                let nearest = &mut self.nearest[self.area.index(x, y)];
                 *nearest = nearest.min((dx * dx + dy * dy).sqrt());
             }
         }

@@ -6,7 +6,7 @@ use super::*;
 use crate::map::around;
 use crate::map::tests::split_map;
 use crate::rules::tests::RULES;
-use crate::rules::zones;
+use crate::rules::{is_quiet, zones};
 
 /// 벽에 부딪히지 않고 `path`를 끝까지 걸은 자리들. 첫 칸은 `from`이다.
 fn walked(map: &Map, from: Pos, mut path: Vec<u8>) -> Vec<Pos> {
@@ -42,6 +42,15 @@ fn unreachable_target_has_no_path() {
     assert_eq!(map.path((90, 10), (110, 10), &mut rng), None, "틈이 멀다");
     assert_eq!(map.path((0, 0), (65, 0), &mut rng), None);
     assert_eq!(map.path((0, 0), (64, 0), &mut rng), Some(vec![3; 64]));
+}
+
+#[test]
+fn the_tile_one_stands_on_is_not_a_place_to_go() {
+    let mut rng = SmallRng::seed_from_u64(1);
+    let from = (128, 128);
+    let spread = Spread::new(&split_map(), from, None, &mut rng);
+    assert_eq!(spread.found().count(), spread.reached.len() - 1);
+    assert!(spread.found().all(|at| at != from));
 }
 
 #[test]
@@ -119,12 +128,13 @@ fn bots_share_one_table() {
 }
 
 #[test]
-fn a_gathering_spot_lies_whole_inside_its_zone() {
+fn a_gathering_spot_lies_whole_inside_its_zone_and_off_the_roads() {
     let map = Map::load().unwrap();
     for zone in zones() {
         let spot = map.clearing(zone.id, 8).unwrap();
         assert!(map.is_walkable(spot));
         assert!(around(&map, spot, 8).all(|at| Place::Zone(zone.id).holds(at)));
+        assert!(zone.safe || around(&map, spot, 8).all(|at| !is_quiet(at)));
     }
     assert_eq!(map.clearing(0, 24), None, "마을은 48칸이다");
 }

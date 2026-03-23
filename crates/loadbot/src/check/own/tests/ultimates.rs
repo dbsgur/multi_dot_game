@@ -179,7 +179,8 @@ fn my_rain_falls_where_i_stood_before_a_dash() {
     // 비가 먼저 때리고 뛰어들지만 `Teleport`가 `Hit`보다 앞에 온다.
     let dash = teleport(ME, (93, 128));
     me.next(9, &[&[dash], &both[..]].concat());
-    assert_eq!(me.kinds(), []);
+    let found: Vec<_> = me.found.drain().map(|found| found.kind).collect();
+    assert_eq!(found, [Violation::BadLeap], "뛰어든 스킬만 뺐다");
     me.next(10, &both);
     let turned = [Violation::BadHit, Violation::MissedHit];
     assert_eq!(

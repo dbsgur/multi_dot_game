@@ -171,10 +171,36 @@ fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
     die(&mut early, 9, 95);
     assert_eq!(early.kinds(), WRONG, "체력이 남아 있었다");
 
-    let mut stranded = me();
-    die(&mut stranded, 99, 95);
-    revive(&mut stranded, FIELD, full);
-    assert_eq!(stranded.kinds(), [Violation::BadLeap]);
+    // 마을 밖, 마을의 구석, 다른 땅의 마을.
+    for at in [FIELD, (110, 110), (336, 119)] {
+        let mut stranded = me();
+        die(&mut stranded, 99, 95);
+        revive(&mut stranded, at, full);
+        assert_eq!(stranded.kinds(), [Violation::BadLeap], "{at:?}");
+    }
+}
+
+#[test]
+fn i_wake_at_the_home_of_the_land_i_fell_in() {
+    let wake = |fell: Pos, at| {
+        let truth = Truth::new(3);
+        let full = truth.hp;
+        let mut me = Me::at(fell, truth);
+        me.then(1, &[hurt(99), death(ME)], |t| t.hp = 0);
+        me.then(30, &[teleport(ME, at)], |t| t.hp = full);
+        me.kinds()
+    };
+    assert_eq!(wake((310, 0), (340, 115)), [], "동쪽");
+    assert_eq!(wake((123, -300), (123, -76)), [], "북쪽 우주");
+    assert_eq!(wake((310, 0), TOWN), [Violation::BadLeap]);
+    assert_eq!(wake((123, -300), (123, -59)), [Violation::BadLeap]);
+}
+
+#[test]
+fn nobody_carries_me_away_while_i_live() {
+    let mut me = Me::at(FIELD, Truth::new(1));
+    me.next(1, &[teleport(ME, TOWN)]);
+    assert_eq!(me.kinds(), [Violation::BadLeap]);
 }
 
 /// 나무 염주. 이것을 든 3레벨은 마력 54, 4레벨은 59다.

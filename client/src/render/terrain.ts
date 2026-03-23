@@ -1,12 +1,16 @@
 import { Container, Mesh, MeshGeometry, type Texture } from 'pixi.js';
-import type { WorldMap } from '../game/map';
-import type { Tile } from '../game/tiles';
+import { MAP, type WorldMap } from '../game/map';
+import { type Tile, tileNamed } from '../game/tiles';
+import { ZONES, zoneIndexAt } from '../game/zones';
 import type { Frame, Sheet } from './sheet';
 import { type Camera, TILE_PX } from './viewport';
 
 const CHUNK = 16;
 /** 다시 볼 때를 위해 두는 덩어리의 수. 가장 넓은 화면에 걸치는 것은 스물네 개다. */
 export const KEPT_CHUNKS = 96;
+
+/** 돌과 팻말의 바닥은 이 차례로 찾는다. 이름은 술 그림의 것이다. */
+const BESIDE = [[-1, 0, 'left'], [1, 0, 'right'], [0, -1, 'top'], [0, 1, 'bottom']] as const;
 
 interface Quad {
   frame: Frame;
@@ -110,7 +114,6 @@ export class Terrain {
     const add = (quads: Quad[], frameName: string) => {
       const picked = this.sheet.variantAt(frameName, x, y);
       if (picked) quads.push(this.quad(picked, x, y));
-      return picked !== null;
     };
 
     if (tile.building) {
@@ -127,12 +130,73 @@ export class Terrain {
       floor.push({ ...this.quad(this.sheet.variantAt(`tile/${name}`, x, y)!, x, y), transposed: true });
       return;
     }
-    if (tile.on_barren) {
-      const under = this.barrenGroundNear(x, y);
-      if (under && add(floor, `tile/${under}`) && add(floor, `prop/${name}`)) return;
+    const land = this.landOf(tile, x, y);
+    const isLip = tile.hole && this.map.tile(x, y - 1) !== tile;
+    add(floor, `tile/${(land ?? tile).name}${isLip ? '_edge' : ''}`);
+    this.addFringes(x, y, floor);
+
+    const prop = this.propName(tile, x, y);
+    if (prop === null || !this.sheet.has(prop)) return;
+    // 칸 위로 솟지 않는 돌은 캐릭터와 앞뒤를 가릴 일이 없다.
+    const stands = this.sheet.frame(prop).h > TILE_PX;
+    (stands ? standing : floor).push(this.quad(prop, x, y));
+  }
+
+  /** 제 그림 대신 까는 땅. 제 바닥이 그려져 있으면 null. */
+  private landOf({ ground, on_barren }: Tile, x: number, y: number): Tile | null {
+    if (on_barren) return this.beside(x, y, 'barren');
+    if (!ground) return null;
+    const own = ground === 'near' ? null : tileNamed(ground);
+    const among = own && BESIDE.some(([dx, dy]) => {
+      const near = this.map.tile(x + dx, y + dy);
+      return near === own || near?.ground === ground;
+    });
+    // 다른 땅에 홀로 선 것 밑에 제 바닥을 깔면 얼룩으로 보인다.
+    return among ? own : (this.beside(x, y, 'walkable') ?? own);
+  }
+
+  private beside(x: number, y: number, kind: 'barren' | 'walkable'): Tile | null {
+    for (const [dx, dy] of BESIDE) {
+      const near = this.map.tile(x + dx, y + dy);
+      if (near?.[kind]) return near;
     }
-    add(floor, `tile/${tile.ground ?? name}`);
-    if (!tile.on_barren) add(standing, `prop/${name}`);
+    return null;
+  }
+
+  /** 이 칸에 보이는 땅. 건물과 다리처럼 땅이 보이지 않으면 `edge`가 없다. */
+  private shownLand(x: number, y: number): Tile | null {
+    const tile = this.map.tile(x, y);
+    return tile && (this.landOf(tile, x, y) ?? (tile.soil ? tileNamed(tile.soil) : tile));
+  }
+
+  /** 옆 칸의 땅이 이 칸으로 넘어온 들쭉날쭉한 술. 처음 시작하는 땅은 늘 보던 모습 그대로 둔다. */
+  private addFringes(x: number, y: number, floor: Quad[]): void {
+    const here = this.shownLand(x, y)?.edge ?? Infinity;
+    const over: { name: string; edge: number }[] = [];
+    for (const [dx, dy, side] of BESIDE) {
+      const land = this.shownLand(x + dx, y + dy);
+      if (land?.edge && land.edge > here) over.push({ name: `fringe/${land.name}/${side}`, edge: land.edge });
+    }
+    if (over.length === 0 || ZONES[zoneIndexAt(x, y)]?.realm === ZONES[0]!.realm) return;
+    over.sort((a, b) => a.edge - b.edge);
+    for (const { name } of over) if (this.sheet.has(name)) floor.push(this.quad(name, x, y));
+  }
+
+  /** 땅 위에 세우는 그림. */
+  private propName(tile: Tile, x: number, y: number): string | null {
+    const name = `prop/${tile.name}`;
+    // 여기서 `#1`은 변형이 아니라 왼쪽 것이다.
+    if (tile.pair) return this.isLeftOfPair(tile, x, y) ? `${name}#1` : name;
+    const dressed = tile.npc && `${name}_${ZONES[zoneIndexAt(x, y)]?.key}`;
+    return dressed && this.sheet.has(dressed) ? dressed : this.sheet.variantAt(name, x, y);
+  }
+
+  private isLeftOfPair(tile: Tile, x: number, y: number): boolean {
+    for (let far = 1; far < MAP.width; far++) {
+      if (this.map.tile(x + far, y) === tile) return true;
+      if (this.map.tile(x - far, y) === tile) return false;
+    }
+    return false;
   }
 
   private isFront(building: Tile, x: number, y: number): boolean {
@@ -156,15 +220,6 @@ export class Terrain {
       return n;
     };
     return reach(-1, 0) + reach(1, 0) > reach(0, -1) + reach(0, 1);
-  }
-
-  /** 옆 칸의 맨땅. 돌은 제 바닥이 풀이라 풀이 아닌 곳에서는 이것을 깔아 준다. */
-  private barrenGroundNear(x: number, y: number): string | null {
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-      const near = this.map.tile(x + dx, y + dy);
-      if (near?.barren) return near.name;
-    }
-    return null;
   }
 
   private quad(name: string, x: number, y: number): Quad {

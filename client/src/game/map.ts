@@ -2,7 +2,7 @@ import { Npcs } from './npcs';
 import { TILES, type Tile } from './tiles';
 
 /** 맵의 왼쪽 위 칸과 가로, 세로 칸 수. */
-export const MAP = { left: 0, top: 0, width: 256, height: 256 };
+export const MAP = { left: -448, top: -352, width: 1152, height: 960 };
 
 const TILE_OF = new Map(TILES.map((tile) => [tile.id, tile]));
 

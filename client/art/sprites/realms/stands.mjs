@@ -851,17 +851,18 @@ const sack = ([light, mid, dark, deep]) => ({ red3: light, red2: mid, red1: dark
 const apron = ([light, dark]) => ({ wood3: light, wood2: dark });
 const band = ([light, dark]) => ({ paper3: light, paper1: dark });
 const trousers = ([light, dark]) => ({ blue1: light, blue0: dark });
+/** 안전지대마다의 옷 색. 이름은 zones.json의 key와 같다. */
 const DRESS = {
-  east: { coat: ['blue4', 'blue3', 'blue2'], apron: ['blue2', 'blue1'], band: ['blue5', 'blue4'], trousers: ['leaf2', 'leaf1'] },
-  west: { coat: ['red3', 'red2', 'red1'], sack: ['leaf4', 'leaf3', 'leaf2', 'leaf1'], apron: ['red1', 'red0'], band: ['leaf5', 'leaf4'], trousers: ['wood1', 'wood0'] },
-  heaven: { coat: ['paper3', 'paper2', 'stone3'], sack: ['gold3', 'gold2', 'gold1', 'wood2'], apron: ['paper2', 'paper1'], band: ['gold3', 'gold2'], trousers: ['blue3', 'blue2'] },
-  hell: { coat: ['plum3', 'plum2', 'plum1'], apron: ['ink3', 'ink2'], band: ['red2', 'red1'], trousers: ['plum1', 'plum0'] },
+  east_town: { coat: ['blue4', 'blue3', 'blue2'], apron: ['blue2', 'blue1'], band: ['blue5', 'blue4'], trousers: ['leaf2', 'leaf1'] },
+  west_town: { coat: ['red3', 'red2', 'red1'], sack: ['leaf4', 'leaf3', 'leaf2', 'leaf1'], apron: ['red1', 'red0'], band: ['leaf5', 'leaf4'], trousers: ['wood1', 'wood0'] },
+  heaven_town: { coat: ['paper3', 'paper2', 'stone3'], sack: ['gold3', 'gold2', 'gold1', 'wood2'], apron: ['paper2', 'paper1'], band: ['gold3', 'gold2'], trousers: ['blue3', 'blue2'] },
+  hell_town: { coat: ['plum3', 'plum2', 'plum1'], apron: ['ink3', 'ink2'], band: ['red2', 'red1'], trousers: ['plum1', 'plum0'] },
 };
 const merchants = Object.fromEntries(
-  Object.entries(DRESS).flatMap(([realm, dress]) => [
-    [`shop_npc_${realm}`, props.shop_npc.map((c) => redye(c, [[WHOLE, { ...coat(dress.coat), ...(dress.sack ? sack(dress.sack) : {}) }]]))],
+  Object.entries(DRESS).flatMap(([town, dress]) => [
+    [`shop_npc_${town}`, props.shop_npc.map((c) => redye(c, [[WHOLE, { ...coat(dress.coat), ...(dress.sack ? sack(dress.sack) : {}) }]]))],
     [
-      `smith_npc_${realm}`,
+      `smith_npc_${town}`,
       props.smith_npc.map((c) => redye(c, [[APRON, apron(dress.apron)], [[3, 5, 17, 8], band(dress.band)], [[3, 21, 16, 24], trousers(dress.trousers)]])),
     ],
   ]),

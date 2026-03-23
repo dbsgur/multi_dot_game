@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use serde::Serialize;
 
 use super::Criterion;
-use crate::map::Place;
 use crate::stats::Stats;
 
 /// 화면을 한 번 견줄 때 상대가 평균 이만큼은 있어야 한다. 봇 300개로 걷기, 사냥, 보스, 마을을
@@ -35,14 +34,14 @@ impl Audits {
         }
     }
 
-    /// `place`에 몬스터가 없으면 사람만 본다.
-    pub fn judge(&self, place: Place) -> Criterion {
+    /// 몬스터가 없는 곳(`is_wild`가 거짓)에서 놀았으면 사람만 본다.
+    pub fn judge(&self, is_wild: bool) -> Criterion {
         let least = |each: f64| ((self.times as f64 * each).ceil() as u64).max(1);
         let mut counts = vec![
             ("사람", self.people, least(LEAST_PEOPLE)),
             ("자리", self.places, least(LEAST_PEOPLE)),
         ];
-        if place.is_wild() {
+        if is_wild {
             counts.push(("몬스터", self.monsters, least(LEAST_MONSTERS)));
         }
         let detail = counts
@@ -78,24 +77,24 @@ mod tests {
 
     #[test]
     fn bots_that_hardly_meet_prove_nothing() {
-        let passes = |place: Place, times, [people, places, monsters]: [u64; 3]| {
+        let passes = |is_wild, times, [people, places, monsters]: [u64; 3]| {
             let audits = Audits {
                 times,
                 people,
                 places,
                 monsters,
             };
-            audits.judge(place).pass
+            audits.judge(is_wild).pass
         };
-        let wild = |counts| passes(Place::Anywhere, 1_000, counts);
+        let wild = |counts| passes(true, 1_000, counts);
         assert!(wild([1_500, 1_500, 300]));
         assert!(!wild([1_499, 9_999, 9_999]));
         assert!(!wild([9_999, 1_499, 9_999]));
         assert!(!wild([9_999, 9_999, 299]));
-        assert!(!passes(Place::Anywhere, 0, [0; 3]), "한 번도 견주지 않음");
+        assert!(!passes(true, 0, [0; 3]), "한 번도 견주지 않음");
         // 마을에는 몬스터가 없다.
-        assert!(passes(Place::Town, 1_000, [1_500, 1_500, 0]));
-        assert!(!passes(Place::Town, 1_000, [0; 3]));
+        assert!(passes(false, 1_000, [1_500, 1_500, 0]));
+        assert!(!passes(false, 1_000, [0; 3]));
     }
 
     #[test]

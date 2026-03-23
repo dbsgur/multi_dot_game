@@ -13,7 +13,7 @@ use crate::hunt::Hunter;
 use crate::map::{Map, Place, Pos};
 use crate::pilgrim::Pilgrim;
 use crate::raid::{GATHER_RADIUS, Raider};
-use crate::rules::{Boss, Rules, Zone};
+use crate::rules::{Rules, Zone};
 use crate::town::Townie;
 use crate::walker::Walker;
 
@@ -37,9 +37,8 @@ const CROWD_RADIUS: u8 = 8;
 
 impl Behavior {
     /// 어디에서 하는지. 고른 구역에서 할 수 없는 일이면 오류다.
-    pub fn place(self, zone: Option<&Zone>, map: &Map, boss: &Boss) -> Result<Place> {
+    pub fn place(self, zone: Option<&Zone>, map: &Map, rules: &Rules) -> Result<Place> {
         let chosen = zone.map(|zone| Place::Zone(zone.id));
-        let is_safe = zone.map(|zone| zone.safe);
         Ok(match self {
             Self::Walk => chosen.unwrap_or(Place::Anywhere),
             Self::Crowd => {
@@ -52,18 +51,22 @@ impl Behavior {
                 Place::Around(center, CROWD_RADIUS)
             }
             Self::Hunt => {
-                ensure!(is_safe != Some(true), "안전지대에는 사냥할 몬스터가 없다");
-                chosen.unwrap_or(Place::Anywhere)
+                let place = chosen.unwrap_or(Place::Anywhere);
+                ensure!(place.is_wild(rules), "이 구역에는 사냥할 몬스터가 없다");
+                place
             }
             Self::Boss => {
                 ensure!(
                     zone.is_none(),
                     "보스는 제단에만 나온다. 구역을 고를 수 없다"
                 );
-                Place::Around(boss.altar(), GATHER_RADIUS)
+                Place::Around(rules.boss.altar(), GATHER_RADIUS)
             }
             Self::Town => {
-                ensure!(is_safe != Some(false), "안전지대가 아니면 거래할 수 없다");
+                ensure!(
+                    zone.is_none_or(|zone| zone.safe),
+                    "안전지대가 아니면 거래할 수 없다"
+                );
                 chosen.unwrap_or(Place::Town)
             }
         })
@@ -191,7 +194,7 @@ mod tests {
 
     fn walk(behavior: Behavior, zone: Option<&Zone>, from: Pos, steps: usize) -> Vec<Pos> {
         let mut fake = Fake::new(1, 1, from);
-        let place = behavior.place(zone, fake.map, &RULES.boss).unwrap();
+        let place = behavior.place(zone, fake.map, &RULES).unwrap();
         let mut brain = Brain::new(behavior, place, false, SmallRng::seed_from_u64(7));
         let mut visited = Vec::new();
         for _ in 0..steps {
@@ -245,7 +248,7 @@ mod tests {
     #[test]
     fn what_cannot_be_done_in_a_zone_is_refused_before_anyone_joins() {
         let map = Map::load().unwrap();
-        let place = |behavior: Behavior, key| behavior.place(named(key), &map, &RULES.boss);
+        let place = |behavior: Behavior, key| behavior.place(named(key), &map, &RULES);
         assert!(place(Behavior::Hunt, "town").is_err());
         assert!(place(Behavior::Town, "beginner").is_err());
         assert!(place(Behavior::Boss, "advanced").is_err());
@@ -253,8 +256,8 @@ mod tests {
         assert_eq!(place(Behavior::Hunt, "middle").unwrap(), Place::Zone(2));
         // 몬스터가 있어야 할 곳인지에 따라 볼 것이 다르다.
         let wild = |behavior: Behavior, zone| {
-            let place = behavior.place(zone, &map, &RULES.boss);
-            place.unwrap().is_wild()
+            let place = behavior.place(zone, &map, &RULES);
+            place.unwrap().is_wild(&RULES)
         };
         assert!(
             [Behavior::Walk, Behavior::Hunt, Behavior::Boss].map(|b| wild(b, None)) == [true; 3]
@@ -262,5 +265,11 @@ mod tests {
         assert!(!wild(Behavior::Crowd, None) && wild(Behavior::Crowd, named("middle")));
         assert!(!wild(Behavior::Town, None) && !wild(Behavior::Walk, named("town")));
         assert!(in_town(CROWD_CENTER));
+        for zone in zones() {
+            let has_prey = RULES.residents(zone.id).next().is_some();
+            let hunt = Behavior::Hunt.place(Some(zone), &map, &RULES);
+            assert_eq!(hunt.is_ok(), has_prey, "{}", zone.key);
+            assert_eq!(wild(Behavior::Crowd, Some(zone)), has_prey, "{}", zone.key);
+        }
     }
 }

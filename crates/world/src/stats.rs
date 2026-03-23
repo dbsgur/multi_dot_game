@@ -165,6 +165,28 @@ mod tests {
     }
 
     #[test]
+    fn every_weapon_grows_as_it_always_has() {
+        let data = GameData::load();
+        // 처음 무기만 든 1, 15, 30레벨의 (체력, 마력, 공격력, 방어력).
+        let table: [[[u32; 4]; 3]; 9] = [
+            [[61, 34, 14, 1], [194, 90, 43, 11], [336, 150, 75, 22]],
+            [[59, 34, 15, 1], [185, 90, 47, 10], [320, 150, 82, 19]],
+            [[59, 34, 13, 1], [185, 90, 39, 10], [320, 150, 67, 19]],
+            [[88, 34, 11, 5], [277, 90, 36, 22], [480, 150, 63, 41]],
+            [[73, 34, 12, 3], [231, 90, 38, 17], [400, 150, 66, 31]],
+            [[47, 40, 12, 1], [148, 108, 37, 6], [256, 180, 65, 13]],
+            [[50, 34, 11, 1], [157, 90, 34, 8], [272, 150, 57, 15]],
+            [[53, 57, 14, 1], [166, 136, 43, 10], [288, 220, 75, 19]],
+            [[79, 44, 12, 1], [218, 117, 38, 12], [367, 195, 66, 24]],
+        ];
+        for (weapon, rows) in (1..).zip(table) {
+            let bag = wearing(&[(data.starter(weapon).id, 0, slot::MAIN)]);
+            let real = [1, 15, 30].map(|level| numbers(plain(level, &bag)));
+            assert_eq!(real, rows, "{weapon}");
+        }
+    }
+
+    #[test]
     fn the_spare_weapon_and_the_bag_add_nothing() {
         let alone = wearing(&[(1, 0, slot::MAIN)]);
         let loaded = wearing(&[

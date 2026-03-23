@@ -146,13 +146,13 @@ describe('맵과 구역', () => {
 
   it.each([
     [104, 151, 0], [103, 128, 1], [152, 128, 1], [73, 182, 1], [72, 128, 2], [36, 219, 2],
-    [35, 128, 3], [228, 236, 3], [0, 0, 3],
+    [35, 128, 3], [228, 236, 3], [0, 0, 3], [335, 119, 4], [256, 0, 8], [0, -1, 14], [400, 120, 18], [-448, -352, 20],
   ])('(%i, %i)은 %i번 구역', (x, y, zone) => {
     expect(zoneIndexAt(x, y)).toBe(zone);
   });
 
   it('구역의 몬스터보다 레벨이 한참 낮으면 위험하다고 본다', () => {
-    const danger = (level: number) => ZONES.map((zone) => isDangerous(zone, level));
+    const danger = (level: number) => ZONES.slice(0, 4).map((zone) => isDangerous(zone, level));
     expect(danger(1)).toEqual([false, false, true, true]);
     expect(danger(8)).toEqual([false, false, false, true]);
     expect(danger(18)).toEqual([false, false, false, false]);

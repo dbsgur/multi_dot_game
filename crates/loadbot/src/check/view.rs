@@ -12,7 +12,7 @@ use super::seen::{Beast, Body, Person, Seen};
 use super::strike::Cast;
 use super::{Finding, Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MonsterKind, Rules, Shape, in_town};
+use crate::rules::{MonsterKind, Rules, home_of, in_town};
 
 pub const PLAYER_CAP: usize = 50;
 pub const MONSTER_CAP: usize = 64;
@@ -241,10 +241,7 @@ impl<'a> View<'a> {
                 self.enter(tick, msg, out);
             }
             &ServerMsg::Teleport { id, x, y } => {
-                let leaps = fight.casts.iter().any(|cast| {
-                    let skill = self.rules.skill(cast.skill);
-                    cast.src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
-                });
+                let leaps = fight.casts.iter().any(|cast| cast.leaps(id, self.rules));
                 self.teleport(tick, id, (x, y), leaps, out);
             }
             ServerMsg::Leave { ids } => {
@@ -417,10 +414,14 @@ impl<'a> View<'a> {
         let Some(seen) = self.seen.get_mut(&id) else {
             return;
         };
+        let from = seen.at;
         let revived = seen.appear(tick, at);
-        let ok = if revived { in_town(at) } else { leaps };
+        let ok = match revived {
+            true => home_of(from).wakes(at),
+            false => leaps,
+        };
         out.check(ok, Violation::BadLeap, || {
-            format!("tick {tick}, id {id}, {at:?}, 부활 {revived}")
+            format!("tick {tick}, id {id}, {from:?} → {at:?}, 부활 {revived}")
         });
     }
 

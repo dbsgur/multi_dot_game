@@ -23,7 +23,7 @@ use super::{Findings, Violation};
 use crate::map::Pos;
 use crate::rules::{
     Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Weapon, distance,
-    in_town, ticks,
+    home_of, in_town, ticks,
 };
 use rebirth::Hope;
 
@@ -324,14 +324,17 @@ impl<'a> Own<'a> {
                 });
             }
             ServerMsg::Teleport { id, x, y } if id == me => {
-                notes.leapt = Some(self.at);
-                self.at = (x, y);
+                let from = std::mem::replace(&mut self.at, (x, y));
+                notes.leapt = Some(from);
                 notes.causes.revived = std::mem::take(&mut self.dead);
-                out.check(
-                    !notes.causes.revived || in_town(self.at),
-                    Violation::BadLeap,
-                    || format!("tick {tick}, {:?}에서 부활", self.at),
-                );
+                let ok = match notes.causes.revived {
+                    true => home_of(from).wakes(self.at),
+                    false => notes.casts.iter().any(|cast| cast.leaps(me, self.rules)),
+                };
+                out.check(ok, Violation::BadLeap, || {
+                    let revived = notes.causes.revived;
+                    format!("tick {tick}, {from:?} → {:?}, 부활 {revived}", self.at)
+                });
             }
             ServerMsg::Hit { src, dst, .. } => {
                 if dst == me {

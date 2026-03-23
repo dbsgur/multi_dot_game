@@ -1,11 +1,11 @@
 //! 다른 봇들이 받은 것과 내 화면을 견준다. 온 메시지끼리는 앞뒤가 맞아도 와야 할 것이 오지 않았을 수 있다.
 
-use super::seen::{Body, Seen};
+use super::seen::{Beast, Body, Seen};
 use super::view::{MONSTER_CAP, PLAYER_CAP, View};
 use super::{Findings, Violation};
-use crate::map::Pos;
+use crate::map::{Pos, square};
 use crate::roster::{Peer, PeerVitals, Sightings};
-use crate::rules::{apart, ceil, distance};
+use crate::rules::{apart, ceil, distance, is_quiet, zone_at};
 
 /// 서버가 보여 주는 범위.
 const SIGHT: (u8, u8) = (32, 16);
@@ -22,6 +22,11 @@ const REFILL_TICKS: u32 = 10;
 const SETTLED_TICKS: u32 = 20;
 /// 다른 봇이 이 안에 보고 있던 몬스터는 아직 거기 있는 것으로 본다.
 const WATCHED_TICKS: u32 = 10;
+/// 한가한 몬스터는 나온 자리에서 이만큼(칸) 안을 어슬렁거린다.
+const WANDER: u8 = 3;
+/// 한 자리에 이만큼 서 있고 이 안(칸)에 사람이 없으면 쫓거나 돌아가는 중이 아니다.
+const IDLE_TICKS: u32 = 50;
+const NOTICE: u8 = 8;
 
 /// 다른 봇이 받은 것과 정말로 견준 횟수. 아무도 만나지 않으면 위반도 나올 수 없다.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -79,6 +84,7 @@ impl View<'_> {
         for (&id, seen) in &self.seen {
             if !seen.body.is_player() {
                 self.audit_monster(id, seen, sightings, out);
+                self.audit_home(me, id, seen, out);
                 if self.is_settled(seen.since) {
                     sightings.watch(id, self.tick);
                 }
@@ -158,6 +164,38 @@ impl View<'_> {
             }
             _ => {}
         }
+    }
+
+    /// 한가한 몬스터는 제 구역에서, 몬스터를 놓지 않는 곳을 피해 지낸다. 사람을 쫓을 때만 벗어난다.
+    fn audit_home(&self, me: Pos, id: u16, seen: &Seen<'_>, out: &mut Findings) {
+        let Body::Monster(Beast {
+            kind: Some(kind), ..
+        }) = &seen.body
+        else {
+            return;
+        };
+        let is_idle = seen.hp_pct == 100
+            && seen.moved.saturating_add(IDLE_TICKS) <= self.tick
+            && !seen.effects.is_rooted(self.tick);
+        let mut people = self.seen.values().filter(|other| other.body.is_player());
+        let is_alone = distance(me, seen.at) > NOTICE
+            && !self.is_crowded()
+            && people.all(|other| distance(other.at, seen.at) > NOTICE);
+        if self.rules.is_boss(kind) || !is_idle || !is_alone {
+            return;
+        }
+        let lives = |at| zone_at(at).is_some_and(|zone| zone.id == kind.zone) && !is_quiet(at);
+        out.check(
+            square(seen.at, WANDER).flatten().any(lives),
+            Violation::StrayMonster,
+            || {
+                let (kind, zone) = (kind.id, kind.zone);
+                format!(
+                    "id {id}, {zone}번 구역에 사는 {kind}번 몬스터가 {:?}에",
+                    seen.at
+                )
+            },
+        );
     }
 
     /// 나타난 지 오래되어 자리를 견줄 수 있는지.

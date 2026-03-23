@@ -17,6 +17,7 @@ use crate::stats::Stats;
 use crate::status::Statuses;
 use crate::vitals::Regen;
 use crate::world::{NO_SLOT, World};
+use crate::zone::{Zone, home_of};
 
 /// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한인 필살기의 재사용보다 짧으면 안 된다.
 pub(crate) const REMEMBER_TICKS: u32 = 180 * TICKS_PER_SEC;
@@ -69,10 +70,12 @@ impl World {
         let bag = Bag::restore(save.items, save.next_uid, level, &boons);
         let stats = Stats::of(level, &bag, &boons);
         let died = save.hp == 0;
-        let pos = save
-            .pos
-            .filter(|&pos| self.map.is_walkable(pos) && !died)
-            .unwrap_or_else(|| self.town_spawn());
+        let pos = match save.pos {
+            // 쓰러진 채 나갔다 와도 깨어나는 곳은 같다.
+            Some(pos) if died && pos.is_on_map() => self.spawn_in(home_of(pos)),
+            Some(pos) if self.map.is_walkable(pos) => pos,
+            _ => self.spawn_in(Zone::HOME),
+        };
 
         let key = name_key(&save.name);
         let limits = self.names.departed.remove(&key);

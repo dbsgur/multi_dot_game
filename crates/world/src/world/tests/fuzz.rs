@@ -12,32 +12,81 @@ use crate::rebirth::Boons;
 /// 실제 맵에서 아무 요청이나 마구 보내도 지켜져야 하는 것들.
 #[test]
 fn random_requests_never_break_the_world() {
-    let plays = [(1, false), (2, true)].map(|(seed, churn)| fuzz(seed, churn));
-    let (ultimates, rains): (Vec<_>, Vec<_>) = plays.into_iter().unzip();
-    let (ultimates, rains) = (ultimates.iter().sum::<u32>(), rains.iter().sum::<u32>());
+    let world = |seed| {
+        let config = Config {
+            max_players: 60,
+            seed,
+            boss_first_ticks: None,
+        };
+        World::new(config, real_map())
+    };
+    check_seen([(1, false), (2, true)].map(|(seed, churn)| fuzz(world(seed), seed, churn, 4000)));
+}
+
+/// 문 여덟 곳에 보스를 부르고 그 구역에 몬스터를 채워, 구역과 구역 사이를 넘나들며 싸우게 한다.
+#[test]
+fn random_requests_at_the_gates_never_break_the_world() {
+    let gates = [
+        (102, 0),
+        (113, 255),
+        (255, 119),
+        (0, 134),
+        (102, -145),
+        (113, 400),
+        (400, 119),
+        (-145, 134),
+    ];
+    let plays = (10..).zip(gates).map(|(seed, (x, y))| {
+        let (map, data) = (real_map(), GameData::moved_to(Pos::new(x, y)));
+        let homes = spawn::place(&map, data, &mut Rng::new(seed));
+        let mut world = World::with_monsters(60, map, data, homes, Rng::new(seed));
+        world.boss.comes_after(20);
+        fuzz(world, seed, true, 1500)
+    });
+    check_seen(plays);
+}
+
+fn real_map() -> Map {
+    let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin"));
+    Map::load(&bytes.unwrap()).unwrap()
+}
+
+/// 판마다 본 수를 모두 더하면 드문 것도 보았어야 한다.
+fn check_seen(plays: impl IntoIterator<Item = Seen>) {
+    let plays: Vec<Seen> = plays.into_iter().collect();
+    let sum = |count: fn(&Seen) -> usize| plays.iter().map(count).sum::<usize>();
+    let kills = sum(|seen| seen.kills);
+    let (deaths, rebirths) = (sum(|seen| seen.deaths), sum(|seen| seen.rebirths));
+    assert!(
+        kills > 50 && deaths > 10 && rebirths > 5,
+        "잡음 {kills}, 죽음 {deaths}, 환생 {rebirths}"
+    );
+    let (ultimates, rains) = (sum(|seen| seen.ultimates), sum(|seen| seen.rains));
     assert!(
         ultimates > 50 && rains > 5,
         "필살기 {ultimates}, 그 가운데 독의 비 {rains}"
     );
 }
 
-/// 나간 (필살기, 그 가운데 독의 비)의 수를 돌려준다.
-fn fuzz(seed: u64, churn: bool) -> (u32, u32) {
-    let bytes =
-        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin")).unwrap();
-    let config = Config {
-        max_players: 60,
-        seed,
-        boss_first_ticks: None,
-    };
-    let mut world = World::new(config, Map::load(&bytes).unwrap());
+/// 한 판에서 본 수.
+#[derive(Default)]
+struct Seen {
+    kills: usize,
+    deaths: usize,
+    rebirths: usize,
+    ultimates: usize,
+    /// 필살기 가운데 독의 비.
+    rains: usize,
+}
+
+fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
     let mut rng = Rng::new(seed);
     world.tick(|_, _| {});
 
     let mut ids: Vec<u16> = Vec::new();
     let mut progress: HashMap<u16, u64> = HashMap::new();
-    let (mut kills, mut deaths, mut rebirths, mut ultimates, mut rains) = (0, 0, 0, 0, 0);
-    for round in 0..4000 {
+    let mut seen = Seen::default();
+    for round in 0..rounds {
         if ids.len() < 40 {
             let id = world
                 .join(random_save(&world, &mut rng, round, churn))
@@ -76,11 +125,11 @@ fn fuzz(seed: u64, churn: bool) -> (u32, u32) {
                     ServerMsg::Reward { exp, .. } => {
                         *told.entry(id).or_insert(0) += exp;
                     }
-                    ServerMsg::Death { id: dead } if dead == id => deaths += 1,
-                    ServerMsg::Reborn { id: reborn, .. } if reborn == id => rebirths += 1,
+                    ServerMsg::Death { id: dead } if dead == id => seen.deaths += 1,
+                    ServerMsg::Reborn { id: reborn, .. } if reborn == id => seen.rebirths += 1,
                     ServerMsg::SkillFx { src, skill, .. } if src == id && skill > 72 => {
-                        ultimates += 1;
-                        rains += u32::from(skill == 80);
+                        seen.ultimates += 1;
+                        seen.rains += usize::from(skill == 80);
                     }
                     _ => {}
                 }
@@ -98,7 +147,7 @@ fn fuzz(seed: u64, churn: bool) -> (u32, u32) {
             .then(|| growth::exp_of(kind.level))
         });
         let worth: Vec<u32> = fallen.collect();
-        kills += worth.len();
+        seen.kills += worth.len();
         let worth: u32 = worth.iter().sum();
         assert!(told.values().all(|&exp| exp <= worth), "{told:?} {worth}");
         if !churn {
@@ -128,11 +177,7 @@ fn fuzz(seed: u64, churn: bool) -> (u32, u32) {
             progress.insert(id, now);
         }
     }
-    assert!(
-        kills > 50 && deaths > 10 && rebirths > 5,
-        "잡음 {kills}, 죽음 {deaths}, 환생 {rebirths}"
-    );
-    (ultimates, rains)
+    seen
 }
 
 #[test]
@@ -204,10 +249,14 @@ pub(super) fn random_boons(rng: &mut Rng) -> Boons {
     }
 }
 
-/// 아무 몬스터 근처의 캐릭터. `wild`면 말이 안 되는 값도 섞는다.
+/// 아무 몬스터 근처의 캐릭터. 보스가 나와 있으면 절반은 그 곁이다. `wild`면 말이 안 되는 값도 섞는다.
 fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> CharacterSave {
     let monsters = &world.monsters.all;
-    let near = monsters[rng.below(monsters.len())].pos;
+    let boss = &monsters[usize::from(world.boss.slot)];
+    let near = match boss.can_be_hurt() && rng.below(2) == 0 {
+        true => boss.pos,
+        false => monsters[rng.below(monsters.len())].pos,
+    };
     let jitter = |at: i16, rng: &mut Rng| at - 2 + rng.below(5) as i16;
     let pos = Pos::new(jitter(near.x, rng), jitter(near.y, rng));
     let weapon = |rng: &mut Rng| 1 + rng.below(usize::from(WEAPON_KINDS)) as u8;

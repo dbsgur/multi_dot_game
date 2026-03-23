@@ -267,13 +267,5 @@ pub(crate) fn can_stand(map: &Map, pos: Pos) -> bool {
     map.is_walkable(pos) && !zone_at(pos).is_safe()
 }
 
-/// `center`에서 `radius` 안의 칸들. 맵 밖은 뺀다.
-pub(crate) fn square(center: Pos, radius: u8) -> impl Iterator<Item = Pos> {
-    let span = move |at: i16| at - i16::from(radius)..=at + i16::from(radius);
-    span(center.y)
-        .flat_map(move |y| span(center.x).map(move |x| Pos::new(x, y)))
-        .filter(|pos| pos.is_on_map())
-}
-
 #[cfg(test)]
 pub(crate) mod tests;

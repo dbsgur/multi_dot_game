@@ -1,82 +1,178 @@
-use world::WIDTH;
-
+use crate::layout::{CENTER, Rect};
+use crate::picture::Picture;
 use crate::places::Place;
 
-pub const SIZE: i32 = WIDTH as i32;
+/// 옛 맵의 한 변.
+pub const SIZE: i32 = CENTER.width();
 
-/// `shared/data/tiles.json`의 번호.
+/// `tiles.json`의 번호.
 pub mod tile {
-    pub const GRASS: u8 = 0;
-    pub const FLOWERS: u8 = 1;
-    pub const PATH: u8 = 2;
-    pub const PLAZA: u8 = 3;
-    pub const WATER: u8 = 4;
-    pub const TREE: u8 = 5;
-    pub const ROCK: u8 = 6;
-    pub const WALL: u8 = 7;
-    pub const HOUSE: u8 = 8;
-    pub const DRY_GRASS: u8 = 9;
-    pub const DIRT: u8 = 10;
-    pub const DEAD_TREE: u8 = 11;
-    pub const ASH: u8 = 12;
-    pub const CRACKED: u8 = 13;
-    pub const DARK_TREE: u8 = 14;
-    pub const ALTAR: u8 = 15;
-    pub const BRIDGE: u8 = 16;
-    pub const SHOP_NPC: u8 = 17;
-    pub const SMITH_NPC: u8 = 18;
-    pub const FENCE: u8 = 19;
+    macro_rules! tiles {
+        ($($name:ident = $id:literal,)*) => {
+            $(pub const $name: u8 = $id;)*
+            #[cfg(test)]
+            pub const ALL: &[(u8, &str)] = &[$(($id, stringify!($name)),)*];
+        };
+    }
+
+    tiles! {
+        GRASS = 0,
+        FLOWERS = 1,
+        PATH = 2,
+        PLAZA = 3,
+        WATER = 4,
+        TREE = 5,
+        ROCK = 6,
+        WALL = 7,
+        HOUSE = 8,
+        DRY_GRASS = 9,
+        DIRT = 10,
+        DEAD_TREE = 11,
+        ASH = 12,
+        CRACKED = 13,
+        DARK_TREE = 14,
+        ALTAR = 15,
+        BRIDGE = 16,
+        SHOP_NPC = 17,
+        SMITH_NPC = 18,
+        FENCE = 19,
+        MOSS = 20,
+        BAMBOO_LITTER = 21,
+        TEMPLE_YARD = 22,
+        BLUE_CRAG = 23,
+        BAMBOO = 24,
+        PLUM_TREE = 25,
+        MAPLE = 26,
+        STONE_LANTERN = 27,
+        WHEAT = 28,
+        CASTLE_FLOOR = 29,
+        CRAG = 30,
+        PILLAR = 31,
+        BROKEN_PILLAR = 32,
+        BANNER = 33,
+        CRAG_SPIRE = 34,
+        CASTLE_WALL = 35,
+        CLOUD = 36,
+        MARBLE = 37,
+        SKY_HOLE = 38,
+        WHITE_PILLAR = 39,
+        CLOUD_PUFF = 40,
+        GOLD_GATE = 41,
+        GOLD_BRICK = 42,
+        JADE_GRASS = 43,
+        LOTUS_POND = 44,
+        BODHI = 45,
+        LOTUS_LANTERN = 46,
+        BASALT = 47,
+        CRACKED_BASALT = 48,
+        LAVA = 49,
+        CHARRED_TREE = 50,
+        THORN_ROCK = 51,
+        IRON_FENCE = 52,
+        BLOOD_SOIL = 53,
+        SPIDER_LILY = 54,
+        BLACK_RIVER = 55,
+        SWORD_TREE = 56,
+        WISP_LANTERN = 57,
+        STARDUST = 58,
+        WARPED = 59,
+        SUNKEN_STONE = 60,
+        VOID = 61,
+        CRYSTAL = 62,
+        TENTACLE = 63,
+        RUINED_SPIRE = 64,
+        SIGNPOST = 65,
+        GIWA_HOUSE = 66,
+        GABLE_HOUSE = 67,
+        WHITE_TEMPLE = 68,
+        DARK_SHRINE = 69,
+    }
+
+    /// 물이나 구멍처럼 바닥째 막힌 것. 나머지 막힌 것은 바닥 위에 선다.
+    pub fn is_pool(tile: u8) -> bool {
+        matches!(
+            tile,
+            WATER | SKY_HOLE | LOTUS_POND | LAVA | BLACK_RIVER | VOID
+        )
+    }
 }
 use tile::*;
 
 /// 바닥과 그 위에 세운 것을 따로 기억하는 맵. 무엇을 세울지가 바닥에 달려 있어서다.
 pub struct Canvas {
+    area: Rect,
     ground: Vec<u8>,
     tiles: Vec<u8>,
 }
 
 impl Canvas {
-    pub fn new(ground: impl Fn(i32, i32) -> u8) -> Self {
-        let ground: Vec<u8> = cells().map(|(x, y)| ground(x, y)).collect();
+    pub fn new(area: Rect, ground: impl Fn(i32, i32) -> u8) -> Self {
+        let ground: Vec<u8> = area.cells().map(|(x, y)| ground(x, y)).collect();
         Self {
+            area,
             tiles: ground.clone(),
             ground,
         }
     }
 
+    pub fn area(&self) -> Rect {
+        self.area
+    }
+
     pub fn ground(&self, x: i32, y: i32) -> u8 {
-        self.ground[index(x, y)]
+        self.ground[self.index(x, y)]
     }
 
     pub fn tile(&self, x: i32, y: i32) -> u8 {
-        self.tiles[index(x, y)]
+        self.tiles[self.index(x, y)]
     }
 
     /// 바닥을 새로 깐다. 그 위에 있던 것은 없어진다.
     pub fn lay(&mut self, x: i32, y: i32, tile: u8) {
-        self.ground[index(x, y)] = tile;
-        self.tiles[index(x, y)] = tile;
+        let at = self.index(x, y);
+        self.ground[at] = tile;
+        self.tiles[at] = tile;
     }
 
     /// 바닥 위에 세운다.
     pub fn put(&mut self, x: i32, y: i32, tile: u8) {
-        self.tiles[index(x, y)] = tile;
+        let at = self.index(x, y);
+        self.tiles[at] = tile;
     }
 
-    /// 글자 그림을 찍는다. 빈칸은 원래 있던 것을 남긴다.
+    /// 땅과 물은 깔고 나머지는 세운다.
+    pub fn set(&mut self, x: i32, y: i32, tile: u8) {
+        if crate::data::is_walkable(tile) || is_pool(tile) {
+            self.lay(x, y, tile);
+        } else {
+            self.put(x, y, tile);
+        }
+    }
+
+    /// 옛 맵의 글자 그림을 찍는다. 빈칸은 원래 있던 것을 남긴다.
     pub fn stamp(&mut self, place: &Place) {
         for (y, row) in (place.top..).zip(place.rows()) {
             for (x, symbol) in (place.left..).zip(row.chars()) {
-                if symbol == ' ' {
-                    continue;
-                }
-                let (tile, stands) = tile_of(symbol);
-                if stands {
-                    self.put(x, y, tile);
-                } else {
-                    self.lay(x, y, tile);
+                if symbol != ' ' {
+                    self.set(x, y, tile_of(symbol));
                 }
             }
+        }
+    }
+
+    /// 바깥 땅의 글자 그림을 찍는다. `legend`에 없는 글자는 옛 맵의 뜻을 따른다.
+    pub fn draw(&mut self, picture: &Picture, legend: &[(char, u8)]) {
+        for (x, y, symbol) in picture.symbols() {
+            let own = legend.iter().find(|(key, _)| *key == symbol);
+            self.set(x, y, own.map_or_else(|| tile_of(symbol), |(_, tile)| *tile));
+        }
+    }
+
+    /// 다른 맵을 제자리에 옮겨 붙인다.
+    pub fn paste(&mut self, other: &Canvas) {
+        for (x, y) in other.area.cells() {
+            self.lay(x, y, other.ground(x, y));
+            self.put(x, y, other.tile(x, y));
         }
     }
 
@@ -84,46 +180,40 @@ impl Canvas {
         self.tiles
     }
 
-    pub fn tiles(&self) -> &[u8] {
-        &self.tiles
+    pub fn index(&self, x: i32, y: i32) -> usize {
+        assert!(self.area.contains(x, y), "({x}, {y})");
+        self.area.index(x, y)
     }
 }
 
-/// 글자 그림의 글자 뜻과, 바닥이 아니라 그 위에 서는 것인지. `client/art/scene.mjs`와 같은 글자를 쓴다.
-fn tile_of(symbol: char) -> (u8, bool) {
+/// 글자 그림의 글자 뜻. `client/art/scene.mjs`와 같은 글자를 쓴다.
+fn tile_of(symbol: char) -> u8 {
     match symbol {
-        '.' => (GRASS, false),
-        'f' => (FLOWERS, false),
-        'p' => (PATH, false),
-        'P' => (PLAZA, false),
-        'w' => (WATER, false),
-        'd' => (DRY_GRASS, false),
-        'D' => (DIRT, false),
-        'a' => (ASH, false),
-        'c' => (CRACKED, false),
-        'A' => (ALTAR, false),
-        'T' => (TREE, true),
-        'R' => (ROCK, true),
-        'W' => (WALL, true),
-        'H' => (HOUSE, true),
-        'X' => (DEAD_TREE, true),
-        'K' => (DARK_TREE, true),
-        's' => (SHOP_NPC, true),
-        'm' => (SMITH_NPC, true),
-        'F' => (FENCE, true),
+        '.' => GRASS,
+        'f' => FLOWERS,
+        'p' => PATH,
+        'P' => PLAZA,
+        'w' => WATER,
+        'd' => DRY_GRASS,
+        'D' => DIRT,
+        'a' => ASH,
+        'c' => CRACKED,
+        'A' => ALTAR,
+        'b' => BRIDGE,
+        'T' => TREE,
+        'R' => ROCK,
+        'W' => WALL,
+        'H' => HOUSE,
+        'X' => DEAD_TREE,
+        'K' => DARK_TREE,
+        's' => SHOP_NPC,
+        'm' => SMITH_NPC,
+        'F' => FENCE,
         _ => panic!("unknown symbol {symbol:?}"),
     }
 }
 
-/// 왼쪽 위부터 한 줄씩, 모든 칸.
+/// 옛 맵의 모든 칸. 왼쪽 위부터 한 줄씩.
 pub fn cells() -> impl Iterator<Item = (i32, i32)> {
-    (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y)))
-}
-
-fn index(x: i32, y: i32) -> usize {
-    assert!(
-        (0..SIZE).contains(&x) && (0..SIZE).contains(&y),
-        "({x}, {y})"
-    );
-    (y * SIZE + x) as usize
+    CENTER.cells()
 }

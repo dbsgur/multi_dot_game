@@ -3,9 +3,11 @@ use protocol::hit_kind;
 
 use super::hunt::{NOTICE_PERIOD, WANDER};
 use super::*;
+use crate::data::GameData;
+use crate::map::square;
 use crate::world::World;
 use crate::world::testing::{KATANA, STAFF, Sim, hits};
-use crate::zone::Zone;
+use crate::zone::{Zone, is_quiet};
 
 const RABBIT: u8 = 1;
 const BOAR: u8 = 4;
@@ -77,6 +79,31 @@ fn reappears_near_home_inside_its_zone() {
         seen.insert(pos);
     }
     assert_eq!(seen.len(), 15);
+}
+
+#[test]
+fn comes_to_a_quiet_road_only_when_chasing() {
+    // 동양의 첫 사냥터에서, 문 둘레의 조용한 네모(y 138까지) 바로 아래.
+    let data = GameData::moved_to(Pos::new(290, 300));
+    let home = Pos::new(270, 139);
+    let mut sim = Sim::with_data(data, &[(RABBIT, home.x, home.y)]);
+    let id = sim.join_as("가", KATANA, 30, 270, 132);
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..300 {
+        for pos in trail(&mut sim, 0, 40) {
+            assert!(!is_quiet(pos), "{pos:?}");
+            seen.insert(pos);
+        }
+        let old = sim.monster(0).id;
+        sim.world.monsters.remove(0, 0);
+        sim.world.ids.give_back(old);
+        sim.world.respawn(0);
+    }
+    assert!(seen.iter().any(|pos| pos.y == 139) && seen.len() > 8);
+
+    sim.world.provoke(0, id);
+    let chase = trail(&mut sim, 0, 60);
+    assert!(chase.into_iter().any(is_quiet));
 }
 
 #[test]
@@ -326,7 +353,7 @@ fn a_pack_fights_together() {
         pack,
     };
     let homes = vec![home(20, 0..2), home(22, 0..2), home(24, 2..3)];
-    let mut sim = Sim::with_homes(homes.clone());
+    let mut sim = Sim::with_homes(GameData::load(), homes.clone());
     let id = sim.join_as("가", STAFF, 1, 24, 17);
     let target = sim.monster(0).id;
     sim.attack(id, target);
@@ -336,7 +363,7 @@ fn a_pack_fights_together() {
     assert_eq!(sim.monster(2).mood, Mood::Idle, "다른 무리");
 
     // 한 마리의 눈에만 띄어도 함께 온다.
-    let mut sim = Sim::with_homes(homes);
+    let mut sim = Sim::with_homes(GameData::load(), homes);
     let range = kind(FOX).aggro_range;
     for monster in &mut sim.world.monsters.all {
         monster.move_at = u32::MAX;

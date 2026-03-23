@@ -12,7 +12,8 @@ use crate::data::GameData;
 use crate::data::monster::Kind;
 use crate::entry::name_key;
 use crate::events::{Audience, Who};
-use crate::monster::{Mood, square};
+use crate::map::square;
+use crate::monster::Mood;
 use crate::spawn::Home;
 use crate::world::World;
 use fighters::Fighters;
@@ -40,10 +41,10 @@ pub(crate) struct BossFight {
 }
 
 impl BossFight {
-    pub fn new(slot: u16) -> Self {
+    pub fn new(slot: u16, data: &GameData) -> Self {
         Self {
             slot,
-            next_at: GameData::load().boss.interval_ticks,
+            next_at: data.boss.interval_ticks,
             since: None,
             fighters: Fighters::default(),
             slam: None,
@@ -58,8 +59,7 @@ impl BossFight {
     }
 
     /// 몬스터 자리의 맨 끝에 넣을 보스의 자리.
-    pub fn home(&self) -> Home {
-        let data = GameData::load();
+    pub fn home(&self, data: &GameData) -> Home {
         let kind = data.monsters.iter().position(|kind| kind.is_boss());
         Home {
             kind: kind.expect("the boss is one of the monsters"),

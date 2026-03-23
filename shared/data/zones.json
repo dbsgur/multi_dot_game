@@ -1,8 +1,49 @@
 {
   "zones": [
-    {"id": 0, "key": "town", "rank": 0, "safe": true, "rects": [[104, 104, 151, 151]], "name": "마을", "detail": "안전 구역", "level": 1},
-    {"id": 1, "key": "beginner", "rank": 1, "safe": false, "rects": [[73, 73, 182, 182]], "name": "초급 사냥터", "detail": "1~10레벨", "level": 1},
-    {"id": 2, "key": "middle", "rank": 2, "safe": false, "rects": [[36, 36, 219, 219]], "name": "중급 사냥터", "detail": "11~20레벨", "level": 11},
-    {"id": 3, "key": "advanced", "rank": 3, "safe": false, "rects": [[0, 0, 255, 255]], "name": "고급 사냥터", "detail": "21~30레벨", "level": 21}
+    {"id": 0, "key": "town", "realm": "초보자", "rank": 0, "safe": true, "home": 0, "rects": [[104, 104, 151, 151]], "name": "초보자 마을", "detail": "안전 구역", "level": 1},
+    {"id": 1, "key": "beginner", "realm": "초보자", "rank": 1, "safe": false, "home": 0, "rects": [[73, 73, 182, 182]], "name": "초급 사냥터", "detail": "1~10레벨", "level": 1},
+    {"id": 2, "key": "middle", "realm": "초보자", "rank": 2, "safe": false, "home": 0, "rects": [[36, 36, 219, 219]], "name": "중급 사냥터", "detail": "11~20레벨", "level": 11},
+    {"id": 3, "key": "advanced", "realm": "초보자", "rank": 3, "safe": false, "home": 0, "rects": [[0, 0, 255, 255]], "name": "고급 사냥터", "detail": "21~30레벨", "level": 21},
+    {"id": 4, "key": "east_town", "realm": "동양", "rank": 0, "safe": true, "home": 4, "rects": [[304, 81, 367, 156]], "name": "동양 나루터", "detail": "안전 구역", "level": 1},
+    {"id": 5, "key": "west_town", "realm": "서양", "rank": 0, "safe": true, "home": 5, "rects": [[-112, 81, -49, 156]], "name": "서양 성채", "detail": "안전 구역", "level": 1},
+    {"id": 6, "key": "heaven_town", "realm": "천국과 극락", "rank": 0, "safe": true, "home": 6, "rects": [[87, -90, 158, -46]], "name": "하늘 신전", "detail": "안전 구역", "level": 1},
+    {"id": 7, "key": "hell_town", "realm": "두 지옥", "rank": 0, "safe": true, "home": 7, "rects": [[99, 296, 170, 344]], "name": "검은 사당", "detail": "안전 구역", "level": 1},
+    {"id": 8, "key": "east_1", "realm": "동양", "rank": 4, "safe": false, "home": 4, "rects": [[256, -144, 303, 399]], "name": "대숲", "level": 21, "rebirths": 2},
+    {"id": 9, "key": "east_2", "realm": "동양", "rank": 5, "safe": false, "home": 4, "rects": [[304, -144, 351, 399]], "name": "옛 절터", "level": 21, "rebirths": 3},
+    {"id": 10, "key": "east_3", "realm": "동양", "rank": 6, "safe": false, "home": 4, "rects": [[352, -144, 399, 399]], "name": "사신의 산", "level": 21, "rebirths": 5, "tint": "#e4ecf6"},
+    {"id": 11, "key": "west_1", "realm": "서양", "rank": 7, "safe": false, "home": 5, "rects": [[-48, -144, -1, 399]], "name": "황금 들판", "level": 21, "rebirths": 8, "tint": "#fff4dc"},
+    {"id": 12, "key": "west_2", "realm": "서양", "rank": 8, "safe": false, "home": 5, "rects": [[-96, -144, -49, 399]], "name": "무너진 성터", "level": 21, "rebirths": 12},
+    {"id": 13, "key": "west_3", "realm": "서양", "rank": 9, "safe": false, "home": 5, "rects": [[-144, -144, -97, 399]], "name": "용의 바위산", "level": 21, "rebirths": 17, "tint": "#dcd8dc"},
+    {"id": 14, "key": "heaven", "realm": "천국", "rank": 10, "safe": false, "home": 6, "rects": [[0, -72, 255, -1]], "name": "구름 들판", "level": 21, "rebirths": 22},
+    {"id": 15, "key": "paradise", "realm": "극락", "rank": 11, "safe": false, "home": 6, "rects": [[0, -144, 255, -73]], "name": "연꽃 뜰", "level": 21, "rebirths": 28, "tint": "#fff2d8"},
+    {"id": 16, "key": "hell_west", "realm": "서양지옥", "rank": 12, "safe": false, "home": 7, "rects": [[0, 256, 255, 311]], "name": "불타는 땅", "level": 21, "rebirths": 35, "tint": "#ffdccc"},
+    {"id": 17, "key": "hell_east", "realm": "동양지옥", "rank": 13, "safe": false, "home": 7, "rects": [[0, 312, 255, 399]], "name": "황천길", "level": 21, "rebirths": 70, "tint": "#e6c6c6"},
+    {"id": 18, "key": "space_1", "realm": "우주", "rank": 14, "safe": false, "rects": [[-214, -214, 469, 469]], "name": "별가루 벌판", "level": 21, "rebirths": 200},
+    {"id": 19, "key": "space_2", "realm": "우주", "rank": 15, "safe": false, "rects": [[-284, -284, 539, 539]], "name": "일그러진 땅", "level": 21, "rebirths": 300, "tint": "#dcd4ee"},
+    {"id": 20, "key": "space_3", "realm": "우주", "rank": 16, "safe": false, "rects": [[-448, -352, 703, 607]], "name": "잠든 도시", "level": 21, "rebirths": 400, "tint": "#c0c4da"}
+  ],
+  "quiet": [
+    [256, 107, 421, 132], [256, 101, 283, 138], [376, 101, 423, 138], [296, 73, 375, 164],
+    [-166, 122, -1, 147], [-28, 116, -1, 153], [-168, 116, -121, 153], [-120, 73, -41, 164],
+    [90, -166, 115, -1], [84, -28, 121, -1], [84, -168, 121, -121], [79, -98, 166, -38],
+    [101, 256, 126, 421], [95, 256, 132, 283], [95, 376, 132, 423], [91, 288, 178, 352]
+  ],
+  "signs": [
+    {"x": 257, "y": 116, "zone": 8, "arrow": "→"},
+    {"x": 268, "y": 123, "zone": 0, "arrow": "←"},
+    {"x": 390, "y": 116, "zone": 18, "arrow": "→"},
+    {"x": 411, "y": 123, "zone": 4, "arrow": "←"},
+    {"x": -2, "y": 131, "zone": 11, "arrow": "←"},
+    {"x": -13, "y": 138, "zone": 0, "arrow": "→"},
+    {"x": -135, "y": 131, "zone": 18, "arrow": "←"},
+    {"x": -156, "y": 138, "zone": 5, "arrow": "→"},
+    {"x": 106, "y": -5, "zone": 14, "arrow": "↑"},
+    {"x": 99, "y": -13, "zone": 0, "arrow": "↓"},
+    {"x": 106, "y": -135, "zone": 18, "arrow": "↑"},
+    {"x": 99, "y": -156, "zone": 6, "arrow": "↓"},
+    {"x": 117, "y": 257, "zone": 16, "arrow": "↓"},
+    {"x": 110, "y": 268, "zone": 0, "arrow": "↑"},
+    {"x": 117, "y": 390, "zone": 18, "arrow": "↓"},
+    {"x": 110, "y": 411, "zone": 7, "arrow": "↑"}
   ]
 }

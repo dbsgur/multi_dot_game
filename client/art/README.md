@@ -35,6 +35,7 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 - `tile/<이름>`이 기본이고 `tile/<이름>#1`, `#2`, …가 변형이다. 어떤 변형끼리 붙여도 이음새가 맞으니 좌표로 섞어 고르면 된다. 개수는 이름마다 다르므로 `frames`에서 세어 쓴다.
 - 나무, 돌, 울타리 타일에는 바닥과 그림자가 같이 그려져 있다. `tree`는 풀, `dead_tree`는 마른 풀, `dark_tree`는 재 바닥이다.
 - `tile/shop_npc`, `tile/smith_npc`는 멍석 깔린 바닥만 있다. 사람은 `prop/`에 있다.
+- `tile/sky_hole_edge`는 구멍의 위쪽 가장자리다. 딛고 선 땅의 두께가 보인다.
 
 어떻게 놓는지는 `shared/data/tiles.json`이 정한다. 화면의 코드는 타일의 이름을 모른다.
 
@@ -42,11 +43,20 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 |---|---|
 | `color` | 지도와 대용 그림의 색 |
 | `barren` | 풀이 없는 맨땅 |
-| `on_barren` | 옆 칸이 맨땅이면 `tile/<그 맨땅>`에 `prop/<이름>`을 놓고, 아니면 `tile/<이름>`만 깐다 |
-| `ground` | 바닥이 같이 그려져 있지 않은 것의 바닥. 다른 타일의 이름이다. `tile/<바닥>`을 깔고 `prop/<이름>`을 세운다. `tile/<이름>`은 없어도 된다 |
+| `on_barren` | 옆 칸이 맨땅이면 `tile/<이름>` 대신 `tile/<그 맨땅>`을 깔고 `prop/<이름>`을 놓는다 |
+| `ground` | 바닥이 같이 그려져 있지 않은 것의 바닥. 다른 타일의 이름이다. `tile/<바닥>`을 깔고 `prop/<이름>`을 세운다. `tile/<이름>`은 없어도 된다. 둘레에 그 바닥이 없거나 값이 `near`면 옆 칸의 걷는 땅을 깐다 |
+| `soil` | `tile/<이름>`에 같이 그려진 바닥. 술을 얹을 때 쓴다 |
+| `edge` | 땅의 높이. 맞닿은 두 땅 가운데 큰 쪽의 술이 작은 쪽으로 넘어온다. 같으면 술이 없다 |
+| `hole` | 위쪽 칸이 같은 것이 아니면 `tile/<이름>_edge`를 깐다 |
+| `pair` | 길 양옆에 마주 서는 것. `prop/<이름>`은 오른쪽, `#1`은 왼쪽 것이고 변형이 아니다 |
 | `building` | 지붕과 용마름과 앞면으로 나눠 그린다. 아래 "건물" 참고 |
 | `bridge` | 긴 쪽으로 건너는 널다리. 옆으로 건너면 눕혀 그린다 |
 | `npc` | 말을 걸 수 있는 사람. `shop`은 상점, `smith`는 대장간. 여러 곳에 놓아도 된다 |
+
+### 땅의 가장자리 술 16×16
+
+`fringe/<땅>/<left|right|top|bottom>`. 그 쪽에 있는 땅이 이 칸으로 3~6픽셀 넘어온 들쭉날쭉한 띠다. 바닥 타일에서 저절로 오려 내므로 따로 그리지 않는다.
+옆의 땅이 이 칸의 땅보다 높으면(`edge`) 바닥 위에 겹치고, 여러 쪽이면 높은 것을 나중에 그린다. 처음 시작하는 땅(가운데 256×256칸)의 칸에는 얹지 않는다.
 
 ### 세워 그리는 것 `prop/<이름>`
 
@@ -58,11 +68,15 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 | `prop/rock` | 16×16 | 타일 `rock`은 풀 바닥이다. 다른 바닥에 놓을 때 바닥 타일 + 이 그림 |
 | `prop/shop_npc`, `prop/smith_npc` | 24×28 | |
 | `prop/house_front` | 16×16 | 아래 "건물" 참고. `#1`은 문 |
+| 바깥 땅의 나무, 기둥, 등, 바위 | 24×32 | 여럿이면 `#1`이 변형이다. 이름은 타일과 같다 |
+| `prop/iron_fence`, `prop/signpost` | 16×24 | 울타리는 옆 칸과 이어진다. 팻말의 글은 화면이 그 위에 적는다 |
+| `prop/<상인>_<안전지대>` | 24×28 | 안전지대마다 옷 색만 다르다. 이름은 `zones.json`의 `key`이고, 없으면 `prop/<상인>`을 쓴다 |
 
 ### 건물
 
 `house`를 직사각형으로 깔면 `tile/house`(초가지붕)가 이어진다. 바로 아래 칸이 `house`가 아닌 칸에는 `tile/house` 대신 `prop/house_front`(처마와 벽)를 그린다. 그 줄의 가운데 칸 하나는 `prop/house_front#1`(문)로 한다.
 바로 위 칸이 `house`가 아닌 칸에는 `prop/house_ridge`(용마름, 16×16)를 겹쳐 그린다. `building`인 타일은 모두 이름만 바꿔 이렇게 그린다.
+`castle_wall`은 두께가 한 칸인 성벽이다. 지붕 자리가 성벽 위의 길이고 문 자리에는 금이 간 앞면이 온다.
 `wall`은 돌담이고 어느 방향으로 이어도 된다.
 
 ### 캐릭터 16×24
@@ -217,6 +231,7 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 
 색은 `palette.mjs`에만 있다(오라의 색만 `aura.mjs`에 있다). 그림은 `sprites/`에 글자 그림이나 작은 그리기 함수로 들어 있고, `sprites/index.mjs`가 이름을 붙인다.
 
+- 바깥 땅: `sprites/realms/`의 바닥 `grounds.mjs`, 선 것과 상인의 옷 `stands.mjs`, 건물 `buildings.mjs`, 술 `fringe.mjs`.
 - 사람: `sprites/heroes/<무기>.mjs`. 얼굴과 몸 틀은 `sprites/bodies.mjs`에 있어 여기를 고치면 아홉 명이 같이 바뀐다.
 - 셋째 단계까지의 무기 아이콘은 `weapon-icons.mjs`, 그 위 단계의 무기와 갑옷과 장신구는 `gear/`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
 - 필살기는 아이콘이 `ultimate-icons.mjs`, 이펙트가 `ultimate-fx.mjs`.

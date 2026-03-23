@@ -13,10 +13,10 @@ pub use route::Place;
 use route::Table;
 
 /// 맵의 왼쪽 위 칸과 가로, 세로 칸 수.
-const LEFT: i32 = 0;
-const TOP: i32 = 0;
-const WIDTH: i32 = 256;
-const HEIGHT: i32 = 256;
+const LEFT: i32 = -448;
+const TOP: i32 = -352;
+const WIDTH: i32 = 1152;
+const HEIGHT: i32 = 960;
 const TILES: usize = (WIDTH * HEIGHT) as usize;
 
 /// 칸의 가로나 세로 번호.
@@ -113,7 +113,7 @@ pub fn step(at: Pos, d: u8) -> Option<Pos> {
 }
 
 /// `center`에서 `radius`칸 안의 모든 칸. 맵 밖이면 `None`이다.
-fn square(center: Pos, radius: u8) -> impl Iterator<Item = Option<Pos>> {
+pub fn square(center: Pos, radius: u8) -> impl Iterator<Item = Option<Pos>> {
     let span = -i32::from(radius)..=i32::from(radius);
     let column = move |dx| span.clone().map(move |dy| shifted(center, dx, dy));
     (-i32::from(radius)..=i32::from(radius)).flat_map(column)

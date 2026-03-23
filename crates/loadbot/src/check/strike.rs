@@ -17,6 +17,14 @@ pub struct Cast {
     pub on: Pos,
 }
 
+impl Cast {
+    /// `id`가 뛰어든 것인지.
+    pub fn leaps(&self, id: u16, rules: &Rules) -> bool {
+        let skill = rules.skill(self.skill);
+        self.src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
+    }
+}
+
 /// 프레임 하나에서 누가 누구를 때렸는지. 온 순서와 상관없이 미리 센다.
 #[derive(Debug, Default)]
 pub struct Strikes {

@@ -97,7 +97,8 @@ fn fight(seed: u64) -> (usize, usize) {
                 let (x, y) = (near(ALTAR.x, &mut rng), near(ALTAR.y, &mut rng));
                 put(&mut sim, id, x, y);
             }
-            if sim.player(id).level == 30 && rng.below(200) == 0 {
+            let fighter = sim.player(id);
+            if fighter.level == 30 && !fighter.is_dead() && rng.below(200) == 0 {
                 // 마을에 가서 환생하고 다음 틱에 돌아온다.
                 let weapon = sim.player(id).bag.weapon().id;
                 put(&mut sim, id, 128, 128);

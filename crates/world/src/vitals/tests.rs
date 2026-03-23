@@ -6,6 +6,7 @@ use crate::growth::exp_need;
 use crate::map::Pos;
 use crate::player::CharacterSave;
 use crate::world::testing::{KATANA, STAFF, Sim, hits, refusals};
+use crate::zone::Zone;
 
 const TIGER: u8 = 9;
 /// 카타나의 첫 스킬.
@@ -229,6 +230,24 @@ fn leaving_while_dead_starts_over_in_town() {
         (player.hp, player.mp),
         (player.stats.max_hp, player.stats.max_mp)
     );
+}
+
+#[test]
+fn leaving_while_dead_does_not_change_where_i_wake() {
+    for (at, home) in [
+        ((60, 60), "town"),
+        ((390, -100), "east_town"),
+        ((-300, 100), "west_town"),
+        ((-449, 100), "town"),
+    ] {
+        let mut sim = Sim::new();
+        let id = sim.join(CharacterSave {
+            hp: 0,
+            pos: Some(Pos::new(at.0, at.1)),
+            ..CharacterSave::new_guest("가".into(), KATANA)
+        });
+        assert_eq!(Some(zone_at(sim.player(id).pos)), Zone::named(home));
+    }
 }
 
 #[test]

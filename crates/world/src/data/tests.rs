@@ -3,6 +3,21 @@ use protocol::slot;
 use super::skill::{EffectKind, Shape, Target, To, Unlock};
 use super::*;
 use crate::map::Pos;
+use crate::zone::{Zone, zone_at};
+
+impl GameData {
+    /// 제단을 `altar`로, 모든 몬스터를 그 구역으로 옮긴 표. 아직 몬스터가 없는 곳에서도
+    /// 규칙이 맞는지 볼 때 쓴다.
+    pub(crate) fn moved_to(altar: Pos) -> &'static Self {
+        let to = format!(r#""x": {}, "y": {}"#, altar.x, altar.y);
+        let monsters = &broken(FILES.monsters, r#""x": 228, "y": 236"#, &to);
+        let mut data = Self::parse(Files { monsters, ..FILES }).unwrap();
+        for kind in &mut data.monsters {
+            kind.zone = zone_at(altar);
+        }
+        Box::leak(Box::new(data))
+    }
+}
 
 #[test]
 fn rounding_ignores_float_noise() {
@@ -110,6 +125,46 @@ fn outer_gear_is_the_third_tier_grown_by_the_same_ratio() {
             assert_eq!(item.sell_price, grown(base.sell_price), "{}", item.id);
         }
     }
+}
+
+/// 환생하기 전, 30레벨까지 크는 동안 만나는 몬스터. 마리 수와 자리는 `spawn`의 시험이 본다.
+#[test]
+fn the_monsters_of_the_first_life_keep_their_numbers() {
+    let data = GameData::load();
+    // 레벨, 체력, 공격력, 방어력, 먼저 덤비는 거리, 때리는 거리, 걷는 틱, 때리는 틱, 무리, 다시 나오는 틱.
+    let table = [
+        (1, "beginner", [2, 67, 6, 2, 0, 1, 6, 20, 1, 120]),
+        (2, "beginner", [5, 114, 10, 5, 0, 1, 5, 18, 1, 120]),
+        (3, "beginner", [8, 161, 15, 8, 0, 1, 5, 18, 1, 120]),
+        (4, "middle", [12, 279, 36, 12, 4, 1, 5, 16, 1, 200]),
+        (5, "middle", [15, 338, 42, 15, 6, 1, 4, 15, 2, 200]),
+        (6, "middle", [18, 396, 49, 18, 4, 1, 6, 18, 1, 200]),
+        (7, "advanced", [22, 474, 79, 22, 6, 1, 3, 15, 2, 250]),
+        (8, "advanced", [25, 532, 86, 25, 6, 1, 4, 16, 2, 250]),
+        (9, "advanced", [28, 591, 93, 28, 7, 1, 3, 15, 2, 250]),
+    ];
+    for (id, zone, numbers) in table {
+        let kind = data.monsters.iter().find(|kind| kind.id == id).unwrap();
+        assert_eq!(Some(kind.zone), Zone::named(zone), "{id}");
+        let real = [
+            u32::from(kind.level),
+            kind.hp,
+            u32::from(kind.atk),
+            u32::from(kind.def),
+            u32::from(kind.aggro_range),
+            u32::from(kind.attack_range),
+            kind.move_ticks,
+            kind.attack_ticks,
+            kind.group as u32,
+            kind.respawn_ticks,
+        ];
+        assert_eq!(real, numbers, "{id}");
+    }
+    assert_eq!(data.drop_chance, [0.05, 0.01, 0.001]);
+    let share = &data.share;
+    assert_eq!((share.together, share.help_min), (2.0, 0.5));
+    assert_eq!((share.help_ticks, share.level_gap), (100, 5));
+    assert_eq!(Some(share.touch_zone), Zone::named("beginner"));
 }
 
 #[test]

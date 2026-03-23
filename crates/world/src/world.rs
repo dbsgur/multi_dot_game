@@ -17,6 +17,7 @@ use crate::rng::Rng;
 use crate::spawn::{self, Home};
 use crate::view::{VIEW_CAP, VIEW_PERIOD, Views};
 use crate::words::WordFilter;
+use crate::zone::Zone;
 
 pub struct Config {
     /// 동시에 들어올 수 있는 인원. 시야 표가 이 값의 제곱에 비례하는 메모리를 쓴다.
@@ -63,18 +64,25 @@ pub struct World {
 impl World {
     pub fn new(config: Config, map: Map) -> Self {
         let mut rng = Rng::new(config.seed);
-        let homes = spawn::place(&map, GameData::load(), &mut rng);
-        let mut world = Self::with_monsters(config.max_players, map, homes, rng);
+        let data = GameData::load();
+        let homes = spawn::place(&map, data, &mut rng);
+        let mut world = Self::with_monsters(config.max_players, map, data, homes, rng);
         if let Some(ticks) = config.boss_first_ticks {
             world.boss.comes_after(ticks);
         }
         world
     }
 
-    fn with_monsters(max_players: u16, map: Map, mut homes: Vec<Home>, rng: Rng) -> Self {
+    fn with_monsters(
+        max_players: u16,
+        map: Map,
+        data: &'static GameData,
+        mut homes: Vec<Home>,
+        rng: Rng,
+    ) -> Self {
         let capacity = usize::from(max_players);
-        let boss = BossFight::new(homes.len() as u16);
-        homes.push(boss.home());
+        let boss = BossFight::new(homes.len() as u16, data);
+        homes.push(boss.home(data));
         assert!(
             capacity + homes.len() <= usize::from(u16::MAX),
             "not enough ids for everyone"
@@ -84,7 +92,7 @@ impl World {
         Self {
             tick: 0,
             map,
-            data: GameData::load(),
+            data,
             players: (0..capacity).map(|_| None).collect(),
             grid: Grid::new(capacity),
             views: Views::new(capacity, capacity, VIEW_CAP),
@@ -203,9 +211,9 @@ impl World {
         self.monsters.traces.fill(Trace::Still);
     }
 
-    /// 처음 들어오거나 부활할 때 설 자리.
-    pub(crate) fn town_spawn(&mut self) -> Pos {
-        let spawns = self.map.spawns();
+    /// 안전지대 `zone`에 나타날 자리.
+    pub(crate) fn spawn_in(&mut self, zone: Zone) -> Pos {
+        let spawns = self.map.spawns(zone);
         spawns[self.rng.below(spawns.len())]
     }
 

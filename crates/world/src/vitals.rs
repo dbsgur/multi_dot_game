@@ -7,7 +7,7 @@ use crate::events::{Audience, Who};
 use crate::player::Player;
 use crate::status::ended;
 use crate::world::World;
-use crate::zone::zone_at;
+use crate::zone::{home_of, zone_at};
 
 const REVIVE_TICKS: u32 = 3 * TICKS_PER_SEC;
 /// 맞은 뒤 이만큼 지나야 체력이 회복되기 시작한다. 싸운 뒤 이만큼은 장비도 바꾸지 못한다.
@@ -194,7 +194,7 @@ impl World {
     }
 
     fn revive(&mut self, slot: u16) {
-        let to = self.town_spawn();
+        let to = self.spawn_in(home_of(self.player(slot).pos));
         let player = self.player_mut(slot);
         let from = std::mem::replace(&mut player.pos, to);
         player.revive_at = None;

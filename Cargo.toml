@@ -24,5 +24,6 @@ debug = "line-tables-only"
 [profile.dev.package]
 argon2.opt-level = 3
 blake2.opt-level = 3
-# 몬스터를 놓는 일이 맵 전체를 훑어, 최적화하지 않으면 서버를 켤 때마다 기다린다.
+# 맵 전체를 훑는 일이 있어, 최적화하지 않으면 서버를 켤 때와 봇을 시험할 때마다 기다린다.
 world.opt-level = 1
+loadbot.opt-level = 1

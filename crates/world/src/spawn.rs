@@ -2,10 +2,9 @@ use std::ops::Range;
 
 use crate::data::GameData;
 use crate::data::monster::Kind;
-use crate::map::{Map, Pos, TILES, index_of};
-use crate::monster::square;
+use crate::map::{Map, Pos, TILES, index_of, square};
 use crate::rng::Rng;
-use crate::zone::zone_at;
+use crate::zone::{is_quiet, zone_at};
 
 /// 몬스터 한 마리가 나오는 자리.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +32,7 @@ pub(crate) fn is_near_altar(data: &GameData, pos: Pos) -> bool {
 pub(crate) fn place(map: &Map, data: &GameData, rng: &mut Rng) -> Vec<Home> {
     let kinds = &data.monsters;
     let mut land = map.reachable();
-    land.retain(|&pos| !zone_at(pos).is_safe() && !is_near_altar(data, pos));
+    land.retain(|&pos| !zone_at(pos).is_safe() && !is_quiet(pos) && !is_near_altar(data, pos));
     rng.shuffle(&mut land);
 
     let mut placer = Placer {
@@ -149,15 +148,21 @@ impl Placer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::{HEIGHT, LEFT, TOP, WIDTH};
     use crate::zone::Zone;
 
     const WATER: u8 = 4;
 
-    fn placed(bytes: &[u8], seed: u64) -> (Map, &'static [Kind], Vec<Home>) {
+    fn real_map() -> Vec<u8> {
+        std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin")).unwrap()
+    }
+
+    /// 자리를 고르고, 언제나 맞아야 하는 것을 살핀다.
+    fn placed(bytes: &[u8], data: &GameData, seed: u64) -> Vec<Home> {
         let map = Map::load(bytes).unwrap();
-        let data = GameData::load();
         let homes = place(&map, data, &mut Rng::new(seed));
-        (map, &data.monsters, homes)
+        check(&map, data, &homes);
+        homes
     }
 
     /// 종류마다 마리 수.
@@ -167,42 +172,79 @@ mod tests {
             .collect()
     }
 
+    /// 30레벨까지 크는 곳은 맵이 넓어져도 그대로여야 한다.
     #[test]
-    fn the_real_map_is_fully_populated() {
-        let bytes =
-            std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/map.bin")).unwrap();
+    fn the_middle_of_the_map_is_populated_ring_by_ring() {
+        let data = GameData::load();
+        // 몬스터마다 (번호, 마리 수, 마을 한가운데에서 가장 가까운 자리와 가장 먼 자리).
+        let rings = [
+            (1, 70, 24, 34),
+            (2, 60, 35, 44),
+            (3, 60, 45, 54),
+            (4, 70, 55, 67),
+            (5, 70, 68, 79),
+            (6, 70, 80, 91),
+            (7, 80, 92, 103),
+            (8, 80, 104, 115),
+            (9, 80, 116, 127),
+        ];
         for seed in 0..3 {
-            let (map, kinds, homes) = placed(&bytes, seed);
-            let wanted: Vec<usize> = kinds.iter().map(|kind| kind.count).collect();
-            assert_eq!(counts(kinds, &homes), wanted);
-            check(&map, kinds, &homes);
-
-            for zone in ["beginner", "middle", "advanced"].map(|key| Zone::named(key).unwrap()) {
-                let mut depths: Vec<(u8, usize)> = Vec::new();
-                let own = |k: &Kind| k.zone == zone && k.count > 0;
-                for (index, kind) in kinds.iter().enumerate().filter(|(_, k)| own(k)) {
-                    let own = homes.iter().filter(|home| home.kind == index);
-                    let sum: usize = own.map(|home| depth(home.pos)).sum();
-                    depths.push((kind.level, sum / kind.count));
+            let homes = placed(&real_map(), data, seed);
+            assert_eq!(homes.len(), 640);
+            for (id, count, nearest, farthest) in rings {
+                let kind = data.monsters.iter().position(|kind| kind.id == id);
+                let own = || homes.iter().filter(|home| Some(home.kind) == kind);
+                assert_eq!(own().count(), count, "{id}");
+                // 무리의 나머지는 첫 마리 둘레라 띠에서 조금 벗어날 수 있다.
+                for home in own() {
+                    let first = depth(homes[usize::from(home.pack.start)].pos);
+                    assert!((nearest..=farthest).contains(&first), "{id}: {first}");
                 }
-                depths.sort_unstable();
-                assert!(depths.is_sorted_by_key(|d| d.1), "{zone:?} {depths:?}");
             }
         }
     }
 
-    fn check(map: &Map, kinds: &[Kind], homes: &[Home]) {
+    #[test]
+    fn the_roads_of_the_outer_lands_are_left_empty() {
+        let data = GameData::moved_to(Pos::new(290, 300));
+        let homes = placed(&real_map(), data, 1);
+        let by_the_gate = homes.iter().filter(|home| {
+            let Pos { x, y } = home.pos;
+            (256..=283).contains(&x) && (139..=160).contains(&y)
+        });
+        assert!(by_the_gate.count() > 0);
+    }
+
+    #[test]
+    fn a_zone_at_the_edge_of_the_map_is_populated_to_its_corners() {
+        let corner = Pos::new(LEFT, TOP);
+        let data = GameData::moved_to(corner);
+        let homes = placed(&[0; TILES], data, 1);
+        let wanted: Vec<usize> = data.monsters.iter().map(|kind| kind.count).collect();
+        assert_eq!(counts(&data.monsters, &homes), wanted);
+        let (right, bottom) = (LEFT + WIDTH as i16 - 1, TOP + HEIGHT as i16 - 1);
+        let edges = [
+            homes.iter().map(|home| home.pos.x - LEFT).min(),
+            homes.iter().map(|home| home.pos.y - TOP).min(),
+            homes.iter().map(|home| right - home.pos.x).min(),
+            homes.iter().map(|home| bottom - home.pos.y).min(),
+        ];
+        assert!(edges.iter().all(|&off| off < Some(20)), "{edges:?}");
+    }
+
+    fn check(map: &Map, data: &GameData, homes: &[Home]) {
         let reachable: std::collections::HashSet<Pos> = map.reachable().into_iter().collect();
         let mut seen = std::collections::HashSet::new();
         for (slot, home) in homes.iter().enumerate() {
-            let kind = &kinds[home.kind];
+            let kind = &data.monsters[home.kind];
             assert!(reachable.contains(&home.pos));
             assert_eq!(zone_at(home.pos), kind.zone);
             assert!(!kind.is_boss());
             assert!(
-                home.pos.distance(Pos::new(228, 236)) > 10,
+                home.pos.distance(data.boss.altar()) > 10,
                 "제단은 비워 둔다"
             );
+            assert!(!is_quiet(home.pos), "조용한 길은 비워 둔다");
             assert!(seen.insert(home.pos), "한 자리에 둘");
             assert!(home.pack.contains(&(slot as u16)));
             assert!(home.pack.len() <= kind.group);
@@ -219,15 +261,16 @@ mod tests {
         for x in 60..=128 {
             bytes[index_of(Pos::new(x, 128))] = 0;
         }
-        for pos in square(Pos::new(10, 10), 5) {
+        let others = Zone::safe_ones().map(Zone::center);
+        for pos in square(Pos::new(10, 10), 5).chain(others) {
             bytes[index_of(pos)] = 0;
         }
-        let (map, kinds, homes) = placed(&bytes, 1);
-        check(&map, kinds, &homes);
+        let data = GameData::load();
+        let homes = placed(&bytes, data, 1);
         let beginner = homes
             .iter()
             .filter(|h| Some(zone_at(h.pos)) == Zone::named("beginner"));
         assert_eq!(beginner.count(), 104 - 73);
-        assert_eq!(counts(kinds, &homes)[6..], [0, 0, 0, 0]);
+        assert_eq!(counts(&data.monsters, &homes)[6..], [0, 0, 0, 0]);
     }
 }

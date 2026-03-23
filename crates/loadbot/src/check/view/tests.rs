@@ -232,8 +232,8 @@ fn a_dead_player_lies_still_until_revived_in_town() {
     s.stream(3, &[hit(9, 2, 90, NORMAL, 0), death(2)]);
     // 멈춘 자리를 다시 알리는 것은 괜찮다.
     s.stream(5, &[move_to(2, 1, 1, 0)]);
-    s.stream(33, &[teleport(2, (110, 110))]);
-    s.stream(34, &[move_to(2, 111, 110, 3)]);
+    s.stream(33, &[teleport(2, (120, 130))]);
+    s.stream(34, &[move_to(2, 121, 130, 3)]);
     s.stream(35, &[hit(9, 2, 9, NORMAL, 90), leave(&[2])]);
     assert_eq!(s.kinds(), []);
 
@@ -251,6 +251,27 @@ fn a_dead_player_lies_still_until_revived_in_town() {
             Violation::BadLeap,
         ]
     );
+}
+
+#[test]
+fn the_fallen_wake_in_the_middle_of_the_home_of_that_land() {
+    let wake = |fell: Pos, at| {
+        let mut s = Session::new();
+        let mut who = enter(2);
+        if let ServerMsg::EnterPlayer { x, y, .. } = &mut who {
+            (*x, *y) = fell;
+        }
+        s.stream(2, &[who]);
+        s.stream(3, &[hit(9, 2, 90, NORMAL, 0), death(2)]);
+        s.stream(33, &[teleport(2, at)]);
+        s.kinds()
+    };
+    assert_eq!(wake((90, 90), (136, 120)), []);
+    assert_eq!(wake((-100, 300), (-80, 119)), [], "서쪽");
+    let wrong = [Violation::BadLeap];
+    assert_eq!(wake((90, 90), (137, 128)), wrong, "아홉 칸");
+    assert_eq!(wake((90, 90), (-80, 119)), wrong);
+    assert_eq!(wake((-100, 300), (128, 128)), wrong);
 }
 
 #[test]

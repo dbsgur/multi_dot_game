@@ -160,8 +160,8 @@ pub(super) fn check_view_rule(world: &World, id: u16) {
     }
     let me = world.players[usize::from(slot)].as_ref().unwrap();
     let in_range = |other: &Player| {
-        (other.pos.x / 16).abs_diff(me.pos.x / 16) <= 2
-            && (other.pos.y / 16).abs_diff(me.pos.y / 16) <= 1
+        let apart = |a: i16, b: i16| a.div_euclid(16).abs_diff(b.div_euclid(16));
+        apart(other.pos.x, me.pos.x) <= 2 && apart(other.pos.y, me.pos.y) <= 1
     };
     let visible = world.views.visible(slot);
     let (mut shown, mut hidden) = (Vec::new(), Vec::new());

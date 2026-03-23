@@ -129,13 +129,14 @@ fn bumping_into_a_wall_does_not_cancel_the_last_position_notice() {
 #[test]
 fn the_edge_of_the_map_is_a_wall() {
     let mut sim = Sim::new();
-    let id = sim.join_at("가", 0, 255);
+    let corner = Pos::new(crate::LEFT, crate::TOP + crate::HEIGHT as i16 - 1);
+    let id = sim.join_at("가", corner.x, corner.y);
     sim.tick(id);
     sim.step(id, 1, LEFT);
-    assert_eq!(acks(&mut sim, id), [(1, 0, 255, false)]);
+    assert_eq!(acks(&mut sim, id), [(1, corner.x, corner.y, false)]);
     sim.step(id, 2, DOWN);
-    assert_eq!(acks(&mut sim, id), [(2, 0, 255, false)]);
-    assert_eq!(sim.world.save(id).unwrap().pos, Some(Pos::new(0, 255)));
+    assert_eq!(acks(&mut sim, id), [(2, corner.x, corner.y, false)]);
+    assert_eq!(sim.world.save(id).unwrap().pos, Some(corner));
 }
 
 #[test]

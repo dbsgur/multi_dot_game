@@ -185,6 +185,32 @@ fn a_monster_others_are_watching_nearby_must_be_visible() {
 }
 
 #[test]
+fn an_idle_monster_lives_in_its_own_land_and_off_the_roads() {
+    // 먹물방울은 초급 사냥터에 산다. `me`에서 `ticks`틱 동안 `at`의 것을 보았다.
+    let stood = |at: Pos, hp_pct, me, ticks: u32| {
+        let mut s = Session::new();
+        s.stream(2, &[monster_at(9, at, hp_pct)]);
+        s.stream(2 + ticks, &[]);
+        s.audit_at(me, &[]);
+        s.kinds()
+    };
+    let me = (90, 60);
+    assert_eq!(stood((100, 75), 100, me, 50), []);
+    assert_eq!(stood((100, 70), 100, me, 50), [], "세 칸은 어슬렁거린다");
+    let stray = [Violation::StrayMonster];
+    assert_eq!(stood((100, 69), 100, me, 50), stray, "중급 사냥터");
+    // 쫓거나 돌아가는 중일 수 있다.
+    assert_eq!(stood((100, 69), 100, me, 49), []);
+    assert_eq!(stood((100, 69), 90, me, 50), []);
+    assert_eq!(stood((100, 69), 100, (92, 65), 50), []);
+    let mut s = Session::new();
+    s.stream(2, &[monster(9), enter(2)]);
+    s.stream(60, &[]);
+    s.audit_at((20, 1), &[]);
+    assert_eq!(s.kinds(), [], "옆에 사람이 있다");
+}
+
+#[test]
 fn a_death_seen_by_many_is_counted_once() {
     let mut a = Session::new();
     let mut b = Session::new();

@@ -8,6 +8,7 @@ const HEADING_HEIGHT = 40;
 
 const SECTIONS = [
   ['tile', 'ink2', 'paper1'],
+  ['fringe', 'ink2', 'paper1'],
   ['prop', 'leaf3', 'ink'],
   ['player', 'leaf3', 'ink'],
   ['monster', 'leaf3', 'ink'],

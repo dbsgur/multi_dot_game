@@ -1,50 +1,72 @@
 //! 다 그린 뒤의 마무리. 다닐 수 있는 넓은 자리는 건드리지 않으므로 한 번씩이면 된다.
 
-use world::{Map, Pos};
-
-use crate::canvas::{Canvas, SIZE, cells, tile::*};
+use crate::canvas::{Canvas, cells, tile::*};
+use crate::data::{is_barren, is_walkable};
+use crate::layout::{CENTER, beside};
 use crate::wild::tree_on;
 
-/// 마을에서 두 칸 폭으로 걸어갈 수 없는 자리는 막는다. 갇힌 빈터와 한 칸짜리 샛길이 없어진다.
-pub fn fill_narrow_gaps(map: &mut Canvas) {
-    let before = Map::load(map.tiles()).expect("map is complete");
-    for ((x, y), roomy) in cells().zip(two_wide_reach(&before)) {
-        if roomy || !before.is_walkable(Pos::new(x as i16, y as i16)) {
-            continue;
-        }
-        let shores = beside(x, y).filter(|&(x, y)| map.tile(x, y) == WATER);
-        if shores.count() >= 2 {
-            map.lay(x, y, WATER);
-        } else if map.ground(x, y) == DIRT {
-            map.put(x, y, ROCK);
-        } else {
-            map.put(x, y, tree_on(map.ground(x, y)));
-        }
+/// `start`에서 두 칸 폭으로 걸어갈 수 없는 자리는 막는다. 갇힌 빈터와 한 칸짜리 샛길이 없어진다.
+/// 물가면 물이 되고, 아니면 `blocker`가 자리와 바닥을 보고 고른 것이 선다. 막은 칸을 돌려준다.
+pub fn fill_narrow_gaps(
+    map: &mut Canvas,
+    start: (i32, i32),
+    blocker: impl Fn(i32, i32, u8) -> u8,
+) -> Vec<(i32, i32)> {
+    let area = map.area();
+    let reached = two_wide_reach(map, start);
+    let narrow: Vec<_> = area
+        .cells()
+        .zip(reached)
+        .filter(|&((x, y), roomy)| !roomy && is_walkable(map.tile(x, y)))
+        .map(|(cell, _)| cell)
+        .collect();
+    for &(x, y) in &narrow {
+        let mut pools = beside(x, y)
+            .filter(|&(x, y)| area.contains(x, y))
+            .map(|(x, y)| map.tile(x, y))
+            .filter(|&tile| is_pool(tile));
+        let tile = match (pools.next(), pools.next()) {
+            (Some(pool), Some(_)) => pool,
+            _ => blocker(x, y, map.ground(x, y)),
+        };
+        map.set(x, y, tile);
     }
+    narrow
 }
 
-/// 마을에서 2×2 크기로 걸어 다닐 때 밟을 수 있는 칸.
-pub fn two_wide_reach(map: &Map) -> Vec<bool> {
+/// `start`에서 2×2 크기로 걸어 다닐 때 밟을 수 있는 칸.
+pub fn two_wide_reach(map: &Canvas, start: (i32, i32)) -> Vec<bool> {
     const BODY: [(i32, i32); 4] = [(0, 0), (1, 0), (0, 1), (1, 1)];
-    let inside = |v: i32| (0..SIZE).contains(&v);
-    let open =
-        |x: i32, y: i32| inside(x) && inside(y) && map.is_walkable(Pos::new(x as i16, y as i16));
-    let at = |x: i32, y: i32| (y * SIZE + x) as usize;
+    let area = map.area();
+    let open: Vec<bool> = area
+        .cells()
+        .map(|(x, y)| is_walkable(map.tile(x, y)))
+        .collect();
+    let is_open = |x: i32, y: i32| area.contains(x, y) && open[map.index(x, y)];
 
-    let mut reached = vec![false; (SIZE * SIZE) as usize];
+    let mut reached = vec![false; open.len()];
     let mut visited = reached.clone();
-    let mut queue = vec![(SIZE / 2, SIZE / 2)];
+    let mut queue = vec![start];
     while let Some((x, y)) = queue.pop() {
-        let fits = BODY.iter().all(|(dx, dy)| open(x + dx, y + dy));
-        if !fits || std::mem::replace(&mut visited[at(x, y)], true) {
+        let fits = BODY.iter().all(|(dx, dy)| is_open(x + dx, y + dy));
+        if !fits || std::mem::replace(&mut visited[map.index(x, y)], true) {
             continue;
         }
         for (dx, dy) in BODY {
-            reached[at(x + dx, y + dy)] = true;
+            reached[map.index(x + dx, y + dy)] = true;
         }
-        queue.extend([(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]);
+        queue.extend(beside(x, y));
     }
     reached
+}
+
+/// 옛 맵의 좁은 자리를 메우는 것.
+pub fn old_blocker(_: i32, _: i32, ground: u8) -> u8 {
+    if ground == DIRT {
+        ROCK
+    } else {
+        tree_on(ground)
+    }
 }
 
 /// 브라우저는 돌 밑에 옆 칸의 맨땅을 깔고, 옆에 맨땅이 없으면 풀밭을 깐다.
@@ -61,7 +83,18 @@ pub fn settle_rocks(map: &mut Canvas) {
     }
 }
 
-/// 상하좌우 네 칸. 맵 가장자리는 늘 막혀 있어 부르지 않는다.
-fn beside(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
-    [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)].into_iter()
+/// 바깥 땅의 돌도 옆에 맨땅이 있어야 제 바닥에 놓인다.
+pub fn settle_outer_rocks(map: &mut Canvas, blocker: impl Fn(i32, i32, u8) -> u8) {
+    let area = map.area();
+    for (x, y) in area.cells() {
+        if map.tile(x, y) != ROCK || CENTER.contains(x, y) {
+            continue;
+        }
+        let settled = beside(x, y)
+            .filter(|&(x, y)| area.contains(x, y))
+            .any(|(x, y)| is_barren(map.tile(x, y)));
+        if !settled {
+            map.set(x, y, blocker(x, y, map.ground(x, y)));
+        }
+    }
 }

@@ -13,7 +13,6 @@ use serde::Serialize;
 
 use crate::Args;
 use crate::check::Violation;
-use crate::map::Place;
 use crate::metrics::TickMetrics;
 use crate::stats::{Bytes, Percentiles, Stats};
 
@@ -115,7 +114,8 @@ pub struct Window {
 }
 
 impl<'a> Report<'a> {
-    pub fn new(args: &'a Args, stats: &Stats, place: Place, window: Window) -> Self {
+    /// `is_wild`는 봇이 몬스터가 있는 곳에서 놀았는지.
+    pub fn new(args: &'a Args, stats: &Stats, is_wild: bool, window: Window) -> Self {
         let violations: Vec<_> = stats
             .violations()
             .into_iter()
@@ -145,7 +145,7 @@ impl<'a> Report<'a> {
             judge::steps(steps, steps_rejected),
             judge::step_ack(&step_ack, args.max_ack_ms),
             judge::violations(&violations),
-            audits.judge(place),
+            audits.judge(is_wild),
         ];
         let play = Play::new(args.behavior, stats, window.seconds);
         if let Some(play) = &play {

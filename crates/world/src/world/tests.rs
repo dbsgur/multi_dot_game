@@ -3,13 +3,13 @@ mod ledger;
 mod screens;
 
 use protocol::dir::{DOWN, LEFT, RIGHT};
-use protocol::slot;
+use protocol::{boon, reject, slot};
 
-use super::testing::Sim;
+use super::testing::{Sim, refusals};
 use super::*;
 use crate::map::TILES;
 use crate::player::{CharacterSave, WEAPON_KINDS};
-use crate::zone::zone_at;
+use crate::zone::{Zone, zone_at};
 
 #[test]
 fn joining_sends_what_is_mine_then_everyone_nearby() {
@@ -108,14 +108,61 @@ fn newcomers_start_in_town_and_bad_positions_are_corrected() {
     let mut sim = Sim::new();
     sim.wall(200, 200);
     let fresh = CharacterSave::new_guest("가".into(), 1);
-    let stuck = CharacterSave {
-        pos: Some(Pos::new(200, 200)),
+    let bad = [
+        (200, 200),
+        (-449, 0),
+        (704, 0),
+        (0, 608),
+        (i16::MIN, i16::MAX),
+    ];
+    let bad = bad.map(|(x, y)| CharacterSave {
+        pos: Some(Pos::new(x, y)),
         ..fresh.clone()
-    };
-    for save in [fresh, stuck] {
+    });
+    for save in bad.into_iter().chain([fresh]) {
         let id = sim.world.join(save).unwrap();
         let pos = sim.world.leave(id).unwrap().pos.unwrap();
         assert!(zone_at(pos).is_safe());
+    }
+}
+
+#[test]
+fn every_safe_zone_is_a_refuge_with_a_shop_to_its_corners() {
+    for zone in Zone::safe_ones() {
+        for (dx, dy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let mut at = zone.center();
+            while zone_at(Pos::new(at.x + dx, at.y)) == zone {
+                at.x += dx;
+            }
+            while zone_at(Pos::new(at.x, at.y + dy)) == zone {
+                at.y += dy;
+            }
+            let mut sim = Sim::with_monsters(&[(9, at.x + dx, at.y + dy)]);
+            let id = sim.join(CharacterSave {
+                level: 30,
+                hp: 1,
+                gold: 1000,
+                pos: Some(at),
+                ..CharacterSave::new_guest("가".into(), 1)
+            });
+            sim.advance();
+            let target = sim.monster(0).id;
+            let msgs = sim.ask(id, ClientMsg::Attack { target });
+            assert_eq!(refusals(&msgs), [reject::NOT_IN_TOWN], "{zone:?}");
+            let msgs = sim.ask(id, ClientMsg::Buy { entry: 1, count: 1 });
+            assert!(refusals(&msgs).is_empty(), "{zone:?}");
+            // 몬스터에게 맞지 않으면 11초 만에 다 낫는다.
+            for _ in 0..110 {
+                sim.world.provoke(0, id);
+                sim.advance();
+                assert!(!zone_at(sim.monster(0).pos).is_safe());
+            }
+            let player = sim.player(id);
+            assert_eq!(player.hp, player.stats.max_hp, "{zone:?}");
+            sim.rebirth(id, boon::SPEED, 0);
+            sim.advance();
+            assert_eq!(sim.player(id).level, 1, "{zone:?}");
+        }
     }
 }
 

@@ -285,11 +285,13 @@ fn the_real_altar_is_ready_for_a_fight() {
     assert!(map.reachable().contains(&ALTAR));
     let open = square(ALTAR, rules.roam_radius).filter(|&pos| can_stand(&map, pos));
     assert!(open.count() > 100, "움직일 자리가 있다");
-    for pos in square(ALTAR, rules.slam_reach()) {
+    // 아래쪽은 다른 땅과 가까워 막혀 있다.
+    let near = |radius| square(ALTAR, radius).filter(|&pos| map.is_walkable(pos));
+    for pos in near(rules.slam_reach()) {
         assert!(crate::grid::in_sight(ALTAR, pos), "{pos:?}");
     }
-    for pos in square(ALTAR, rules.aim_radius) {
-        assert_eq!(Some(zone_at(pos)), Zone::named("advanced"));
+    for pos in near(rules.aim_radius) {
+        assert_eq!(Some(zone_at(pos)), Zone::named("advanced"), "{pos:?}");
     }
 }
 

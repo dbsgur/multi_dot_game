@@ -3,10 +3,10 @@ use serde::Deserialize;
 use crate::zone::{Zone, zone_at};
 
 /// 왼쪽 위 칸의 좌표.
-pub const LEFT: i16 = 0;
-pub const TOP: i16 = 0;
-pub const WIDTH: usize = 256;
-pub const HEIGHT: usize = 256;
+pub const LEFT: i16 = -448;
+pub const TOP: i16 = -352;
+pub const WIDTH: usize = 1152;
+pub const HEIGHT: usize = 960;
 pub(crate) const TILES: usize = WIDTH * HEIGHT;
 
 const TILES_JSON: &str = include_str!("../../../shared/data/tiles.json");
@@ -81,8 +81,8 @@ pub enum MapError {
         pos: Pos,
         tile: u8,
     },
-    /// 마을에 설 수 있는 칸이 없다.
-    NoSpawn,
+    /// 안전지대에 설 수 있는 칸이 없다.
+    NoSpawn(Zone),
 }
 
 impl std::fmt::Display for MapError {
@@ -92,7 +92,7 @@ impl std::fmt::Display for MapError {
             Self::UnknownTile { pos, tile } => {
                 write!(f, "unknown tile {tile} at ({}, {})", pos.x, pos.y)
             }
-            Self::NoSpawn => write!(f, "town has no walkable tile"),
+            Self::NoSpawn(zone) => write!(f, "{zone:?} has no walkable tile"),
         }
     }
 }
@@ -103,12 +103,12 @@ pub struct Map {
     tiles: Vec<u8>,
     walkable: [bool; 256],
     hash: u32,
-    spawns: Vec<Pos>,
+    /// 안전지대마다, 나타날 수 있는 칸들.
+    spawns: Vec<(Zone, Vec<Pos>)>,
 }
 
-/// 부활하거나 처음 들어올 때 서는 자리. 마을 한가운데에서 이 거리 안.
+/// 부활하거나 처음 들어올 때 서는 자리. 안전지대 한가운데에서 이 거리 안.
 const SPAWN_RADIUS: u8 = 8;
-const TOWN_CENTER: Pos = Pos { x: 128, y: 128 };
 
 impl Map {
     /// `bytes`는 `shared/map.bin`의 내용.
@@ -140,29 +140,22 @@ impl Map {
             });
         }
 
-        let open_town: Vec<Pos> = (0..bytes.len())
-            .filter(|&i| walkable[usize::from(bytes[i])])
-            .map(pos_of)
-            .filter(|&pos| zone_at(pos) == Zone::HOME)
-            .collect();
-        let mut spawns: Vec<Pos> = open_town
-            .iter()
-            .copied()
-            .filter(|pos| pos.distance(TOWN_CENTER) <= SPAWN_RADIUS)
-            .collect();
-        if spawns.is_empty() {
-            spawns = open_town;
-        }
-        if spawns.is_empty() {
-            return Err(MapError::NoSpawn);
-        }
-
-        Ok(Self {
+        let mut map = Self {
             tiles: bytes.to_vec(),
             walkable,
             hash: fnv1a(bytes),
-            spawns,
-        })
+            spawns: Vec::new(),
+        };
+        for zone in Zone::safe_ones() {
+            let spawns: Vec<Pos> = square(zone.center(), SPAWN_RADIUS)
+                .filter(|&pos| zone_at(pos) == zone && map.is_walkable(pos))
+                .collect();
+            if spawns.is_empty() {
+                return Err(MapError::NoSpawn(zone));
+            }
+            map.spawns.push((zone, spawns));
+        }
+        Ok(map)
     }
 
     /// 맵 밖은 걸을 수 없다.
@@ -174,14 +167,19 @@ impl Map {
         self.hash
     }
 
-    pub(crate) fn spawns(&self) -> &[Pos] {
-        &self.spawns
+    /// 안전지대 `zone`에서 나타날 수 있는 칸들.
+    pub(crate) fn spawns(&self, zone: Zone) -> &[Pos] {
+        let mut spawns = self.spawns.iter();
+        let (_, spawns) = spawns
+            .find(|(safe, _)| *safe == zone)
+            .expect("zone is safe");
+        spawns
     }
 
     /// 마을에서 걸어서 갈 수 있는 모든 칸.
     pub(crate) fn reachable(&self) -> Vec<Pos> {
         let mut seen = vec![false; TILES];
-        let mut found = self.spawns.clone();
+        let mut found = self.spawns(Zone::HOME).to_vec();
         for &pos in &found {
             seen[index_of(pos)] = true;
         }
@@ -199,6 +197,14 @@ impl Map {
         }
         found
     }
+}
+
+/// `center`에서 `radius` 안의 칸들. 맵 밖은 뺀다.
+pub(crate) fn square(center: Pos, radius: u8) -> impl Iterator<Item = Pos> {
+    let span = move |at: i16| at - i16::from(radius)..=at + i16::from(radius);
+    span(center.y)
+        .flat_map(move |y| span(center.x).map(move |x| Pos::new(x, y)))
+        .filter(|pos| pos.is_on_map())
 }
 
 /// 맵 안의 칸이 `map.bin`에서 몇 번째인지.
@@ -257,7 +263,7 @@ mod tests {
         );
 
         let bytes = vec![WATER; TILES];
-        assert_eq!(Map::load(&bytes).err(), Some(MapError::NoSpawn));
+        assert_eq!(Map::load(&bytes).err(), Some(MapError::NoSpawn(Zone::HOME)));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use crate::canvas::{Canvas, SIZE, cells, tile::*};
 use crate::curve::Distance;
+use crate::layout::{CENTER, distance};
 use crate::noise::{chance, patches};
 use crate::places::{BOSS_ALTAR, LANDMARKS};
 
@@ -111,11 +112,10 @@ pub fn soil(x: i32, y: i32) -> u8 {
     }
 }
 
-/// 가운데에서 `amount`, 가장자리에서 0.
-fn swell(places: &[(i32, i32, f32, f32)], x: i32, y: i32) -> f32 {
+/// 겹친 원들의 세기. 원마다 가운데에서 `amount`, 가장자리에서 0이다.
+pub fn swell(places: &[(i32, i32, f32, f32)], x: i32, y: i32) -> f32 {
     let add = |&(cx, cy, radius, amount): &(i32, i32, f32, f32)| {
-        let (dx, dy) = ((x - cx) as f32, (y - cy) as f32);
-        amount * (1.0 - (dx * dx + dy * dy).sqrt() / radius).max(0.0)
+        amount * (1.0 - distance((cx, cy), (x, y)) / radius).max(0.0)
     };
     places.iter().map(add).sum()
 }
@@ -143,8 +143,8 @@ pub struct Wild {
 impl Wild {
     pub fn new() -> Self {
         Self {
-            road: Distance::to_curves(ROADS),
-            river: Distance::to_curves(&[RIVER]),
+            road: Distance::within(CENTER, ROADS),
+            river: Distance::within(CENTER, &[RIVER]),
         }
     }
 
@@ -242,7 +242,7 @@ impl Wild {
 }
 
 /// 연못 가장자리까지의 거리. 안쪽은 음수.
-fn shore((cx, cy, radius): (i32, i32, f32), x: i32, y: i32) -> f32 {
+pub fn shore((cx, cy, radius): (i32, i32, f32), x: i32, y: i32) -> f32 {
     let (dx, dy) = ((x - cx) as f32, (y - cy) as f32 * 1.3);
     (dx * dx + dy * dy).sqrt() - radius
 }

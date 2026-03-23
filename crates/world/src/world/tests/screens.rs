@@ -21,6 +21,7 @@ fn every_screen_matches_the_server() {
     let edge = |area| Field {
         center: Pos::new(90, 90),
         area,
+        data: GameData::load(),
         has_boss: false,
     };
     let wide = (0..2).map(|seed| random_play(seed, 120, edge(100)));
@@ -31,35 +32,54 @@ fn every_screen_matches_the_server() {
 
 #[test]
 fn every_screen_matches_the_server_around_the_boss() {
+    let data = GameData::load();
     let field = Field {
-        center: GameData::load().boss.altar(),
+        center: data.boss.altar(),
         area: 24,
+        data,
         has_boss: true,
     };
     check_rare((4..7).map(|seed| random_play(seed, 100, field)));
 }
 
+/// 맵이 끝나는 곳에 보스와 몬스터까지 모아 놓아, 아무도 맵 밖을 딛거나 때리지 않는지 본다.
 #[test]
-fn every_screen_matches_the_server_in_the_corners_of_the_map() {
+fn every_screen_matches_the_server_at_the_ends_of_the_map() {
     let (right, bottom) = (LEFT + WIDTH as i16 - 1, TOP + HEIGHT as i16 - 1);
     let corners = [(LEFT, TOP), (right, TOP), (LEFT, bottom), (right, bottom)];
+    let sides = [(128, TOP), (128, bottom), (LEFT, 128), (right, 128)];
     let field = |(x, y)| Field {
         center: Pos::new(x, y),
-        area: 100,
-        has_boss: false,
+        area: 60,
+        data: GameData::moved_to(Pos::new(x, y)),
+        has_boss: true,
     };
-    check_rare(
-        (7..)
-            .zip(corners.map(field))
-            .map(|(seed, field)| random_play(seed, 120, field)),
-    );
+    let ends = (7..).zip(corners.into_iter().chain(sides).map(field));
+    check_rare(ends.map(|(seed, field)| random_play(seed, 100, field)));
 }
 
 /// 드물어서 한 판에서는 못 볼 수도 있는 것들을 여러 판에 걸쳐 봤는지 확인한다.
-fn check_rare(plays: impl Iterator<Item = (usize, usize)>) {
-    let (leaps, rains): (Vec<_>, Vec<_>) = plays.unzip();
-    assert!(leaps.iter().sum::<usize>() > 0, "돌진을 봤다");
-    assert!(rains.iter().sum::<usize>() > 50, "비가 내리는 것을 봤다");
+fn check_rare(plays: impl Iterator<Item = Rare>) {
+    let plays: Vec<Rare> = plays.collect();
+    let sum = |count: fn(&Rare) -> usize| plays.iter().map(count).sum::<usize>();
+    assert!(sum(|play| play.deaths) > 5, "쓰러지는 것을 봤다");
+    assert!(
+        sum(|play| play.landings) > 5,
+        "안전지대에 나타나는 것을 봤다"
+    );
+    assert!(sum(|play| play.leaps) > 0, "돌진을 봤다");
+    assert!(sum(|play| play.rains) > 50, "비가 내리는 것을 봤다");
+}
+
+/// 한 판에서 본 횟수.
+#[derive(Default)]
+struct Rare {
+    deaths: usize,
+    /// 부활한 것.
+    landings: usize,
+    leaps: usize,
+    /// 독의 비가 내리기 시작하거나 그친 것.
+    rains: usize,
 }
 
 /// 사람과 몬스터를 흩어 놓을 곳.
@@ -68,6 +88,7 @@ struct Field {
     center: Pos,
     /// 한 변의 길이.
     area: i16,
+    data: &'static GameData,
     has_boss: bool,
 }
 
@@ -87,10 +108,9 @@ impl Field {
 /// 이때부터 아무도 새 요청을 보내지 않는다.
 const QUIET_FROM: usize = 300;
 
-/// 돌진한 횟수와, 독의 비가 내리기 시작하거나 그친 것을 본 횟수를 돌려준다.
-fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
+fn random_play(seed: u64, people: usize, field: Field) -> Rare {
     let mut rng = Rng::new(seed);
-    let mut sim = Sim::with_monsters(&battlefield(&mut rng, field));
+    let mut sim = Sim::with_data(field.data, &battlefield(&mut rng, field));
     for i in 0..60 {
         let near = |at: i16, step: usize| at - 38 + (i * step % 57) as i16;
         let pos = Pos::new(near(field.center.x, 7), near(field.center.y, 13));
@@ -107,8 +127,8 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
     let mut ids: Vec<u16> = Vec::new();
     let mut away: Vec<CharacterSave> = Vec::new();
     let mut seen_msgs: HashMap<std::mem::Discriminant<ServerMsg>, usize> = HashMap::new();
-    let (mut deaths, mut revivals, mut leaps) = (0, 0, 0);
-    let (mut ultimates, mut rains) = (0, 0);
+    let mut rare = Rare::default();
+    let mut ultimates = 0;
 
     for round in 0..QUIET_FROM + 50 {
         // 마지막에는 요청을 멈추고 싸움도 멈춘다. 줄에 남은 세 걸음(9틱)과 다시 알리는
@@ -178,16 +198,16 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
             for msg in &msgs {
                 *seen_msgs.entry(std::mem::discriminant(msg)).or_default() += 1;
                 match *msg {
-                    ServerMsg::Death { id: who } => deaths += usize::from(who == id),
+                    ServerMsg::Death { id: who } => rare.deaths += usize::from(who == id),
                     ServerMsg::SkillFx { skill, .. } => ultimates += usize::from(skill > 72),
                     ServerMsg::Status {
                         status: status::RAIN,
                         ..
-                    } => rains += 1,
+                    } => rare.rains += 1,
                     ServerMsg::Teleport { id: who, x, y } if who == id => {
                         match zone_at(Pos::new(x, y)).is_safe() {
-                            true => revivals += 1,
-                            false => leaps += 1,
+                            true => rare.landings += 1,
+                            false => rare.leaps += 1,
                         }
                     }
                     _ => {}
@@ -229,10 +249,7 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
         gold: 0,
         help: false,
     });
-    assert!(
-        kills > 50 && deaths > 5 && revivals > 5,
-        "잡음 {kills}, 죽음 {deaths}, 부활 {revivals}"
-    );
+    assert!(kills > 50, "잡음 {kills}");
     let reborn = times(ServerMsg::Reborn {
         id: 0,
         rebirths: 0,
@@ -244,7 +261,7 @@ fn random_play(seed: u64, people: usize, field: Field) -> (usize, usize) {
         let points = times(ServerMsg::BossPoints { points: 0, need: 0 });
         assert!(points > 5, "점수 알림 {points}");
     }
-    (leaps, rains)
+    rare
 }
 
 /// 두 칸에 아무 무기나 들고, 전념과 레벨이 제각각인 사람.

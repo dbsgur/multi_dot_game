@@ -43,7 +43,7 @@ export function packAtlas(frames, image) {
   const entries = {};
   for (const [name, { canvas, anchor }] of frames) {
     const spot = spots.get(name);
-    if (name.startsWith('tile/')) atlas.blit(extrude(canvas), spot.x - 1, spot.y - 1);
+    if (/^(tile|fringe)\//.test(name)) atlas.blit(extrude(canvas), spot.x - 1, spot.y - 1);
     else atlas.blit(canvas, spot.x, spot.y);
     const size = { w: canvas.width, h: canvas.height };
     entries[name] = {

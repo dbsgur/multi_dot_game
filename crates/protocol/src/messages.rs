@@ -186,7 +186,7 @@ wire_messages! {
 }
 
 wire_struct! {
-    /// 이동 하나. 5바이트.
+    /// 이동 하나. 7바이트.
     pub struct Move {
         id: u16,
         x: i16,

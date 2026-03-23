@@ -8,7 +8,7 @@ use rand::rngs::SmallRng;
 use rand::seq::{IteratorRandom, SliceRandom};
 
 use super::{Map, Pos, TILES, index, offset, shifted, square, step, tiles};
-use crate::rules::{distance, in_town, zone_at, zones};
+use crate::rules::{Rules, distance, in_town, is_quiet, zone_at, zones};
 
 /// 봇이 스스로 길을 찾는 넓이. 선 자리에서 가로와 세로로 이만큼(칸)이다.
 const REACH: u8 = 64;
@@ -37,12 +37,13 @@ impl Place {
     }
 
     /// 여기서 놀면 몬스터가 보이는지.
-    pub fn is_wild(self) -> bool {
+    pub fn is_wild(self, rules: &Rules) -> bool {
+        let has_monsters = |id| rules.residents(id).next().is_some();
         match self {
             Self::Anywhere => true,
             Self::Town => false,
-            Self::Zone(id) => zones().iter().any(|zone| zone.id == id && !zone.safe),
-            Self::Around(center, _) => !in_town(center),
+            Self::Zone(id) => has_monsters(id),
+            Self::Around(center, _) => zone_at(center).is_some_and(|zone| has_monsters(zone.id)),
         }
     }
 }
@@ -127,6 +128,8 @@ impl Spread {
             came: (0..SIDE * SIDE).map(look).collect(),
             reached: vec![MIDDLE * SIDE + MIDDLE],
         };
+        // 떠난 칸을 갈 곳으로 고르지 않게 한다.
+        spread.came[spread.reached[0]] = WALL;
         let to = to.and_then(|to| spread.cell(to));
         // 길이가 같은 길이 여럿일 때 봇이 한 줄로 몰리지 않게 한다.
         let mut dirs = DIRS;
@@ -222,16 +225,18 @@ impl Map {
         Some((goal, path))
     }
 
-    /// `radius`칸 안이 모두 `zone`인 칸 가운데 안전지대에서 가장 가까운 곳. 그런 곳이 없으면 `None`.
+    /// `radius`칸 안이 모두 `zone`이고 몬스터가 나올 수 있는(안전지대면 상관없다) 칸 가운데,
+    /// 모두가 시작하는 마을에서 가장 가까운 곳. 그런 곳이 없으면 `None`.
     pub fn clearing(&self, zone: u8, radius: u8) -> Option<Pos> {
-        let (table, zone) = (self.table(Place::Town), Place::Zone(zone));
+        let table = self.table(Place::Zone(zones()[0].id));
+        let is_inside = |at| Place::Zone(zone).holds(at) && (in_town(at) || !is_quiet(at));
         let mut near: Vec<_> = tiles()
-            .filter(|&at| zone.holds(at))
+            .filter(|&at| is_inside(at))
             .map(|at| (table.steps(at), at))
             .filter(|&(steps, _)| steps != UNREACHABLE)
             .collect();
         near.sort_unstable();
-        let is_whole = |&at: &Pos| square(at, radius).all(|at| at.is_some_and(|at| zone.holds(at)));
+        let is_whole = |&at: &Pos| square(at, radius).all(|at| at.is_some_and(is_inside));
         near.into_iter().map(|(_, at)| at).find(is_whole)
     }
 

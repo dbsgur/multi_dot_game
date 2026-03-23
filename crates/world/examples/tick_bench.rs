@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use common::rules::{Rules, Target};
 use common::{MAP, Screen};
 use protocol::{ClientMsg, ServerMsg, dir};
-use world::{Boons, CharacterSave, Config, Focus, Map, Pos, WEAPON_KINDS, World};
+use world::{Boons, CharacterSave, Config, Focus, LEFT, Map, Pos, TOP, WEAPON_KINDS, World};
 
 const PEOPLE: u16 = 1000;
 const WARMUP: u32 = 100;
@@ -42,14 +42,23 @@ fn main() {
     );
     let town = |_| Pos::new(128, 120);
     let sector = |i: u16| Pos::new(114 + (i % 12) as i16, 114 + (i / 12 % 12) as i16);
-    let everywhere = |i: u16| Pos::new(4 + (i % 32 * 7) as i16, 4 + (i / 32 * 7) as i16);
+    // 몬스터가 있는 가운데 땅.
+    let hunting = |i: u16| Pos::new(4 + (i % 32 * 7) as i16, 4 + (i / 32 * 7) as i16);
+    let land = Map::load(&map).expect("valid map");
+    // 막힌 칸이면 그 오른쪽의 걸을 수 있는 칸. 하나도 없으면 마을에서 시작한다.
+    let everywhere = |i: u16| {
+        let (x, y) = ((i % 32 * 35) as i16, (i / 32 * 29) as i16);
+        let first = Pos::new(LEFT + 16 + x, TOP + 16 + y);
+        let mut near = (0..35).map(|by| Pos::new(first.x + by, first.y));
+        near.find(|&at| land.is_walkable(at)).unwrap_or(first)
+    };
     // 마을과 맞닿은 초급 구역. 몬스터가 가장 빽빽하다.
     let beginner = |i: u16| Pos::new(93 + (i % 4) as i16, 120 + (i / 4 % 4) as i16);
     // 먼저 공격하는 몬스터가 사방에서 몰려온다.
     let advanced = |i: u16| Pos::new(20 + (i % 8) as i16, 120 + (i / 8 % 8) as i16);
     let raid = |i: u16| match i {
         0..RAIDERS => Pos::new(220 + (i % 16) as i16, 228 + (i / 16 % 16) as i16),
-        _ => everywhere(i),
+        _ => hunting(i),
     };
     let all_raid = |i: u16| Pos::new(212 + (i % 32) as i16, 221 + (i / 32) as i16);
     let toads = |i: u16| Pos::new(76 + (i % 4) as i16, 100 + (i / 4 % 4) as i16);
@@ -66,9 +75,10 @@ fn main() {
         veterans(&sector),
     );
     run("맵 전체에 흩어져 걷기", &map, walk, veterans(&everywhere));
+    run("가운데 땅에 흩어져 걷기", &map, walk, veterans(&hunting));
     // 한 번 쓸 때마다 1,000명 모두에게 효과가 걸린다.
     run("같은 칸에 몰려 서로 버프", &map, cheer, veterans(&town));
-    run("맵 전체에 흩어져 사냥", &map, hunt, veterans(&everywhere));
+    run("가운데 땅에 흩어져 사냥", &map, hunt, veterans(&hunting));
     run(
         "한곳에 몰려 초급 구역 사냥",
         &map,
@@ -82,10 +92,10 @@ fn main() {
         veterans(&advanced),
     );
     run(
-        "맵 전체에 흩어져 모두 스킬",
+        "가운데 땅에 흩어져 모두 스킬",
         &map,
         all_out,
-        veterans(&everywhere),
+        veterans(&hunting),
     );
     run("한곳에 몰려 모두 스킬", &map, all_out, veterans(&advanced));
     run(
@@ -110,7 +120,7 @@ fn main() {
         mixed(1, &advanced),
     );
 
-    println!("\n{RAIDERS}명이 한곳에서 같은 틱에 필살기, 나머지는 맵 전체에 흩어져 사냥");
+    println!("\n{RAIDERS}명이 한곳에서 같은 틱에 필살기, 나머지는 가운데 땅에 흩어져 사냥");
     for (name, weapon) in [("화면 전체 베기", GLAIVE), ("독의 비", ORB)] {
         for level in [1, VETERAN] {
             let run_at = |place: &str, at: &dyn Fn(u16) -> Pos| {
@@ -121,7 +131,7 @@ fn main() {
                         focus: 6,
                         ..mixed(level, at)(i)
                     },
-                    _ => veterans(&everywhere)(i),
+                    _ => veterans(&hunting)(i),
                 };
                 run(&label, &map, unleash, hero);
             };

@@ -15,10 +15,27 @@ export interface Zone {
   detail: string;
   /** 여기 몬스터에 맞서려면 있어야 할 레벨. */
   level: number;
+  /** 이 구역이 든 큰 땅의 이름. */
+  realm: string;
+  /** 권하는 환생 횟수. 바깥 사냥터에만 있다. */
+  rebirths?: number;
+  /** 쓰러지면 깨어나는 안전지대. */
+  home?: number;
+  /** 땅에 곱하는 빛. */
+  tint?: string;
+}
+
+/** 팻말의 자리와 가리키는 구역. */
+export interface Sign {
+  x: number;
+  y: number;
+  zone: number;
+  arrow: string;
 }
 
 /** 앞에 있는 구역이 이긴다. 번호는 0부터 차례대로다. */
 export const ZONES = zoneData.zones as unknown as readonly Zone[];
+export const SIGNS: readonly Sign[] = zoneData.signs;
 
 /** 처음 시작하는 마을의 한가운데. */
 export const TOWN_CENTER = centerOf(ZONES[0]!.rects[0]!);
@@ -42,4 +59,10 @@ const SAFE_GAP = 3;
 
 export function isDangerous(zone: Zone, level: number): boolean {
   return level + SAFE_GAP < zone.level;
+}
+
+/** 팻말 위에 적는 글. */
+export function signText({ zone, arrow }: Sign): string {
+  const { safe, name, realm, rebirths } = ZONES[zone]!;
+  return `${arrow} ${safe ? name : `${realm} · 환생 ${rebirths}번부터`}`;
 }

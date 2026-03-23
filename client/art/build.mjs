@@ -39,6 +39,7 @@ function readData(directory) {
   };
   return {
     tiles: read('tiles').tiles ?? [],
+    zones: read('zones').zones ?? [],
     looks: read('weapons').weapons ?? [],
     boss: read('monsters').boss,
     monsters: read('monsters').monsters ?? [],
@@ -47,12 +48,18 @@ function readData(directory) {
   };
 }
 
-function requiredNames({ tiles, looks, boss, monsters, items, skills }) {
+function requiredNames({ tiles, zones, looks, boss, monsters, items, skills }) {
   const lasting = skills.flatMap(({ effects }) => effects ?? []).filter(({ ms }) => ms > 0);
+  const npcs = tiles.filter(({ npc }) => npc);
+  // 처음 시작하는 마을의 상인은 색을 바꾸지 않은 그림이다.
+  const towns = zones.filter(({ safe }) => safe).slice(1);
   return [
-    ...tiles.flatMap(({ name, ground }) => (ground ? [`tile/${ground}`, `prop/${name}`] : [`tile/${name}`])),
+    ...tiles.map(({ name, ground }) => `${ground ? 'prop' : 'tile'}/${name}`),
     ...tiles.filter(({ building }) => building).flatMap(({ name }) => ['ridge', 'front', 'front#1'].map((part) => `prop/${name}_${part}`)),
     ...tiles.filter(({ walkable }) => walkable).map(({ name }) => `tile/${name}#1`),
+    ...tiles.filter(({ hole }) => hole).map(({ name }) => `tile/${name}_edge`),
+    ...tiles.filter(({ pair }) => pair).map(({ name }) => `prop/${name}#1`),
+    ...npcs.flatMap(({ name }) => [`prop/${name}`, ...towns.map(({ key }) => `prop/${name}_${key}`)]),
     ...looks.flatMap(({ key }) => playerNames(key)),
     ...monsters.flatMap(({ key }) => numbered(`monster/${key}`, 2)),
     ...(boss ? numbered(`boss/${boss.key}`, 2) : []),
@@ -73,7 +80,8 @@ if (process.env.ART_DATA) {
 }
 
 const items = new Map(sources.flatMap((source) => source.items).map((item) => [item.key, item]));
-const frames = collectFrames([...items.values()]);
+const lands = new Map(sources.flatMap((source) => source.tiles).filter(({ edge }) => edge > 0).map((tile) => [tile.name, tile]));
+const frames = collectFrames([...items.values()], [...lands.values()]);
 
 const required = [
   ...sources.flatMap(requiredNames),
