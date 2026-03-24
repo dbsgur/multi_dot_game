@@ -3,6 +3,7 @@ import { MAP, type WorldMap } from '../game/map';
 import { type Tile, tileNamed } from '../game/tiles';
 import { ZONES, zoneIndexAt } from '../game/zones';
 import type { Frame, Sheet } from './sheet';
+import { WHITE } from './tint';
 import { type Camera, TILE_PX } from './viewport';
 
 const CHUNK = 16;
@@ -33,7 +34,7 @@ export class Terrain {
   /** 뒤에 있을수록 나중에 본 것이다. */
   private readonly chunks = new Map<number, Chunk>();
   private shown = new Set<Chunk>();
-  private tint = 0xffffff;
+  private tint = WHITE;
 
   constructor(
     private readonly map: Pick<WorldMap, 'tile'>,

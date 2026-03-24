@@ -21,7 +21,9 @@ import { Signs } from './signs';
 import { SlamMarks } from './slam-marks';
 import { Terrain } from './terrain';
 import { SheetTextures } from './textures';
+import { WHITE, blend, multiply } from './tint';
 import { Camera, TILE_PX } from './viewport';
+import { ZoneLight } from './zone-light';
 
 const BACKGROUND = 0x1d1a26;
 const ALLY_TINT = 0x92cfad;
@@ -55,6 +57,7 @@ export class Scene {
   private readonly textures: SheetTextures;
   private readonly auraArt: AuraArt;
   private readonly terrain: Terrain;
+  private readonly light = new ZoneLight();
   private readonly effects: EffectLayer;
   private readonly rain: RainLayer;
   private readonly texts: FloatingTexts;
@@ -185,7 +188,8 @@ export class Scene {
     this.slams.draw(world?.slams ?? [], now);
     this.effects.draw(world, camera, now);
     this.rain.draw(world, camera, now);
-    this.terrain.dye(mix(DUSK, Math.max(duskOf(stirs, now), this.rain.strength * RAIN_DUSK)));
+    const dusk = blend(WHITE, DUSK, Math.max(duskOf(stirs, now), this.rain.strength * RAIN_DUSK));
+    this.terrain.dye(multiply(this.light.shine(focus, reducesMotion(), now), dusk));
     this.texts.draw(world, camera, now);
     this.renderer.render(this.stage);
   }
@@ -315,17 +319,8 @@ export class Scene {
       // 글자를 새 비율로 다시 굽도록 모두 새로 만든다.
       for (const actor of this.actors.values()) actor.destroy();
       this.actors.clear();
-      this.signs.bake(ratio);
+      this.signs.bake();
       this.texts.bake(ratio);
     }
   }
-}
-
-/** 흰색에서 `color`로 `amount`(0~1)만큼 간 색. */
-function mix(color: number, amount: number): number {
-  const channel = (shift: number) => {
-    const to = (color >> shift) & 0xff;
-    return Math.round(0xff + (to - 0xff) * amount) << shift;
-  };
-  return channel(16) | channel(8) | channel(0);
 }

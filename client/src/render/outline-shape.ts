@@ -1,4 +1,5 @@
 import type { OutlineColor, PlainColor } from '../game/aura';
+import { WHITE, blend } from './tint';
 
 /** RGBA가 차례로 든 그림. `ImageData`도 된다. */
 interface Pixels {
@@ -83,14 +84,5 @@ export function outlineTint(color: OutlineColor, up: number, beat: number): numb
   const turn = (up * RAINBOW_BEATS - beat * RAINBOW_PX) % cycle;
   const at = (((turn + cycle) % cycle) * RAINBOW.length) / cycle;
   const i = Math.floor(at);
-  return blend(blend(RAINBOW[i]!, RAINBOW[(i + 1) % RAINBOW.length]!, at - i), 0xffffff, WHITENED);
-}
-
-/** `from`에서 `to`로 `amount`(0~1)만큼 간 색. */
-function blend(from: number, to: number, amount: number): number {
-  const channel = (shift: number) => {
-    const [a, b] = [(from >> shift) & 0xff, (to >> shift) & 0xff];
-    return Math.round(a + (b - a) * amount) << shift;
-  };
-  return channel(16) | channel(8) | channel(0);
+  return blend(blend(RAINBOW[i]!, RAINBOW[(i + 1) % RAINBOW.length]!, at - i), WHITE, WHITENED);
 }
