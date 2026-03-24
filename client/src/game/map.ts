@@ -56,5 +56,12 @@ export function fnv1a(bytes: Uint8Array): number {
 export async function loadMap(url: string): Promise<WorldMap> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`map: ${response.status}`);
-  return new WorldMap(new Uint8Array(await response.arrayBuffer()));
+  return new WorldMap(await unpack(new Uint8Array(await response.arrayBuffer())));
+}
+
+/** 배포한 파일은 gzip으로 눌려 있다. 개발 서버의 것과 웹 서버가 풀어서 보낸 것은 그대로 쓴다. */
+async function unpack(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+  const unpacked = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(unpacked).arrayBuffer());
 }
