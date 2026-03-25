@@ -276,6 +276,7 @@ const clientMsg = messages({
   Report: [0x0e, { name: str, reason: u8, text: str }],
   Swap: [0x0f, { slot: u8 }],
   Rebirth: [0x10, { boon: u8, weapon: u8 }],
+  Travel: [0x11, { zone: u8 }],
 });
 
 const serverMsg = messages({
@@ -354,6 +355,7 @@ const serverMsg = messages({
   Blocked: [0x1d, { names: list(str) }],
   Reborn: [0x1e, { id: u16, rebirths: u16, step_ms: u16 }],
   Boons: [0x1f, { slots: u8, speed: u8, cooldowns: list(u8), powers: list(u16) }],
+  Visited: [0x20, { zones: u8 }],
 });
 
 type MsgOf<C> = C extends Codec<infer T> ? T : never;

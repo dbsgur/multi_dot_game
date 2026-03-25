@@ -15,7 +15,8 @@
     { "hex": "0d0900eb8f84ebb0b0eabebc01", "debug": "Block { name: \"도배꾼\", on: true }" },
     { "hex": "0e0900eb8f84ebb0b0eabebc020000", "debug": "Report { name: \"도배꾼\", reason: 2, text: \"\" }" },
     { "hex": "0f05", "debug": "Swap { slot: 5 }" },
-    { "hex": "100202", "debug": "Rebirth { boon: 2, weapon: 2 }" }
+    { "hex": "100202", "debug": "Rebirth { boon: 2, weapon: 2 }" },
+    { "hex": "1104", "debug": "Travel { zone: 4 }" }
   ],
   "server": [
     { "hex": "01032c01efbeadde80007f000001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 3, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
@@ -49,6 +50,7 @@
     { "hex": "1c01000a000000", "debug": "AutoSold { item: 1, plus: 0, gold: 10 }" },
     { "hex": "1d020900eb8f84ebb0b0eabebc02007831", "debug": "Blocked { names: [\"도배꾼\", \"x1\"] }" },
     { "hex": "1e2c0107009600", "debug": "Reborn { id: 300, rebirths: 7, step_ms: 150 }" },
-    { "hex": "1f0201090003000000000000010900002c01000000000000000000000000ffff", "debug": "Boons { slots: 2, speed: 1, cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 1], powers: [0, 300, 0, 0, 0, 0, 0, 0, 65535] }" }
+    { "hex": "1f0201090003000000000000010900002c01000000000000000000000000ffff", "debug": "Boons { slots: 2, speed: 1, cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 1], powers: [0, 300, 0, 0, 0, 0, 0, 0, 65535] }" },
+    { "hex": "2005", "debug": "Visited { zones: 5 }" }
   ]
 }

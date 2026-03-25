@@ -194,20 +194,11 @@ impl World {
     }
 
     fn revive(&mut self, slot: u16) {
-        let to = self.spawn_in(home_of(self.player(slot).pos));
+        let home = home_of(self.player(slot).pos);
         let player = self.player_mut(slot);
-        let from = std::mem::replace(&mut player.pos, to);
         player.revive_at = None;
-        player.settle_at = None;
         player.fill();
-        let msg = ServerMsg::Teleport {
-            id: player.id,
-            x: to.x,
-            y: to.y,
-        };
-        self.grid.relocate(slot, from, to);
-        self.refresh_now.push(slot);
-        self.events.push(Audience::seeing(Who::Player(slot)), msg);
+        self.send_to(slot, home);
     }
 }
 

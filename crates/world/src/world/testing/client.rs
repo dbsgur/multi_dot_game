@@ -289,6 +289,7 @@ fn check_order(msgs: &[ServerMsg]) {
                 | ServerMsg::Focus { .. }
                 | ServerMsg::Boons { .. }
                 | ServerMsg::Blocked { .. }
+                | ServerMsg::Visited { .. }
                 | ServerMsg::Cooldown { .. }
                 | ServerMsg::Boss { .. }
                 | ServerMsg::BossPoints { .. }

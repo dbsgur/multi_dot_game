@@ -62,6 +62,7 @@ fn everything_saved_comes_back_unchanged() {
             band: protocol::focus_band::BROKEN,
         },
         blocked: vec!["나쁜말".into(), "Spammer".into()],
+        visited: 0b101,
         boons: Boons {
             slots: 7,
             speed: 2,
@@ -175,6 +176,7 @@ fn the_first_frame_greets_in_the_agreed_order() {
                 ServerMsg::Focus { .. },
                 ServerMsg::Boons { .. },
                 ServerMsg::Blocked { names },
+                ServerMsg::Visited { zones: 1 },
                 ServerMsg::Cooldown {
                     skill: 0,
                     ms: 1400

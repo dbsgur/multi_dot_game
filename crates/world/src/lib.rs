@@ -34,6 +34,7 @@ mod spawn;
 mod stats;
 mod status;
 mod swap;
+mod travel;
 mod view;
 mod vitals;
 mod words;

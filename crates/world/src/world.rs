@@ -143,6 +143,7 @@ impl World {
             ClientMsg::Sell { uid } => self.answer(slot, |w| w.sell(slot, uid)),
             ClientMsg::Enhance { uid } => self.answer(slot, |w| w.enhance(slot, uid)),
             ClientMsg::UsePotion { kind } => self.answer(slot, |w| w.use_potion(slot, kind)),
+            ClientMsg::Travel { zone } => self.answer(slot, |w| w.travel(slot, zone)),
             ClientMsg::Rebirth { boon, weapon } => {
                 self.answer(slot, |w| w.rebirth(slot, boon, weapon));
             }

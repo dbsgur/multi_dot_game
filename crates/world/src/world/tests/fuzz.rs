@@ -313,6 +313,7 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
             speed: rng.below(4) as u8,
             ..random_boons(rng)
         },
+        visited: rng.next() as u8,
         ..save
     }
 }
@@ -344,13 +345,16 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
             skill: byte(rng),
             target,
         },
-        16 => match rng.below(4) {
+        16 => match rng.below(5) {
             0 => ClientMsg::Block {
                 name: format!("p{}", rng.below(120)),
                 on: rng.below(3) > 0,
             },
             1 => ClientMsg::Chat {
                 text: "안녕".into(),
+            },
+            2 => ClientMsg::Travel {
+                zone: rng.below(23) as u8,
             },
             _ => ClientMsg::Swap {
                 slot: rng.below(13) as u8,

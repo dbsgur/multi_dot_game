@@ -182,6 +182,8 @@ wire_messages! {
         /// 1레벨로 돌아가고 은혜 하나를 얻는다. `boon`은 `boon`의 값이고,
         /// `weapon`은 `COOLDOWN`과 `POWER`일 때 무기 번호, 나머지는 0.
         0x10 => Rebirth { boon: u8, weapon: u8 },
+        /// 안전지대에서, 가 본 다른 안전지대로 바로 간다. `zone`은 `shared/data/zones.json`의 `id`.
+        0x11 => Travel { zone: u8 },
     }
 }
 
@@ -304,5 +306,7 @@ wire_messages! {
         /// 내가 은혜마다 고른 횟수. 접속할 때와 환생할 때마다 온다.
         /// 두 목록은 무기 번호 순서로 9개. 모두 더하면 환생한 횟수다.
         0x1F => Boons { slots: u8, speed: u8, cooldowns: Vec<u8>, powers: Vec<u16> },
+        /// 가 본 안전지대. `zones.json`에 나오는 차례대로 비트 하나씩이다. 접속할 때와 새로 갈 때 온다.
+        0x20 => Visited { zones: u8 },
     }
 }

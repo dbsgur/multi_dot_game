@@ -43,14 +43,14 @@ const TICK = '2a000000';
 const clientTypes: Record<ClientMsg['type'], true> = {
   Hello: true, Step: true, Chat: true, Attack: true, Skill: true, Equip: true, Unequip: true,
   Sell: true, Enhance: true, Buy: true, UsePotion: true, Ping: true, Block: true, Report: true,
-  Swap: true, Rebirth: true,
+  Swap: true, Rebirth: true, Travel: true,
 };
 const serverTypes: Record<ServerMsg['type'], true> = {
   Welcome: true, EnterPlayer: true, EnterMonster: true, Leave: true, Moves: true, StepAck: true,
   Teleport: true, Chat: true, Stats: true, Hit: true, Death: true, SkillFx: true, Inventory: true,
   Loot: true, Reward: true, LevelUp: true, Boss: true, Cooldown: true, Pong: true, Kick: true,
   Reject: true, Enhanced: true, Status: true, Weapon: true, Focus: true, Slam: true, BossPoints: true,
-  AutoSold: true, Blocked: true, Reborn: true, Boons: true,
+  AutoSold: true, Blocked: true, Reborn: true, Boons: true, Visited: true,
 };
 
 describe('표준 예시', () => {

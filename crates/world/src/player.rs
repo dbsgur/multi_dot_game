@@ -11,6 +11,7 @@ use crate::movement::StepQueue;
 use crate::rebirth::Boons;
 use crate::stats::Stats;
 use crate::status::Statuses;
+use crate::travel::Visited;
 use crate::vitals::Regen;
 
 /// 무기 종류의 수. 종류의 번호는 1부터다.
@@ -44,6 +45,8 @@ pub struct CharacterSave {
     /// 차단한 사람의 이름. 최대 100.
     pub blocked: Vec<String>,
     pub boons: Boons,
+    /// 가 본 안전지대. `zones.json`에 나오는 차례대로 비트 하나씩이다.
+    pub visited: u8,
 }
 
 impl CharacterSave {
@@ -67,6 +70,7 @@ impl CharacterSave {
             focus: Focus::default(),
             blocked: Vec::new(),
             boons: Boons::default(),
+            visited: 1,
         }
     }
 }
@@ -96,6 +100,9 @@ pub(crate) struct Player {
     pub moved_at: Option<u32>,
     /// 이 틱까지 그대로 서 있으면 마지막 위치를 한 번 더 알린다.
     pub settle_at: Option<u32>,
+    pub visited: Visited,
+    /// 마지막으로 안전지대를 건너간 틱.
+    pub travelled_at: Option<u32>,
     pub chat: ChatLimiter,
     /// 이 틱부터 다시 말할 수 있다.
     pub muted_until: u32,
@@ -208,6 +215,7 @@ impl Player {
             focus: self.focus.saved(),
             blocked: self.blocked.names(),
             boons: self.boons,
+            visited: self.visited.saved(),
         }
     }
 }

@@ -75,7 +75,7 @@ fn check_rare(plays: impl Iterator<Item = Rare>) {
 #[derive(Default)]
 struct Rare {
     deaths: usize,
-    /// 부활한 것.
+    /// 부활했거나, 바로 이동했거나, 환생해 처음 마을로 온 것.
     landings: usize,
     leaps: usize,
     /// 독의 비가 내리기 시작하거나 그친 것.
@@ -302,6 +302,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
             band: 0,
         },
         boons,
+        visited: rng.next() as u8,
         pos: Some(pos),
         ..CharacterSave::new_guest(format!("p{round}"), 1)
     }
@@ -312,19 +313,18 @@ fn come_back(sim: &mut Sim, save: CharacterSave) -> u16 {
     let id = sim.join(save.clone());
     let back = sim.world.save(id).unwrap();
     match save.hp {
-        // 쓰러진 채 나갔으면 마을에서 다시 시작한다.
+        // 쓰러진 채 나갔으면 안전지대에서 다시 시작하고, 거기는 가 본 곳이 된다.
         0 => {
             assert!(zone_at(back.pos.unwrap()).is_safe());
-            let (hp, mp, pos) = (back.hp, back.mp, back.pos);
-            assert_eq!(
-                back,
-                CharacterSave {
-                    hp,
-                    mp,
-                    pos,
-                    ..save
-                }
-            );
+            assert_eq!(back.visited & save.visited, save.visited);
+            let expected = CharacterSave {
+                hp: back.hp,
+                mp: back.mp,
+                pos: back.pos,
+                visited: back.visited,
+                ..save
+            };
+            assert_eq!(back, expected);
         }
         _ => assert_eq!(back, save),
     }

@@ -58,6 +58,10 @@ impl Zone {
     /// 처음 시작하는 안전지대.
     pub const HOME: Zone = Zone(0);
 
+    pub(crate) fn numbered(id: u8) -> Option<Zone> {
+        ZONES.defs.get(usize::from(id)).map(|def| Zone(def.id))
+    }
+
     pub fn named(key: &str) -> Option<Zone> {
         let mut defs = ZONES.defs.iter();
         defs.find(|def| def.key == key).map(|def| Zone(def.id))
@@ -124,6 +128,10 @@ impl Zones {
         }
         if !defs.first().is_some_and(|home| home.safe) {
             return Err("the first zone must be safe to start in".to_owned());
+        }
+        // 가 본 곳을 한 바이트에 기억한다.
+        if defs.iter().filter(|def| def.safe).count() > 8 {
+            return Err("more than 8 safe zones".to_owned());
         }
         for def in &defs {
             let is_home = |home: u8| defs.get(usize::from(home)).is_some_and(|home| home.safe);
@@ -253,6 +261,12 @@ mod tests {
                 "one rect",
             ),
             (vec![town().replace(r#""home": 0, "#, "")], "home"),
+            (
+                (0..9)
+                    .map(|id| zone(id, &format!("z{id}"), true, all))
+                    .collect(),
+                "8 safe",
+            ),
             (
                 vec![
                     town(),

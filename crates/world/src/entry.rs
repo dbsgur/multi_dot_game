@@ -15,9 +15,10 @@ use crate::player::{CharacterSave, Player};
 use crate::rebirth::Boons;
 use crate::stats::Stats;
 use crate::status::Statuses;
+use crate::travel::Visited;
 use crate::vitals::Regen;
 use crate::world::{NO_SLOT, World};
-use crate::zone::{Zone, home_of};
+use crate::zone::{Zone, home_of, zone_at};
 
 /// 나간 사람의 [`Limits`]를 기억하는 시간. 가장 긴 제한인 필살기의 재사용보다 짧으면 안 된다.
 pub(crate) const REMEMBER_TICKS: u32 = 180 * TICKS_PER_SEC;
@@ -109,6 +110,8 @@ impl World {
             steps: StepQueue::new(limits.step_ready_at),
             moved_at: None,
             settle_at: None,
+            visited: Visited::restore(save.visited, zone_at(pos)),
+            travelled_at: None,
             chat: limits.chat,
             muted_until: 0,
             blocked: Blocklist::restore(save.blocked),
@@ -154,6 +157,7 @@ impl World {
         player.send(&player.focus.msg());
         player.send(&player.boons.msg());
         player.send(&player.blocked.msg());
+        player.send(&player.visited.msg());
         for msg in player.cooldowns.left(sent_at) {
             player.send(&msg);
         }

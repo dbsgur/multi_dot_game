@@ -76,6 +76,12 @@ fn main() {
     );
     run("맵 전체에 흩어져 걷기", &map, walk, veterans(&everywhere));
     run("가운데 땅에 흩어져 걷기", &map, walk, veterans(&hunting));
+    run(
+        "모두 함께 안전지대로 바로 이동",
+        &map,
+        travel,
+        veterans(&town),
+    );
     // 한 번 쓸 때마다 1,000명 모두에게 효과가 걸린다.
     run("같은 칸에 몰려 서로 버프", &map, cheer, veterans(&town));
     run("가운데 땅에 흩어져 사냥", &map, hunt, veterans(&hunting));
@@ -188,6 +194,7 @@ fn run(label: &str, map: &[u8], play: Play, hero: impl Fn(u16) -> Hero) {
             pos: Some(hero.at),
             hp_potion: 99,
             mp_potion: 99,
+            visited: u8::MAX,
             focus,
             boons: Boons {
                 cooldowns: [90; 9],
@@ -291,6 +298,15 @@ fn walk(bot: &Bot, tick: u32, _: &Rules, out: &mut Vec<ClientMsg>) {
     if (tick + i * 7).is_multiple_of(100) {
         let text = "같이 사냥하실 분".to_owned();
         out.push(ClientMsg::Chat { text });
+    }
+}
+
+/// 3초마다 같은 틱에 처음 마을과 동양을 오간다.
+fn travel(bot: &Bot, tick: u32, rules: &Rules, out: &mut Vec<ClientMsg>) {
+    walk(bot, tick, rules, out);
+    if tick.is_multiple_of(30) {
+        let zone = if tick.is_multiple_of(60) { 4 } else { 0 };
+        out.push(ClientMsg::Travel { zone });
     }
 }
 

@@ -38,6 +38,8 @@ struct Row {
     focus_band: u16,
     blocked: String,
     boons: String,
+    #[sqlx(try_from = "i16")]
+    visited: u8,
     #[sqlx(flatten)]
     standing: StandingRow,
 }
@@ -102,6 +104,7 @@ impl TryFrom<Row> for (CharacterSave, Standing) {
             },
             blocked: read_json(&row.blocked)?,
             boons: read_boons(&row.boons)?,
+            visited: row.visited,
         };
         Ok((save, standing))
     }
@@ -159,9 +162,9 @@ impl Postgres {
     ) -> sqlx::Result<Created> {
         let character = sqlx::query_scalar(
             "INSERT INTO characters (name, level, exp, hp, mp, x, y, dir, guest, admin, gold,
-                 hp_potion, mp_potion, items, next_uid, focus, focus_band, blocked, boons)
+                 hp_potion, mp_potion, items, next_uid, focus, focus_band, blocked, boons, visited)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-                 $12, $13, $14::jsonb, $15, $16::jsonb, $17, $18::jsonb, $19::jsonb)
+                 $12, $13, $14::jsonb, $15, $16::jsonb, $17, $18::jsonb, $19::jsonb, $20)
              ON CONFLICT (lower(name)) DO NOTHING
              RETURNING id",
         )
@@ -183,7 +186,8 @@ impl Postgres {
         .bind(to_json(&save.focus.counts))
         .bind(save.focus.band.cast_signed())
         .bind(blocked_json(save))
-        .bind(boons_json(&save.boons));
+        .bind(boons_json(&save.boons))
+        .bind(i16::from(save.visited));
 
         self.run(QUERY_TIMEOUT, async |conn| {
             let mut tx = conn.begin().await?;
@@ -220,7 +224,7 @@ impl Postgres {
              FROM tokens AS t WHERE t.hash = $1 AND c.id = t.character_id
              RETURNING name, level, exp, hp, mp, x, y, dir, gold, hp_potion, mp_potion,
                  items::text AS items, next_uid, focus::text AS focus, focus_band,
-                 blocked::text AS blocked, boons::text AS boons, guest, admin,
+                 blocked::text AS blocked, boons::text AS boons, visited, guest, admin,
                  extract(epoch FROM banned_until - now())::float8 AS ban_left, ban_reason,
                  extract(epoch FROM muted_until - now())::float8 AS mute_left, mute_reason",
         )
@@ -259,13 +263,14 @@ impl Postgres {
                  gold = s.gold, hp_potion = s.hp_potion, mp_potion = s.mp_potion,
                  items = s.items::jsonb, next_uid = s.next_uid, focus = s.focus::jsonb,
                  focus_band = s.focus_band, blocked = s.blocked::jsonb, boons = s.boons::jsonb,
-                 last_seen_at = now(), save_seq = s.seq
+                 visited = s.visited, last_seen_at = now(), save_seq = s.seq
              FROM unnest($1::bigint[], $2::bigint[], $3::smallint[], $4::bigint[], $5::integer[],
                          $6::integer[], $7::smallint[], $8::smallint[], $9::smallint[],
                          $10::bigint[], $11::smallint[], $12::smallint[], $13::text[],
-                         $14::bigint[], $15::text[], $16::smallint[], $17::text[], $18::text[])
+                         $14::bigint[], $15::text[], $16::smallint[], $17::text[], $18::text[],
+                         $19::smallint[])
                  AS s (id, seq, level, exp, hp, mp, x, y, dir, gold, hp_potion, mp_potion, items,
-                       next_uid, focus, focus_band, blocked, boons)
+                       next_uid, focus, focus_band, blocked, boons, visited)
              WHERE c.id = s.id AND c.save_seq < s.seq",
         )
         .bind(column(batch, |r| r.character))
@@ -285,7 +290,8 @@ impl Postgres {
         .bind(column(batch, |r| to_json(&r.save.focus.counts)))
         .bind(column(batch, |r| r.save.focus.band.cast_signed()))
         .bind(column(batch, |r| blocked_json(&r.save)))
-        .bind(column(batch, |r| boons_json(&r.save.boons)));
+        .bind(column(batch, |r| boons_json(&r.save.boons)))
+        .bind(column(batch, |r| i16::from(r.save.visited)));
         self.run(SAVE_TIMEOUT, async |conn| query.execute(conn).await)
             .await?;
         Ok(())

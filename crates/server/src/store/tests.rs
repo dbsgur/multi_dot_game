@@ -148,6 +148,7 @@ fn played(character: CharacterId, seq: u64, level: u8) -> SaveRequest {
                 band: 511,
             },
             blocked: vec!["철수".to_owned(), "\"따옴표\"".to_owned()],
+            visited: 0b10111,
             boons: Boons {
                 slots: 7,
                 speed: 2,

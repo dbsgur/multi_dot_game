@@ -3,6 +3,7 @@ use protocol::ServerMsg;
 use crate::TICK_MS;
 use crate::output::Trace;
 use crate::world::World;
+use crate::zone::zone_at;
 
 /// 줄 세워 두는 요청의 최대 수.
 const QUEUE_LEN: usize = 3;
@@ -36,6 +37,11 @@ impl StepQueue {
 
     pub fn ready_at(&self) -> u64 {
         self.ready_at
+    }
+
+    /// `tick`이 되기 전에는 걷지 못하게 한다.
+    pub fn hold_until(&mut self, tick: u32) {
+        self.ready_at = self.ready_at.max(u64::from(tick) * TICK_MS);
     }
 
     /// 자리가 없으면 `false`.
@@ -104,6 +110,7 @@ impl World {
                 player.moved_at = Some(now);
                 player.steps.walked(now_ms, player.boons.step_ms());
                 player.ack(step.seq, true);
+                player.visit(zone_at(to));
                 self.grid.relocate(slot, from, to);
             } else {
                 player.ack(step.seq, false);

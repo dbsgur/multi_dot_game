@@ -53,6 +53,7 @@ fn client_samples() -> Vec<ClientMsg> {
             boon: boon::COOLDOWN,
             weapon: 2,
         },
+        ClientMsg::Travel { zone: 4 },
     ]
 }
 
@@ -248,6 +249,7 @@ fn server_samples() -> Vec<ServerMsg> {
             cooldowns: vec![0, 3, 0, 0, 0, 0, 0, 0, 1],
             powers: vec![0, 300, 0, 0, 0, 0, 0, 0, 65535],
         },
+        ServerMsg::Visited { zones: 0b101 },
     ]
 }
 

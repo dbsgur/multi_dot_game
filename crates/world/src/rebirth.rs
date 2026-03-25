@@ -7,6 +7,7 @@ use crate::events::{Audience, Who};
 use crate::growth::MAX_LEVEL;
 use crate::player::WEAPON_KINDS;
 use crate::world::World;
+use crate::zone::{Zone, zone_at};
 
 /// 환생하며 고른 은혜의 횟수. 무기마다의 것은 무기 번호 순서다.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -150,6 +151,10 @@ impl World {
         self.gear_changed(slot);
         self.show_recovery(slot, slot, before);
         self.boss_forgets_weight(slot);
+        // 1레벨이 살 수 있는 곳은 처음 마을 둘레뿐이다.
+        if zone_at(self.player(slot).pos) != Zone::HOME {
+            self.send_to(slot, Zone::HOME);
+        }
         Ok(())
     }
 }
