@@ -200,7 +200,7 @@ export function startingWeapon(kind: number): Item {
 
 /** 환생하지 못하는 까닭. */
 export const TOO_LOW_TEXT = `${MAX_LEVEL}레벨이 되면 환생할 수 있습니다.`;
-export const NOT_IN_TOWN_TEXT = '마을 안에서만 환생할 수 있습니다.';
+export const NOT_IN_TOWN_TEXT = '안전 구역 안에서만 환생할 수 있습니다.';
 export function crowdedText(over: number): string {
   return `가방을 ${over}칸 더 비워야 환생할 수 있습니다.`;
 }

@@ -65,9 +65,9 @@ describe('환생한 뒤의 장비', () => {
     expect(gearAfter([second!, first!, main]).hand.uid).toBe(1);
   });
 
-  it('할 수 없는 이유는 레벨, 마을, 가방 차례로 하나만 말한다', () => {
+  it('할 수 없는 이유는 레벨, 안전지대, 가방 차례로 하나만 말한다', () => {
     expect(whyNotReborn({ level: 29 }, false, 2)).toBe('30레벨이 되면 환생할 수 있습니다.');
-    expect(whyNotReborn({ level: 30 }, false, 2)).toBe('마을 안에서만 환생할 수 있습니다.');
+    expect(whyNotReborn({ level: 30 }, false, 2)).toBe('안전 구역 안에서만 환생할 수 있습니다.');
     expect(whyNotReborn({ level: 30 }, true, 2)).toBe('가방을 2칸 더 비워야 환생할 수 있습니다.');
     expect(whyNotReborn({ level: 30 }, true, 0)).toBeNull();
   });

@@ -19,6 +19,7 @@ import type { SavedCharacter } from './saved-character';
 import { COME_BACK_TEXT } from './ui/boss-panel';
 import { ConnectionOverlay } from './ui/connection-overlay';
 import { Hud } from './ui/hud';
+import { paintMap } from './ui/map-drawing';
 import { Menu, WITHDRAWN_TEXT } from './ui/menu';
 import type { CameBack } from './ui/title-first';
 
@@ -88,9 +89,11 @@ export class Game {
       };
     });
     this.account = new Account(character);
+    const picture = paintMap(map);
     this.menu = new Menu({
       sheet,
       map,
+      picture,
       world: this.world,
       account: this.account,
       send: (msg) => this.connection.send(msg),
@@ -100,6 +103,7 @@ export class Game {
     this.hud = new Hud({
       root,
       map,
+      picture,
       sheet,
       chat: {
         send: (text) => this.sendChat(text),

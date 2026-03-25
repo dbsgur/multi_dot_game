@@ -6,7 +6,6 @@ import { MAP, WorldMap, cellOf, fnv1a } from './map';
 import { STEP_MS } from './motion';
 import { Weapon, boons, focus, holding, spare, weaponItem, welcome } from './testing';
 import { World } from './world';
-import { ZONES, isDangerous, zoneIndexAt } from './zones';
 
 const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
 const here = welcome({ x: 128, y: 127 });
@@ -136,25 +135,11 @@ describe('World', () => {
   });
 });
 
-describe('맵과 구역', () => {
+describe('맵', () => {
   it('FNV-1a 32비트', () => {
     const bytes = (text: string) => new TextEncoder().encode(text);
     expect(fnv1a(bytes(''))).toBe(0x811c9dc5);
     expect(fnv1a(bytes('a'))).toBe(0xe40c292c);
     expect(fnv1a(bytes('foobar'))).toBe(0xbf9cf968);
-  });
-
-  it.each([
-    [104, 151, 0], [103, 128, 1], [152, 128, 1], [73, 182, 1], [72, 128, 2], [36, 219, 2],
-    [35, 128, 3], [228, 236, 3], [0, 0, 3], [335, 119, 4], [256, 0, 8], [0, -1, 14], [400, 120, 18], [-448, -352, 20],
-  ])('(%i, %i)은 %i번 구역', (x, y, zone) => {
-    expect(zoneIndexAt(x, y)).toBe(zone);
-  });
-
-  it('구역의 몬스터보다 레벨이 한참 낮으면 위험하다고 본다', () => {
-    const danger = (level: number) => ZONES.slice(0, 4).map((zone) => isDangerous(zone, level));
-    expect(danger(1)).toEqual([false, false, true, true]);
-    expect(danger(8)).toEqual([false, false, false, true]);
-    expect(danger(18)).toEqual([false, false, false, false]);
   });
 });

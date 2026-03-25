@@ -230,7 +230,7 @@ export class SkillBar {
         card: {
           title: `${name} 물약`,
           key,
-          desc: `${name}을 ${Math.round(heal_ratio * 100)}% 채웁니다. 마을 상점에서 삽니다.`,
+          desc: `${name}을 ${Math.round(heal_ratio * 100)}% 채웁니다. 상점에서 삽니다.`,
           facts: `${count}개 있음 · 재사용 ${cooldown_ms / 1000}초`,
         },
         reach: 0,

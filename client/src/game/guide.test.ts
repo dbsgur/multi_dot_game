@@ -4,6 +4,7 @@ import { Slot } from '../net/protocol';
 import { ITEMS } from './data';
 import { Guide } from './guide';
 import { TOWN, Weapon, boons, holding, receive, spare, stats, weaponItem, worldWith } from './testing';
+import { ZONES } from './zones';
 
 const { Katana, Bow } = Weapon;
 const GATE = { x: 152, y: 128 };
@@ -181,9 +182,10 @@ describe('첫 안내', () => {
 });
 
 describe('환생과 안내', () => {
+  const worn = [stack('katana_3a', Slot.Main), stack('fur_armor', Slot.Armor)];
+  const items = worn.map((one, i) => ({ uid: i + 1, ...one }));
+
   it('30레벨이 되면 환생할 수 있다고 한 번 알리고, 환생한 적이 있으면 알리지 않는다', () => {
-    const worn = [stack('katana_3a', Slot.Main), stack('fur_armor', Slot.Armor)];
-    const items = worn.map((one, i) => ({ uid: i + 1, ...one }));
     const world = worldWith(Katana, stats({ level: 29 }), { type: 'Inventory', items });
     const guide = new Guide();
     guide.update(world);
@@ -193,11 +195,33 @@ describe('환생과 안내', () => {
     expect(guide.hint).toEqual({
       id: 'rebirth',
       title: '환생',
-      text: '마을에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+      text: '안전 구역에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
     });
-    receive(world, 3000, boons({ slots: 1 }));
+    receive(world, 3000, boons({ slots: 1 }), stats());
     guide.update(world);
     expect(guide.hint).toBeNull();
+  });
+
+  it('30레벨에는 환생 횟수에 맞는 다음 땅을 알리고, 거기 닿으면 끝난다', () => {
+    const [first, second] = ZONES.filter(({ rebirths }) => rebirths !== undefined);
+    const world = worldWith(Katana, stats({ level: 29 }), { type: 'Inventory', items });
+    const guide = new Guide();
+    const hintAt = (level: number, rebirths: number) => {
+      receive(world, 2000, boons({ speed: rebirths }), stats({ level }));
+      guide.update(world);
+      return guide.hint?.text;
+    };
+    const map = '어디인지는 지도(`M`)에 있습니다.';
+    hintAt(30, 0);
+    guide.dismiss();
+    expect(hintAt(30, 0)).toBe(`다음은 ${first!.realm}입니다. 환생 ${first!.rebirths}번부터 권합니다. ${map}`);
+    expect(hintAt(29, second!.rebirths!)).toBeUndefined();
+    expect(hintAt(30, second!.rebirths!)).toBe(`이제 ${second!.realm} ${second!.name}에서 싸울 만합니다. ${map}`);
+    const [left, top] = second!.rects[0]!;
+    world.me.teleport(left, top);
+    expect(hintAt(30, second!.rebirths!)).toBeUndefined();
+    world.me.teleport(TOWN.x, TOWN.y);
+    expect(hintAt(30, second!.rebirths!)).toBeUndefined();
   });
 
   it('환생한 사람에게는 걷기, 싸우기, 다른 무기처럼 이미 아는 것을 알리지 않는다', () => {

@@ -200,7 +200,7 @@ test.describe('상점', () => {
     await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
     await expect(shop(page).getByRole('button', { name: '끼우기' })).toBeVisible();
     await page.keyboard.press('Space');
-    await expect(page.getByText('마을에서는 공격할 수 없습니다.')).toBeVisible();
+    await expect(page.getByText('안전 구역에서는 공격할 수 없습니다.')).toBeVisible();
     expect(sent(server, 'Equip')).toHaveLength(0);
   });
 
@@ -294,7 +294,7 @@ test.describe('상점', () => {
     await expect(shop(page)).toBeVisible();
     server.warp(NAME, 160, 128);
     await expect(shop(page)).toBeHidden();
-    await expect(page.getByText('마을을 벗어나 창을 닫았습니다.')).toBeVisible();
+    await expect(page.getByText('안전 구역을 벗어나 창을 닫았습니다.')).toBeVisible();
   });
 });
 

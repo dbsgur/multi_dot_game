@@ -13,6 +13,7 @@ import { Toasts } from './bag-toasts';
 import { BagWindow } from './bag-window';
 import { GearLock } from './gear-lock';
 import { MenuBar } from './menu-bar';
+import { MapWindow } from './map-window';
 import { BlockedWindow } from './menu-blocked';
 import type { MenuContext } from './menu-context';
 import { HelpWindow } from './menu-help';
@@ -33,7 +34,7 @@ const GEAR_REJECTS: ReadonlySet<number> = new Set([
   RejectCode.NotEnoughGold, RejectCode.InventoryFull, RejectCode.InCombat, RejectCode.LevelTooLow,
   RejectCode.MaxEnhance, RejectCode.PotionFull,
 ]);
-/** 싸울 수 없는 마을에서는 이것도 사고팔고 강화하다 나온 거절이다. */
+/** 싸울 수 없는 안전지대에서는 이것도 사고팔고 강화하다 나온 거절이다. */
 const TRADE_REJECTS: ReadonlySet<number> = new Set([
   ...GEAR_REJECTS, RejectCode.NotFound, RejectCode.OutOfRange, RejectCode.NotInTown,
 ]);
@@ -41,6 +42,8 @@ const TRADE_REJECTS: ReadonlySet<number> = new Set([
 interface MenuOptions {
   sheet: Sheet;
   map: WorldMap;
+  /** 맵 전체를 칠한 그림. */
+  picture: HTMLCanvasElement;
   world: World;
   account: Account;
   /** 보내지 못했으면 false. */
@@ -51,7 +54,7 @@ interface MenuOptions {
   leave(notice: string | null, loginAs?: string): void;
 }
 
-/** 가방, 상점, 대장간, 환생, 계정처럼 게임 위에 뜨는 창들. 한 번에 하나만 열린다. */
+/** 가방, 상점, 대장간, 환생, 지도, 계정처럼 게임 위에 뜨는 창들. 한 번에 하나만 열린다. */
 export class Menu {
   readonly bar: MenuBar;
   /** 창과 알림. 게임 화면 위에 얹는다. */
@@ -73,7 +76,7 @@ export class Menu {
   private saidTooSoon = false;
 
   constructor(private readonly options: MenuOptions) {
-    const { sheet, map, world, account, send } = options;
+    const { sheet, map, picture, world, account, send } = options;
     const context: MenuContext = { sheet, world, tooltip: this.tooltip, lock: this.lock, send };
     const closed = () => this.closed();
     this.npcs = map.npcs;
@@ -84,6 +87,7 @@ export class Menu {
       shop: new ShopWindow(context, closed),
       smith: new SmithWindow(context, closed),
       rebirth: new RebirthWindow(context, () => account.guest, closed),
+      map: new MapWindow(world, picture, closed),
       help: new HelpWindow(closed),
       blocked: new BlockedWindow(
         world,
@@ -147,9 +151,14 @@ export class Menu {
     else if (code === 'KeyH') this.toggle(help);
     else if (code === 'KeyP') this.toggle(account);
     else if (code === 'KeyO') this.toggle(rebirth);
+    else if (code === 'KeyM') this.toggleMap();
     else if (code === 'KeyF') this.talkNearby();
     else return false;
     return true;
+  }
+
+  toggleMap(): void {
+    this.toggle(this.windows.map);
   }
 
   /** 가장 위에 열린 것 하나를 닫는다. 열린 것이 없으면 false. */
@@ -265,7 +274,7 @@ export class Menu {
     const { shop, smith } = this.windows;
     if (!inTown && (shop.isOpen || smith.isOpen)) {
       this.closeCurrent();
-      this.options.notify('마을을 벗어나 창을 닫았습니다.');
+      this.options.notify('안전 구역을 벗어나 창을 닫았습니다.');
     }
     this.refresh();
     this.tooltip.sync();
@@ -344,7 +353,7 @@ export class Menu {
     const { me, self } = this.options.world;
     if (self?.dead) return;
     if (isInTown(me.x, me.y)) this.show(this.windows[kind]);
-    else this.options.notify('마을에 들어가야 이야기할 수 있습니다.');
+    else this.options.notify('안전 구역에 들어가야 이야기할 수 있습니다.');
   }
 }
 

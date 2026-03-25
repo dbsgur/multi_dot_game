@@ -23,6 +23,7 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
       [['Enter'], '대화하기. 말한 사람의 이름을 누르면 차단하거나 신고합니다'],
       [['I'], '가방. B도 됩니다'],
       [['F'], '상점 주인, 대장장이와 이야기하기. 지도의 초록 점에 있습니다'],
+      [['M'], '지도. 땅마다 권하는 환생 횟수가 적혀 있습니다'],
       [['P'], '내 계정. 가입, 비밀번호, 차단'],
       [['O'], `환생. ${MAX_LEVEL}레벨이 되면 할 수 있습니다`],
       [['H'], '도움말'],
@@ -45,7 +46,7 @@ const FOCUS_HELP: readonly string[] = [
 ];
 
 const REBIRTH_HELP =
-  `${MAX_LEVEL}레벨이 되면 마을에서 환생합니다. 1레벨로 돌아가는 대신, 무기 칸·스킬 재사용·공격력·이동 속도 가운데 하나를 영영 얻습니다. ` +
+  `${MAX_LEVEL}레벨이 되면 안전 구역에서 환생합니다. 1레벨로 돌아가는 대신, 무기 칸·스킬 재사용·공격력·이동 속도 가운데 하나를 영영 얻습니다. ` +
   '전념과 장비와 골드는 남습니다. 못 채운 전념은 다음 삶에서 이어 채울 수 있습니다.';
 
 export class HelpWindow extends GameWindow {

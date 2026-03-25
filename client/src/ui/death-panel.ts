@@ -1,7 +1,7 @@
 import type { Death } from '../game/world';
 import { h, setText } from './dom';
 
-/** 서버는 쓰러진 지 3초 뒤에 마을에서 깨운다. */
+/** 서버는 쓰러진 지 3초 뒤에 안전지대에서 깨운다. */
 const REVIVE_MS = 3000;
 
 export class DeathPanel {
@@ -17,14 +17,12 @@ export class DeathPanel {
     );
   }
 
-  update(death: Death | null, now: number): void {
+  /** `home`은 깨어날 곳의 이름. */
+  update(death: Death | null, home: string, now: number): void {
     this.element.hidden = death === null;
     if (!death) return;
     const seconds = Math.ceil((death.at + REVIVE_MS - now) / 1000);
-    setText(
-      this.countdown,
-      seconds > 0 ? `${seconds}초 뒤 마을에서 깨어납니다.` : '마을로 돌아가고 있습니다.',
-    );
+    setText(this.countdown, `${seconds > 0 ? `${seconds}초 뒤` : '곧'} ${home}에서 깨어납니다.`);
     setText(this.loss, death.lostExp ? `잃은 경험치 ${death.lostExp}` : '');
   }
 }

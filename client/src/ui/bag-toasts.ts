@@ -56,7 +56,7 @@ export class Toasts {
       this.add(
         SHOW_MS,
         'toast-warning',
-        h('p', {}, `가방이 거의 찼습니다. (${count}/${BAG.size}) 마을 상점에서 팔 수 있습니다.`),
+        h('p', {}, `가방이 거의 찼습니다. (${count}/${BAG.size}) 상점에서 팔 수 있습니다.`),
       );
     }
     this.crowded = crowded;

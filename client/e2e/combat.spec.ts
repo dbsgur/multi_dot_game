@@ -132,7 +132,7 @@ test('쓰러지면 남은 시간과 잃은 경험치를 보이고 마을에서 �
   await expect(page.locator('.hud')).toHaveClass(/low-hp/);
   await page.keyboard.press('Space');
   const panel = page.getByLabel('쓰러짐');
-  await expect(panel).toContainText(/[123]초 뒤 마을에서 깨어납니다\.잃은 경험치 5/);
+  await expect(panel).toContainText(/[123]초 뒤 초보자 마을에서 깨어납니다\.잃은 경험치 5/);
   const before = server.received.length;
   await page.keyboard.down('ArrowLeft');
   await page.keyboard.down('Space');
@@ -151,7 +151,7 @@ test('마을에서는 때리지 않고, 위험한 구역에 들어가면 알린�
   const page = await open(browser, server);
   await start(page, '나그네');
   await page.keyboard.press('Space');
-  await expect(page.getByText('마을에서는 공격할 수 없습니다.')).toBeVisible();
+  await expect(page.getByText('안전 구역에서는 공격할 수 없습니다.')).toBeVisible();
   expect(sent(server, 'Attack')).toEqual([]);
 
   server.warp('나그네', 200, 128);

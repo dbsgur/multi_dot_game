@@ -16,7 +16,7 @@ describe('Nudge', () => {
     expect(new Nudge(true).due(calm)).toBe(false);
   });
 
-  it('싸운 지 5초가 지나야 권하고, 마을에서는 기다리지 않는다', () => {
+  it('싸운 지 5초가 지나야 권하고, 안전지대에서는 기다리지 않는다', () => {
     const nudge = new Nudge(false);
     nudge.fought(calm.now - 4999);
     expect(nudge.due(calm)).toBe(false);

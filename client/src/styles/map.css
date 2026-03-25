@@ -1,0 +1,248 @@
+/* 작은 지도와 큰 지도. 색과 글꼴은 `styles.css`에서 정한다. */
+
+.minimap-open {
+  position: relative;
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.minimap-open canvas {
+  image-rendering: pixelated;
+}
+
+.minimap-open kbd {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  min-width: 14px;
+  padding: 0 2px;
+  line-height: 14px;
+  background: var(--ink);
+  box-shadow: none;
+}
+
+.minimap-open:hover kbd {
+  color: var(--gold-light);
+}
+
+/* 큰 지도. 창의 머리와 여백을 빼고 남는 높이에 맞추고, 양옆의 칸은 가리지 않는다. */
+
+.window.map {
+  --pad: 12px;
+  --side: 232px;
+  --left: 220px;
+  --right: 152px;
+  --board: min(
+    1152px,
+    (100dvh - 62px - 2 * var(--pad)) * 1.2,
+    100vw - 24px - 3 * var(--pad) - var(--left) - var(--right) - var(--side)
+  );
+
+  right: var(--right);
+  width: auto;
+}
+
+.map .window-body {
+  padding: var(--pad);
+}
+
+.map-layout {
+  display: flex;
+  gap: var(--pad);
+}
+
+.map-board {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  width: var(--board);
+  aspect-ratio: 1152 / 960;
+}
+
+.map-board canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-pin {
+  position: absolute;
+  padding: 0 2px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+  background: rgb(29 26 38 / 72%);
+  transform: translate(-50%, -50%);
+}
+
+.map-pin.tall {
+  width: min-content;
+  padding: 0;
+  white-space: normal;
+}
+
+.map-pin b {
+  font-weight: 400;
+  color: var(--gold-light);
+}
+
+.map-pin b:not(:empty) + span {
+  margin-left: 4px;
+}
+
+.map-pin.danger span {
+  color: var(--ember);
+}
+
+.map-place {
+  box-shadow: 0 0 0 2px var(--jade);
+}
+
+/* 좁으면 큰 땅의 이름만 남긴다. */
+.map.small :is(.map-zone:has(b:empty), .map-zone span, .map-place, .mark-gate) {
+  display: none;
+}
+
+/* 목록이 길어도 지도는 밀려 올라가지 않는다. */
+.map-side {
+  flex: 1 0 var(--side);
+  max-height: calc(var(--board) / 1.2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-line) transparent;
+}
+
+.map-side > * + * {
+  margin-top: 8px;
+}
+
+.map-side h3 {
+  color: var(--gold-light);
+}
+
+.map-hunts li {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.map-hunts li > :first-child {
+  width: 50px;
+}
+
+.map-hunts li > strong {
+  margin-right: auto;
+}
+
+.map-hunts li > :last-child {
+  min-width: 56px;
+  text-align: right;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--paper-dim);
+}
+
+.map-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+}
+
+.mark-me::before {
+  background: var(--gold-light);
+  border-radius: 50% 50% 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.mark-boss::before {
+  background: var(--ember);
+  transform: scale(0.8) rotate(45deg);
+}
+
+.mark-gate::before {
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.mark-danger::before {
+  background: repeating-linear-gradient(-45deg, var(--ember) 0 1.5px, transparent 1.5px 4px);
+}
+
+/* 글자가 들어갈 만큼 키우려면 왼쪽 위의 칸을, 더 좁으면 작은 지도까지 덮어야 한다. */
+@media (max-width: 1400px) {
+  .window.map {
+    --left: 0px;
+
+    left: 0;
+  }
+}
+
+@media (max-width: 1100px) {
+  .window.map {
+    --right: 0px;
+  }
+}
+
+@media (max-width: 860px) {
+  .window.map {
+    --pad: 8px;
+    --side: 166px;
+  }
+
+  /* 땅의 이름은 지도에 있다. */
+  .map-hunts li > :first-child {
+    display: none;
+  }
+}
+
+/* 목록을 지도 아래에 둔다. */
+@media (max-width: 760px) {
+  .window.map {
+    --board: min(100vw - 40px, (100dvh - 78px) * 1.2);
+  }
+
+  .map-layout {
+    flex-direction: column;
+  }
+
+  .map-board {
+    align-self: center;
+  }
+
+  .map-side {
+    flex: none;
+    max-height: none;
+  }
+
+  .map-hunts li > :first-child {
+    display: inline;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 760px) {
+  .map-hunts {
+    columns: 2;
+    column-gap: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .window.map {
+    --board: min(100vw - 32px, (100dvh - 70px) * 1.2);
+  }
+}

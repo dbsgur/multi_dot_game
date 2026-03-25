@@ -7,7 +7,7 @@ import { purseLine } from './shop-purse';
 import { ShopBuy } from './shop-buy';
 import { ShopSell } from './shop-sell';
 
-/** 마을 상점. 사기와 팔기. */
+/** 상점. 사기와 팔기. */
 export class ShopWindow extends GameWindow {
   private tab: 'buy' | 'sell' = 'buy';
   private readonly buy: ShopBuy;

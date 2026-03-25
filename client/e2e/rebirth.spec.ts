@@ -61,7 +61,7 @@ test('막힌 이유를 하나씩 보이고, 그동안에도 무엇을 얻는지�
 
   server.setMember(NAME, { level: 30 });
   await expect(button).toBeVisible();
-  await expect(why).toHaveText('마을 안에서만 환생할 수 있습니다.');
+  await expect(why).toHaveText('안전 구역 안에서만 환생할 수 있습니다.');
   await expect(go(page)).toBeDisabled();
 
   server.warp(NAME, TOWN.x, TOWN.y);
@@ -190,7 +190,7 @@ test('거절되면 창 안에 이유를 적고 다시 누를 수 있다', async 
   await expect(message).toHaveText('이 은혜는 더 고를 수 없습니다.');
   Object.assign(member, { boons: NO_BOONS, x: FIELD.x });
   await go(page).click();
-  await expect(message).toHaveText('마을 안에서만 환생할 수 있습니다.');
+  await expect(message).toHaveText('안전 구역 안에서만 환생할 수 있습니다.');
   Object.assign(member, { x: TOWN.x, level: 29 });
   await go(page).click();
   await expect(message).toHaveText('30레벨이 되면 환생할 수 있습니다.');

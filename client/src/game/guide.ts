@@ -3,7 +3,7 @@ import { ITEMS, MAX_LEVEL, SHOP, kindOf, powerOf } from './data';
 import { bagOf, isBetter } from './gear';
 import { rebirthsOf } from './rebirth';
 import type { ItemStack, Stats, World } from './world';
-import { isInTown } from './zones';
+import { ZONES, type Zone, zoneAt } from './zones';
 
 /** 화면에 띄울 안내 한 줄. */
 export interface Hint {
@@ -32,7 +32,7 @@ interface Situation {
   rebirths: number;
   /** 처음부터 몇 칸 걸었는지. */
   walked: number;
-  inTown: boolean;
+  zone: Zone | undefined;
   main: ItemStack | undefined;
   spare: ItemStack | undefined;
   armor: ItemStack | undefined;
@@ -102,7 +102,7 @@ const LESSONS: readonly Lesson[] = [
     title: '사냥터로',
     text: () =>
       '마을에서는 싸울 수 없습니다. 네 방향의 문 중 어디로 나가도 약한 몬스터가 있습니다.',
-    wants: (now) => untouched(now) && now.inTown,
+    wants: (now) => untouched(now) && now.zone?.safe === true,
   },
   {
     id: 'attack',
@@ -191,10 +191,32 @@ const LESSONS: readonly Lesson[] = [
     id: 'rebirth',
     title: '환생',
     text: () =>
-      '마을에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+      '안전 구역에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
     wants: ({ stats, rebirths }) => stats.level >= MAX_LEVEL && rebirths === 0,
   },
+  {
+    id: 'next_land',
+    title: '다음 땅',
+    text: ({ rebirths }) => {
+      const { realm, name, rebirths: advised } = nextLand(rebirths);
+      const land =
+        rebirths < advised
+          ? `다음은 ${realm}입니다. 환생 ${advised}번부터 권합니다.`
+          : `이제 ${realm} ${name}에서 싸울 만합니다.`;
+      return `${land} 어디인지는 지도(\`M\`)에 있습니다.`;
+    },
+    wants: ({ stats, rebirths, zone }) =>
+      stats.level >= MAX_LEVEL && (zone?.rebirths ?? 0) < nextLand(rebirths).rebirths,
+  },
 ];
+
+/** 바깥 사냥터. 쉬운 것부터 차례로 있다. */
+const OUTER_LANDS = ZONES.filter((zone): zone is Zone & { rebirths: number } => zone.rebirths !== undefined);
+
+/** 지금 환생 횟수에 맞는 사냥터. 아직 없으면 첫 사냥터다. */
+function nextLand(rebirths: number) {
+  return OUTER_LANDS.findLast((zone) => zone.rebirths <= rebirths) ?? OUTER_LANDS[0]!;
+}
 
 /** 새 장비를 살 때가 됐거나, 더 좋은 것이 가방에서 놀고 있는지. */
 function wantsNewTier(now: Situation): boolean {
@@ -230,7 +252,7 @@ export class Guide {
       stats,
       rebirths,
       walked: Math.abs(me.x - this.from.x) + Math.abs(me.y - this.from.y),
-      inTown: isInTown(me.x, me.y),
+      zone: zoneAt(me.x, me.y),
       main: world.worn(Slot.Main),
       spare: world.worn(Slot.Spare),
       armor: world.worn(Slot.Armor),

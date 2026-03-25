@@ -2,6 +2,7 @@ import type { Page, WebSocketRoute } from '@playwright/test';
 import { BOSS, WEAPONS } from '../../src/game/data';
 import { DELTA } from '../../src/game/motion';
 import { type Boons, NO_BOONS, stepMsOf } from '../../src/game/rebirth';
+import { TOWN_CENTER, centerOf, homeOf } from '../../src/game/zones';
 import {
   BossState,
   Channel,
@@ -34,7 +35,6 @@ import { map } from './walker';
 const TICK_MS = 100;
 /** 늦게 온 걸음을 이만큼까지 몰아서 걷게 해 준다. */
 const STEP_GRACE_MS = 300;
-const TOWN = { x: 128, y: 128 };
 
 /** 접속한 사람에게 바로 줄 수 있는 것. */
 type Change = Partial<
@@ -69,7 +69,7 @@ export class FakeServer implements Room {
 
   /** `newcomer`는 새 캐릭터가 처음부터 갖는 것. */
   constructor(
-    readonly spawn = { ...TOWN },
+    readonly spawn = { ...TOWN_CENTER },
     readonly newcomer: Change = {},
   ) {}
 
@@ -334,7 +334,8 @@ export class FakeServer implements Room {
   private revive(member: Member): void {
     member.revivesAt = null;
     Object.assign(member, vitals(member));
-    this.warp(member.name, TOWN.x, TOWN.y);
+    const { x, y } = centerOf(homeOf(member.x, member.y));
+    this.warp(member.name, x, y);
     member.outbox.push(statsOf(member));
   }
 
@@ -408,7 +409,7 @@ function create(name: string, weapon: number, { boons, ...change }: Change = {})
     items: [{ uid: 1, item: (weapon - 1) * 6 + 1, plus: 0, slot: Slot.Main }], nextUid: 2,
     focus: { counts: Array<number>(WEAPONS.length).fill(0), band: FocusBand.None },
     boons: { ...NO_BOONS, ...boons },
-    blocked: [], admin: false, guest: true, revivesAt: null, ...TOWN, dir: 0, steps: [], readyAt: 0,
+    blocked: [], admin: false, guest: true, revivesAt: null, ...TOWN_CENTER, dir: 0, steps: [], readyAt: 0,
     cooldowns: new Map(), statuses: new Map(), rain: null, wanders: false, outbox: [], socket: null,
     ...change,
   };

@@ -8,7 +8,7 @@ const LOW_HP = 0.3;
 /** 체력이 낮은 동안 할 일. 낮지 않으면 null. */
 export function lowHpText({ hp, max_hp, hp_potion }: Stats): string | null {
   if (hp <= 0 || hp / max_hp >= LOW_HP) return null;
-  const way = hp_potion > 0 ? `\`E\` 물약 ${hp_potion}개` : '마을에서는 빨리 회복됩니다';
+  const way = hp_potion > 0 ? `\`E\` 물약 ${hp_potion}개` : '안전 구역에서는 빨리 회복됩니다';
   return `체력이 낮습니다. ${way}`;
 }
 

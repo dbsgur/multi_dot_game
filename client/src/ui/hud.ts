@@ -6,6 +6,7 @@ import type { WorldMap } from '../game/map';
 import { type Boons, boonText, pickedBetween } from '../game/rebirth';
 import { distance } from '../game/targeting';
 import type { World } from '../game/world';
+import { homeOf } from '../game/zones';
 import type { Sheet } from '../render/sheet';
 import { Banner } from './banner';
 import { BOSS_FELL, BossClock, BossPanel } from './boss-panel';
@@ -29,10 +30,12 @@ const ADVICE_MS = 8000;
 interface HudOptions {
   root: HTMLElement;
   map: WorldMap;
+  /** 맵 전체를 칠한 그림. */
+  picture: HTMLCanvasElement;
   sheet: Sheet;
   chat: ChatActions;
   /** 지도 아래의 단추와, 게임 위에 뜨는 창들. */
-  menu: Pick<Menu, 'bar' | 'layers'>;
+  menu: Pick<Menu, 'bar' | 'layers' | 'toggleMap'>;
   actions: SkillBarActions;
 }
 
@@ -55,12 +58,12 @@ export class Hud {
   private readonly rack: WeaponRack;
   private readonly element: HTMLElement;
 
-  constructor({ root, map, sheet, chat, menu, actions }: HudOptions) {
+  constructor({ root, map, picture, sheet, chat, menu, actions }: HudOptions) {
     this.chat = new ChatBox(chat);
     this.status = new StatusPanel(sheet);
     this.target = new TargetPanel(sheet);
     this.boss = new BossPanel(sheet);
-    this.minimap = new Minimap(map);
+    this.minimap = new Minimap(map, picture, () => menu.toggleMap());
     this.minimap.element.append(this.bossClock.element);
     this.skills = new SkillBar(sheet, actions);
     this.rack = new WeaponRack(sheet, actions.takeArm);
@@ -104,7 +107,7 @@ export class Hud {
   }
 
   update(world: World, combat: Combat, rtt: number | null, now: number): void {
-    const { self, stats } = world;
+    const { self, stats, me } = world;
     if (!self) return;
     this.status.update(world, rtt, now);
     this.target.update(world, combat, now);
@@ -116,7 +119,7 @@ export class Hud {
     this.zones.update(world, now);
     this.banner.update(now);
     this.guide.update(world);
-    this.death.update(world.death, now);
+    this.death.update(world.death, homeOf(me.x, me.y).name, now);
     this.element.classList.toggle('low-hp', this.lowHp.update(self.dead ? null : stats));
   }
 
