@@ -14,12 +14,15 @@ use crate::stats::Stats;
 const FIGHTING_SHARE: f64 = 0.1;
 /// 마을에서는 거의 모두가 거래할 수 있다.
 const TRADING_SHARE: f64 = 0.9;
+/// 처음 가는 곳은 걸어가야 하고, 도중에 쓰러지기도 한다.
+const TRAVELLING_SHARE: f64 = 0.1;
 
 /// 하지 않은 것은 `None`이다.
 #[derive(Serialize)]
 pub struct Play {
     hunt: Option<Hunt>,
     boss: Option<Raid>,
+    travel: Option<Travel>,
     trade: Trade,
     rebirth: Rebirth,
 }
@@ -54,6 +57,14 @@ struct Raid {
 }
 
 #[derive(Serialize)]
+struct Travel {
+    /// 될 수 없는 것까지 보낸 요청의 수.
+    asked: u64,
+    done: u64,
+    travelling_bots: usize,
+}
+
+#[derive(Serialize)]
 struct Trade {
     /// 서버가 받아들인 사고팔기, 강화, 갈아입기.
     accepted: u64,
@@ -82,10 +93,11 @@ impl Play {
     /// 걷기만 한 봇이면 `None`.
     pub fn new(behavior: Behavior, stats: &Stats, seconds: f64) -> Option<Self> {
         let fights = matches!(behavior, Behavior::Hunt | Behavior::Boss);
-        let plays = fights || behavior == Behavior::Town;
+        let plays = fights || matches!(behavior, Behavior::Town | Behavior::Travel);
         plays.then(|| Self {
             hunt: fights.then(|| Hunt::new(stats, seconds)),
             boss: (behavior == Behavior::Boss).then(|| Raid::new(stats)),
+            travel: (behavior == Behavior::Travel).then(|| Travel::new(stats)),
             trade: Trade::new(stats),
             rebirth: Rebirth::new(stats),
         })
@@ -111,6 +123,14 @@ impl Play {
                 let (kills, bots) = (hunt.monsters_killed, hunt.rewarded_bots);
                 let detail = format!("{kills}마리, 보상을 받은 봇 {bots}개");
                 judge("봇이 몬스터를 잡음", bots, FIGHTING_SHARE, detail)
+            }
+            Self {
+                travel: Some(travel),
+                ..
+            } => {
+                let (done, bots) = (travel.done, travel.travelling_bots);
+                let detail = format!("{done}번, 건너간 봇 {bots}개");
+                judge("봇이 안전지대를 오감", bots, TRAVELLING_SHARE, detail)
             }
             Self { trade, .. } => {
                 let detail = format!("{}번, 거래한 봇 {}개", trade.accepted, trade.trading_bots);
@@ -138,6 +158,12 @@ impl Play {
             println!(
                 "  보스           함께 싸운 봇 {}개, 보상 {}번, 점수별 봇 {:?}",
                 raid.fighters, raid.rewards, raid.points
+            );
+        }
+        if let Some(travel) = &self.travel {
+            println!(
+                "  안전지대 이동  {}번 (봇 {}개, 요청 {}번)",
+                travel.done, travel.travelling_bots, travel.asked
             );
         }
         let t = &self.trade;
@@ -214,6 +240,16 @@ impl Raid {
             fighters: points.values().sum(),
             points,
             rewards: stats.boss.rewards.load(Relaxed),
+        }
+    }
+}
+
+impl Travel {
+    fn new(stats: &Stats) -> Self {
+        Self {
+            asked: stats.trading.travels.load(Relaxed),
+            done: sum(&stats.trips),
+            travelling_bots: active(&stats.trips),
         }
     }
 }
@@ -308,6 +344,26 @@ mod tests {
         assert!(raid(10).judge(100).pass);
         let points = raid(10).boss.unwrap().points;
         assert_eq!(points, BTreeMap::from([(2, 10)]));
+    }
+
+    #[test]
+    fn a_journey_nobody_makes_fails_even_if_all_trade() {
+        let travel = |travellers: usize| {
+            let stats = Stats::new(100);
+            stats.deals.iter().for_each(|deals| deals.store(1, Relaxed));
+            for trips in &stats.trips[..travellers] {
+                trips.store(3, Relaxed);
+            }
+            play(Behavior::Travel, &stats)
+        };
+        assert!(!travel(9).judge(100).pass);
+        assert!(travel(10).judge(100).pass);
+        let Travel {
+            done,
+            travelling_bots,
+            ..
+        } = travel(10).travel.unwrap();
+        assert_eq!((done, travelling_bots), (30, 10));
     }
 
     #[test]

@@ -171,8 +171,8 @@ fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
     die(&mut early, 9, 95);
     assert_eq!(early.kinds(), WRONG, "체력이 남아 있었다");
 
-    // 마을 밖, 마을의 구석, 다른 땅의 마을.
-    for at in [FIELD, (110, 110), (336, 119)] {
+    // 마을 밖과 마을의 구석.
+    for at in [FIELD, (110, 110)] {
         let mut stranded = me();
         die(&mut stranded, 99, 95);
         revive(&mut stranded, at, full);
@@ -182,18 +182,23 @@ fn dying_costs_a_twentieth_of_the_level_and_revival_fills_everything() {
 
 #[test]
 fn i_wake_at_the_home_of_the_land_i_fell_in() {
-    let wake = |fell: Pos, at| {
+    let wake = |fell: Pos, at, zones| {
         let truth = Truth::new(3);
         let full = truth.hp;
         let mut me = Me::at(fell, truth);
         me.then(1, &[hurt(99), death(ME)], |t| t.hp = 0);
-        me.then(30, &[teleport(ME, at)], |t| t.hp = full);
+        // 깨어난 곳도 가 본 곳이 된다.
+        let visited = ServerMsg::Visited { zones };
+        let told = [visited, teleport(ME, at)];
+        let told = &told[usize::from(zones == 1)..];
+        me.then(30, told, |t| t.hp = full);
         me.kinds()
     };
-    assert_eq!(wake((310, 0), (340, 115)), [], "동쪽");
-    assert_eq!(wake((123, -300), (123, -76)), [], "북쪽 우주");
-    assert_eq!(wake((310, 0), TOWN), [Violation::BadLeap]);
-    assert_eq!(wake((123, -300), (123, -59)), [Violation::BadLeap]);
+    assert_eq!(wake((310, 0), (340, 115), 0b11), [], "동쪽");
+    assert_eq!(wake((123, -300), (123, -76), 0b1001), [], "북쪽 우주");
+    assert_eq!(wake((310, 0), TOWN, 1), [Violation::BadLeap]);
+    let edge = wake((123, -300), (123, -59), 0b1001);
+    assert_eq!(edge, [Violation::BadLeap], "아홉 칸");
 }
 
 #[test]

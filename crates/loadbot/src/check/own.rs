@@ -3,6 +3,7 @@
 mod blows;
 mod ledger;
 mod rebirth;
+mod travel;
 
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
@@ -22,10 +23,11 @@ use super::vitals::{Causes, OwnStats};
 use super::{Findings, Violation};
 use crate::map::Pos;
 use crate::rules::{
-    Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Weapon, distance,
-    home_of, in_town, ticks,
+    Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Visited, Weapon,
+    distance, home_of, in_town, ticks,
 };
 use rebirth::Hope;
+use travel::Trip;
 
 pub struct Own<'a> {
     rules: &'a Rules,
@@ -51,8 +53,16 @@ pub struct Own<'a> {
     ready: [(u8, u32); 3],
     /// 내린 독의 비의 힘. 쓴 순간에 정해진다.
     rain: Option<RangeInclusive<u32>>,
-    /// 답을 기다리는 환생 요청. 보낸 순서다.
+    /// 답을 기다리는 환생과 이동 요청. 보낸 순서다.
     hopes: VecDeque<Hope>,
+    trips: VecDeque<Trip>,
+    /// 가 본 안전지대.
+    visited: Visited,
+    /// 마지막으로 다른 안전지대로 건너온 tick.
+    travelled: Option<u32>,
+    /// 마지막으로 보낸 걸음과 답을 받은 걸음의 번호.
+    stepped: u16,
+    acked: u16,
 }
 
 /// 프레임 하나를 읽으며 모은 것.
@@ -69,6 +79,12 @@ struct Notes {
     /// 이 틱에 내 비가 내리는지와, 이 틱에 옮겨지기 전의 내 자리.
     raining: bool,
     leapt: Option<Pos>,
+    /// 살아 있는데 뛰어들지 않고 옮겨진 자리. 이동이나 환생이어야 한다.
+    landed: Option<Pos>,
+    /// 이 틱에 걸었는지와, 걷거나 옮겨져 디딘 자리.
+    walked: bool,
+    trod: Vec<Pos>,
+    visited: Vec<Visited>,
     /// `Cooldown`으로 받아들여진 내 스킬.
     accepted: Vec<u8>,
     struck: bool,
@@ -122,6 +138,11 @@ impl<'a> Own<'a> {
             ready: [SWAP, HP_POTION, MP_POTION].map(|id| (id, 0)),
             rain: None,
             hopes: VecDeque::new(),
+            trips: VecDeque::new(),
+            visited: Visited(1),
+            travelled: None,
+            stepped: 0,
+            acked: 0,
         }
     }
 
@@ -174,9 +195,14 @@ impl<'a> Own<'a> {
         known.next().unwrap_or(u16::MAX)
     }
 
-    /// 답을 기다리는 거래나 환생이 있는지.
+    /// 답을 기다리는 거래나 환생, 이동이 있는지.
     pub fn is_waiting(&self) -> bool {
-        self.gear.deal().is_some() || !self.hopes.is_empty()
+        self.gear.deal().is_some() || !self.hopes.is_empty() || !self.trips.is_empty()
+    }
+
+    /// 마지막으로 다른 안전지대로 건너온 tick.
+    pub fn travelled(&self) -> Option<u32> {
+        self.travelled
     }
 
     pub fn has(&self, status: u8, tick: u32) -> bool {
@@ -199,12 +225,14 @@ impl<'a> Own<'a> {
             | ClientMsg::Unequip { .. }
             | ClientMsg::Swap { .. } => self.gear.asked(msg),
             &ClientMsg::Rebirth { boon, weapon } => self.hope(boon, weapon),
+            &ClientMsg::Travel { zone } => self.embark(zone),
+            &ClientMsg::Step { seq, .. } => self.stepped = seq,
             ClientMsg::Block { name, on } => self.blocks.asked(name, *on),
             _ => {}
         }
     }
 
-    /// `since`보다 먼저 보냈는데 아직 답이 없는 거래나 차단을 그만 기다리고 돌려준다.
+    /// `since`보다 먼저 보냈는데 아직 답이 없는 요청을 그만 기다리고 돌려준다.
     pub fn give_up_waiting(&mut self, since: Instant) -> Option<String> {
         if self.gear.deal().is_some_and(|deal| deal.sent < since) {
             let deal = self.gear.forget_deal();
@@ -213,6 +241,10 @@ impl<'a> Own<'a> {
         if self.hopes.front().is_some_and(|hope| hope.sent < since) {
             let hope = self.hopes.pop_front();
             return hope.map(|hope| format!("{:?}", hope.wish));
+        }
+        if self.trips.front().is_some_and(|trip| trip.sent < since) {
+            let trip = self.trips.pop_front();
+            return trip.map(|trip| format!("Travel {}", trip.zone));
         }
         if self.blocks.waiting_since().is_some_and(|sent| sent < since) {
             self.blocks.forget_request();
@@ -254,6 +286,11 @@ impl<'a> Own<'a> {
             self.start(msgs, out);
         } else if let Some(before) = self.stats {
             let before = self.answer_hopes(tick, stood, before, &mut notes, out);
+            self.answer_trips(tick, stood, &mut notes, out);
+            out.check(notes.landed.is_none(), Violation::BadLeap, || {
+                format!("tick {tick}, 까닭 없이 {stood:?} → {:?}", self.at)
+            });
+            self.follow_visits(tick, &notes, out);
             self.explain(tick, before, was_dead, notes, out);
             for msg in msgs {
                 self.check_limits(msg, out);
@@ -268,6 +305,7 @@ impl<'a> Own<'a> {
         if self.dead {
             self.gear.forget_deal();
             self.hopes.clear();
+            self.trips.clear();
         }
     }
 
@@ -284,11 +322,13 @@ impl<'a> Own<'a> {
             ServerMsg::Welcome { self_id, x, y, .. } => {
                 (self.self_id, self.at) = (self_id, (x, y));
             }
-            ServerMsg::StepAck { x, y, ok, .. } => {
+            ServerMsg::StepAck { seq, x, y, ok } => {
                 out.check(!(ok && self.dead), Violation::HeldMove, || {
                     format!("tick {tick}, 죽은 내가 걸음")
                 });
-                self.at = (x, y);
+                (self.at, self.acked) = ((x, y), seq);
+                notes.walked |= ok;
+                notes.trod.push(self.at);
                 notes.causes.in_town |= in_town(self.at);
             }
             ServerMsg::Weapon { id, item } if id == me => (self.hand, notes.armed) = (item, true),
@@ -327,14 +367,18 @@ impl<'a> Own<'a> {
                 let from = std::mem::replace(&mut self.at, (x, y));
                 notes.leapt = Some(from);
                 notes.causes.revived = std::mem::take(&mut self.dead);
-                let ok = match notes.causes.revived {
-                    true => home_of(from).wakes(self.at),
-                    false => notes.casts.iter().any(|cast| cast.leaps(me, self.rules)),
-                };
-                out.check(ok, Violation::BadLeap, || {
-                    let revived = notes.causes.revived;
-                    format!("tick {tick}, {from:?} → {:?}, 부활 {revived}", self.at)
-                });
+                let leaps = notes.casts.iter().any(|cast| cast.leaps(me, self.rules));
+                if notes.causes.revived {
+                    out.check(home_of(from).wakes(self.at), Violation::BadLeap, || {
+                        format!("tick {tick}, {from:?}에서 쓰러져 {:?}에서 부활", self.at)
+                    });
+                }
+                if notes.causes.revived || !leaps {
+                    notes.trod.push(self.at);
+                }
+                if !notes.causes.revived && !leaps {
+                    notes.landed = Some(self.at);
+                }
             }
             ServerMsg::Hit { src, dst, .. } => {
                 if dst == me {
@@ -431,6 +475,7 @@ impl<'a> Own<'a> {
                 self.blocks.chat(tick, channel, name, out);
             }
             ServerMsg::Reject { code } => notes.rejects.push(code),
+            ServerMsg::Visited { zones } => notes.visited.push(Visited(zones)),
             _ => {}
         }
     }
@@ -450,6 +495,13 @@ impl<'a> Own<'a> {
                     self.focus.start(told, level, most, rules, out);
                 }
                 ServerMsg::Blocked { names } => self.blocks.start(names),
+                &ServerMsg::Visited { zones } => {
+                    self.visited = Visited(zones);
+                    let ok = self.visited.is_sound(self.at);
+                    out.check(ok, Violation::BadVisited, || {
+                        format!("{:?}에 접속하자마자 {zones:#b}", self.at)
+                    });
+                }
                 _ => {}
             }
         }
@@ -459,7 +511,7 @@ impl<'a> Own<'a> {
         }
     }
 
-    /// 접속하면 정해진 순서로 온다. 브라우저는 이 여섯으로 화면을 시작한다.
+    /// 접속하면 정해진 순서로 온다. 브라우저는 이 일곱으로 화면을 시작한다.
     fn check_greeting(&self, msgs: &[ServerMsg], out: &mut Findings) {
         let ok = match msgs {
             [ServerMsg::Kick { .. }, ..] => true,
@@ -470,12 +522,13 @@ impl<'a> Own<'a> {
                 ServerMsg::Focus { .. },
                 ServerMsg::Boons { .. },
                 ServerMsg::Blocked { .. },
+                ServerMsg::Visited { .. },
                 ..,
             ] => self.stats.is_none(),
             _ => false,
         };
         out.check(ok, Violation::WelcomeOrder, || {
-            format!("{:?}", msgs.iter().take(6).collect::<Vec<_>>())
+            format!("{:?}", msgs.iter().take(7).collect::<Vec<_>>())
         });
     }
 }

@@ -1,3 +1,4 @@
+use protocol::ServerMsg;
 use protocol::hit_kind::NORMAL;
 
 use super::*;
@@ -53,6 +54,47 @@ fn a_place_just_left_in_a_crowd_may_be_empty_until_the_next_count() {
 }
 
 #[test]
+fn nobody_near_disappears_without_a_word_unless_they_log_out() {
+    // 다른 봇 2번이 아직 접속해 있다고 할 때.
+    let left = |mut s: Session, msgs: &[ServerMsg]| {
+        s.stream(20, msgs);
+        s.audit(&[]);
+        assert_eq!(s.kinds(), [], "아직 모른다");
+        s.stream(80, &[]);
+        s.audit(&[peer(2, (336, 119))]);
+        s.kinds()
+    };
+    let beside = || {
+        let mut s = Session::new();
+        s.stream(2, &[walked((120, 128)), enter_at(2, (128, 128))]);
+        s
+    };
+    let gone = [leave(&[2])];
+    assert_eq!(left(beside(), &gone), [Violation::Vanished]);
+    let told = [teleport(2, (336, 119)), leave(&[2])];
+    assert_eq!(left(beside(), &told), [], "건너갔다고 알렸다");
+
+    // 걸어서 나갈 만큼 멀거나, 이동이 사라질 수 있거나, 더 가까운 사람이 많다.
+    let mut far = beside();
+    far.stream(3, &[walked((97, 128))]);
+    assert_eq!(left(far, &gone), []);
+    let mut lossy = Session::lossy();
+    lossy.stream(2, &[enter(2)]);
+    assert_eq!(left(lossy, &gone), []);
+    let mut crowded = beside();
+    crowded.stream(3, &(100..149).map(enter).collect::<Vec<_>>());
+    assert_eq!(left(crowded, &[leave(&[2]), enter(150)]), []);
+
+    // 끊긴 사람은 명단에 없다. 번호가 다시 쓰일 만큼 지나면 잊는다.
+    let mut s = beside();
+    s.stream(20, &gone);
+    s.stream(171, &[]);
+    s.audit(&[]);
+    s.audit(&[peer(2, (336, 119))]);
+    assert_eq!(s.kinds(), []);
+}
+
+#[test]
 fn the_fast_may_have_walked_farther_apart_before_the_news_comes() {
     let hidden = |step_ms| {
         let mut s = Session::new();
@@ -79,8 +121,10 @@ fn a_revival_heard_before_the_revived_is_fine() {
     let truth = [peer(2, (2, 1)), peer(3, (2, 1))];
     let mut s = Session::new();
     s.stream(2, &[enter(2), enter(3)]);
-    s.stream(20, &[hit(9, 2, 90, NORMAL, 0), death(2)]);
-    s.stream(50, &[leave(&[3]), teleport(2, (128, 128))]);
+    let fall = |id| hit(9, id, 90, NORMAL, 0);
+    s.stream(20, &[fall(2), fall(3), death(2), death(3)]);
+    let home = [2, 3].map(|id| teleport(id, (128, 128)));
+    s.stream(50, &[&home[..], &[leave(&[3])]].concat());
     s.stream(69, &[]);
     s.audit(&truth);
     assert_eq!(s.kinds(), []);

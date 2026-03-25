@@ -1,7 +1,7 @@
 //! 다른 봇들이 받은 것과 내 화면을 견준다. 온 메시지끼리는 앞뒤가 맞아도 와야 할 것이 오지 않았을 수 있다.
 
 use super::seen::{Beast, Body, Seen};
-use super::view::{MONSTER_CAP, PLAYER_CAP, View};
+use super::view::{MONSTER_CAP, PLAYER_CAP, Vanished, View};
 use super::{Findings, Violation};
 use crate::map::{Pos, square};
 use crate::roster::{Peer, PeerVitals, Sightings};
@@ -20,6 +20,8 @@ const REFILL_TICKS: u32 = 10;
 /// 마지막으로 바뀐 뒤 이만큼 지났으면 모두에게 똑같이 보여야 한다.
 /// 데이터그램이 사라졌어도 멈춘 자리는 5틱 뒤에 스트림으로 다시 온다.
 const SETTLED_TICKS: u32 = 20;
+/// 사라진 사람이 아직 접속해 있는지 이만큼은 기다려 본다. 갑자기 옮겨진 봇은 5초 동안 명단에 없다.
+const MISSED_TICKS: u32 = 150;
 /// 다른 봇이 이 안에 보고 있던 몬스터는 아직 거기 있는 것으로 본다.
 const WATCHED_TICKS: u32 = 10;
 /// 한가한 몬스터는 나온 자리에서 이만큼(칸) 안을 어슬렁거린다.
@@ -43,7 +45,7 @@ impl View<'_> {
     /// 한 칸에 `step_ms`가 걸리는 내가 `me`에 있다. `others`는 다른 봇들이 받은 자기 상태,
     /// `sightings`는 봇들이 함께 본 몬스터.
     pub fn audit(
-        &self,
+        &mut self,
         (me, step_ms): (Pos, u16),
         others: impl Iterator<Item = Peer>,
         sightings: &Sightings,
@@ -55,7 +57,15 @@ impl View<'_> {
             .collect();
         let mut compared = Compared::default();
         let mut near = 0;
+        let mut vanished = std::mem::take(&mut self.vanished);
         for peer in others {
+            for Vanished { id, tick, at } in vanished.extract_if(.., |who| who.id == peer.id) {
+                let wrong = format!(
+                    "tick {tick}, id {id}, {at:?}에 있던 사람이 지금은 {:?}에",
+                    peer.at
+                );
+                out.add(Violation::Vanished, wrong);
+            }
             // 부활한 것을 본인보다 내가 먼저 들었을 수 있다.
             let just_left = self
                 .gone
@@ -68,6 +78,8 @@ impl View<'_> {
                 self.audit_player(&peer, seen, out);
             }
         }
+        vanished.retain(|who| who.tick.saturating_add(MISSED_TICKS) >= self.tick);
+        self.vanished = vanished;
         compared.people = near as u64;
         // 가득 찼을 때 나간 사람의 자리는 잠시 비어 있다.
         let refills = |&&left: &&u32| left.saturating_add(REFILL_TICKS) > self.tick;
@@ -231,7 +243,7 @@ fn margin(mine: u16, theirs: u16) -> u8 {
 }
 
 /// 반드시 보여야 할 만큼 가까운지.
-fn is_near(me: Pos, at: Pos, margin: u8) -> bool {
+pub(super) fn is_near(me: Pos, at: Pos, margin: u8) -> bool {
     let within = |off: u8, sight: u8| sight.checked_sub(margin).is_some_and(|near| off <= near);
     let (dx, dy) = apart(me, at);
     within(dx, SIGHT.0) && within(dy, SIGHT.1)

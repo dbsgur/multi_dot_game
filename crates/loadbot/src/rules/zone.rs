@@ -66,7 +66,7 @@ impl Zone {
         self.away(at) == 0
     }
 
-    /// 부활한 사람이 깨어날 수 있는 칸인지.
+    /// 부활하거나 건너온 사람이 나타날 수 있는 칸인지.
     pub fn wakes(&self, at: Pos) -> bool {
         let [left, top, right, bottom] = self.rects[0];
         let middle = |from: i32, to: i32| (from + to + 1).div_euclid(2) as Coord;
@@ -77,6 +77,11 @@ impl Zone {
 
 pub fn zones() -> &'static [Zone] {
     &ZONES.list
+}
+
+/// 모두가 시작하고, 환생하면 돌아가는 마을.
+pub fn first_town() -> &'static Zone {
+    &ZONES.list[0]
 }
 
 /// 맵 밖이면 `None`.

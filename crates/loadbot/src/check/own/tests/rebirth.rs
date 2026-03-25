@@ -155,6 +155,24 @@ fn every_message_of_a_new_life_must_come_and_be_right() {
 }
 
 #[test]
+fn a_new_life_begins_in_the_first_town() {
+    let born = |from: Pos, to: &[ServerMsg]| {
+        let mut me = elder(from, 30, 2);
+        pray(&mut me, POWER);
+        let msgs = [&told(&newborn(&me)), to].concat();
+        me.next(1, &msgs);
+        me.kinds()
+    };
+    let east = (336, 119);
+    assert_eq!(born(east, &[teleport(ME, (120, 136))]), []);
+    assert_eq!(born(east, &[]), WRONG, "그 자리에");
+    assert_eq!(born(east, &[teleport(ME, (119, 128))]), WRONG, "아홉 칸");
+    // 이미 처음 마을이면 서 있던 그대로다.
+    assert_eq!(born((110, 110), &[]), []);
+    assert_eq!(born((110, 110), &[teleport(ME, TOWN)]), WRONG);
+}
+
+#[test]
 fn a_new_life_starts_from_nothing_but_full() {
     let stats = |change: fn(&mut Truth)| {
         born_with(|truth, msgs| {

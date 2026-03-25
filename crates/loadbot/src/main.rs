@@ -18,6 +18,7 @@ mod stats;
 mod testing;
 mod town;
 mod transport;
+mod voyager;
 mod walker;
 mod watcher;
 

@@ -30,7 +30,7 @@ impl Own<'_> {
             Violation::WrongGear,
             || format!("tick {tick}, 손에 {}, {:?}", self.hand, self.gear.items()),
         );
-        self.judge_rejects(tick, &notes.rejects, out);
+        self.judge_rejects(tick, was_dead, &notes.rejects, out);
 
         let ability = |level| rules.ability(level, self.gear.items(), self.gear.boons());
         let causes = &mut notes.causes;
@@ -125,25 +125,26 @@ impl Own<'_> {
         );
     }
 
-    fn judge_rejects(&mut self, tick: u32, rejects: &[u8], out: &mut Findings) {
+    /// `was_dead`는 이 프레임 앞에 이미 죽어 있었는지. 죽은 사람의 요청에는 채팅 말고는 답하지 않는다.
+    fn judge_rejects(&mut self, tick: u32, was_dead: bool, rejects: &[u8], out: &mut Findings) {
         for &code in rejects {
             let (fighting, in_town) = (self.is_fighting(tick), in_town(self.at));
             let answer = self.gear.refused(code, fighting, in_town, self.rules);
-            // 화면이 조금 늦거나 죽고 부활하는 사이에 보낸 요청은 거절될 수 있다.
-            let may_happen = matches!(
-                code,
+            // 화면이 조금 늦어 이미 달라진 것을 모르고 보낸 요청은 거절될 수 있다.
+            let may_happen = match code {
+                reject::CHAT_LIMIT => true,
                 reject::OUT_OF_RANGE
-                    | reject::NOT_ENOUGH_MP
-                    | reject::COOLDOWN
-                    | reject::NOT_IN_TOWN
-                    | reject::NOT_FOUND
-                    | reject::ALREADY_FULL
-                    | reject::CHAT_LIMIT
-            );
+                | reject::NOT_ENOUGH_MP
+                | reject::COOLDOWN
+                | reject::NOT_IN_TOWN
+                | reject::NOT_FOUND
+                | reject::ALREADY_FULL => !was_dead,
+                _ => false,
+            };
             out.check(
                 answer.unwrap_or(may_happen),
                 Violation::UnexpectedReject,
-                || format!("tick {tick}, 코드 {code}"),
+                || format!("tick {tick}, 코드 {code}, 죽어 있었는지 {was_dead}"),
             );
         }
     }

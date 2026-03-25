@@ -121,6 +121,7 @@ pub struct Trading {
     pub potions: AtomicU64,
     pub blocks: AtomicU64,
     pub rebirths: AtomicU64,
+    pub travels: AtomicU64,
 }
 
 /// 봇마다 다른 봇들과 화면을 견준 것을 더한 것.
@@ -165,6 +166,8 @@ pub struct Stats {
     pub rewards: Vec<AtomicU64>,
     /// 봇마다 마지막으로 들은 레벨. 아직 모르면 0.
     pub levels: Vec<AtomicU8>,
+    /// 봇마다 다른 안전지대로 건너간 횟수.
+    pub trips: Vec<AtomicU64>,
     /// 봇마다 환생한 횟수. 접속하자마자 할 수 있어 재기 전에도 센다.
     pub rebirths: Vec<AtomicU64>,
     /// 봇마다 환생해야 할 봇이 30레벨이었던 적이 있는지.
@@ -198,6 +201,7 @@ impl Stats {
             deals: (0..count).map(|_| AtomicU64::new(0)).collect(),
             rewards: (0..count).map(|_| AtomicU64::new(0)).collect(),
             levels: (0..count).map(|_| AtomicU8::new(0)).collect(),
+            trips: (0..count).map(|_| AtomicU64::new(0)).collect(),
             rebirths: (0..count).map(|_| AtomicU64::new(0)).collect(),
             veterans: (0..count).map(|_| AtomicBool::new(false)).collect(),
             violations: std::array::from_fn(|_| AtomicU64::new(0)),

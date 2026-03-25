@@ -257,11 +257,7 @@ fn a_dead_player_lies_still_until_revived_in_town() {
 fn the_fallen_wake_in_the_middle_of_the_home_of_that_land() {
     let wake = |fell: Pos, at| {
         let mut s = Session::new();
-        let mut who = enter(2);
-        if let ServerMsg::EnterPlayer { x, y, .. } = &mut who {
-            (*x, *y) = fell;
-        }
-        s.stream(2, &[who]);
+        s.stream(2, &[enter_at(2, fell)]);
         s.stream(3, &[hit(9, 2, 90, NORMAL, 0), death(2)]);
         s.stream(33, &[teleport(2, at)]);
         s.kinds()
@@ -272,6 +268,21 @@ fn the_fallen_wake_in_the_middle_of_the_home_of_that_land() {
     assert_eq!(wake((90, 90), (137, 128)), wrong, "아홉 칸");
     assert_eq!(wake((90, 90), (-80, 119)), wrong);
     assert_eq!(wake((-100, 300), (128, 128)), wrong);
+}
+
+#[test]
+fn people_cross_only_from_town_to_the_middle_of_another() {
+    let cross = |mut s: Session, from: Pos, at| {
+        s.stream(2, &[enter_at(2, from)]);
+        s.stream(9, &[teleport(2, at)]);
+        s.kinds()
+    };
+    let wrong = [Violation::BadLeap];
+    assert_eq!(cross(Session::new(), (110, 110), (336, 119)), []);
+    assert_eq!(cross(Session::new(), (110, 110), (346, 119)), wrong);
+    assert_eq!(cross(Session::new(), (103, 128), (336, 119)), wrong);
+    let lossy = cross(Session::lossy(), (103, 128), (336, 119));
+    assert_eq!(lossy, [], "이미 마을에 들어섰을 수 있다");
 }
 
 #[test]

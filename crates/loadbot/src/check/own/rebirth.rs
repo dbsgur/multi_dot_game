@@ -7,7 +7,7 @@ use super::{Notes, Own};
 use crate::check::vitals::OwnStats;
 use crate::check::{Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{Life, Wish, in_town};
+use crate::rules::{Life, Wish, first_town, in_town, zone_at};
 
 /// 답을 기다리는 환생 요청 하나.
 #[derive(Debug, Clone, Copy)]
@@ -54,6 +54,7 @@ impl Own<'_> {
                         self.focus.reborn();
                         me = self.first_values(me);
                         self.check_reborn(tick, told, (before, me), notes, out);
+                        check_return(tick, stood, notes.landed.take(), out);
                     } else if let Some(at) = rejects.position(only_for_rebirth) {
                         let code = notes.rejects.remove(at);
                         let wrong = format!("tick {tick}, 할 수 있는 {wish:?}를 {code}번 거절");
@@ -144,6 +145,19 @@ impl Own<'_> {
             },
         );
     }
+}
+
+/// 처음 마을이 아닌 곳(`stood`)에서 환생하면 그리로 옮겨지고, 이미 거기 있으면 그대로다.
+fn check_return(tick: u32, stood: Pos, landed: Option<Pos>, out: &mut Findings) {
+    let home = first_town();
+    let stays = zone_at(stood).is_some_and(|zone| zone.id == home.id);
+    let ok = match landed {
+        Some(at) => !stays && home.wakes(at),
+        None => stays,
+    };
+    out.check(ok, Violation::BadRebirth, || {
+        format!("tick {tick}, {stood:?}에서 환생해 {landed:?}로 옮겨짐")
+    });
 }
 
 /// 환생을 기다리는 동안에는 환생의 답일 수밖에 없는 거절. 그동안 거래는 하지 않는다.

@@ -6,7 +6,7 @@ use super::fight::Fight;
 use super::seen::{Body, Person, Seen};
 use super::view::View;
 use super::{Findings, Violation};
-use crate::rules::{MAX_LEVEL, in_town};
+use crate::rules::{MAX_LEVEL, first_town, home_of, in_town};
 
 impl<'a> View<'a> {
     /// 보이는 사람. 나이거나 보이지 않으면 `None`이고, 보이지 않는 사람의 소식은 위반이다.
@@ -93,7 +93,7 @@ impl<'a> View<'a> {
         }
     }
 
-    /// 30레벨이던 사람이 마을에서 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다.
+    /// 30레벨이던 사람이 안전지대에서 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다.
     pub(super) fn reborn(
         &mut self,
         tick: u32,
@@ -135,7 +135,7 @@ impl<'a> View<'a> {
         fight.reborn.push(id);
     }
 
-    /// 손에는 레벨에 맞는 무기만 들 수 있고, 환생하면 체력이 가득 찬다.
+    /// 손에는 레벨에 맞는 무기만 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
     pub(super) fn settle_people(&self, tick: u32, fight: &Fight, out: &mut Findings) {
         for id in &fight.armed {
             let Some(Body::Player(person)) = self.seen.get(id).map(|seen| &seen.body) else {
@@ -149,9 +149,14 @@ impl<'a> View<'a> {
             });
         }
         for id in &fight.reborn {
-            let hp_pct = self.seen.get(id).map_or(100, |seen| seen.hp_pct);
-            out.check(hp_pct == 100, Violation::BadRebirth, || {
-                format!("tick {tick}, id {id}, 환생했는데 체력 {hp_pct}%")
+            let Some(seen) = self.seen.get(id) else {
+                continue;
+            };
+            // 이 틱에 마을 밖으로 한 칸 걸었을 수 있다.
+            let is_back = self.lossy || home_of(seen.at).id == first_town().id;
+            out.check(seen.hp_pct == 100 && is_back, Violation::BadRebirth, || {
+                let (at, hp_pct) = (seen.at, seen.hp_pct);
+                format!("tick {tick}, id {id}, 환생했는데 {at:?}에 체력 {hp_pct}%")
             });
         }
     }

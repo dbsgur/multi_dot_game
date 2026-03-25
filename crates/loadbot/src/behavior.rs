@@ -15,6 +15,7 @@ use crate::pilgrim::Pilgrim;
 use crate::raid::{GATHER_RADIUS, Raider};
 use crate::rules::{Rules, Zone};
 use crate::town::Townie;
+use crate::voyager::Voyager;
 use crate::walker::Walker;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
@@ -30,6 +31,8 @@ pub enum Behavior {
     Boss,
     /// 마을에서 사고팔기, 강화, 갈아입기, 채팅, 차단, 환생을 쉬지 않고 한다
     Town,
+    /// 안전지대를 걸어서 찾아가고 바로 오가며, 그 사이에 마을에서 하는 일을 한다
+    Travel,
 }
 
 const CROWD_CENTER: Pos = (128, 128);
@@ -69,6 +72,13 @@ impl Behavior {
                 );
                 chosen.unwrap_or(Place::Town)
             }
+            Self::Travel => {
+                ensure!(
+                    zone.is_none(),
+                    "안전지대를 모두 돌아다닌다. 구역을 고를 수 없다"
+                );
+                Place::Town
+            }
         })
     }
 }
@@ -91,6 +101,7 @@ pub enum Brain {
     Hunt(Hunter),
     Boss(Raider),
     Town(Townie),
+    Travel(Voyager),
 }
 
 impl Brain {
@@ -102,6 +113,7 @@ impl Brain {
             Behavior::Hunt => Self::Hunt(Hunter::new(place, pilgrim, rng)),
             Behavior::Boss => Self::Boss(Raider::new(place, rng)),
             Behavior::Town => Self::Town(Townie::new(place, pilgrim, rng)),
+            Behavior::Travel => Self::Travel(Voyager::new(Townie::new(place, pilgrim, rng))),
         }
     }
 
@@ -112,6 +124,7 @@ impl Brain {
             Self::Hunt(hunter) => hunter.walker.forget(),
             Self::Boss(raider) => raider.walker.forget(),
             Self::Town(townie) => townie.walker.forget(),
+            Self::Travel(voyager) => voyager.townie.walker.forget(),
         }
     }
 
@@ -122,6 +135,7 @@ impl Brain {
             Self::Hunt(hunter) => hunter.next_dir(scene),
             Self::Boss(raider) => raider.next_dir(scene),
             Self::Town(townie) => townie.next_dir(scene),
+            Self::Travel(voyager) => voyager.next_dir(scene),
         }
     }
 
@@ -132,6 +146,7 @@ impl Brain {
             Self::Hunt(hunter) => hunter.next_act(scene),
             Self::Boss(raider) => raider.next_act(scene),
             Self::Town(townie) => townie.next_act(scene),
+            Self::Travel(voyager) => voyager.next_act(scene),
         }
     }
 
@@ -140,6 +155,7 @@ impl Brain {
         match self {
             Self::Hunt(hunter) => hunter.again(),
             Self::Town(townie) => townie.again(),
+            Self::Travel(voyager) => voyager.again(),
             _ => None,
         }
     }
@@ -172,6 +188,7 @@ impl Brain {
             Self::Hunt(hunter) => hunter.arms.accepted(id, wait),
             Self::Boss(raider) => raider.arms.accepted(id, wait),
             Self::Town(townie) => townie.arms.accepted(id, wait),
+            Self::Travel(voyager) => voyager.townie.arms.accepted(id, wait),
             _ => {}
         }
     }
@@ -252,6 +269,7 @@ mod tests {
         assert!(place(Behavior::Hunt, "town").is_err());
         assert!(place(Behavior::Town, "beginner").is_err());
         assert!(place(Behavior::Boss, "advanced").is_err());
+        assert!(place(Behavior::Travel, "town").is_err());
         assert_eq!(place(Behavior::Town, "town").unwrap(), Place::Zone(0));
         assert_eq!(place(Behavior::Hunt, "middle").unwrap(), Place::Zone(2));
         // 몬스터가 있어야 할 곳인지에 따라 볼 것이 다르다.

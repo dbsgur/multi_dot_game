@@ -306,6 +306,7 @@ fn greeting(shared: &Shared) -> Vec<ServerMsg> {
         },
         Boons::default().msg(),
         ServerMsg::Blocked { names: Vec::new() },
+        ServerMsg::Visited { zones: 1 },
     ]
 }
 
@@ -365,6 +366,53 @@ fn a_dash_drops_the_steps_that_were_waiting() {
     bot.receive(frame(4, &[step_ack(3, (54, 50), false)]))
         .unwrap();
     assert_eq!(shared.stats.step_rejected.load(Relaxed), 1);
+}
+
+#[test]
+fn steps_dropped_on_the_way_to_another_town_are_not_held_against_the_server() {
+    let shared = shared();
+    shared.stats.measuring.store(true, Relaxed);
+    let mut bot = Bot::new(&shared, 0, false);
+    let greeting = Veteran::new().greeting(&shared);
+    bot.receive(frame(1, &greeting)).unwrap();
+    bot.next_step();
+    bot.sending(&ClientMsg::Travel { zone: 4 });
+    // 보낸 뒤에 한 걸음 더 떼었다. 새 자리에서는 벽일 수도 있다.
+    bot.next_step();
+    let landed = ServerMsg::Teleport {
+        id: 0,
+        x: 336,
+        y: 119,
+    };
+    let told = [step_ack(1, (128, 128), false), landed];
+    bot.receive(frame(2, &told)).unwrap();
+    assert_eq!(bot.next_step(), None, "남은 걸음의 답을 기다린다");
+    bot.receive(frame(4, &[step_ack(2, (336, 119), false)]))
+        .unwrap();
+    assert_eq!((bot.at, bot.confirmed), ((336, 119), (336, 119)));
+    assert_eq!(shared.stats.step_rejected.load(Relaxed), 0);
+    assert!(sent_seq(bot.next_step()).is_some());
+}
+
+#[test]
+fn the_dead_ask_once_to_be_sent_home_and_expect_no_answer() {
+    let mut shared = shared();
+    shared.behavior = Behavior::Hunt;
+    let mut bot = walking(&shared);
+    bot.receive(frame(1, &greeting(&shared))).unwrap();
+    bot.receive(frame(2, &[ServerMsg::Death { id: 0 }]))
+        .unwrap();
+    assert_eq!(bot.next_act(), Some(ClientMsg::Travel { zone: 0 }));
+    assert_eq!(bot.next_act(), None);
+    assert!(!bot.own.is_waiting());
+    let rejected = |bot: &mut Bot<'_>, code| {
+        bot.receive(frame(3, &[ServerMsg::Reject { code }]))
+            .unwrap();
+        let found = shared.stats.violations();
+        found.iter().any(|v| v.0 == Violation::UnexpectedReject)
+    };
+    assert!(!rejected(&mut bot, protocol::reject::CHAT_LIMIT));
+    assert!(rejected(&mut bot, protocol::reject::OUT_OF_RANGE));
 }
 
 #[tokio::test(start_paused = true)]

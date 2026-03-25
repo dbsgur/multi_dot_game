@@ -8,7 +8,7 @@ use rand::rngs::SmallRng;
 use rand::seq::{IteratorRandom, SliceRandom};
 
 use super::{Map, Pos, TILES, index, offset, shifted, square, step, tiles};
-use crate::rules::{Rules, distance, in_town, is_quiet, zone_at, zones};
+use crate::rules::{Rules, distance, first_town, in_town, is_quiet, zone_at};
 
 /// 봇이 스스로 길을 찾는 넓이. 선 자리에서 가로와 세로로 이만큼(칸)이다.
 const REACH: u8 = 64;
@@ -228,7 +228,7 @@ impl Map {
     /// `radius`칸 안이 모두 `zone`이고 몬스터가 나올 수 있는(안전지대면 상관없다) 칸 가운데,
     /// 모두가 시작하는 마을에서 가장 가까운 곳. 그런 곳이 없으면 `None`.
     pub fn clearing(&self, zone: u8, radius: u8) -> Option<Pos> {
-        let table = self.table(Place::Zone(zones()[0].id));
+        let table = self.table(Place::Zone(first_town().id));
         let is_inside = |at| Place::Zone(zone).holds(at) && (in_town(at) || !is_quiet(at));
         let mut near: Vec<_> = tiles()
             .filter(|&at| is_inside(at))

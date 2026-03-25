@@ -69,6 +69,20 @@ fn others_are_reborn_once_from_level_30_and_quicken_by_one_step_at_most() {
 }
 
 #[test]
+fn the_reborn_are_back_in_the_first_town() {
+    let mut there = elder(2, GLAIVE, 100);
+    if let ServerMsg::EnterPlayer { x, y, .. } = &mut there {
+        (*x, *y) = (336, 119);
+    }
+    let reborn = reborn(2, 3, 200);
+    let after = |msgs: &[ServerMsg]| after(there.clone(), msgs);
+    assert_eq!(after(&[reborn.clone(), teleport(2, PLAZA)]), []);
+    let wrong = [Violation::BadRebirth];
+    assert_eq!(after(std::slice::from_ref(&reborn)), wrong, "그 자리에");
+    assert_eq!(after(&[reborn, teleport(2, (-80, 119))]), wrong);
+}
+
+#[test]
 fn the_reborn_start_over_at_level_one() {
     let mut s = Session::new();
     s.stream(2, &[elder(2, GLAIVE, 100)]);

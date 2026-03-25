@@ -9,6 +9,7 @@ use crate::rules::{Ability, Aim, HP_POTION, SWAP, exp_need};
 mod boss;
 mod combat;
 mod rebirth;
+mod travel;
 mod ultimates;
 mod vitals;
 
@@ -117,6 +118,9 @@ impl Me {
             },
             me.truth.boons.msg(),
             ServerMsg::Blocked { names: Vec::new() },
+            ServerMsg::Visited {
+                zones: Visited(1).with(at).0,
+            },
         ];
         me.next(1, &greeting);
         me
@@ -205,6 +209,7 @@ fn the_first_frame_starts_with_everything_the_screen_needs() {
         focus,
         boons,
         blocked,
+        ServerMsg::Visited { zones: 1 },
     ];
     let judge = |frames: &[&[ServerMsg]]| {
         let mut own = Own::new(&RULES);
@@ -216,7 +221,7 @@ fn the_first_frame_starts_with_everything_the_screen_needs() {
     };
     assert_eq!(judge(&[&good]), []);
     let order = [Violation::WelcomeOrder];
-    assert_eq!(judge(&[&good[..5]]), order);
+    assert_eq!(judge(&[&good[..6]]), order);
     let without_boons = [&good[..4], &good[5..]].concat();
     assert_eq!(judge(&[&without_boons]), order);
     assert_eq!(judge(&[&good[1..]]).first(), order.first());

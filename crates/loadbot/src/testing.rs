@@ -28,6 +28,8 @@ pub struct Fake {
     pub potions: [u8; 2],
     pub items: Vec<ItemStack>,
     pub boons: Boons,
+    /// 가 본 안전지대.
+    pub visited: u8,
 }
 
 impl Fake {
@@ -46,6 +48,7 @@ impl Fake {
             potions: [0; 2],
             items: vec![stack(1, first_weapon(weapon), slot::MAIN)],
             boons: Boons::default(),
+            visited: 1,
         };
         fake.greet(&[0; 9]);
         fake
@@ -66,6 +69,9 @@ impl Fake {
             },
             self.boons.msg(),
             ServerMsg::Blocked { names: Vec::new() },
+            ServerMsg::Visited {
+                zones: self.visited,
+            },
         ];
         self.frame(&msgs);
     }

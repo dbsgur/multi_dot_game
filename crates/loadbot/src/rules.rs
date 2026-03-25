@@ -7,6 +7,7 @@ mod monster;
 mod rebirth;
 mod shape;
 mod skill;
+mod travel;
 mod zone;
 
 use anyhow::{Context, Result};
@@ -22,7 +23,8 @@ use rebirth::Rebirth;
 pub use rebirth::{Boons, Life, NOT_YET, Wish};
 pub use shape::{is_on_screen, is_surely_on_screen};
 pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, RAIN_TICKS, Shape, Skill, is_capped, wounds};
-pub use zone::{Zone, home_of, in_town, is_quiet, zone_at, zones};
+pub use travel::{Traveller, Visited};
+pub use zone::{Zone, first_town, home_of, in_town, is_quiet, zone_at, zones};
 
 pub const MAX_LEVEL: u8 = 30;
 pub const TICK_MS: u32 = 100;

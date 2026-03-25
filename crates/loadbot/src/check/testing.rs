@@ -19,6 +19,14 @@ pub fn enter(id: u16) -> ServerMsg {
     at_level(id, 1)
 }
 
+pub fn enter_at(id: u16, at: Pos) -> ServerMsg {
+    let mut msg = enter(id);
+    if let ServerMsg::EnterPlayer { x, y, .. } = &mut msg {
+        (*x, *y) = at;
+    }
+    msg
+}
+
 pub fn at_level(id: u16, level: u8) -> ServerMsg {
     with_past(id, level, 0, STEP_MS)
 }
@@ -74,6 +82,16 @@ pub fn moves(ids: &[u16]) -> ServerMsg {
     };
     ServerMsg::Moves {
         moves: ids.iter().map(step).collect(),
+    }
+}
+
+/// 내가 `(x, y)`로 걸었다.
+pub fn walked((x, y): Pos) -> ServerMsg {
+    ServerMsg::StepAck {
+        seq: 1,
+        x,
+        y,
+        ok: true,
     }
 }
 

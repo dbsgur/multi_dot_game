@@ -31,7 +31,7 @@ impl Bot<'_> {
         let stats = &self.shared.stats;
         if stats.is_measuring() {
             stats.ack.record(step.sent.elapsed());
-            // 죽거나 뛰어든 것을 알기 전에 보낸 걸음이 거절되는 것은 맞다.
+            // 죽거나 옮겨진 것을 알기 전에 보낸 걸음이 거절되는 것은 맞다.
             let excused = self.was_dead || self.leapt;
             stats
                 .step_rejected
@@ -123,6 +123,8 @@ impl Bot<'_> {
             to: self.at,
             overdue: false,
         });
-        ClientMsg::Step { seq, dir }
+        let step = ClientMsg::Step { seq, dir };
+        self.own.asked(&step);
+        step
     }
 }

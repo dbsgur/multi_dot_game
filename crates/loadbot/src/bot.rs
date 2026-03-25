@@ -21,7 +21,7 @@ use crate::behavior::{Behavior, Brain, Scene};
 use crate::check::{Finding, Findings, Own, View, Violation};
 use crate::map::{Map, Place, Pos};
 use crate::roster::{PeerVitals, Roster, Sightings};
-use crate::rules::{Prize, Rules, WEAPON_KINDS};
+use crate::rules::{Prize, Rules, WEAPON_KINDS, first_town, in_town};
 use crate::stats::Stats;
 use crate::transport::{Conn, Inbound, WtEndpoints};
 
@@ -35,7 +35,7 @@ const PING_EVERY: Duration = Duration::from_secs(5);
 const AUDIT_EVERY: Duration = Duration::from_secs(5);
 const MAX_UNACKED: usize = 3;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
-/// 마을에서 바쁘게 지내는 봇이 1분에 하는 말. 가끔 채팅 제한에도 걸린다.
+/// 안전지대에서 바쁘게 지내는 봇이 1분에 하는 말. 가끔 채팅 제한에도 걸린다.
 const TOWN_CHAT_RATE: f64 = 20.0;
 const NAME_CHARS: &[u8; 29] = b"0123456789bcdfghjkmnpqrstvwxz";
 const CHAT_LINES: [&str; 4] = [
@@ -103,8 +103,9 @@ struct Bot<'a> {
     welcomed: bool,
     /// 부활을 기다리기 시작한 때. 너무 늦어 위반으로 알렸으면 다시 `None`이다.
     died_at: Option<Instant>,
-    /// 죽은 뒤 걸음이 정말 거절되는지 아직 확인하지 않았는지.
+    /// 죽은 뒤 걸음과 이동이 정말 되지 않는지 아직 확인하지 않았는지.
     unproven: bool,
+    unanswered: bool,
     /// 지금 처리하는 프레임의 앞이나 뒤에 죽어 있었는지.
     was_dead: bool,
     /// 아직 답을 못 받은 이동까지 반영한 자리.
@@ -119,7 +120,7 @@ struct Bot<'a> {
     next_seq: u16,
     /// 거절당한 뒤 이미 보낸 이동의 답이 모두 올 때까지 새로 보내지 않는다.
     resync: bool,
-    /// 뛰어들어 줄 서 있던 걸음이 버려졌다. 그 거절은 서버 탓이 아니다.
+    /// 걷지 않고 옮겨져 줄 서 있던 걸음이 버려졌다. 그 거절은 서버 탓이 아니다.
     leapt: bool,
     ping: Option<Ping>,
     started: Instant,
@@ -143,6 +144,7 @@ impl<'a> Bot<'a> {
             welcomed: false,
             died_at: None,
             unproven: false,
+            unanswered: false,
             was_dead: false,
             at: (0, 0),
             confirmed: (0, 0),
@@ -287,8 +289,17 @@ impl<'a> Bot<'a> {
                 .gear()
                 .deal()
                 .is_some_and(|deal| !matches!(deal.msg, ClientMsg::Swap { .. }));
+            let travelled = self.own.travelled();
             self.own.frame(tick, &msgs, &self.view, &mut self.found);
             self.view.reliable(tick, &msgs, &mut self.found);
+            // 버려진 걸음의 거절은 옮겨졌다는 소식보다 먼저 온다.
+            self.leapt |= msgs.iter().any(|msg| match msg {
+                ServerMsg::Teleport { id, .. } => self.view.is_self(*id),
+                _ => false,
+            });
+            if self.own.travelled() != travelled {
+                self.count(&self.shared.stats.trips[self.id], 1);
+            }
             self.show_vitals(tick);
             let refused = msgs
                 .iter()
@@ -333,18 +344,19 @@ impl<'a> Bot<'a> {
             }
             ServerMsg::StepAck { seq, x, y, ok } => self.on_ack(seq, (x, y), ok),
             ServerMsg::Teleport { id, x, y } if self.view.is_self(id) => {
-                if self.was_dead {
+                self.leapt = !self.pending.is_empty();
+                // 뛰어든 것이 아니면 멀리 있던 사람들 사이에 갑자기 나타난다.
+                if self.was_dead || in_town((x, y)) {
                     self.died_at = None;
                     self.appear((x, y));
                 } else {
-                    self.leapt = !self.pending.is_empty();
                     self.stand((x, y));
                 }
                 self.move_to((x, y));
             }
             ServerMsg::Death { id } if self.view.is_self(id) => {
                 self.died_at = Some(Instant::now());
-                self.unproven = true;
+                (self.unproven, self.unanswered) = (true, true);
                 self.count(&stats.hunting.deaths, 1);
             }
             ServerMsg::Hit { src, dst, kind, .. }
@@ -409,11 +421,14 @@ impl<'a> Bot<'a> {
     }
 
     fn next_act(&mut self) -> Option<ClientMsg> {
-        if self.own.is_dead() {
-            return None;
-        }
-        let (brain, scene) = self.mind();
-        let act = brain.next_act(scene)?;
+        let act = if self.own.is_dead() {
+            // 죽을 때마다 한 번, 마을로 보내 달라고 해 본다. 서버가 답하면 위반이다.
+            let zone = first_town().id;
+            std::mem::take(&mut self.unanswered).then_some(ClientMsg::Travel { zone })?
+        } else {
+            let (brain, scene) = self.mind();
+            brain.next_act(scene)?
+        };
         self.sending(&act);
         Some(act)
     }
@@ -437,6 +452,7 @@ impl<'a> Bot<'a> {
             ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } => &stats.trading.fittings,
             ClientMsg::Block { .. } => &stats.trading.blocks,
             ClientMsg::Rebirth { .. } => &stats.trading.rebirths,
+            ClientMsg::Travel { .. } => &stats.trading.travels,
             _ => &stats.trading.sales,
         };
         self.count(counter, 1);
@@ -458,7 +474,7 @@ impl<'a> Bot<'a> {
 
     fn next_chat(&mut self) -> Option<Instant> {
         let rate = match self.shared.behavior {
-            Behavior::Town => self.shared.chat_rate.max(TOWN_CHAT_RATE),
+            Behavior::Town | Behavior::Travel => self.shared.chat_rate.max(TOWN_CHAT_RATE),
             _ => self.shared.chat_rate,
         };
         if rate <= 0.0 {

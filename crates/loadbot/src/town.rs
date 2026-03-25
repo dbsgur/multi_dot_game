@@ -186,7 +186,7 @@ fn worth(rules: &Rules, stack: &ItemStack) -> u32 {
 pub struct Townie {
     pub walker: Walker,
     pub arms: Arms,
-    place: Place,
+    pub place: Place,
     pilgrim: Pilgrim,
     act_at: Instant,
 }

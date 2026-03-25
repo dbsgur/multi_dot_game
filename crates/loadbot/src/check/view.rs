@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use protocol::{Move, ServerMsg, channel, dir, player_flag};
 
+use super::audit::is_near;
 use super::boss::Lair;
 use super::effects::{Effects, Heard};
 use super::fight::Fight;
@@ -12,7 +13,7 @@ use super::seen::{Beast, Body, Person, Seen};
 use super::strike::Cast;
 use super::{Finding, Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MonsterKind, Rules, home_of, in_town};
+use crate::rules::{MonsterKind, Rules, home_of, in_town, zones};
 
 pub const PLAYER_CAP: usize = 50;
 pub const MONSTER_CAP: usize = 64;
@@ -25,6 +26,9 @@ const NOTICE_NAME: &str = "공지";
 /// 죽은 몬스터의 번호가 이 안에 다시 쓰이면 안 된다. 번호는 6만 개쯤 남아 있고 가장 오래된 것부터 쓴다.
 const DEAD_ID_TICKS: u32 = 600;
 
+/// 사라진 사람과 나는 마지막으로 본 뒤에 이만큼(칸) 멀어졌을 수 있다.
+const STRIDES: u8 = 2;
+
 /// 스트림을 앞지른 데이터그램에서 본 이상한 이동. 스트림이 따라와 이유를 알려 줄 수 있다.
 struct Doubt {
     id: u16,
@@ -32,6 +36,13 @@ struct Doubt {
     /// 그때까지 받은 스트림의 tick.
     heard: u32,
     finding: Finding,
+}
+
+/// 가까이 있다가 아무 소식 없이 보이지 않게 된 사람. 접속을 끊은 것이면 괜찮다.
+pub(super) struct Vanished {
+    pub id: u16,
+    pub tick: u32,
+    pub at: Pos,
 }
 
 /// 보이는 다른 사람.
@@ -49,12 +60,15 @@ pub struct View<'a> {
     /// 이동이 데이터그램으로 와서 사라질 수 있는지.
     pub(super) lossy: bool,
     self_id: Option<u16>,
+    /// 이 화면의 주인이 선 자리.
+    me: Pos,
     pub(super) tick: u32,
     pub(super) seen: HashMap<u16, Seen<'a>>,
     /// 나간 id와 그 tick. 늦게 온 데이터그램이 정당한지 가리려고 잠시 기억한다.
     pub(super) gone: HashMap<u16, u32>,
     /// 보이던 사람이 나간 tick들.
     pub(super) vacated: Vec<u32>,
+    pub(super) vanished: Vec<Vanished>,
     /// 죽은 몬스터의 id와 그 tick.
     pub(super) dead: HashMap<u16, u32>,
     /// 스트림의 `Enter`보다 먼저 도착한 데이터그램의 이동. 스트림이 그 tick을 지나면 판정한다.
@@ -70,10 +84,12 @@ impl<'a> View<'a> {
             rules,
             lossy,
             self_id: None,
+            me: (0, 0),
             tick: 0,
             seen: HashMap::new(),
             gone: HashMap::new(),
             vacated: Vec::new(),
+            vanished: Vec::new(),
             dead: HashMap::new(),
             early: Vec::new(),
             doubts: Vec::new(),
@@ -103,6 +119,10 @@ impl<'a> View<'a> {
         out.check(monsters <= MONSTER_CAP, Violation::MonsterCap, || {
             format!("{monsters}마리")
         });
+        // 화면이 가득 차면 먼 사람부터 빠진다.
+        if self.is_crowded() {
+            self.vanished.retain(|who| who.tick < tick);
+        }
         self.judge_early_datagrams(out);
         self.gone
             .retain(|_, left| left.saturating_add(JUDGE_TICKS) >= self.tick);
@@ -230,8 +250,8 @@ impl<'a> View<'a> {
 
     fn message(&mut self, tick: u32, msg: &ServerMsg, fight: &mut Fight, out: &mut Findings) {
         match msg {
-            ServerMsg::Welcome { self_id, .. } => {
-                self.self_id = Some(*self_id);
+            &ServerMsg::Welcome { self_id, x, y, .. } => {
+                (self.self_id, self.me) = (Some(self_id), (x, y));
                 self.join(tick);
             }
             _ if self.self_id.is_none() => {}
@@ -240,6 +260,8 @@ impl<'a> View<'a> {
                 fight.armed.push(*id);
                 self.enter(tick, msg, out);
             }
+            &ServerMsg::StepAck { x, y, .. } => self.me = (x, y),
+            &ServerMsg::Teleport { id, x, y } if self.is_self(id) => self.me = (x, y),
             &ServerMsg::Teleport { id, x, y } => {
                 let leaps = fight.casts.iter().any(|cast| cast.leaps(id, self.rules));
                 self.teleport(tick, id, (x, y), leaps, out);
@@ -398,6 +420,10 @@ impl<'a> View<'a> {
             if seen.body.is_player() {
                 self.players -= 1;
                 self.vacated.push(tick);
+                if !self.lossy && is_near(self.me, seen.at, STRIDES) {
+                    let at = seen.at;
+                    self.vanished.push(Vanished { id, tick, at });
+                }
             }
             self.gone.insert(id, tick);
             return;
@@ -409,16 +435,17 @@ impl<'a> View<'a> {
         out.add(kind, format!("tick {tick}, id {id}"));
     }
 
-    /// 부활했거나, 스킬로 뛰어들었다(`leaps`).
+    /// 부활했거나, 스킬로 뛰어들었거나(`leaps`), 다른 안전지대로 건너갔다.
     fn teleport(&mut self, tick: u32, id: u16, at: Pos, leaps: bool, out: &mut Findings) {
         let Some(seen) = self.seen.get_mut(&id) else {
             return;
         };
-        let from = seen.at;
+        let (from, lossy) = (seen.at, self.lossy);
         let revived = seen.appear(tick, at);
+        let mut towns = zones().iter().filter(|zone| zone.safe);
         let ok = match revived {
             true => home_of(from).wakes(at),
-            false => leaps,
+            false => leaps || (lossy || in_town(from)) && towns.any(|town| town.wakes(at)),
         };
         out.check(ok, Violation::BadLeap, || {
             format!("tick {tick}, id {id}, {from:?} → {at:?}, 부활 {revived}")
