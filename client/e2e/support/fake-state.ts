@@ -29,6 +29,10 @@ export interface Member {
   focus: { counts: number[]; band: number };
   boons: Boons;
   blocked: string[];
+  /** 가 본 안전지대의 비트. */
+  visited: number;
+  /** 바로 이동한 틱. */
+  travelledAt: number;
   admin: boolean;
   guest: boolean;
   /** 살아나는 틱. 살아 있으면 null. */

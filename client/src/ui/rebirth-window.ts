@@ -18,7 +18,7 @@ import {
   whyNotReborn,
 } from '../game/rebirth';
 import type { World } from '../game/world';
-import { isInTown } from '../game/zones';
+import { HOME_TOWN, isInTown, zoneAt } from '../game/zones';
 import { RejectCode } from '../net/protocol';
 import { h } from './dom';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
@@ -154,7 +154,7 @@ export class RebirthWindow extends GameWindow {
   }
 
   private confirmation(after: GearAfter, blocked: boolean): HTMLElement[] {
-    const { stats, boons, focus, isFightingBoss } = this.context.world;
+    const { stats, boons, focus, isFightingBoss, me } = this.context.world;
     const focused = WEAPONS.map(({ id, name }) => ({ name, count: focusOf(focus, id) })).filter(
       ({ count }) => count > 0,
     );
@@ -172,6 +172,7 @@ export class RebirthWindow extends GameWindow {
         `레벨 ${stats!.level} → 1`,
         '10, 20, 30레벨 스킬은 그 레벨이 되면 다시 열립니다',
       ),
+      ...(zoneAt(me.x, me.y) === HOME_TOWN ? [] : part('돌아가는 곳', HOME_TOWN.name)),
       ...part(
         '남는 것',
         '골드, 물약, 장비와 강화, 앞서 얻은 은혜',

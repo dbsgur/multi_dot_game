@@ -1,9 +1,10 @@
 import { MAX_LEVEL, WEAPONS } from '../../src/game/data';
 import { canPick, gearAfter, needsWeapon, overflowOf, rebirthsOf, stepMsOf, withBoon } from '../../src/game/rebirth';
-import { isInTown } from '../../src/game/zones';
+import { HOME_TOWN, TOWN_CENTER, isInTown, zoneAt } from '../../src/game/zones';
 import { Boon, type ClientMsg, FocusBand, HitKind, RejectCode } from '../../src/net/protocol';
 import { sendBag } from './fake-bag';
 import { type Member, type Room, boonsOf, fullOf, statsOf, weaponItem } from './fake-state';
+import { moveTo } from './fake-travel';
 
 type RebirthMsg = Extract<ClientMsg, { type: 'Rebirth' }>;
 
@@ -29,6 +30,7 @@ export function rebirth(room: Room, member: Member, msg: RebirthMsg): void {
   }
   sendBag(member);
   member.outbox.push({ type: 'Focus', ...member.focus }, boonsOf(member), statsOf(member));
+  if (zoneAt(member.x, member.y) !== HOME_TOWN) moveTo(room, member, TOWN_CENTER);
 }
 
 function whyNot({ x, y, level, boons, items }: Member, { boon, weapon }: RebirthMsg): number | null {

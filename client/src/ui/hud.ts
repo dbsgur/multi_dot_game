@@ -161,6 +161,11 @@ export class Hud {
     else this.advice.show(text, now);
   }
 
+  /** 바로 이동해 왔다. 방금 본 이름이라도 어디인지 다시 알린다. */
+  arrived(): void {
+    this.zones.forget();
+  }
+
   bossAppeared({ me }: World): void {
     this.banner.show(
       'danger',

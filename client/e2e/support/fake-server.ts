@@ -30,6 +30,7 @@ import {
   healthOf,
   statsOf,
 } from './fake-state';
+import { moveTo, travel, visit } from './fake-travel';
 import { map } from './walker';
 
 const TICK_MS = 100;
@@ -38,7 +39,7 @@ const STEP_GRACE_MS = 300;
 
 /** 접속한 사람에게 바로 줄 수 있는 것. */
 type Change = Partial<
-  Pick<Member, 'level' | 'exp' | 'hp' | 'mp' | 'gold' | 'hpPotion' | 'mpPotion' | 'focus' | 'admin'>
+  Pick<Member, 'level' | 'exp' | 'hp' | 'mp' | 'gold' | 'hpPotion' | 'mpPotion' | 'focus' | 'visited' | 'admin'>
 > & {
   /** 적지 않은 은혜는 없는 것이 된다. */
   boons?: Partial<Boons>;
@@ -193,9 +194,7 @@ export class FakeServer implements Room {
 
   /** 걷지 않고 자리를 옮긴다. */
   warp(name: string, x: number, y: number): void {
-    const member = this.named(name);
-    Object.assign(member, { x, y, steps: [] });
-    this.broadcast({ type: 'Teleport', id: member.id, x, y });
+    moveTo(this, this.named(name), { x, y });
   }
 
   idOf(name: string): number {
@@ -272,6 +271,7 @@ export class FakeServer implements Room {
       { type: 'Focus', ...focus },
       boonsOf(member),
       { type: 'Blocked', names: blocked },
+      { type: 'Visited', zones: member.visited },
     );
     for (const [skill, until] of member.cooldowns) {
       if (until > this.tick && skill !== REST) {
@@ -314,8 +314,9 @@ export class FakeServer implements Room {
     } else if (msg.type === 'Step') {
       if (revivesAt === null) member.steps.push(msg);
       else member.outbox.push({ type: 'StepAck', seq: msg.seq, x, y, ok: false });
-    } else if (revivesAt !== null || msg.type === 'Hello' || msg.type === 'Travel') return;
+    } else if (revivesAt !== null || msg.type === 'Hello') return;
     else if (msg.type === 'Rebirth') rebirth(this, member, msg);
+    else if (msg.type === 'Travel') travel(this, member, msg.zone);
     else if (msg.type === 'Attack') attack(this, member, msg.target);
     else if (msg.type === 'Skill') cast(this, member, msg.skill, msg.target);
     else {
@@ -334,8 +335,7 @@ export class FakeServer implements Room {
   private revive(member: Member): void {
     member.revivesAt = null;
     Object.assign(member, vitals(member));
-    const { x, y } = centerOf(homeOf(member.x, member.y));
-    this.warp(member.name, x, y);
+    moveTo(this, member, centerOf(homeOf(member.x, member.y)));
     member.outbox.push(statsOf(member));
   }
 
@@ -387,6 +387,7 @@ export class FakeServer implements Room {
         member.x += dx;
         member.y += dy;
         member.readyAt = Math.max(member.readyAt, now - STEP_GRACE_MS) + stepMsOf(member.boons);
+        visit(member);
       } else if (member.wanders) member.dir = Math.floor(Math.random() * 4);
       member.outbox.push({ type: 'StepAck', seq: step.seq, x: member.x, y: member.y, ok });
       moved.push(member);
@@ -409,7 +410,8 @@ function create(name: string, weapon: number, { boons, ...change }: Change = {})
     items: [{ uid: 1, item: (weapon - 1) * 6 + 1, plus: 0, slot: Slot.Main }], nextUid: 2,
     focus: { counts: Array<number>(WEAPONS.length).fill(0), band: FocusBand.None },
     boons: { ...NO_BOONS, ...boons },
-    blocked: [], admin: false, guest: true, revivesAt: null, ...TOWN_CENTER, dir: 0, steps: [], readyAt: 0,
+    blocked: [], visited: 1, travelledAt: -Infinity, admin: false, guest: true, revivesAt: null,
+    ...TOWN_CENTER, dir: 0, steps: [], readyAt: 0,
     cooldowns: new Map(), statuses: new Map(), rain: null, wanders: false, outbox: [], socket: null,
     ...change,
   };

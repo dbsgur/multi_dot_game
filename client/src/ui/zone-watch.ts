@@ -14,6 +14,11 @@ export class ZoneWatch {
 
   constructor(private readonly banner: Pick<Banner, 'show'>) {}
 
+  /** 얼마 전에 띄운 이름도 다시 띄우게 한다. */
+  forget(): void {
+    this.shownAt.fill(-Infinity);
+  }
+
   update({ me, self, stats }: World, now: number): void {
     const zone = zoneAt(me.x, me.y);
     if (!self || !stats || !zone || zone.id === this.current) return;

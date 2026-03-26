@@ -117,6 +117,8 @@ export class World {
   focus: Focus = NO_FOCUS;
   /** 환생하며 고른 은혜. */
   boons: Boons = NO_BOONS;
+  /** 가 본 안전지대의 비트(`hasVisited`). 접속해서 아직 받지 못했으면 null. */
+  visited: number | null = null;
   /** 차단한 사람들의 이름. */
   blocked: readonly string[] = [];
   /** 마지막으로 시작된 재사용 대기. 열쇠는 스킬 id나 `CooldownKey`. */
@@ -198,6 +200,7 @@ export class World {
         this.inventory = [];
         this.focus = NO_FOCUS;
         this.boons = NO_BOONS;
+        this.visited = null;
         this.blocked = [];
         this.cooldowns.clear();
         this.boss = null;
@@ -293,6 +296,9 @@ export class World {
         break;
       case 'Blocked':
         this.blocked = msg.names;
+        break;
+      case 'Visited':
+        this.visited = msg.zones;
         break;
       case 'Cooldown':
         this.cooldowns.set(msg.skill, { start: now, ms: msg.ms });

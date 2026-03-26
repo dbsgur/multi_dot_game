@@ -34,8 +34,13 @@ export function adviceOf({ detail, rebirths }: Zone): string {
   return detail ?? `환생 ${rebirths}`;
 }
 
-/** 큰 지도 위의 글자들. 땅과 구역의 이름, 권하는 환생 횟수, 안전지대다. */
-export function drawLabels(dangers: ReadonlySet<Zone>): HTMLElement[] {
+/** 큰 지도 위의 글자들. 땅과 구역의 이름, 권하는 환생 횟수, 누르면 고르는 안전지대다. */
+export function drawLabels(
+  dangers: ReadonlySet<Zone>,
+  here: Zone,
+  isVisited: (zone: Zone) => boolean,
+  pick: (zone: Zone) => void,
+): HTMLElement[] {
   return [
     ...REALM_LABELS.map(([realm, x, y]) => pin('map-realm', x, y, h('b', {}, realm))),
     ...ZONES.flatMap((zone) => {
@@ -50,8 +55,13 @@ export function drawLabels(dangers: ReadonlySet<Zone>): HTMLElement[] {
     }),
     ...SAFE_ZONES.map((zone) => {
       const { x, y } = centerOf(zone);
-      const element = pin('map-place', x, y, h('span', {}, zone.name));
+      // 자판과 화면 낭독기는 옆의 목록에서 같은 것을 고른다.
+      const button = h('button', { type: 'button', tabIndex: -1, attrs: { 'aria-hidden': 'true' } }, zone.name);
+      button.onclick = () => pick(zone);
+      const element = pin('map-place', x, y, button);
       element.classList.toggle('tall', isTall(zone.rects[0]!));
+      element.classList.toggle('unvisited', !isVisited(zone));
+      element.classList.toggle('here', zone === here);
       return element;
     }),
   ];

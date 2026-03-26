@@ -44,8 +44,9 @@ export const ZONES = zoneData.zones as unknown as readonly Zone[];
 export const SAFE_ZONES = ZONES.filter(({ safe }) => safe);
 export const SIGNS: readonly Sign[] = zoneData.signs;
 
-/** 처음 시작하는 마을의 한가운데. */
-export const TOWN_CENTER = centerOf(ZONES[0]!);
+/** 처음 시작하고, 환생하면 돌아오는 마을. */
+export const HOME_TOWN = ZONES[0]!;
+export const TOWN_CENTER = centerOf(HOME_TOWN);
 
 /** 구역의 한가운데. 안전지대에서는 이 둘레에서 깨어난다. */
 export function centerOf({ rects }: Zone): Spot {

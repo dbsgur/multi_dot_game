@@ -40,14 +40,16 @@ describe('World', () => {
     expect(world.worn(Slot.Armor)).toBeUndefined();
   });
 
-  it('전념, 차단, 재사용 대기를 서버가 알려 준 대로 갖는다', () => {
+  it('전념, 차단, 가 본 안전지대, 재사용 대기를 서버가 알려 준 대로 갖는다', () => {
     const msgs: ServerMsg[] = [
       focus(bandOf(Weapon.Bow), { [Weapon.Bow]: 2 }), { type: 'Blocked', names: ['심술'] },
+      { type: 'Visited', zones: 3 },
       { type: 'Cooldown', skill: 9, ms: 3000 }, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 },
     ];
     world.apply({ tick: 101, msgs }, 1100);
     expect(world.focus).toMatchObject({ band: bandOf(Weapon.Bow), counts: [0, 0, 0, 0, 0, 0, 2, 0, 0] });
     expect(world.blocked).toEqual(['심술']);
+    expect(world.visited).toBe(3);
     expect([...world.cooldowns]).toEqual([
       [9, { start: 1100, ms: 3000 }], [CooldownKey.Swap, { start: 1100, ms: 1500 }],
     ]);

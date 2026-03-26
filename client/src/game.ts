@@ -7,6 +7,7 @@ import { HeldAttack, HeldKeys } from './game/held-keys';
 import type { WorldMap } from './game/map';
 import { bossPrize, raresIn } from './game/prize';
 import { openSlots } from './game/rebirth';
+import { firstVisited } from './game/travel';
 import { World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
@@ -30,6 +31,8 @@ const SHOWN_AT_ONCE: ReadonlySet<string> = new Set(['Stats', 'Cooldown', 'Weapon
 
 /** 누르고 있는데도 싸우지 않는 까닭. */
 const STOPPED_TEXT = '공격을 멈췄습니다. `Space`를 다시 누르면 싸웁니다';
+
+const VISITED_TEXT = '이제 지도(`M`)에서 여기로 바로 올 수 있습니다.';
 
 const EMPTY_ARM_TEXT = '빈 칸입니다. 가방에서 무기를 끼워 주세요.';
 
@@ -98,6 +101,7 @@ export class Game {
       account: this.account,
       send: (msg) => this.connection.send(msg),
       notify: (text) => this.hud.notice.show(text, performance.now()),
+      arrived: () => this.hud.arrived(),
       leave: (notice, loginAs) => this.leave(notice, loginAs),
     });
     this.hud = new Hud({
@@ -253,7 +257,7 @@ export class Game {
 
   private receive(frame: ServerFrame): void {
     const now = performance.now();
-    const { self, stats, focus, boss, boons } = this.world;
+    const { self, stats, focus, boss, boons, visited } = this.world;
     this.world.apply(frame, now);
     for (const msg of frame.msgs) {
       this.combat.apply(msg, now);
@@ -282,6 +286,7 @@ export class Game {
       this.world.effects.add('levelup', now, { owner: self });
     }
     if (boss?.id === 0 && this.world.boss!.id !== 0) this.hud.bossAppeared(this.world);
+    if (firstVisited(visited, this.world.visited)) this.hud.advise(VISITED_TEXT, now);
     const died = frame.msgs.some((msg) => msg.type === 'Death' && msg.id === self.id);
     // 쓰러졌다는 칸은 3초면 사라지므로, 깨어난 뒤에도 남는 줄에 알린다.
     if (died && this.world.isFightingBoss) this.hud.advise(COME_BACK_TEXT, now);

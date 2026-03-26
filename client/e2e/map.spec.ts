@@ -103,10 +103,16 @@ test.describe('큰 지도', () => {
       await expect(board).toBeInViewport({ ratio: 1 });
       const box = (await board.boundingBox())!;
       expect(box.width / box.height).toBeCloseTo(MAP.width / MAP.height, 1);
+      if (width > 1400) {
+        const hud = (await page.locator('.side').boundingBox())!;
+        expect((await bigMap(page).boundingBox())!.x).toBeGreaterThanOrEqual(hud.x + hud.width);
+      }
       const texts = await board.locator('.map-pin:visible').evaluateAll((pins) =>
-        pins.map((pin) => {
+        pins.flatMap((pin) => {
+          // 좁으면 안전지대에는 글자 없이 누를 자리만 있다.
+          if (getComputedStyle(pin).backgroundColor === 'rgba(0, 0, 0, 0)') return [];
           const { left, right, top, bottom } = pin.getBoundingClientRect();
-          return { text: pin.textContent!, left, right, top, bottom };
+          return [{ text: pin.textContent!, left, right, top, bottom }];
         }),
       );
       for (const land of ['동양', '서양', '천국', '극락', '서양지옥', '동양지옥', '우주']) {

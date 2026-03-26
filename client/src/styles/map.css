@@ -104,12 +104,134 @@
 }
 
 .map-place {
-  box-shadow: 0 0 0 2px var(--jade);
+  padding: 0;
 }
 
-/* 좁으면 큰 땅의 이름만 남긴다. */
-.map.small :is(.map-zone:has(b:empty), .map-zone span, .map-place, .mark-gate) {
+.map-place button {
+  position: relative;
+  padding: 0 2px;
+  line-height: 14px;
+  white-space: inherit;
+  background: none;
+  border: 0;
+  box-shadow: 0 0 0 2px var(--jade);
+  cursor: pointer;
+}
+
+/* 글자보다 넓게 눌린다. */
+.map-place button::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.map-place button:hover {
+  color: var(--ink);
+  background: var(--jade);
+}
+
+.map-place.unvisited button {
+  color: var(--paper-dim);
+  box-shadow: none;
+  outline: 2px dashed var(--paper-dim);
+}
+
+/* 안에 있으면 내 핀이 이름을 가리지 않게 한가운데의 아래로 내린다. */
+.map:not(.small) .map-place.here {
+  transform: translate(-50%, 2px);
+}
+
+/* 좁으면 큰 땅의 이름만 남긴다. 안전지대에는 그려 둔 집을 누를 자리만 둔다. */
+.map.small :is(.map-zone:has(b:empty), .map-zone span, .mark-gate) {
   display: none;
+}
+
+.map.small .map-place {
+  background: none;
+}
+
+.map.small .map-place button {
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  color: transparent;
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+/* 갈지 묻는 칸은 글자가 없는 지도의 아래쪽에 겹친다. 그 밑은 까닭을 적는 줄이다. */
+.map-question {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  padding: 8px 12px;
+  background: var(--ink);
+  border: 2px solid var(--gold);
+  transform: translateX(-50%);
+}
+
+.map-question strong {
+  color: var(--gold-light);
+}
+
+.map-question .button {
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+/* 옆 칸의 폭은 사냥터 목록이 정하고, 단추는 거기에 맞춰 줄을 바꾼다. */
+.map-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 0;
+  min-width: 100%;
+}
+
+.map-places li {
+  flex: 1 0 150px;
+}
+
+.map-places button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 8px;
+  background: var(--ink-soft);
+  border: 0;
+  cursor: pointer;
+}
+
+.map-places button:hover {
+  background: var(--ink-line);
+}
+
+.map-places span {
+  color: var(--jade);
+}
+
+.map-places .unvisited :is(strong, span) {
+  color: var(--paper-dim);
+}
+
+/* 까닭은 스크롤과 상관없이 늘 보인다. */
+.map > .window-message {
+  position: absolute;
+  bottom: calc(var(--pad) + 4px);
+  left: calc(var(--pad) + 4px);
+  max-width: calc(var(--board) - 8px);
+  padding: 4px 10px;
+  background: var(--ink);
 }
 
 /* 목록이 길어도 지도는 밀려 올라가지 않는다. */
@@ -224,6 +346,12 @@
     align-self: center;
   }
 
+  .map > .window-message {
+    top: calc(34px + var(--pad) + var(--board) / 1.2);
+    bottom: auto;
+    transform: translateY(-100%);
+  }
+
   .map-side {
     flex: none;
     max-height: none;
@@ -244,5 +372,15 @@
 @media (max-width: 640px) {
   .window.map {
     --board: min(100vw - 32px, (100dvh - 70px) * 1.2);
+  }
+
+  /* 까닭이 두 줄이 된다. */
+  .map-question {
+    bottom: 56px;
+  }
+
+  .map-question p {
+    width: 100%;
+    text-align: center;
   }
 }

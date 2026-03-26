@@ -50,6 +50,8 @@ interface MenuOptions {
   send(msg: ClientMsg): boolean;
   /** 화면 아래의 한 줄 안내. */
   notify(text: string): void;
+  /** 바로 이동해 도착했다. */
+  arrived(): void;
   /** 처음 화면으로 간다. `loginAs`는 거기서 다시 로그인할 아이디. */
   leave(notice: string | null, loginAs?: string): void;
 }
@@ -87,7 +89,7 @@ export class Menu {
       shop: new ShopWindow(context, closed),
       smith: new SmithWindow(context, closed),
       rebirth: new RebirthWindow(context, () => account.guest, closed),
-      map: new MapWindow(world, picture, closed),
+      map: new MapWindow(context, picture, closed),
       help: new HelpWindow(closed),
       blocked: new BlockedWindow(
         world,
@@ -183,7 +185,7 @@ export class Menu {
 
   receive(msg: ServerMsg, now: number): void {
     const { world, account } = this.options;
-    const { bag, shop, smith, rebirth } = this.windows;
+    const { bag, shop, smith, rebirth, map } = this.windows;
     const me = world.self?.id;
     switch (msg.type) {
       case 'Welcome':
@@ -193,6 +195,13 @@ export class Menu {
         shop.rejected();
         smith.rejected();
         rebirth.answered();
+        map.answered();
+        break;
+      case 'Teleport':
+        if (msg.id !== me || !map.waiting) break;
+        map.answered();
+        map.close();
+        this.options.arrived();
         break;
       case 'Reborn':
         if (msg.id !== me) break;
@@ -200,7 +209,9 @@ export class Menu {
         rebirth.close();
         break;
       case 'Death':
-        if (msg.id === me) rebirth.answered();
+        if (msg.id !== me) break;
+        rebirth.answered();
+        map.answered();
         break;
       case 'Inventory': {
         this.lock.answered();
@@ -243,11 +254,12 @@ export class Menu {
 
   /** 창에서 한 일이 거절됐으면 이유를 보이고 true. */
   rejected(code: number, reason: string): boolean {
-    const { bag, shop, smith, rebirth } = this.windows;
+    const { bag, shop, smith, rebirth, map } = this.windows;
     const { current, lock } = this;
-    if (rebirth.waiting) {
-      const text = rebirth.rejected(code, reason);
-      if (current !== rebirth) this.options.notify(text);
+    const asking = [rebirth, map].find(({ waiting }) => waiting);
+    if (asking) {
+      const text = asking.rejected(code, reason);
+      if (current !== asking) this.options.notify(text);
       return true;
     }
     // 싸우다가도 나오는 이유라, 장비를 바꿔 달라고 하고 기다리던 중일 때만 장비의 것으로 본다.

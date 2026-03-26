@@ -61,6 +61,13 @@ it('20초 안에 되돌아오면 다시 뜨지 않는다', () => {
   expect(at(200, 128, 30_000)).toBeDefined();
 });
 
+it('바로 이동해 왔으면 방금 본 이름이라도 다시 알린다', () => {
+  expect(at(128, 128)).toBeDefined();
+  expect(at(336, 119, 1000)).toBeDefined();
+  watch.forget();
+  expect(at(128, 128, 1000)?.[1]).toBe('초보자 마을');
+});
+
 it('어느 안전지대에서나 안전 구역이라고 알린다', () => {
   for (const zone of ZONES.filter(({ safe }) => safe)) {
     const { x, y } = centerOf(zone);

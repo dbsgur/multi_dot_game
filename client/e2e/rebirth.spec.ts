@@ -2,6 +2,7 @@ import { type Page, expect } from '@playwright/test';
 import { ITEMS, REBIRTH, WEAPONS } from '../src/game/data';
 import { bandOf } from '../src/game/focus';
 import { NO_BOONS } from '../src/game/rebirth';
+import { HOME_TOWN, SAFE_ZONES, centerOf } from '../src/game/zones';
 import { Boon, CooldownKey, Slot } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
@@ -120,6 +121,22 @@ test('끝까지 골라 환생하면 1레벨이 되고, 남에게도 이름표가
 
   await expect.poll(async () => (await entity(other, NAME))?.tag).toBe(`환생1 ${NAME}`);
   expect(await entity(other, NAME)).toMatchObject({ level: 1, weapon: arm(KATANA) });
+});
+
+test('바깥의 안전 구역에서 환생하면 초보자 마을로 돌아간다고 미리 알린다', async ({ browser, server }) => {
+  Object.assign(server.spawn, centerOf(SAFE_ZONES[1]!));
+  server.newcomer.level = 30;
+  const page = await open(browser, server);
+  await start(page, NAME);
+  await confirm(page, '이동 속도');
+  await expect(dialog(page).locator('dl')).toContainText(`돌아가는 곳${HOME_TOWN.name}`);
+  await go(page).click();
+  await expect(page.locator('.banner')).toContainText('환생 1번째');
+  await expect.poll(() => self(page)).toMatchObject(TOWN);
+
+  server.setMember(NAME, { level: 30 });
+  await confirm(page, '이동 속도');
+  await expect(dialog(page).locator('dl')).not.toContainText('돌아가는 곳');
 });
 
 test('단추를 거듭 눌러도 확인하기 전에는 환생하지 않고, 한 번만 보낸다', async ({ browser, server }) => {
