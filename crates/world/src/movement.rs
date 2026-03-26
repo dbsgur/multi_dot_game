@@ -25,6 +25,9 @@ pub(crate) struct StepQueue {
     waiting: [Option<Step>; QUEUE_LEN],
     /// 이때부터 다음 칸으로 갈 수 있다.
     ready_at: u64,
+    /// 다른 곳으로 옮겨져 걷지 못하는 때까지. `ready_at`을 미루면 늦게 온 걸음을 봐주는 여유가
+    /// 사라져, 멈출 때까지 모든 걸음이 한 틱씩 늦는다.
+    held_until: u64,
 }
 
 impl StepQueue {
@@ -32,6 +35,7 @@ impl StepQueue {
         Self {
             waiting: [None; QUEUE_LEN],
             ready_at,
+            held_until: 0,
         }
     }
 
@@ -41,7 +45,7 @@ impl StepQueue {
 
     /// `tick`이 되기 전에는 걷지 못하게 한다.
     pub fn hold_until(&mut self, tick: u32) {
-        self.ready_at = self.ready_at.max(u64::from(tick) * TICK_MS);
+        self.held_until = u64::from(tick) * TICK_MS;
     }
 
     /// 자리가 없으면 `false`.
@@ -62,7 +66,7 @@ impl StepQueue {
     }
 
     fn pop_ready(&mut self, now: u64) -> Option<Step> {
-        if now >= self.ready_at {
+        if now >= self.ready_at.max(self.held_until) {
             self.pop()
         } else {
             None

@@ -108,6 +108,26 @@ fn a_step_asked_before_the_landing_is_told_waits_for_it() {
     assert_eq!(sim.player(id).pos, Pos::new(landed.x - 1, landed.y));
 }
 
+/// 한 걸음은 세 틱이다. 도착을 기다리느라 늦은 것은 첫걸음뿐이어야 한다.
+#[test]
+fn a_step_that_waited_for_the_landing_does_not_delay_the_rest() {
+    let mut sim = Sim::new();
+    let id = sim.join(traveller(120, 120, BEEN));
+    sim.advance();
+    sim.world.handle(id, ClientMsg::Travel { zone: EAST });
+    let mut walked = Vec::new();
+    for tick in 0..10 {
+        if tick % 3 == 0 {
+            sim.step(id, tick, LEFT);
+        }
+        let mut msgs = sim.tick(id).into_iter();
+        if msgs.any(|msg| matches!(msg, ServerMsg::StepAck { ok: true, .. })) {
+            walked.push(tick);
+        }
+    }
+    assert_eq!(walked, [1, 3, 6, 9]);
+}
+
 #[test]
 fn only_a_visited_safe_zone_can_be_reached_and_only_from_another() {
     let refuses = |save: CharacterSave, to: u8, code: u8| {
