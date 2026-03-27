@@ -93,7 +93,7 @@ violations! {
     BadChat => "보이지 않는 사람의 말이거나 이름이 다름",
     BlockedChat => "차단한 사람의 말",
     WrongBlocks => "차단 목록이 요청한 것과 다름",
-    DealTimeout => "5초 안에 답이 없는 거래나 차단",
+    DealTimeout => "5초 안에 답이 없는 거래, 환생, 이동, 차단",
     UnexpectedReject => "거절될 이유가 없는 요청의 거절",
     UnexpectedAck => "보낸 순서와 다른 StepAck",
     AckPosition => "받아들인 이동의 좌표가 예측과 다름",
