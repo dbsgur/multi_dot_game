@@ -1,6 +1,10 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 
-const shadow = new Canvas(16, 8).ellipse(7.5, 3.5, 7.5, 3.5, 'shadow');
+/** 몸의 폭에 맞춰 고르는 그림자. 앞의 것이 사람과 작은 몬스터의 것이다. */
+const shadows = [[16, 8], [22, 10], [28, 10], [34, 12]].map(([width, height]) => {
+  const [rx, ry] = [(width - 1) / 2, (height - 1) / 2];
+  return new Canvas(width, height).ellipse(rx, ry, rx, ry, 'shadow');
+});
 
 const targetCorner = sprite(
   [
@@ -160,4 +164,4 @@ const focus = button([
   '................',
 ]);
 
-export const ui = { shadow, target, chat_tail: chatTail, bag, swap, shop, anvil, report, lock, focus };
+export const ui = { shadows, target, chat_tail: chatTail, bag, swap, shop, anvil, report, lock, focus };

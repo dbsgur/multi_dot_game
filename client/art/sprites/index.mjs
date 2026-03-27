@@ -1,4 +1,12 @@
+import { beasts as eastFar } from './beasts/east_far.mjs';
+import { beasts as eastNear } from './beasts/east_near.mjs';
+import { beasts as heaven } from './beasts/heaven.mjs';
+import { beasts as heavenHorse } from './beasts/heaven_horse.mjs';
+import { beasts as hell } from './beasts/hell.mjs';
 import { beasts as novice } from './beasts/novice.mjs';
+import { beasts as space } from './beasts/space.mjs';
+import { beasts as westFar } from './beasts/west_far.mjs';
+import { beasts as westNear } from './beasts/west_near.mjs';
 import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
 import { gearIcons } from './gear/index.mjs';
@@ -19,6 +27,10 @@ import { ANCHORS, ultimateEffects } from './ultimate-fx.mjs';
 import { ultimateIcons } from './ultimate-icons.mjs';
 import { weaponIcons } from './weapon-icons.mjs';
 import { weaponSkillIcons } from './weapon-skills.mjs';
+
+const beasts = {
+  ...monsters, ...novice, ...eastNear, ...eastFar, ...westNear, ...westFar, ...heaven, ...heavenHorse, ...hell, ...space,
+};
 
 const TOP_LEFT = { x: 0, y: 0 };
 const CENTER = { x: 0.5, y: 0.5 };
@@ -53,7 +65,7 @@ export function collectFrames(items, lands) {
     for (const [facing, { canvas, anchor }] of Object.entries(attack)) add(`player/${weapon}/attack/${facing}`, canvas, anchor);
   }
 
-  for (const [key, list] of Object.entries({ ...monsters, ...novice })) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
+  for (const [key, list] of Object.entries(beasts)) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
   for (const [key, list] of Object.entries(boss)) list.forEach((c, i) => add(`boss/${key}/${i}`, c, FEET));
 
   for (const { key, grade } of items) {
@@ -70,8 +82,8 @@ export function collectFrames(items, lands) {
   }
   for (const [key, list] of Object.entries(ultimateEffects)) list.forEach((c, i) => add(`fx/${key}/${i}`, c, ANCHORS[key] ?? CENTER));
 
-  const { shadow, target, chat_tail: chatTail, ...buttons } = ui;
-  add('ui/shadow', shadow, CENTER);
+  const { shadows, target, chat_tail: chatTail, ...buttons } = ui;
+  shadows.forEach((c, i) => add(variantName('ui/shadow', i), c, CENTER));
   add('ui/target', target, CENTER);
   add('ui/chat_tail', chatTail, { x: 0.5, y: 0 });
   for (const [key, canvas] of Object.entries(buttons)) add(`ui/${key}`, canvas, TOP_LEFT);
