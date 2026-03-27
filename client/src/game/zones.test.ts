@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAFE_ZONES, SIGNS, ZONES, type Zone, homeOf, isDangerous, signText, zoneAt, zoneDetail } from './zones';
+import { SAFE_ZONES, SIGNS, ZONES, type Zone, centerOf, homeOf, isDangerous, signText, zoneAt, zoneDetail } from './zones';
 
 const zoneOf = (key: string): Zone => ZONES.find((zone) => zone.key === key)!;
 const OUTER = ZONES.filter(({ rebirths }) => rebirths !== undefined);
@@ -67,8 +67,12 @@ describe('글', () => {
   });
 });
 
-it('안전지대는 다섯이다', () => {
-  expect(SAFE_ZONES.map(({ name }) => name)).toEqual([
-    '초보자 마을', '동양 나루터', '서양 성채', '하늘 신전', '검은 사당',
+it('안전지대는 다섯이고, 0보다 작은 자리에서도 한가운데는 서버와 같은 칸이다', () => {
+  expect(SAFE_ZONES.map((zone) => [zone.name, centerOf(zone)])).toEqual([
+    ['초보자 마을', { x: 128, y: 128 }],
+    ['동양 나루터', { x: 336, y: 119 }],
+    ['서양 성채', { x: -80, y: 119 }],
+    ['하늘 신전', { x: 123, y: -68 }],
+    ['검은 사당', { x: 135, y: 320 }],
   ]);
 });

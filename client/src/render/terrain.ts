@@ -1,7 +1,7 @@
 import { Container, Mesh, MeshGeometry, type Texture } from 'pixi.js';
 import { MAP, type WorldMap } from '../game/map';
 import { type Tile, tileNamed } from '../game/tiles';
-import { ZONES, zoneIndexAt } from '../game/zones';
+import { HOME_TOWN, zoneAt } from '../game/zones';
 import type { Frame, Sheet } from './sheet';
 import { WHITE } from './tint';
 import { type Camera, TILE_PX } from './viewport';
@@ -178,7 +178,7 @@ export class Terrain {
       const land = this.shownLand(x + dx, y + dy);
       if (land?.edge && land.edge > here) over.push({ name: `fringe/${land.name}/${side}`, edge: land.edge });
     }
-    if (over.length === 0 || ZONES[zoneIndexAt(x, y)]?.realm === ZONES[0]!.realm) return;
+    if (over.length === 0 || zoneAt(x, y)?.realm === HOME_TOWN.realm) return;
     over.sort((a, b) => a.edge - b.edge);
     for (const { name } of over) if (this.sheet.has(name)) floor.push(this.quad(name, x, y));
   }
@@ -188,7 +188,7 @@ export class Terrain {
     const name = `prop/${tile.name}`;
     // 여기서 `#1`은 변형이 아니라 왼쪽 것이다.
     if (tile.pair) return this.isLeftOfPair(tile, x, y) ? `${name}#1` : name;
-    const dressed = tile.npc && `${name}_${ZONES[zoneIndexAt(x, y)]?.key}`;
+    const dressed = tile.npc && `${name}_${zoneAt(x, y)?.key}`;
     return dressed && this.sheet.has(dressed) ? dressed : this.sheet.variantAt(name, x, y);
   }
 

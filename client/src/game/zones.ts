@@ -48,20 +48,16 @@ export const SIGNS: readonly Sign[] = zoneData.signs;
 export const HOME_TOWN = ZONES[0]!;
 export const TOWN_CENTER = centerOf(HOME_TOWN);
 
-/** 구역의 한가운데. 안전지대에서는 이 둘레에서 깨어난다. */
+/** 구역의 한가운데 칸. 안전지대에서는 이 둘레에서 깨어난다. */
 export function centerOf({ rects }: Zone): Spot {
   const [left, top, right, bottom] = rects[0]!;
-  return { x: (left + right + 1) / 2, y: (top + bottom + 1) / 2 };
-}
-
-export function zoneIndexAt(x: number, y: number): number {
-  return ZONES.findIndex(({ rects }) =>
-    rects.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom));
+  return { x: Math.floor((left + right + 1) / 2), y: Math.floor((top + bottom + 1) / 2) };
 }
 
 /** 맵 밖이면 undefined. */
 export function zoneAt(x: number, y: number): Zone | undefined {
-  return ZONES[zoneIndexAt(x, y)];
+  return ZONES.find(({ rects }) =>
+    rects.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom));
 }
 
 /** 안전지대 안인지. 상점과 대장간을 쓰고 환생할 수 있는 곳이다. */

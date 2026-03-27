@@ -4,10 +4,11 @@ import { Slot } from '../net/protocol';
 import { ITEMS } from './data';
 import { Guide } from './guide';
 import { TOWN, Weapon, boons, holding, receive, spare, stats, weaponItem, worldWith } from './testing';
-import { ZONES } from './zones';
+import { ZONES, centerOf } from './zones';
 
 const { Katana, Bow } = Weapon;
 const GATE = { x: 152, y: 128 };
+const EAST_TOWN = centerOf(ZONES.find(({ key }) => key === 'east_town')!);
 const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === key)!.id;
 const stack = (key: string, slot: number, plus = 0) => ({ item: itemOf(key), plus, slot });
 const robe = stack('cotton_robe', Slot.Armor);
@@ -38,7 +39,7 @@ describe('첫 안내', () => {
     expect(at(GATE.x, GATE.y)).toBe('attack');
     // 싸우다 쓰러져 마을에서 깨어나면 나가는 길부터 다시 알려 준다.
     expect(at(TOWN.x, TOWN.y)).toBe('leave_town');
-    expect(at(GATE.x, GATE.y)).toBe('attack');
+    expect(at(EAST_TOWN.x, EAST_TOWN.y)).toBe('attack');
     receive(world, 2000, stats({ exp: 11 }));
     expect(at(GATE.x, GATE.y)).toBeNull();
     receive(world, 3000, stats({ exp: 0, level: 2 }));

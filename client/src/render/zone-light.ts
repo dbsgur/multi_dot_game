@@ -1,5 +1,5 @@
 import type { Pose } from '../game/motion';
-import { ZONES, zoneIndexAt } from '../game/zones';
+import { zoneAt } from '../game/zones';
 import { WHITE, blend } from './tint';
 
 const FADE_MS = 1000;
@@ -32,6 +32,6 @@ export class ZoneLight {
 }
 
 function tintAt(x: number, y: number): number {
-  const tint = ZONES[zoneIndexAt(x, y)]?.tint;
+  const tint = zoneAt(x, y)?.tint;
   return tint ? Number.parseInt(tint.slice(1), 16) : WHITE;
 }

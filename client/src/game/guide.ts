@@ -3,7 +3,7 @@ import { ITEMS, MAX_LEVEL, SHOP, kindOf, powerOf } from './data';
 import { bagOf, isBetter } from './gear';
 import { rebirthsOf } from './rebirth';
 import type { ItemStack, Stats, World } from './world';
-import { ZONES, type Zone, zoneAt } from './zones';
+import { HOME_TOWN, ZONES, type Zone, zoneAt } from './zones';
 
 /** 화면에 띄울 안내 한 줄. */
 export interface Hint {
@@ -102,7 +102,8 @@ const LESSONS: readonly Lesson[] = [
     title: '사냥터로',
     text: () =>
       '마을에서는 싸울 수 없습니다. 네 방향의 문 중 어디로 나가도 약한 몬스터가 있습니다.',
-    wants: (now) => untouched(now) && now.zone?.safe === true,
+    // 바깥의 안전지대 둘레에는 약한 몬스터가 없다.
+    wants: (now) => untouched(now) && now.zone === HOME_TOWN,
   },
   {
     id: 'attack',
