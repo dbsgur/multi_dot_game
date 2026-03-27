@@ -56,7 +56,8 @@ fn one_roll_gives_at_most_one_item_rarest_first() {
 fn drops_come_as_often_as_my_share() {
     let (mut sim, slot) = alone(&[(1, slot::MAIN)]);
     let mut rate = |share| {
-        let dropped = (0..100_000).filter(|_| sim.world.roll_drop(slot, 5, share).is_some());
+        let dropped =
+            (0..100_000).filter(|_| sim.world.roll_drop(slot, Zone::HOME, 5, share).is_some());
         dropped.count() as f64 / 100_000.0
     };
     assert!((rate(1.0) - 0.061).abs() < 0.003);
@@ -69,7 +70,7 @@ fn rates(items: &[(u8, u8)]) -> HashMap<u8, f64> {
     let mut rates = HashMap::new();
     let tries = 100_000;
     for _ in 0..tries {
-        let item = sim.world.pick_item(slot, 25, COMMON);
+        let item = sim.world.pick_item(slot, 3, COMMON);
         let gear = sim.world.data.item(item).unwrap();
         assert_eq!((gear.tier, gear.grade), (3, COMMON));
         let kind = match gear.kind {
@@ -108,22 +109,49 @@ fn most_weapons_are_of_the_kinds_i_carry() {
 }
 
 #[test]
-fn every_level_and_grade_has_something_to_give() {
+fn every_tier_and_grade_has_something_to_give() {
     let (mut sim, slot) = alone(&[(1, slot::MAIN)]);
-    for level in 1..=30 {
+    for tier in 1..=8 {
         for grade in 0..=RARE {
-            for _ in 0..20 {
-                let item = sim.world.pick_item(slot, level, grade);
+            for _ in 0..50 {
+                let item = sim.world.pick_item(slot, tier, grade);
                 let item = sim.world.data.item(item).unwrap();
-                assert_eq!((item.tier, item.grade), (tier_of(level), grade));
+                assert_eq!((item.tier, item.grade), (tier, grade));
                 assert_eq!(item.kind == ItemKind::Accessory, grade == RARE);
             }
         }
     }
     let rares: Vec<u8> = (0..50)
-        .map(|_| sim.world.pick_item(slot, 5, RARE))
+        .map(|_| sim.world.pick_item(slot, 1, RARE))
         .collect();
     assert!(rares.contains(&61) && rares.contains(&62), "둘 다 나온다");
+}
+
+/// 바깥 땅의 장비는 그 땅에서, 낄 때가 되었고 넉넉히 환생한 사람에게만 나온다.
+#[test]
+fn outer_gear_drops_only_in_its_land_and_for_the_reborn() {
+    let (mut sim, slot) = alone(&[(1, slot::MAIN)]);
+    let mut tiers = |zone: &str, level: u8, rebirths: u16| {
+        let zone = Zone::named(zone).unwrap();
+        let id = sim.world.player(slot).id;
+        sim.player(id).boons.powers = [0; 9];
+        sim.player(id).boons.powers[0] = rebirths;
+        let mut tiers: Vec<u8> = (0..2000)
+            .filter_map(|_| sim.world.roll_drop(slot, zone, level, 1.0))
+            .map(|item| GameData::load().item(item).unwrap().tier)
+            .collect();
+        tiers.sort_unstable();
+        tiers.dedup();
+        tiers
+    };
+    // 대숲은 두 번을 권하므로 한 번부터, 별가루 벌판은 이백 번을 권하므로 백 번부터다.
+    assert_eq!([0, 1, 2].map(|n| tiers("east_1", 30, n)), [[3], [4], [4]]);
+    assert_eq!([99, 100].map(|n| tiers("space_1", 30, n)), [[3], [8]]);
+    assert_eq!(
+        [11, 20, 21].map(|at| tiers("heaven", at, 50)),
+        [[2], [2], [6]]
+    );
+    assert_eq!(tiers("advanced", 30, 1000), [3], "가운데 땅은 그대로다");
 }
 
 #[test]

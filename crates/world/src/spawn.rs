@@ -190,7 +190,10 @@ mod tests {
         ];
         for seed in 0..3 {
             let homes = placed(&real_map(), data, seed);
-            assert_eq!(homes.len(), 640);
+            let middle = homes
+                .iter()
+                .filter(|home| zone_at(home.pos).outer().is_none());
+            assert_eq!(middle.count(), 640);
             for (id, count, nearest, farthest) in rings {
                 let kind = data.monsters.iter().position(|kind| kind.id == id);
                 let own = || homes.iter().filter(|home| Some(home.kind) == kind);
@@ -201,6 +204,16 @@ mod tests {
                     assert!((nearest..=farthest).contains(&first), "{id}: {first}");
                 }
             }
+        }
+    }
+
+    /// 자료에 적은 만큼이 모두 들어간다. 맵을 고쳐 땅이 좁아지면 여기서 걸린다.
+    #[test]
+    fn every_outer_land_has_room_for_all_of_its_monsters() {
+        let data = GameData::load();
+        let homes = placed(&real_map(), data, 7);
+        for (kind, count) in data.monsters.iter().zip(counts(&data.monsters, &homes)) {
+            assert_eq!(count, kind.count, "{}", kind.id);
         }
     }
 
@@ -271,6 +284,6 @@ mod tests {
             .iter()
             .filter(|h| Some(zone_at(h.pos)) == Zone::named("beginner"));
         assert_eq!(beginner.count(), 104 - 73);
-        assert_eq!(counts(&data.monsters, &homes)[6..], [0, 0, 0, 0]);
+        assert!(counts(&data.monsters, &homes)[6..].iter().all(|&n| n == 0));
     }
 }

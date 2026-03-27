@@ -1,7 +1,7 @@
 use crate::TICKS_PER_SEC;
 use crate::data::floor;
 use crate::growth::exp_need;
-use crate::loot::pick_grade;
+use crate::loot::{pick_grade, tier_of};
 use crate::world::World;
 
 impl World {
@@ -34,7 +34,7 @@ impl World {
         // 확률을 모두 더하면 1이라 언제나 하나가 나온다.
         let grade = pick_grade(rules.reward_grade_chance, 1.0, self.rng.unit()).unwrap_or(0);
         let gear_level = (level + self.data.share.level_gap).min(self.boss_kind().level);
-        let item = self.pick_item(slot, gear_level, grade);
+        let item = self.pick_item(slot, tier_of(gear_level), grade);
 
         self.reward(slot, exp.max(rules.reward_exp_min), gold, false);
         self.give_item(slot, item);

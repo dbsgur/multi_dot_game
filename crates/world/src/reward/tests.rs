@@ -246,6 +246,51 @@ fn a_monster_far_above_me_pays_like_one_five_levels_above() {
     assert_eq!(pay(RABBIT, 20), (11, 2, 4), "낮은 몬스터는 제 레벨이다");
 }
 
+/// 바깥 땅은 더 주지만 환생한 만큼까지만이다.
+#[test]
+fn the_outer_lands_pay_more_up_to_what_i_have_grown() {
+    // 땅마다 한 마리: 불개 84%, 삼족오 90%, 켈베로스 420%, 르뤼에의 권속 4,500%.
+    let (hound, crow, cerberus, sleeper) = (11, 12, 40, 53);
+    let pay = |monster: u8, level: u8, rebirths: u16| {
+        let mut sim = Sim::new();
+        let id = sim.join_as("가", KATANA, level, 90, 90);
+        sim.player(id).boons.powers[0] = rebirths;
+        sim.advance();
+        let kind = kind(monster);
+        let mut golds = Vec::new();
+        for _ in 0..400 {
+            sim.player(id).level = level;
+            sim.player(id).exp = 0;
+            sim.world.pay_out(kind, vec![(id, kind.hp)], &[]);
+            let (exp, gold, _) = reward_of(&sim.tick(id)).unwrap();
+            golds.push((exp, gold));
+        }
+        let exps = golds.iter().map(|&(exp, _)| exp);
+        let (least, most) = (exps.clone().min().unwrap(), exps.max().unwrap());
+        assert_eq!(least, most, "경험치는 늘 같다");
+        let golds = golds.iter().map(|&(_, gold)| gold);
+        (least, golds.clone().min().unwrap(), golds.max().unwrap())
+    };
+    // 25레벨이면 보상 레벨이 30이라 경험치 95, 골드 30~60이 온전한 몫이다.
+    assert_eq!(pay(hound, 25, 5), (80, 25, 50));
+    assert_eq!(pay(crow, 25, 0), (86, 27, 54));
+    assert_eq!(
+        pay(cerberus, 25, 0),
+        (95, 30, 60),
+        "처음 온 사람은 더 받지 않는다"
+    );
+    assert_eq!(pay(cerberus, 25, 7), (162, 51, 102));
+    assert_eq!(pay(cerberus, 25, 32), (399, 126, 252));
+    assert_eq!(pay(cerberus, 25, 1000), (399, 126, 252));
+    // 보상이 가장 큰 것은 권하는 횟수(400번)에서도 아직 다 받지 못한다.
+    assert_eq!(pay(sleeper, 25, 400), (3895, 1230, 2460));
+    assert_eq!(pay(sleeper, 25, 440), (4275, 1350, 2700));
+    assert_eq!(pay(sleeper, 25, 1000), (4275, 1350, 2700));
+    assert_eq!(pay(TIGER, 25, 400), (89, 28, 56), "가운데 땅은 그대로다");
+    // 1레벨은 6레벨 몬스터의 값에 곱한다.
+    assert_eq!(pay(sleeper, 1, 440).0, 1035);
+}
+
 #[test]
 fn a_scratch_earns_at_least_one_exp_but_maybe_no_gold() {
     let mut sim = Sim::new();

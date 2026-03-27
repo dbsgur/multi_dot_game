@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use super::vitals::OwnStats;
 use super::{Findings, Violation};
-use crate::rules::{Boons, Goods, NOT_YET, Rules};
+use crate::rules::{Boons, Goods, Grown, NOT_YET, Rules};
 
 /// 답을 기다리는 거래 하나. 한 번에 하나만 하므로 무엇이 바뀌었는지 정확히 셀 수 있다.
 #[derive(Debug, Clone)]
@@ -162,8 +162,12 @@ impl Gear {
             outcome.deal(&deal.msg, trade, &listed, self.newest, rules)?;
             Some(outcome)
         });
+        let me = Grown {
+            level: now.level.max(before.level),
+            rebirths: self.boons.total(),
+        };
         let finish = |mut outcome: Outcome| {
-            outcome.finish(trade, &listed, now.level.max(before.level), rules);
+            outcome.finish(trade, &listed, me, rules);
             outcome
         };
         let purse = (now.gold, [now.hp_potion, now.mp_potion]);
@@ -400,7 +404,7 @@ impl Outcome {
     }
 
     /// 거래 뒤에 일어난 일: 몬스터에게서 얻은 것, 저절로 팔린 것, 마신 물약.
-    fn finish(&mut self, trade: &Trade, listed: &[ItemStack], level: u8, rules: &Rules) {
+    fn finish(&mut self, trade: &Trade, listed: &[ItemStack], me: Grown, rules: &Rules) {
         if trade.swapped && !self.turned {
             self.wrong.push("요청하지 않은 무기 바꾸기".into());
         }
@@ -419,8 +423,8 @@ impl Outcome {
                         self.wrong.push(format!("가방이 가득 찼는데 {find:?}"));
                     }
                     let tier = rules.item(item).map(|gear| gear.tier);
-                    if tier.is_none_or(|tier| tier > rules.best_tier(level)) {
-                        self.wrong.push(format!("레벨 {level}에게 {find:?}"));
+                    if tier.is_none_or(|tier| !rules.drops(me, tier)) {
+                        self.wrong.push(format!("{me:?}에게 {find:?}"));
                     }
                     self.items.push(ItemStack {
                         uid,

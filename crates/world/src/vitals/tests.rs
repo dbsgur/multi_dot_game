@@ -46,6 +46,27 @@ fn a_monster_takes_attack_minus_defence() {
     assert_eq!(hits(&sim.tick(id))[0].2, 1, "아무리 단단해도 1은 아프다");
 }
 
+/// 바깥 땅의 몬스터는 아무리 단단해도 공격력의 4분의 1은 아프게 한다.
+#[test]
+fn a_quarter_of_an_outer_monster_gets_through_any_armor() {
+    // 켈베로스는 공격력이 967이다.
+    let cerberus = 40;
+    let mut sim = Sim::with_monsters(&[(cerberus, 30, 290)]);
+    sim.hold_monsters();
+    let id = sim.join_as("가", KATANA, 30, 29, 290);
+    sim.advance_by(5);
+    let mut taken = |def: u16| {
+        let player = sim.player(id);
+        (player.stats.def, player.stats.max_hp) = (def, 10_000);
+        about_to_be_hit(&mut sim, id, 10_000);
+        hits(&sim.tick(id))[0].2
+    };
+    assert_eq!(
+        [0, 300, 725, 726, 9000].map(&mut taken),
+        [967, 667, 242, 242, 242]
+    );
+}
+
 /// `ticks` 동안 회복한 (체력, 마력).
 fn recovered(sim: &mut Sim, id: u16, ticks: u32) -> (u32, u16) {
     let before = (sim.player(id).hp, sim.player(id).mp);

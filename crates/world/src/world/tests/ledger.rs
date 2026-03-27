@@ -265,8 +265,8 @@ fn gear_and_gold_change_only_as_announced() {
         sim.world.pay_out(kind, damage, &[helper]);
         if rng.below(4) == 0 {
             let slot = sim.world.slot(lucky).unwrap();
-            let (level, grade) = (1 + rng.below(30) as u8, rng.below(3) as u8);
-            let item = sim.world.pick_item(slot, level, grade);
+            let (tier, grade) = (1 + rng.below(8) as u8, rng.below(3) as u8);
+            let item = sim.world.pick_item(slot, tier, grade);
             sim.world.give_item(slot, item);
         }
 

@@ -23,6 +23,16 @@ struct Def {
     /// 여기서 쓰러지면 깨어나는 안전지대. 없으면 가장 가까운 곳이다.
     home: Option<u8>,
     rects: Vec<Rect>,
+    /// 혼자 갈 때 권하는 환생 횟수. 바깥 사냥터에만 `tier`와 함께 적혀 있다.
+    rebirths: Option<u16>,
+    /// 나오는 장비의 단계.
+    tier: Option<u8>,
+}
+
+/// 환생한 사람이 가는 바깥 사냥터.
+pub(crate) struct Outer {
+    pub rebirths: u16,
+    pub tier: u8,
 }
 
 /// `[왼쪽, 위, 오른쪽, 아래]`. 양 끝을 포함한다.
@@ -88,6 +98,14 @@ impl Zone {
         self.def().rank
     }
 
+    /// 가운데 땅과 안전지대면 `None`.
+    pub(crate) fn outer(self) -> Option<Outer> {
+        let Def { rebirths, tier, .. } = self.def();
+        rebirths
+            .zip(*tier)
+            .map(|(rebirths, tier)| Outer { rebirths, tier })
+    }
+
     fn def(self) -> &'static Def {
         &ZONES.defs[usize::from(self.0)]
     }
@@ -137,6 +155,12 @@ impl Zones {
             let is_home = |home: u8| defs.get(usize::from(home)).is_some_and(|home| home.safe);
             if def.safe && def.home != Some(def.id) || !def.home.is_none_or(is_home) {
                 return Err(format!("{}: its home is not a safe zone", def.key));
+            }
+            if def.rebirths.is_some() != def.tier.is_some() || def.safe && def.tier.is_some() {
+                return Err(format!(
+                    "{}: rebirths and tier go together, outside safe zones",
+                    def.key
+                ));
             }
             if def.safe && def.rects.len() != 1 {
                 return Err(format!("{}: a safe zone is one rect", def.key));
@@ -281,6 +305,17 @@ mod tests {
                 ],
                 "home",
             ),
+            (
+                vec![
+                    town(),
+                    zone(1, "b", false, all).replace("rects", r#"rebirths": 2, "rects"#),
+                ],
+                "go together",
+            ),
+            (
+                vec![town().replace("rects", r#"rebirths": 2, "tier": 4, "rects"#)],
+                "outside safe zones",
+            ),
         ];
         let table = |zones: &[String], quiet: &str| {
             Zones::parse(&format!(
@@ -295,6 +330,21 @@ mod tests {
         assert!(table(&[town()], "[]").is_ok());
         let error = table(&[town()], &rect(0, TOP - 1, 9, 9)).err().unwrap();
         assert!(error.contains("quiet"), "{error}");
+    }
+
+    /// 멀리 갈수록 더 환생해야 하고, 장비는 뒤로 가지 않는다.
+    #[test]
+    fn the_outer_lands_come_in_order() {
+        let mut lands: Vec<_> = (0..).map_while(Zone::numbered).collect();
+        lands.retain(|zone| zone.outer().is_some());
+        lands.sort_by_key(|zone| zone.rank());
+        let outer = lands.iter().filter_map(|zone| zone.outer());
+        let told: Vec<_> = outer.map(|outer| (outer.rebirths, outer.tier)).collect();
+        assert_eq!(told.len(), 13);
+        assert!(told.windows(2).all(|two| two[0].0 < two[1].0), "{told:?}");
+        assert!(told.windows(2).all(|two| two[0].1 <= two[1].1), "{told:?}");
+        assert_eq!((told[0].1, told[12].1), (4, 8));
+        assert!(lands[0].rank() > Zone::named("advanced").unwrap().rank());
     }
 
     #[test]

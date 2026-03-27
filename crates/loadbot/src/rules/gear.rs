@@ -3,10 +3,7 @@
 use protocol::{ItemStack, slot};
 use serde::Deserialize;
 
-use super::{Boons, Rules, floor};
-
-/// 가운데 땅의 장비 단계.
-const HOME_TIERS: u8 = 3;
+use super::{Boons, Grown, MAX_LEVEL, Rules, floor};
 
 #[derive(Deserialize)]
 pub struct Weapons {
@@ -217,12 +214,15 @@ impl Rules {
     }
 
     /// `rebirths`번 환생한 사람이 `kind`인 무기를 끝까지 강화했을 때 가장 높은 공격력.
-    /// 바깥 땅의 장비는 환생한 적이 있어야 얻는다.
     pub fn best_atk(&self, kind: u8, rebirths: u16) -> u16 {
+        let me = Grown {
+            level: MAX_LEVEL,
+            rebirths,
+        };
         let same = self
             .items
             .iter()
-            .filter(|item| item.weapon == Some(kind) && (rebirths > 0 || item.tier <= HOME_TIERS));
+            .filter(|item| item.weapon == Some(kind) && self.drops(me, item.tier));
         let atks = same.filter_map(|item| Some(self.gear(item.id, self.shop.enhance.max)?.atk));
         atks.max().unwrap_or(0)
     }

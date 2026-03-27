@@ -167,6 +167,81 @@ fn the_monsters_of_the_first_life_keep_their_numbers() {
     assert_eq!(Some(share.touch_zone), Zone::named("beginner"));
 }
 
+/// 구역마다 칠흑 범에 곱한 (체력, 공격력, 방어력, 보상 %).
+const OUTER_LANDS: [(&str, [f64; 3], u32); 13] = [
+    ("east_1", [1.2, 1.1, 1.0], 120),
+    ("east_2", [1.5, 1.5, 1.1], 130),
+    ("east_3", [1.8, 1.8, 1.2], 145),
+    ("west_1", [2.5, 2.5, 1.5], 175),
+    ("west_2", [3.2, 3.2, 1.75], 200),
+    ("west_3", [4.1, 3.9, 2.0], 225),
+    ("heaven", [6.0, 5.2, 2.5], 230),
+    ("paradise", [7.0, 6.2, 2.8], 270),
+    ("hell_west", [9.0, 8.0, 3.6], 280),
+    ("hell_east", [18.0, 14.0, 4.5], 400),
+    ("space_1", [180.0, 40.0, 9.0], 1500),
+    ("space_2", [260.0, 55.0, 10.5], 2100),
+    ("space_3", [360.0, 70.0, 12.0], 3000),
+];
+
+/// 바깥 몬스터의 수치는 모두 칠흑 범 × 구역 × 싸우는 방식이다. 하나를 고칠 때 나머지를 잊지 않게 한다.
+#[test]
+fn outer_monsters_are_the_tiger_grown_by_land_and_by_style() {
+    // 떼, 사냥꾼, 쏘는 것, 버티는 것, 큰 것.
+    let styles = [
+        [0.7, 0.7, 0.8],
+        [0.85, 1.0, 0.9],
+        [0.75, 0.85, 0.7],
+        [1.4, 0.9, 1.3],
+        [1.5, 1.3, 1.0],
+    ];
+    let round = |value: f64| (value + 0.5 + 1e-9).floor();
+    let data = GameData::load();
+    let mut seen = 0;
+    for (key, land, reward) in OUTER_LANDS {
+        let zone = Zone::named(key).unwrap();
+        assert!(zone.outer().is_some(), "{key}");
+        for kind in data.monsters.iter().filter(|kind| kind.zone == zone) {
+            let real = [f64::from(kind.hp), kind.atk.into(), kind.def.into()];
+            let fits = styles.iter().find(|style| {
+                let tiger = [591.0, 93.0, 28.0];
+                (0..3).all(|i| real[i] == round(tiger[i] * land[i] * style[i]))
+            });
+            let style = fits.unwrap_or_else(|| panic!("{} {real:?}", kind.id));
+            assert_eq!(f64::from(kind.reward), round(f64::from(reward) * style[0]));
+            assert_eq!((kind.level, kind.min_damage_ratio), (30, 0.25));
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 43);
+    // 가운데 땅은 보상도 최소 피해도 붙지 않는다.
+    let home = data
+        .monsters
+        .iter()
+        .filter(|kind| kind.zone.outer().is_none());
+    let home: Vec<_> = home.filter(|kind| !kind.is_boss()).collect();
+    assert_eq!(home.len(), 9);
+    let plain = |kind: &&Kind| (kind.reward, kind.min_damage_ratio) == (100, 0.0);
+    assert!(home.iter().all(plain));
+}
+
+/// 갈수록 어렵고, 우주는 지옥의 백 배다. 어려움은 체력 × 공격력으로 잰다.
+#[test]
+fn each_land_is_harder_and_space_is_a_hundred_times_hell() {
+    let toil = |key: &str| {
+        let (_, [hp, atk, _], _) = OUTER_LANDS.iter().find(|land| land.0 == key).unwrap();
+        hp * atk
+    };
+    let ranks = OUTER_LANDS.map(|(key, ..)| Zone::named(key).unwrap().rank());
+    assert!(ranks.is_sorted());
+    let toils = OUTER_LANDS.map(|(key, ..)| toil(key));
+    assert!(toils.windows(2).all(|two| two[0] < two[1]), "{toils:?}");
+    assert_eq!(toil("space_1").round(), 100.0 * toil("hell_west").round());
+    assert_eq!(toil("space_3").round(), 100.0 * toil("hell_east").round());
+    let between = toil("space_2") / 100.0;
+    assert!((toil("hell_west")..toil("hell_east")).contains(&between));
+}
+
 #[test]
 fn numbers_outside_the_tables_find_nothing() {
     let data = GameData::load();
@@ -383,6 +458,12 @@ fn bad_monsters_are_refused_at_start() {
         (r#""zone": 1"#, r#""zone": 0"#, "zone"),
         (r#""aggro_range": 0"#, r#""aggro_range": 40"#, "leash"),
         (r#""group": 1"#, r#""group": 0"#, "group"),
+        (r#""reward": 84"#, r#""reward": 0"#, "reward"),
+        (
+            r#""min_damage_ratio": 0.25}"#,
+            r#""min_damage_ratio": 2}"#,
+            "min_damage_ratio",
+        ),
         (r#""count": 70"#, r#""count": 99999"#, "more than"),
         (r#""monsters": ["#, r#""monsters": [{},"#, "missing field"),
         (r#"{"id": 2,"#, r#"{"id": 1,"#, "twice"),

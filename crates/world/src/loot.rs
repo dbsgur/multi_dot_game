@@ -8,6 +8,7 @@ use crate::growth::MAX_LEVEL;
 use crate::player::WEAPON_KINDS;
 use crate::rng::Rng;
 use crate::world::World;
+use crate::zone::Zone;
 
 /// 희귀한 등급. 장신구만 있다.
 const RARE: u8 = 2;
@@ -17,9 +18,11 @@ const WEAPON_CHANCE: f64 = 0.6;
 const OWN_KIND_CHANCE: f64 = 0.7;
 /// 장비의 단계가 바뀌는 레벨 간격.
 const LEVELS_PER_TIER: u8 = 10;
+/// 바깥 땅의 장비가 나오는 가장 낮은 보상 레벨. 그 장비를 끼는 레벨이다.
+const OUTER_LEVEL: u8 = 21;
 
 /// 보상 레벨에 맞는 장비 단계: 1~10이면 1, 11~20이면 2, 21~30이면 3.
-fn tier_of(level: u8) -> u8 {
+pub(crate) fn tier_of(level: u8) -> u8 {
     (level.clamp(1, MAX_LEVEL) - 1) / LEVELS_PER_TIER + 1
 }
 
@@ -53,20 +56,26 @@ fn pick_kind(own: &[u8], rng: &mut Rng) -> ItemKind {
 }
 
 impl World {
-    /// 몬스터에게서 장비가 나왔는지 뽑는다. `level`은 보상 레벨, `share`는 몫(0~1).
-    pub(crate) fn roll_drop(&mut self, slot: u16, level: u8, share: f64) -> Option<u8> {
+    /// `zone`의 몬스터에게서 장비가 나왔는지 뽑는다. `level`은 보상 레벨, `share`는 몫(0~1).
+    pub(crate) fn roll_drop(&mut self, slot: u16, zone: Zone, level: u8, share: f64) -> Option<u8> {
         let grade = pick_grade(self.data.drop_chance, share, self.rng.unit())?;
-        Some(self.pick_item(slot, level, grade))
+        // 바깥 땅의 장비는 낄 레벨에 거의 닿았고, 권하는 횟수의 절반은 환생한 사람에게만 나온다.
+        let rebirths = u32::from(self.player(slot).boons.rebirths());
+        let outer = zone
+            .outer()
+            .filter(|land| level >= OUTER_LEVEL && 2 * rebirths >= u32::from(land.rebirths));
+        let tier = outer.map_or(tier_of(level), |land| land.tier);
+        Some(self.pick_item(slot, tier, grade))
     }
 
-    /// `slot`에게 줄 `grade`(0 일반, 1 고급, 2 희귀)의 장비를 고른다. 단계는 보상 레벨로 정한다.
-    pub(crate) fn pick_item(&mut self, slot: u16, level: u8, grade: u8) -> u8 {
+    /// `slot`에게 줄 `tier`단계, `grade`(0 일반, 1 고급, 2 희귀)의 장비를 고른다.
+    pub(crate) fn pick_item(&mut self, slot: u16, tier: u8, grade: u8) -> u8 {
         let own = own_kinds(&self.player(slot).bag);
         let kind = match grade {
             RARE => ItemKind::Accessory,
             _ => pick_kind(&own, &mut self.rng),
         };
-        let wanted = (kind, tier_of(level), grade);
+        let wanted = (kind, tier, grade);
         let items = self.data.items().iter();
         let items = items.filter(|item| (item.kind, item.tier, item.grade) == wanted);
         let ids: Vec<u8> = items.map(|item| item.id).collect();

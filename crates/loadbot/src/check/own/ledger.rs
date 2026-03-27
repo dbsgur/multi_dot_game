@@ -8,7 +8,7 @@ use super::{Notes, Own};
 use crate::check::focus::Practice;
 use crate::check::vitals::OwnStats;
 use crate::check::{Findings, Violation};
-use crate::rules::{MAX_LEVEL, Prize, in_town};
+use crate::rules::{Grown, MAX_LEVEL, Prize, in_town};
 
 impl Own<'_> {
     /// 앞의 상태에서 이 프레임의 일들로 지금의 상태가 되는지 본다.
@@ -94,11 +94,16 @@ impl Own<'_> {
         out: &mut Findings,
     ) {
         for &(exp, gold, help) in &notes.rewards {
-            let prize = levels
-                .clone()
-                .find_map(|level| self.rules.prize(level, exp, gold, help));
-            let detail =
-                || format!("tick {tick}, 레벨 {levels:?}, 경험치 {exp}, 골드 {gold}, 도움 {help}");
+            let rebirths = self.boons().total();
+            let prize = levels.clone().find_map(|level| {
+                let me = Grown { level, rebirths };
+                self.rules.prize(me, exp, gold, help)
+            });
+            let detail = || {
+                format!(
+                    "tick {tick}, 레벨 {levels:?}, 환생 {rebirths}번, 경험치 {exp}, 골드 {gold}, 도움 {help}"
+                )
+            };
             out.check(prize.is_some(), Violation::BadReward, detail);
             // 보스는 충분히 함께 싸운 사람에게만, 장비 하나를 꼭 준다. 점수가 있는 채 접속했으면
             // 언제부터 싸웠는지 모른다.

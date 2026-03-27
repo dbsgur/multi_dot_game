@@ -8,6 +8,7 @@ use crate::focus::Focus;
 use crate::growth::{self, MAX_LEVEL, exp_need};
 use crate::monster::Mood;
 use crate::rebirth::Boons;
+use crate::zone::zone_at;
 
 /// 실제 맵에서 아무 요청이나 마구 보내도 지켜져야 하는 것들.
 #[test]
@@ -41,7 +42,7 @@ fn random_requests_at_the_gates_never_break_the_world() {
         let homes = spawn::place(&map, data, &mut Rng::new(seed));
         let mut world = World::with_monsters(60, map, data, homes, Rng::new(seed));
         world.boss.comes_after(20);
-        fuzz(world, seed, true, 1500)
+        fuzz(world, seed, true, 3000)
     });
     check_seen(plays);
 }
@@ -136,7 +137,7 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
             }
         });
 
-        // 한 사람은 한 마리에 100%까지만 받는다.
+        // 한 사람은 한 마리에 100%까지만 받는다. 바깥 땅의 몬스터는 그 전체가 더 많거나 적다.
         let tick = world.tick;
         let fallen = world.monsters.all.iter().filter_map(|monster| {
             let kind = &world.data.monsters[monster.kind];
@@ -144,7 +145,7 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
                 == Mood::Dead {
                     respawn_at: tick + kind.respawn_ticks,
                 })
-            .then(|| growth::exp_of(kind.level))
+            .then(|| (growth::exp_of(kind.level) * kind.reward.max(100)).div_ceil(100))
         });
         let worth: Vec<u32> = fallen.collect();
         seen.kills += worth.len();
@@ -253,9 +254,18 @@ pub(super) fn random_boons(rng: &mut Rng) -> Boons {
 fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> CharacterSave {
     let monsters = &world.monsters.all;
     let boss = &monsters[usize::from(world.boss.slot)];
+    let most = [50, 5000][rng.below(2)];
+    let any = |rng: &mut Rng| monsters[rng.below(monsters.len())].pos;
     let near = match boss.can_be_hurt() && rng.below(2) == 0 {
         true => boss.pos,
-        false => monsters[rng.below(monsters.len())].pos,
+        // 수로는 바깥 땅의 몬스터가 훨씬 많다. 셋에 둘은 가운데 땅에서 시작해 본다.
+        false => match rng.below(3) {
+            0 => any(rng),
+            _ => (0..50)
+                .map(|_| any(rng))
+                .find(|&pos| zone_at(pos).outer().is_none())
+                .unwrap_or_else(|| any(rng)),
+        },
     };
     let jitter = |at: i16, rng: &mut Rng| at - 2 + rng.below(5) as i16;
     let pos = Pos::new(jitter(near.x, rng), jitter(near.y, rng));
@@ -265,16 +275,16 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
             0 => MAX_LEVEL,
             _ => 1 + rng.below(20) as u8,
         },
-        // 다친 채 들어와 쓰러지고, 마을에서 다시 시작해 환생도 한다.
-        hp: 1 + rng.below(50) as u32,
+        // 절반은 다친 채 들어와 쓰러지고, 마을에서 다시 시작해 환생도 한다.
+        hp: 1 + rng.below(most) as u32,
         pos: Some(pos),
         focus: Focus {
             counts: [6; 9],
             band: 0,
         },
-        // 셋에 하나는 필살기를 자주 쓴다. 대신 많이 환생한 몸이라 좀처럼 쓰러지지 않는다.
+        // 절반은 필살기를 자주 쓴다. 대신 많이 환생한 몸이라 좀처럼 쓰러지지 않는다.
         boons: Boons {
-            cooldowns: [[90, 0, 0][rng.below(3)]; 9],
+            cooldowns: [[90, 0][rng.below(2)]; 9],
             ..Boons::default()
         },
         ..CharacterSave::new_guest(format!("p{}", round % 50), weapon(rng))

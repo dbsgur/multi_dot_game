@@ -195,8 +195,9 @@ fn plain_weapon(weapon: u8, level: u8) -> u8 {
 fn a_foe_of_my_level_falls_to_one_blow_or_to_the_second_drop() {
     let data = GameData::load();
     for level in [1, 5, 10, 15, 20, 25, 30] {
-        // 1레벨 몬스터는 없다.
-        let peers = data.monsters.iter().filter(|kind| kind.count > 0);
+        // 1레벨 몬스터는 없다. 바깥 땅의 몬스터는 환생한 사람의 상대다.
+        let peers = data.monsters.iter();
+        let peers = peers.filter(|kind| kind.count > 0 && kind.zone.outer().is_none());
         let near = peers.filter(|kind| kind.level <= level.max(2));
         let peer = near.max_by_key(|kind| kind.level).unwrap();
         for skill in MELEE.chain([RAIN]) {

@@ -36,6 +36,6 @@ pub fn hunt(stage: &Stage, team: &[u8], level: u8, kind: &Kind, seed: u64) -> (V
 
 /// `level`에 어울리는 사냥감들.
 pub fn preys(stage: &Stage, level: u8) -> impl Iterator<Item = &Kind> {
-    let all = stage.rules.monsters.iter();
+    let all = stage.rules.starters();
     all.filter(move |kind| kind.level + 8 >= level && kind.level <= level + 5)
 }

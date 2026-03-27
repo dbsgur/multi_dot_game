@@ -21,7 +21,7 @@ use crate::behavior::{Behavior, Brain, Scene};
 use crate::check::{Finding, Findings, Own, View, Violation};
 use crate::map::{Map, Place, Pos};
 use crate::roster::{PeerVitals, Roster, Sightings};
-use crate::rules::{Prize, Rules, WEAPON_KINDS, first_town, in_town};
+use crate::rules::{Grown, Prize, Rules, WEAPON_KINDS, first_town, in_town};
 use crate::stats::Stats;
 use crate::transport::{Conn, Inbound, WtEndpoints};
 
@@ -369,8 +369,11 @@ impl<'a> Bot<'a> {
                 self.count(&stats.hunting.exp, exp.into());
                 // 보상과 함께 오른 레벨은 이미 적혀 있으므로 그 앞의 레벨로도 본다.
                 let level = self.own.stats().map_or(1, |me| me.level);
-                let is_boss =
-                    |level| self.shared.rules.prize(level, exp, gold, help) == Some(Prize::Boss);
+                let rebirths = self.own.boons().total();
+                let is_boss = |level| {
+                    let me = Grown { level, rebirths };
+                    self.shared.rules.prize(me, exp, gold, help) == Some(Prize::Boss)
+                };
                 if is_boss(level) || is_boss(level.saturating_sub(1).max(1)) {
                     self.count(&stats.boss.rewards, 1);
                 }

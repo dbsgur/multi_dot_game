@@ -78,10 +78,13 @@ impl World {
         // 이 보상으로 레벨이 올라도 잡을 때의 레벨로 계산한다.
         let level = self.player(slot).level + self.data.share.level_gap;
         let level = level.min(kind.level);
-        let exp = portion(exp_of(level), part.share).max(1);
+        // 바깥 땅은 더 주지만 환생한 만큼까지만 준다. 센 사람을 따라가도 제 몫보다 빨리 크지 않는다.
+        let percent = kind.reward.min(self.player(slot).boons.body_percent());
+        let grown = |whole: u32| (whole * percent + 50) / 100;
+        let exp = portion(grown(exp_of(level)), part.share).max(1);
         let gold = u32::from(level) + self.rng.below(usize::from(level) + 1) as u32;
-        let item = self.roll_drop(slot, level, part.share);
-        self.reward(slot, exp, portion(gold, part.share), part.help);
+        let item = self.roll_drop(slot, kind.zone, level, part.share);
+        self.reward(slot, exp, portion(grown(gold), part.share), part.help);
         if let Some(item) = item {
             self.give_item(slot, item);
         }

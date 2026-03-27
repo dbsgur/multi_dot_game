@@ -27,7 +27,7 @@ impl<'a> Bot<'a> {
             |kind: &Kind| fear.is_some_and(|(at, killer)| at == level && kind.level >= killer);
         let rules = self.rules;
         let affordable = || {
-            let all = rules.monsters.iter();
+            let all = rules.starters();
             all.filter(|&kind| self.cost_of(kind).toll <= 0.6 * max_hp && !feared(kind))
         };
         let gain = |kind: &Kind| {

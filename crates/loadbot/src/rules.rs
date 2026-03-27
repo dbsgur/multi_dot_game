@@ -18,7 +18,7 @@ use crate::map::{Pos, offset};
 
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
 use monster::Share;
-pub use monster::{Boss, MonsterKind, Prize, damage};
+pub use monster::{Boss, Grown, MonsterKind, Prize, damage};
 use rebirth::Rebirth;
 pub use rebirth::{Boons, Life, NOT_YET, Wish};
 pub use shape::{is_on_screen, is_surely_on_screen};
@@ -82,7 +82,7 @@ impl Rules {
             include_str!("../../../shared/data/monsters.json"),
             "monsters",
         )?;
-        monsters.sort_by_key(|m| m.level);
+        monsters.sort_by_key(|m| (m.level, m.zone));
         Ok(Self {
             weapons: read(include_str!("../../../shared/data/weapons.json"), "weapons")?,
             shop: read(include_str!("../../../shared/data/shop.json"), "shop")?,

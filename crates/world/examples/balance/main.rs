@@ -89,7 +89,7 @@ fn duel(stage: &Stage, _: u64) {
     println!("같은 레벨의 몬스터와 물약 없이 한 번 싸웠을 때: 이긴 비율(남은 체력)");
     for weapon in &stage.rules.weapons {
         print!("    {:<5}", weapon.name);
-        for kind in &stage.rules.monsters {
+        for kind in stage.rules.starters() {
             let rounds: Vec<u64> = (1..=ROUNDS).collect();
             let left = side_by_side(&rounds, |&seed| solo::duel(stage, weapon.id, kind, seed));
             let won: Vec<f64> = left.into_iter().flatten().collect();

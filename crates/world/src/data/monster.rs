@@ -27,8 +27,18 @@ pub(crate) struct Kind {
     pub count: usize,
     pub group: usize,
     pub respawn_ticks: u32,
+    /// 경험치와 골드를 레벨에 맞는 양의 몇 % 주는지.
+    #[serde(default = "usual_reward")]
+    pub reward: u32,
+    /// 방어력이 아무리 높아도 공격력에 이것을 곱한 만큼은 다친다.
+    #[serde(default)]
+    pub min_damage_ratio: f64,
     #[serde(skip)]
     boss: bool,
+}
+
+fn usual_reward() -> u32 {
+    100
 }
 
 impl Kind {
@@ -62,8 +72,7 @@ pub(crate) struct Boss {
     move_ticks: u32,
     attack_range: u8,
     attack_ticks: u32,
-    /// 방어력이 아무리 높아도 공격력에 이것을 곱한 만큼은 다친다.
-    pub min_damage_ratio: f64,
+    min_damage_ratio: f64,
     pub slam_every_ticks: u32,
     pub slam_warning_ticks: u32,
     pub slam_radius: u8,
@@ -158,6 +167,10 @@ impl Kind {
             "move_ticks, attack_ticks and respawn_ticks must be positive",
         )?;
         check.ensure(
+            (1..=10_000).contains(&self.reward) && (0.0..=1.0).contains(&self.min_damage_ratio),
+            "reward or min_damage_ratio is out of range",
+        )?;
+        check.ensure(
             self.aggro_range <= LEASH,
             "aggro_range is longer than the leash",
         )
@@ -181,6 +194,8 @@ impl Boss {
             count: 0,
             group: 1,
             respawn_ticks: self.interval_ticks,
+            reward: usual_reward(),
+            min_damage_ratio: self.min_damage_ratio,
             boss: true,
         }
     }

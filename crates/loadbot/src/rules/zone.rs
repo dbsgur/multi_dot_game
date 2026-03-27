@@ -20,6 +20,9 @@ pub struct Zone {
     pub key: String,
     /// 몬스터가 들어오지 못하고 싸울 수 없다.
     pub safe: bool,
+    /// 바깥 땅에 권하는 환생 횟수와 거기서 나오는 장비의 단계.
+    pub rebirths: Option<u16>,
+    pub tier: Option<u8>,
     /// 여기서 쓰러지면 깨어나는 구역. 없으면 가장 가까운 안전지대다.
     home: Option<u8>,
     rects: Vec<Rect>,

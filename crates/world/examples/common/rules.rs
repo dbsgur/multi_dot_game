@@ -254,6 +254,11 @@ impl Rules {
             .expect("server sends known kinds")
     }
 
+    /// 처음 온 사람이 크는 가운데 땅의 몬스터들. 약한 것이 앞에 온다.
+    pub fn starters(&self) -> impl DoubleEndedIterator<Item = &Kind> {
+        self.monsters.iter().filter(|kind| kind.zone <= 3)
+    }
+
     pub fn item(&self, id: u8) -> &Item {
         let found = self.items.iter().find(|item| item.id == id);
         found.expect("server sends known items")
