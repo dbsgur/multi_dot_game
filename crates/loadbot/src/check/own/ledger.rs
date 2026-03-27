@@ -100,9 +100,11 @@ impl Own<'_> {
             let detail =
                 || format!("tick {tick}, 레벨 {levels:?}, 경험치 {exp}, 골드 {gold}, 도움 {help}");
             out.check(prize.is_some(), Violation::BadReward, detail);
-            // 보스는 충분히 함께 싸운 사람에게만, 장비 하나를 꼭 준다.
-            let earned =
-                notes.points >= self.rules.boss.points_needed && !notes.trade.finds.is_empty();
+            // 보스는 충분히 함께 싸운 사람에게만, 장비 하나를 꼭 준다. 점수가 있는 채 접속했으면
+            // 언제부터 싸웠는지 모른다.
+            let fought = notes.began.map_or(0, |began| tick - began);
+            let least = self.rules.boss.least_points(fought);
+            let earned = notes.points >= least && !notes.trade.finds.is_empty();
             out.check(
                 prize != Some(Prize::Boss) || earned,
                 Violation::BadBoss,

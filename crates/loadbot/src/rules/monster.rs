@@ -43,6 +43,8 @@ pub struct Boss {
     pub roam_radius: u8,
     /// 제단에서 이만큼 안이면 함께 싸우는 것이다.
     pub arena_radius: u8,
+    /// 이만큼 싸우지 않은 사람은 빠진 것이고, 다시 싸우면 새로 시작한 것이다.
+    pub active_ticks: u32,
     /// 아무도 싸우지 않고 이만큼 지나면 체력과 점수가 처음으로 돌아간다.
     pub reset_ticks: u32,
     /// 방어력이 아무리 높아도 공격력의 이만큼은 들어간다.
@@ -54,6 +56,8 @@ pub struct Boss {
     pub slam_atk: u16,
     #[serde(rename = "reward_min_windows")]
     pub points_needed: u8,
+    /// 이 시간마다 한 점까지 얻는다.
+    reward_window_ticks: u32,
     reward_exp_ratio: f64,
     reward_exp_min: u32,
     reward_gold_per_level: u32,
@@ -85,6 +89,13 @@ impl Boss {
     /// 제단에서 이만큼 안에 있으면 보스가 보이지 않아도 내려치기 표시를 받는다.
     pub fn slam_reach(&self) -> u8 {
         self.arena_radius + self.far_slam_radius
+    }
+
+    /// 싸우기 시작해 점수를 얻고 `ticks`가 지나 보스가 쓰러졌을 때, 보상을 받을 수 있는 가장 적은 점수.
+    /// 일찍부터 싸웠으면 그때부터 지나온 구간의 수까지 줄어든다. 구간이 언제 바뀌는지는 모른다.
+    pub fn least_points(&self, ticks: u32) -> u8 {
+        let passed = ticks / self.reward_window_ticks;
+        passed.clamp(1, self.points_needed.into()) as u8
     }
 
     /// 최대 체력이 있을 수 있는 값인지. 싸우는 사람들의 레벨과 은혜만큼 늘어나고, 은혜에는 끝이 없다.
@@ -338,6 +349,12 @@ mod tests {
         assert_eq!(RULES.prize(30, 0, 3000, false), Some(Prize::Boss));
         assert_eq!(RULES.prize(20, 2000, 2000, true), None);
         assert_eq!(RULES.prize(20, 2000, 2100, false), None);
+    }
+
+    #[test]
+    fn a_quick_kill_needs_only_the_windows_since_the_first_blow() {
+        let least = [0, 49, 100, 299, 300, 9000].map(|ticks| RULES.boss.least_points(ticks));
+        assert_eq!(least, [1, 1, 2, 5, 6, 6]);
     }
 
     #[test]

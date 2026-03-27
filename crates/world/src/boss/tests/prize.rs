@@ -159,13 +159,77 @@ fn grades_come_as_often_as_the_table_says() {
     assert_eq!(counts, [5500, 3500, 1000]);
 }
 
+/// 다음 구간이 시작될 때까지.
+fn next_window(sim: &mut Sim) {
+    let since = sim.world.boss.since.unwrap();
+    let passed = (sim.world.tick - since) % 50;
+    sim.advance_by(50 - passed);
+}
+
+/// 보스의 체력을 `left`(%)로 맞춘다.
+fn leave(sim: &mut Sim, left: u32) {
+    let boss = boss_mut(sim);
+    boss.hp = boss.max_hp * left / 100;
+}
+
+/// 센 무리는 여섯 구간을 채우기 전에 쓰러뜨린다. 앞서 누가 건드리고 갔어도 마찬가지다.
 #[test]
-fn the_kill_is_not_shared_by_damage() {
+fn a_quick_fight_pays_whoever_fought_from_early_on() {
+    for poked in [false, true] {
+        let mut sim = arena();
+        // 막판에 온 사람과 건드리고 간 사람은 보스에게 맞지 않게 멀리 둔다.
+        let [strong, friend, late, poker] = [("가", 227), ("나", 226), ("다", 90), ("라", 92)]
+            .map(|(name, x)| sim.join_as(name, KATANA, 30, x, if x > 200 { 236 } else { 90 }));
+        let everyone = [strong, friend, late, poker];
+        if poked {
+            hit(&mut sim, poker, 100);
+            sim.advance_by(400);
+        }
+        next_window(&mut sim);
+        hit(&mut sim, strong, 100);
+        // 친구는 한 구간 늦게 왔다.
+        for left in [80, 60, 40, 20] {
+            next_window(&mut sim);
+            for id in everyone {
+                sim.player(id).fill();
+            }
+            leave(&mut sim, left);
+            hit(&mut sim, strong, 100);
+            hit(&mut sim, friend, 100);
+        }
+        // 막판에 온 사람.
+        hit(&mut sim, late, 100);
+        slay(&mut sim, strong);
+        sim.advance();
+        let paid = everyone.map(|id| !rewards(sim.last(id)).is_empty());
+        assert_eq!(
+            paid,
+            [true, true, false, false],
+            "먼저 건드리고 감: {poked}"
+        );
+        assert_eq!(notices(sim.last(late), channel::SYSTEM), [TOO_SHORT]);
+    }
+}
+
+/// 먼저 한 번 건드려 보고 일행과 돌아온 사람은 일행과 똑같이 받는다.
+#[test]
+fn a_scout_who_comes_back_with_friends_is_paid_like_them() {
     let mut sim = arena();
-    let id = sim.join_as("가", KATANA, 20, 227, 236);
-    hit(&mut sim, id, 9000);
-    slay(&mut sim, id);
-    let msgs = sim.tick(id);
-    assert_eq!(rewards(&msgs), []);
-    assert_eq!(notices(&msgs, channel::SYSTEM), [TOO_SHORT]);
+    let [scout, friend] =
+        [("가", 227), ("나", 226)].map(|(name, x)| sim.join_as(name, KATANA, 30, x, 236));
+    hit(&mut sim, scout, 100);
+    sim.advance_by(400);
+    for left in [90, 75, 60, 40] {
+        next_window(&mut sim);
+        for id in [scout, friend] {
+            sim.player(id).fill();
+        }
+        leave(&mut sim, left);
+        hit(&mut sim, scout, 100);
+        hit(&mut sim, friend, 100);
+    }
+    slay(&mut sim, friend);
+    sim.advance();
+    let paid = [scout, friend].map(|id| !rewards(sim.last(id)).is_empty());
+    assert_eq!(paid, [true, true]);
 }

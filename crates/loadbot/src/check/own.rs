@@ -47,7 +47,8 @@ pub struct Own<'a> {
     blocks: Blocks,
     /// 보스와 함께 싸운 점수.
     points: u8,
-    /// 마지막으로 점수를 얻은 tick.
+    /// 싸우기 시작한 뒤(빠졌다가 돌아온 것도 시작이다)의 첫 점수와, 마지막 점수를 얻은 tick.
+    began: Option<u32>,
     scored: Option<u32>,
     /// 물약 두 가지와 무기 교체를 다시 할 수 있는 때.
     ready: [(u8, u32); 3],
@@ -92,8 +93,9 @@ struct Notes {
     touched: Vec<(u16, u8)>,
     /// 받은 보상: 경험치, 골드, 도왔는지.
     rewards: Vec<(u32, u32, bool)>,
-    /// 이 프레임에 가장 많았던 보스 점수.
+    /// 이 프레임에 가장 많았던 보스 점수와, 이 프레임 앞에 싸우기 시작한 tick.
     points: u8,
+    began: Option<u32>,
     /// 보스 점수를 잃었는지와, 나에게만 보이는 안내를 받았는지.
     lost_points: bool,
     told: bool,
@@ -134,6 +136,7 @@ impl<'a> Own<'a> {
             focus: Focus::default(),
             blocks: Blocks::default(),
             points: 0,
+            began: None,
             scored: None,
             ready: [SWAP, HP_POTION, MP_POTION].map(|id| (id, 0)),
             rain: None,
@@ -261,6 +264,7 @@ impl<'a> Own<'a> {
             joining: matches!(msgs.first(), Some(ServerMsg::Welcome { .. })),
             now: msgs.iter().rev().find_map(OwnStats::heard),
             points: self.points,
+            began: self.began,
             hand: self.gear.in_slot(slot::MAIN).map(|stack| stack.item),
             touched: touched(msgs).collect(),
             strikes: Strikes::new(msgs),
@@ -450,12 +454,17 @@ impl<'a> Own<'a> {
                     format!("tick {tick}, {scored:?}에 얻은 {before}점 다음에 {msg:?}")
                 });
                 self.points = points;
+                let away = |at| tick >= at + self.rules.boss.active_ticks;
+                let begins = points <= 1 || self.scored.is_none_or(away);
                 self.scored = (points > 0 && !notes.joining).then_some(tick);
+                if begins || notes.joining {
+                    self.began = self.scored;
+                }
                 notes.points = notes.points.max(points);
             }
             // 보스가 없어지면 점수도 없어진다.
             ServerMsg::Boss { state, .. } if state == boss_state::WAITING => {
-                (self.points, self.scored) = (0, None);
+                (self.points, self.began, self.scored) = (0, None, None);
             }
             ServerMsg::Slam { .. } => {
                 let away = distance(self.at, self.rules.boss.altar());

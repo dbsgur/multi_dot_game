@@ -7,14 +7,16 @@ use crate::world::World;
 impl World {
     /// 보스가 죽는 순간 접속해 있는 사람에게 준다. 충분히 싸웠으면 쓰러져 있어도, 멀리 가 있어도 받는다.
     pub(super) fn reward_fighters(&mut self) {
-        let rules = &self.data.boss;
-        for (name, points) in std::mem::take(&mut self.boss.fighters).scores() {
+        let (now, rules) = (self.tick, &self.data.boss);
+        let since = self.boss.since.unwrap_or(now);
+        let window = (now - since) / rules.reward_window_ticks;
+        let fighters = std::mem::take(&mut self.boss.fighters);
+        for (name, lacking) in fighters.results(window, rules.reward_min_windows) {
             let Some(id) = self.find(&name) else {
                 continue;
             };
-            if points < rules.reward_min_windows {
-                let windows = u32::from(rules.reward_min_windows);
-                let seconds = windows * rules.reward_window_ticks / TICKS_PER_SEC;
+            if let Some(need) = lacking {
+                let seconds = u32::from(need) * rules.reward_window_ticks / TICKS_PER_SEC;
                 let text = format!("{seconds}초 이상 함께 싸우면 보상을 받습니다");
                 self.tell(id, &text);
             } else if let Some(slot) = self.slot(id) {

@@ -25,6 +25,8 @@ struct Fighter {
     points: u8,
     /// 마지막으로 점수를 얻은 구간.
     window: u32,
+    /// 보스의 체력이 절반 넘게 남았을 때 싸우기 시작했으면 그 구간. 빠졌다가 돌아온 것도 시작이다.
+    began: Option<u32>,
 }
 
 /// 싸워서 달라진 것.
@@ -57,6 +59,7 @@ impl Fighters {
                 active: false,
                 points: 0,
                 window,
+                began: None,
             }
         });
         let joined = !fighter.active;
@@ -125,7 +128,14 @@ impl Fighters {
     /// 점수만 지운다. 싸운 때와 몫은 남겨야 보스의 체력과 처음으로 되돌릴 때가 달라지지 않는다.
     pub fn forget_points(&mut self, name: &str) {
         if let Some(fighter) = self.by_name.get_mut(name) {
-            fighter.points = 0;
+            (fighter.points, fighter.began) = (0, None);
+        }
+    }
+
+    /// `name`이 보스의 체력이 절반 넘게 남은 `window`번째 구간에 싸우기 시작했다.
+    pub fn starts_early(&mut self, name: &str, window: u32) {
+        if let Some(fighter) = self.by_name.get_mut(name) {
+            fighter.began = Some(window);
         }
     }
 
@@ -135,9 +145,45 @@ impl Fighters {
         (fighter.points > 0).then_some(fighter.points)
     }
 
-    /// 점수가 있는 사람마다 이름과 점수. 빠진 사람도 들어 있다.
-    pub fn scores(self) -> impl Iterator<Item = (String, u8)> {
-        let scored = self.by_name.into_iter().filter(|(_, f)| f.points > 0);
-        scored.map(|(name, fighter)| (name, fighter.points))
+    /// 점수가 있는 사람. 빠진 사람도 들어 있다.
+    fn scored(self) -> impl Iterator<Item = (String, Fighter)> {
+        self.by_name.into_iter().filter(|(_, f)| f.points > 0)
+    }
+
+    pub fn names(self) -> impl Iterator<Item = String> {
+        self.scored().map(|(name, _)| name)
+    }
+
+    /// `window`번째 구간에 보스가 쓰러졌다. 점수가 있는 사람마다 이름과, 모자란 때에는 필요한 점수.
+    pub fn results(self, window: u32, usual: u8) -> impl Iterator<Item = (String, Option<u8>)> {
+        self.scored().map(move |(name, fighter)| {
+            let need = needed(fighter.began, window, usual);
+            (name, (fighter.points < need).then_some(need))
+        })
+    }
+}
+
+/// `ended`번째 구간에 쓰러진 보스의 보상을 받는 데 필요한 점수. 일찍부터 싸운 사람은 그때부터
+/// 지나온 구간보다 하나 적게만 있으면 된다. 금방 쓰러뜨리면 여섯 구간이 지나지 않기 때문이고,
+/// 하나를 빼는 것은 보스가 새 구간에 들어서자마자 쓰러지면 그 구간에는 때릴 틈이 없기 때문이다.
+fn needed(began: Option<u32>, ended: u32, usual: u8) -> u8 {
+    let passed = began.map_or(usual.into(), |began| ended - began);
+    passed.clamp(1, usual.into()) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needed;
+
+    #[test]
+    fn quick_fights_need_fewer_points() {
+        // 모두 여섯째 구간에 때리기 시작했다. 쓰러진 구간마다 필요한 점수.
+        let need = |ended| needed(Some(5), ended, 6);
+        assert_eq!(
+            [5, 6, 7, 9, 10, 11, 12, 34].map(need),
+            [1, 1, 2, 4, 5, 6, 6, 6]
+        );
+        // 막판에 온 사람은 언제나 여섯이다.
+        assert_eq!(needed(None, 5, 6), 6);
     }
 }

@@ -198,9 +198,19 @@ impl World {
         let (key, weight) = (name_key(&player.name), (player.level, power));
         let window = (now - since) / rules.reward_window_ticks;
         let need = rules.reward_min_windows;
-        let news = self.boss.fighters.fought(key, weight, now, window, need);
+        let joins = !self.boss.fighters.is_active(&key);
+        let news = self
+            .boss
+            .fighters
+            .fought(key.clone(), weight, now, window, need);
         if news.reweighed {
             self.resize_boss();
+        }
+        // 막판에 와서 한 대 때린 사람과 처음부터 싸운 사람을 가른다. 먼저 건드려 보고 일행과
+        // 돌아온 사람은 돌아온 때부터 센다.
+        let boss = &self.monsters.all[usize::from(self.boss.slot)];
+        if (joins || news.points == Some(1)) && boss.hp > boss.max_hp / 2 {
+            self.boss.fighters.starts_early(&key, window);
         }
         if let Some(points) = news.points {
             let msg = ServerMsg::BossPoints { points, need };
@@ -260,7 +270,7 @@ impl World {
         let rules = &self.data.boss;
         let need = rules.reward_min_windows;
         let text = format!("싸우는 사람이 없어 {}가 기운을 되찾았습니다", rules.name);
-        for (name, _) in std::mem::take(&mut self.boss.fighters).scores() {
+        for name in std::mem::take(&mut self.boss.fighters).names() {
             if let Some(id) = self.find(&name)
                 && let Some(slot) = self.slot(id)
             {

@@ -172,10 +172,11 @@ fn points_rise_one_by_one_and_are_lost_only_after_a_long_rest() {
 
 #[test]
 fn the_boss_pays_those_who_fought_long_enough_with_gear() {
-    let raid = |upto: u8, loot: bool| {
+    // `rest`는 첫 점수를 얻고 쉰 시간이다.
+    let raid_after = |rest: u32, upto: u8, idle: u32, loot: bool| {
         let mut me = Me::at(FIELD, Truth::new(20));
         for point in 1..=upto {
-            me.next(60, &[points(point)]);
+            me.next(if point == 2 { rest } else { 50 }, &[points(point)]);
         }
         assert_eq!(me.kinds(), []);
         let mut msgs = vec![reward(2000, 2000)];
@@ -189,10 +190,19 @@ fn the_boss_pays_those_who_fought_long_enough_with_gear() {
             me.truth.items.push(found);
             msgs.extend([me.truth.list(), ServerMsg::Loot { uid: 2, item: 3 }]);
         }
-        me.then(1, &msgs, |t| (t.exp, t.gold) = (2000, 2000));
+        me.then(idle, &msgs, |t| (t.exp, t.gold) = (2000, 2000));
         me.kinds()
     };
-    assert_eq!(raid(6, true), []);
-    assert_eq!(raid(5, true), [Violation::BadBoss]);
-    assert_eq!(raid(6, false), [Violation::BadBoss]);
+    let raid = |upto, idle, loot| raid_after(50, upto, idle, loot);
+    assert_eq!(raid(6, 1, true), []);
+    assert_eq!(raid(6, 1, false), [Violation::BadBoss], "장비가 없음");
+    // 금방 쓰러뜨렸으면 처음부터 싸운 사람은 여섯 점이 안 되어도 받는다.
+    assert_eq!(raid(3, 1, true), []);
+    assert_eq!(raid(3, 99, true), []);
+    assert_eq!(raid(3, 100, true), [Violation::BadBoss], "4구간에 3점");
+    assert_eq!(raid(5, 1000, true), [Violation::BadBoss]);
+    // 30초 넘게 쉬었다가 돌아왔으면 돌아온 때부터 센다.
+    assert_eq!(raid_after(300, 3, 1, true), []);
+    assert_eq!(raid_after(299, 3, 1, true), [Violation::BadBoss]);
+    assert_eq!(raid(0, 1, true), [Violation::BadBoss]);
 }
