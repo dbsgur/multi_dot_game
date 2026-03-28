@@ -14,6 +14,12 @@ describe('보스가 나를 가리는지', () => {
     expect([-3, -2, -1, 1, 2, 3].map((dx) => at(dx, -1))).toEqual([false, true, true, true, true, false]);
   });
 
+  it('너비가 세 칸을 조금 넘어도 두 칸 옆에 선 나는 가리지 않는다', () => {
+    const wide = { width: 50, height: 34 };
+    const aside = [0, 1, 2].map((dx) => covers({ x: 10 + dx, y: 11 }, wide, { x: 10, y: 10 }));
+    expect(aside).toEqual([true, true, false]);
+  });
+
   it('같은 칸과 아래쪽에서는 내가 앞에 그려지므로 가려지지 않는다', () => {
     expect([0, 1, 2].map((dy) => at(0, dy))).toEqual([false, false, false]);
   });

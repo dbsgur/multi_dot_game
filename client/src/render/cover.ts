@@ -7,11 +7,14 @@ const FADE_MS = 150;
 
 type Place = Pick<Pose, 'x' | 'y'>;
 
-/** 나보다 앞에 그려지는 그림이 나를 가리는지. `size`는 그 그림의 크기이고, 모두 발이 칸의 아래 가운데에 놓인다. */
+/**
+ * 나보다 앞에 그려지는 그림이 나를 가리는지. `size`는 그 그림의 크기이고, 모두 발이 칸의 아래 가운데에 놓인다.
+ * 옆으로 한 픽셀이 닿는 것은 치지 않는다. 그림의 가장자리는 대개 비어 있다.
+ */
 export function covers(front: Place, size: { width: number; height: number }, me: Place): boolean {
   const aside = Math.abs(front.x - me.x) * TILE_PX;
   const below = (front.y - me.y) * TILE_PX;
-  return below > 0 && below < size.height && aside < (size.width + PERSON.width) / 2;
+  return below > 0 && below < size.height && aside < (size.width + PERSON.width) / 2 - 1;
 }
 
 /** 둘의 그림이 거의 포개지는지. 그러면 한 사람의 이름이 다른 사람의 것으로 보인다. */
