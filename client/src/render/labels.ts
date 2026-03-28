@@ -6,7 +6,7 @@ const FONT_SIZE = 12;
 const INK = 0x1d1a26;
 const PAPER = 0xfbf5e3;
 
-export type NameTone = 'self' | 'player' | 'admin' | 'npc' | 'monster';
+export type NameTone = 'self' | 'player' | 'admin' | 'npc' | 'monster' | 'risky' | 'deadly';
 
 const nameStyle = (fill: number) =>
   new TextStyle({
@@ -23,6 +23,8 @@ const NAME_STYLES: Record<NameTone, TextStyle> = {
   admin: nameStyle(0x92cfad),
   npc: nameStyle(0xe8b650),
   monster: nameStyle(0xf3b795),
+  risky: nameStyle(0xf9e294),
+  deadly: nameStyle(0xff5a4a),
 };
 
 const BUBBLE_STYLE = new TextStyle({
@@ -41,6 +43,10 @@ const BUBBLE_PAD_Y = 5;
 /** `resolution`은 화면의 실제 픽셀 비율. 글자를 실제 픽셀 크기로 구워야 번지지 않는다. */
 export function createNameTag(name: string, tone: NameTone, resolution: number): Text {
   return new Text({ text: name, style: NAME_STYLES[tone], resolution });
+}
+
+export function paintNameTag(tag: Text, tone: NameTone): void {
+  if (tag.style !== NAME_STYLES[tone]) tag.style = NAME_STYLES[tone];
 }
 
 /** 원점이 꼬리 끝인 말풍선. */

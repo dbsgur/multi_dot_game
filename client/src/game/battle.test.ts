@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BossState, Dir, HitKind, PlayerFlag, type ServerMsg, StatusKind } from '../net/protocol';
-import { BOSS, SKILLS } from './data';
+import { BOSS, MONSTERS, SKILLS } from './data';
+import { FX } from './fx';
 import {
   FIELD, ME, TOWN, Weapon, inkDrop, monsterOf, receive, stats, visitor, weaponItem, welcome, worldWith,
 } from './testing';
@@ -286,6 +287,29 @@ describe('보스', () => {
     expect(kinds(world)).toEqual(['slam', 'hit']);
     receive(world, 5000, hit(BOSS_ID, ME, 50));
     expect(kinds(world)).toContain('bolt_fire');
+  });
+});
+
+describe('바깥 땅의 몬스터', () => {
+  const foe = (key: string, dx: number): ServerMsg => {
+    const { id: kind } = [...MONSTERS.values()].find((monster) => monster.key === key)!;
+    return { type: 'EnterMonster', id: 20, kind, x: x + dx, y, dir: Dir.Left, hp_pct: 100 };
+  };
+  const shown = (key: string, dx: number) => {
+    const world = worldWith(Katana, foe(key, dx));
+    receive(world, 2000, hit(20, ME, 50));
+    return kinds(world);
+  };
+
+  it('멀리서 때리는 것은 저마다의 그림이 날아오고, 붙으면 날아오지 않는다', () => {
+    expect(shown('three_legged_crow', 3)).toEqual(['bolt_fire', 'hit']);
+    expect(shown('manticore', 5)).toEqual(['arrow', 'hit']);
+    expect(shown('three_legged_crow', 2)).toEqual(['hit']);
+    expect(shown('cloud_maiden', 3)).toEqual(['hit']);
+  });
+
+  it('날아가는 그림은 모두 있는 것이다', () => {
+    for (const { key, shot } of MONSTERS.values()) if (shot) expect(FX, key).toHaveProperty(shot);
   });
 });
 

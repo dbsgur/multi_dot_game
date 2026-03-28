@@ -144,7 +144,8 @@ test('새 땅에 들어서면 땅과 구역의 이름, 권하는 환생 횟수�
   await expect(banner).toHaveText('초보자 마을안전 구역');
   server.warp(NAME, 280, 0);
   const { rebirths } = zoneOf('east_1');
-  await expect(banner).toHaveText(`동양 · 대숲환생 ${rebirths}번부터 권합니다. 지금은 0번입니다.`);
+  await expect(banner).toContainText(`동양 · 대숲환생 ${rebirths}번부터 권합니다. 지금은 0번입니다.`);
+  await expect(banner).toContainText(/몬스터에게 (한 |\d)대만 맞아도 쓰러집니다\.$/);
   await expect(page.locator('.banner-danger')).toBeVisible();
   server.setMember(NAME, { boons: { speed: 1000 } });
   server.warp(NAME, 320, 0);

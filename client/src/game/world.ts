@@ -8,7 +8,7 @@ import {
   StatusKind,
 } from '../net/protocol';
 import { BattleShow } from './battle-show';
-import { BOSS, MONSTERS } from './data';
+import { BOSS, MONSTERS, type MonsterKind } from './data';
 import { Effects } from './effects';
 import { type Focus, NO_FOCUS } from './focus';
 import type { WorldMap } from './map';
@@ -56,8 +56,8 @@ export interface Player extends Fighter {
 
 export interface Monster extends Fighter {
   kind: 'monster';
-  key: string;
-  level: number;
+  /** 어떤 몬스터인지. */
+  race: MonsterKind;
   motion: RemoteMotion;
   /** 느려지지 않았을 때 한 칸 가는 틱. */
   moveTicks: number;
@@ -226,8 +226,7 @@ export class World {
         if (!monster) break;
         this.entities.set(msg.id, {
           kind: 'monster',
-          key: monster.key,
-          level: monster.level,
+          race: monster,
           moveTicks: monster.move_ticks,
           evadingUntil: 0,
           motion: new RemoteMotion(tick, msg.x, msg.y, msg.dir, {
@@ -416,7 +415,7 @@ export class World {
     } else if (character.kind === 'monster') {
       this.entities.delete(id);
       // 사라졌다는 소식은 다음 틱에 온다.
-      if (character.key === BOSS.key) this.cancelSlams(now);
+      if (character.race.id === BOSS.id) this.cancelSlams(now);
       this.fallen = this.fallen.filter(({ at }) => now - at < FALL_MS);
       // 날아가던 불티가 닿은 뒤에 쓰러진다.
       const at = Math.max(now, character.hurtAt);

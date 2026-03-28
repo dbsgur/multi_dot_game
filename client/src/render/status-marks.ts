@@ -71,6 +71,11 @@ export class StatusMarks {
     return size;
   }
 
+  /** 머리 위의 아이콘을 `px`만큼 올린다. */
+  riseIcons(px: number): void {
+    for (const icon of this.icons) icon.y -= px;
+  }
+
   destroy(): void {
     this.cover?.destroy();
     this.stars?.destroy();

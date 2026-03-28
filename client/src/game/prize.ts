@@ -17,12 +17,10 @@ function lootIn(msgs: readonly ServerMsg[]): Item[] {
   return msgs.flatMap((msg) => (msg.type === 'Loot' ? (ITEMS.get(msg.item) ?? []) : []));
 }
 
-/** 보스가 쓰러진 프레임에서 내가 받은 보상. 받지 못했거나 보스가 그냥 떠났으면 null. */
-export function bossPrize(msgs: readonly ServerMsg[]): string | null {
-  // 일반 몬스터는 가장 센 것도 골드를 이만큼 주지 않는다.
-  const reward = msgs.find(
-    (msg) => msg.type === 'Reward' && msg.gold >= BOSS.reward_gold_per_level,
-  );
+/** 보스가 쓰러진 프레임에서 `level`이던 내가 받은 보상. 받지 못했거나 보스가 그냥 떠났으면 null. */
+export function bossPrize(msgs: readonly ServerMsg[], level: number): string | null {
+  // 바깥 땅의 몬스터는 골드를 더 많이도 준다. 보스가 주는 골드는 레벨마다 딱 정해져 있다.
+  const reward = msgs.find((msg) => msg.type === 'Reward' && msg.gold === BOSS.reward_gold_per_level * level);
   if (reward?.type !== 'Reward') return null;
   return [...gainsOf(reward), ...lootIn(msgs).map(({ name }) => name)].join('  ');
 }

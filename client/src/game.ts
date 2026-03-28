@@ -257,7 +257,7 @@ export class Game {
 
   private receive(frame: ServerFrame): void {
     const now = performance.now();
-    const { self, stats, focus, boss, boons, visited } = this.world;
+    const { self, stats, focus, boss, boons, visited, isFightingBoss } = this.world;
     this.world.apply(frame, now);
     for (const msg of frame.msgs) {
       this.combat.apply(msg, now);
@@ -271,7 +271,8 @@ export class Game {
     this.tellFocus(this.focusWatch.update(this.world), now);
     // 다시 접속한 것이 아니라 이 프레임에서 바뀐 것만 알린다.
     if (!self || self !== this.world.self) return;
-    const prize = boss && boss.id !== 0 && this.world.boss!.id === 0 ? bossPrize(frame.msgs) : null;
+    const bossGone = isFightingBoss && this.world.boss?.id === 0;
+    const prize = bossGone && stats ? bossPrize(frame.msgs, stats.level) : null;
     if (prize !== null) this.hud.bossFell(prize);
     if (stats && this.world.stats!.level > stats.level) {
       this.hud.levelUp(this.world, { level: stats.level, focus });

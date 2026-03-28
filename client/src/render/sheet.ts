@@ -48,7 +48,10 @@ const FACING: Readonly<Record<number, string>> = {
   [Dir.Right]: 'side',
 };
 
-export const SHADOW = 'ui/shadow';
+/** 그림자의 이름과 폭. 넓은 것부터. */
+const SHADOWS = [
+  ['ui/shadow#3', 34], ['ui/shadow#2', 28], ['ui/shadow#1', 22], ['ui/shadow', 16],
+] as const;
 export const TARGET = 'ui/target';
 export const GHOST = 'player/dead';
 
@@ -63,6 +66,13 @@ export function attackName(kind: number, dir: number): string {
 
 export function monsterName(key: string, frame: number): string {
   return `${key === monsterData.boss.key ? 'boss' : 'monster'}/${key}/${frame}`;
+}
+
+/** 몸의 폭의 70%쯤 되는 그림자. 보스의 그림에는 그림자가 이미 들어 있어 가장 작은 것을 깐다. */
+export function shadowName(name: string, width: number): string {
+  const [least] = SHADOWS.at(-1)!;
+  if (name.startsWith('boss/')) return least;
+  return SHADOWS.find(([, shadow]) => shadow <= width * 0.75)?.[0] ?? least;
 }
 
 export function fxName(kind: FxKind, frame: number): string {
@@ -197,7 +207,7 @@ function requiredNames(): string[] {
   ];
   return [
     ...TILES.map(({ name, ground }) => `${ground ? 'prop' : 'tile'}/${name}`),
-    ...people, ...monsters, ...effects, ...Object.values(RAIN), ...icons, SHADOW, TARGET, GHOST,
+    ...people, ...monsters, ...effects, ...Object.values(RAIN), ...icons, ...SHADOWS.map(([name]) => name), TARGET, GHOST,
   ];
 }
 
@@ -269,5 +279,5 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
 }
 
 function isGroundMark(name: string): boolean {
-  return name === SHADOW || name === TARGET;
+  return name === TARGET || SHADOWS.some(([shadow]) => shadow === name);
 }

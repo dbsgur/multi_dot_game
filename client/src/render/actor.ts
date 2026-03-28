@@ -1,6 +1,7 @@
 import { type Container, Sprite, type Text } from 'pixi.js';
 import { kindOf } from '../game/data';
 import { DELTA, type Pose } from '../game/motion';
+import { type Threat, foeTag } from '../game/foes';
 import { tagText } from '../game/rebirth';
 import { type Character, FALL_MS } from '../game/world';
 import { Dir } from '../net/protocol';
@@ -9,15 +10,15 @@ import { AuraView } from './aura-view';
 import type { OutlineTextures } from './body-outline';
 import { Fade, covers } from './cover';
 import { BAR_HEIGHT, HealthBar } from './health-bar';
-import { type NameTone, createBubble, createNameTag } from './labels';
+import { type NameTone, createBubble, createNameTag, paintNameTag } from './labels';
 import { reducesMotion } from './reduced-motion';
 import {
   GHOST,
-  SHADOW,
   attackName,
   isMirrored,
   monsterName,
   playerName,
+  shadowName,
 } from './sheet';
 import { StatusMarks } from './status-marks';
 import type { SheetTextures } from './textures';
@@ -31,6 +32,8 @@ const FLASH_MS = 90;
 const FROZEN_TINT = 0x86b8e8;
 /** 뒤에 선 나를 가리는 동안의 불투명도. */
 const COVERING_ALPHA = 0.4;
+/** 이보다 큰 몬스터만 비치게 한다. 작은 것은 뒤에 선 사람의 머리를 가리지 않는다. */
+const TALL_PX = 28;
 const NAME_GAP = 2;
 
 const MONSTER_BAR = 0xd0594a;
@@ -59,7 +62,7 @@ export class Actor {
   /** 마지막으로 그린 프레임 번호. 이번 프레임에 그리지 않은 것은 화면에서 뺀다. */
   drawnIn = 0;
   private readonly body = new Sprite();
-  private readonly shadow: Sprite;
+  private readonly shadow = new Sprite();
   private readonly name: Text;
   private readonly bar: HealthBar;
   private readonly marks: StatusMarks;
@@ -69,6 +72,8 @@ export class Actor {
   private wasLit = false;
   private mirrored = false;
   private readonly covering = new Fade();
+  /** 머리 위 아이콘의 위 끝(CSS 픽셀). 아이콘이 없으면 끝없이 아래다. */
+  private iconsTop = Infinity;
   /** 같은 줄에 선 것끼리의 앞뒤(0~1). 한 칸에 모여도 나는 맨 앞이고, 남들은 그림과 이름의 앞뒤가 같다. */
   private readonly order: number;
 
@@ -79,7 +84,6 @@ export class Actor {
     private readonly layers: Layers,
     private readonly pixelRatio: number,
   ) {
-    this.shadow = textures.sprite(SHADOW);
     this.name = createNameTag(tagOf(character), toneOf(character), pixelRatio);
     this.order = character.kind === 'self' ? 1 : character.id / 0x10000;
     this.name.zIndex = this.order;
@@ -142,7 +146,9 @@ export class Actor {
     );
     this.name.visible = true;
     const scale = camera.zoom / pixelRatio;
-    top -= this.marks.placeIcons(character, headX / pixelRatio, top / pixelRatio, scale, now) * pixelRatio;
+    const icons = this.marks.placeIcons(character, headX / pixelRatio, top / pixelRatio, scale, now);
+    top -= icons * pixelRatio;
+    this.iconsTop = icons > 0 ? top / pixelRatio : Infinity;
     if (this.bubble && now >= this.bubble.until) this.clearBubble();
     this.bubble?.view.position.set(
       Math.round(headX) / pixelRatio,
@@ -154,10 +160,18 @@ export class Actor {
     this.name.visible = false;
   }
 
-  /** 뒤에 선 나를 가리는 동안에는 몸을 비치게 한다. */
-  showBehind(pose: Pose, me: Pose, now: number): void {
-    this.covering.toward(covers(pose, this.body, me), now);
+  /** 이름표의 색으로 얼마나 위험한 몬스터인지 알린다. */
+  warn(threat: Threat): void {
+    paintNameTag(this.name, threat === 'safe' ? 'monster' : threat);
+  }
+
+  /** 큰 몸이 뒤에 선 나를 가리는 동안에는 비치게 하고, 머리 위의 것은 내 것과 겹치지 않게 올린다. */
+  showBehind(pose: Pose, me: Pose, mine: Actor, now: number): void {
+    if (this.body.height <= TALL_PX) return;
+    const covering = covers(pose, this.body, me);
+    this.covering.toward(covering, now);
     this.body.alpha = this.opacity;
+    if (covering) this.riseOver(mine);
   }
 
   /** 쓰러진 지 `age`만큼 지난 몬스터를 흐려지게 그린다. */
@@ -189,6 +203,27 @@ export class Actor {
     this.aura?.destroy();
   }
 
+  /** 머리 위의 체력, 이름, 아이콘을 `other`의 것 위로 올린다. 이미 위에 있으면 그대로 둔다. */
+  private riseOver(other: Actor): void {
+    const { bar, name, pixelRatio } = this;
+    const foot = bar.view.visible ? bar.view.y + BAR_HEIGHT : name.y + name.height;
+    const rise = Math.ceil((foot + NAME_GAP - other.headTop) * pixelRatio) / pixelRatio;
+    if (rise <= 0) return;
+    bar.view.y -= rise;
+    name.y -= rise;
+    this.marks.riseIcons(rise);
+  }
+
+  /** 머리 위에 보이는 것 가운데 가장 위(CSS 픽셀). 아무것도 없으면 끝없이 아래다. */
+  private get headTop(): number {
+    const { bar, name } = this;
+    return Math.min(
+      this.iconsTop,
+      name.visible ? name.y : Infinity,
+      bar.view.visible ? bar.view.y : Infinity,
+    );
+  }
+
   private get opacity(): number {
     return 1 - this.covering.value * (1 - COVERING_ALPHA);
   }
@@ -202,7 +237,7 @@ export class Actor {
     if (character.kind === 'monster') {
       // 몬스터는 옆모습뿐이라 위아래로 갈 때는 보던 쪽을 그대로 본다.
       if (dir === Dir.Left || dir === Dir.Right) this.mirrored = isMirrored(dir);
-      frame = monsterName(character.key, frozen ? 0 : monsterStep(pose, character.id, now));
+      frame = monsterName(character.race.key, frozen ? 0 : monsterStep(pose, character.id, now));
     } else if (character.dead) {
       this.mirrored = false;
       frame = GHOST;
@@ -217,6 +252,7 @@ export class Actor {
       this.shownFrame = frame;
       this.wasLit = lit;
       this.textures.apply(body, frame, lit);
+      this.textures.apply(this.shadow, shadowName(frame, body.texture.width));
     }
     body.scale.x = this.mirrored ? -1 : 1;
     body.tint = frozen ? FROZEN_TINT : 0xffffff;
@@ -237,7 +273,7 @@ export class Actor {
 
 /** 여럿이 모여 싸울 때 글자가 그림을 가리지 않게, 몬스터 이름은 골랐을 때 위쪽 패널에만 적는다. */
 function tagOf(character: Character): string {
-  return character.kind === 'monster' ? `Lv.${character.level}` : tagText(character);
+  return character.kind === 'monster' ? foeTag(character.race) : tagText(character);
 }
 
 function toneOf(character: Character): NameTone {

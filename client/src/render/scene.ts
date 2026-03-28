@@ -1,5 +1,6 @@
 import { Container, Graphics, type Renderer, type Sprite, autoDetectRenderer } from 'pixi.js';
-import { BOSS, SKILLS } from '../game/data';
+import { SKILLS } from '../game/data';
+import { threatOf } from '../game/foes';
 import type { WorldMap } from '../game/map';
 import type { View } from '../game/effects';
 import { type Pose, STEP_MS } from '../game/motion';
@@ -247,7 +248,8 @@ export class Scene {
       for (const entity of world.entities.values()) {
         const pose = entity.motion.sample(now);
         const actor = this.drawActor(entity, pose, entity === target || entity === ally, now);
-        if (entity.kind === 'monster' && entity.key === BOSS.key) actor.showBehind(pose, me, now);
+        if (entity.kind === 'monster') actor.warn(threatOf(entity.race, world.stats));
+        if (entity.kind === 'monster') actor.showBehind(pose, me, mine, now);
         // 싸우는 동안 같은 칸 사람의 이름이 내 그림에 붙거나 내 이름과 겹쳐 보이지 않게 한다.
         if (entity.kind === 'player' && fighting && overlaps(pose, me)) actor.hideName();
         if (entity === target) this.mark(this.targetMark, pose);

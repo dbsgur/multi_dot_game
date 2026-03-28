@@ -4,13 +4,15 @@ import type { World } from '../game/world';
 import { ZONES, centerOf } from '../game/zones';
 import { ZoneWatch } from './zone-watch';
 
+/** 어느 땅에서나 몇 대는 버티는 사람. */
+const sturdy = stats({ level: 30, max_hp: 1_000_000 });
 let world: World;
 let watch: ZoneWatch;
 let shown: string[][];
 let now: number;
 
 beforeEach(() => {
-  world = worldWith(Weapon.Katana, stats({ level: 30 }));
+  world = worldWith(Weapon.Katana, sturdy);
   shown = [];
   watch = new ZoneWatch({ show: (...news) => void shown.push(news) });
   now = 100_000;
@@ -49,9 +51,20 @@ it('바깥 땅은 레벨이 아니라 환생 횟수로 위험을 따진다', () 
     'danger', '동양 · 대숲', `환생 ${rebirthsOf('east_1')}번부터 권합니다. 지금은 0번입니다.`,
   ]);
   reborn(rebirthsOf('east_1'));
-  receive(world, now, stats({ level: 1 }));
+  receive(world, now, { ...sturdy, level: 1 });
   expect(at(128, 128)?.[0]).toBe('zone');
   expect(at(270, 0)?.[0]).toBe('zone');
+});
+
+it('환생을 많이 했어도 맨몸이라 몇 대 못 버티면 몇 대인지 알린다', () => {
+  reborn(1000);
+  receive(world, now, stats({ level: 1, max_hp: 72, def: 0 }));
+  expect(at(270, 0)).toEqual([
+    'danger', '동양 · 대숲', `환생 ${rebirthsOf('east_1')}번부터`, '몬스터에게 한 대만 맞아도 쓰러집니다.',
+  ]);
+  receive(world, now, stats({ level: 1, max_hp: 200, def: 0 }));
+  expect(at(128, 128)?.[0]).toBe('zone');
+  expect(at(270, 0)?.[3]).toBe('몬스터에게 3대만 맞아도 쓰러집니다.');
 });
 
 it('20초 안에 되돌아오면 다시 뜨지 않는다', () => {

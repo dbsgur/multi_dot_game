@@ -143,8 +143,7 @@ export function isBoss({ kind }: Foe): boolean {
 }
 
 export function healthOf(kind: number): number {
-  const monster = MONSTERS.get(kind)!;
-  return 'hp' in monster ? monster.hp : BOSS.hp_base;
+  return MONSTERS.get(kind)!.hp ?? BOSS.hp_base;
 }
 
 /** 걸린 효과의 세기. 없으면 0. */

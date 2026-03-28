@@ -1,3 +1,4 @@
+import { fatalBlows } from '../game/foes';
 import type { World } from '../game/world';
 import { ZONES, isDangerous, zoneAt, zoneDetail } from '../game/zones';
 import type { Banner } from './banner';
@@ -30,11 +31,14 @@ export class ZoneWatch {
     this.shownAt[id] = now;
     const isOuter = rebirths !== undefined;
     const title = isOuter && isNewRealm ? `${realm} · ${name}` : name;
-    if (!isDangerous(zone, stats.level, self.rebirths)) this.banner.show('zone', title, zoneDetail(zone));
-    else if (isOuter) {
-      this.banner.show('danger', title, `환생 ${rebirths}번부터 권합니다. 지금은 ${self.rebirths}번입니다.`);
-    } else {
-      this.banner.show('danger', title, zoneDetail(zone), `지금 레벨 ${stats.level}에는 위험합니다.`);
-    }
+    const isLacking = isDangerous(zone, stats.level, self.rebirths);
+    const blows = fatalBlows(zone, stats);
+    const details =
+      isOuter && isLacking
+        ? [`환생 ${rebirths}번부터 권합니다. 지금은 ${self.rebirths}번입니다.`]
+        : [zoneDetail(zone)];
+    if (!isOuter && isLacking) details.push(`지금 레벨 ${stats.level}에는 위험합니다.`);
+    if (blows !== undefined) details.push(`몬스터에게 ${blows === 1 ? '한 ' : blows}대만 맞아도 쓰러집니다.`);
+    this.banner.show(isLacking || blows !== undefined ? 'danger' : 'zone', title, ...details);
   }
 }

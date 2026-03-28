@@ -1,5 +1,6 @@
 import type { Combat } from '../game/combat';
 import { BOSS } from '../game/data';
+import { foeTag } from '../game/foes';
 import type { World } from '../game/world';
 import type { Sheet } from '../render/sheet';
 import { h, setText } from './dom';
@@ -38,11 +39,11 @@ export class TargetPanel {
 
   update({ self }: World, { target, ally }: Combat, now: number): void {
     // 보스는 따로 큰 막대로 보여 준다.
-    const foe = target?.key === BOSS.key ? null : target;
+    const foe = target?.race.id === BOSS.id ? null : target;
     this.foe.hidden = foe === null;
     if (foe) {
       setText(this.name, foe.name);
-      setText(this.level, `Lv.${foe.level}`);
+      setText(this.level, foeTag(foe.race));
       this.hp.set(foe.hpPct / 100, `${foe.hpPct}%`);
       this.statuses.update(foe.statuses.active(now), now);
     }

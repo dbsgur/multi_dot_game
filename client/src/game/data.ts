@@ -57,6 +57,26 @@ export interface Item {
   sell_price: number;
 }
 
+export interface MonsterKind {
+  id: number;
+  key: string;
+  name: string;
+  level: number;
+  /** 사는 구역의 번호. 보스에게는 없다. */
+  zone?: number;
+  /** 보스는 함께 싸우는 사람의 수에 따라 달라 여기에 없다. */
+  hp?: number;
+  atk: number;
+  def: number;
+  attack_range: number;
+  attack_ticks: number;
+  move_ticks: number;
+  /** 방어력이 아무리 높아도 공격력의 이만큼은 들어온다. */
+  min_damage_ratio?: number;
+  /** 떨어져서 때릴 때 날아가는 그림. */
+  shot?: string;
+}
+
 /** 스킬이 열리는 조건. `level`은 그 레벨, `focus`는 그 무기에 쌓인 전념의 수. */
 export type Unlock = { by: 'start' } | { by: 'level'; level: number } | { by: 'focus'; count: number };
 
@@ -77,7 +97,7 @@ export const REBIRTH = rebirthData;
 export const BOSS = monsterData.boss;
 
 export const MONSTERS = new Map(
-  [...monsterData.monsters, monsterData.boss].map((monster) => [monster.id, monster]),
+  ([...monsterData.monsters, monsterData.boss] as MonsterKind[]).map((monster) => [monster.id, monster]),
 );
 export const ITEMS = new Map(itemData.items.map((item): [number, Item] => [item.id, item]));
 export const SKILLS = new Map(skillData.skills.map((skill): [number, Skill] => [skill.id, skill]));

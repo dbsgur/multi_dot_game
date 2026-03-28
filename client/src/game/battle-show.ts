@@ -8,9 +8,8 @@ import { COMBO_GAP_MS, DASH_MS, SHOWS, type Show, Stage, showBlow } from './skil
 import { distance } from './targeting';
 import type { Character, Player, World } from './world';
 
-/** 보스가 이보다 먼 사람을 때리면 날아가는 그림을 그린다. */
-const BOSS_REACH = 2;
-const BOSS_SHOT: FxKind = 'bolt_fire';
+/** 몬스터가 이보다 먼 사람을 때리면 날아가는 그림을 그린다. */
+const ARM_REACH = 2;
 /** 내려치기의 피해는 예고한 때에서 이만큼까지 어긋나 올 수 있다. */
 const SLAM_JITTER_MS = 250;
 /** 한 번에 이보다 많이 때리면 숫자를 작게 띄운다. 큰 숫자 수십 개는 화면을 덮는다. */
@@ -89,7 +88,7 @@ export class BattleShow {
       else if (victim && attacker?.kind === 'self') this.write(victim, `${amount}`, 'ticked', now);
       return;
     }
-    const onBoss = victim?.kind === 'monster' && victim.key === BOSS.key;
+    const onBoss = victim?.kind === 'monster' && victim.race.id === BOSS.id;
     // 보이지 않는 사람들이 때린 것까지 그리면 보스가 그림에 파묻힌다.
     if (onBoss && !attacker) return;
     let landsAt = now;
@@ -207,8 +206,9 @@ export class BattleShow {
     const faint = attacker.kind !== 'self' && victim.kind !== 'self';
     const stage = new Stage(world.effects, { size: 0, range: 0 }, attacker, from, { x, y }, now, faint);
     if (attacker.kind !== 'monster') return now + showBlow(stage, weaponOf(kindOf(attacker.weapon)).key);
-    const far = attacker.key === BOSS.key && distance(from, { x, y }) > BOSS_REACH;
-    const landsIn = far && !this.slammed(victim, now) ? stage.fly(BOSS_SHOT) : 0;
+    const { shot } = attacker.race;
+    const flies = shot !== undefined && distance(from, { x, y }) > ARM_REACH && !this.slammed(victim, now);
+    const landsIn = flies ? stage.fly(shot as FxKind) : 0;
     stage.place('hit', landsIn);
     return now + landsIn;
   }

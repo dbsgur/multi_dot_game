@@ -131,7 +131,8 @@ export function exposeDebug(current: () => Game | null): void {
     get entities() {
       const now = performance.now();
       return [...(current()?.world.entities.values() ?? [])].map((entity) => {
-        const { id, name, level, kind, hpPct, dead, motion } = entity;
+        const { id, name, kind, hpPct, dead, motion } = entity;
+        const level = entity.kind === 'monster' ? entity.race.level : entity.level;
         const { x: shownX, y: shownY } = motion.sample(now);
         return {
           id, name, level, kind, x: motion.x, y: motion.y, shownX, shownY, hpPct, dead,
