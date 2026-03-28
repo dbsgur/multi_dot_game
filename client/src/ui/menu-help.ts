@@ -1,4 +1,5 @@
-import { FOCUS, MAX_LEVEL } from '../game/data';
+import { FOCUS, MAX_LEVEL, REBIRTH } from '../game/data';
+import { DEADLY_BLOWS, RISKY_BLOWS } from '../game/foes';
 import { HOME_TOWN } from '../game/zones';
 import { h } from './dom';
 import { GameWindow } from './menu-window';
@@ -51,6 +52,14 @@ const REBIRTH_HELP =
   '전념과 장비와 골드는 남습니다. 못 채운 전념은 다음 삶에서 이어 채울 수 있습니다. ' +
   `어디서 하든 ${HOME_TOWN.name}에서 다시 시작합니다.`;
 
+const OUTER_HELP: readonly string[] = [
+  `환생할 때마다 최대 체력과 방어력이 ${REBIRTH.body_percent}%씩 오릅니다. ${HOME_TOWN.name}과 사냥터 바깥은 그렇게 강해진 사람의 땅입니다.`,
+  "바깥 몬스터의 머리 위에 적힌 '환생 5+'는 다섯 번은 환생하고 오기를 권한다는 뜻입니다. " +
+    `이름이 빨간 몬스터는 ${DEADLY_BLOWS}대 안에, 노란 몬스터는 ${RISKY_BLOWS}대 안에 나를 쓰러뜨립니다.`,
+  '경험치와 골드는 내가 환생한 만큼, 그 몬스터가 줄 수 있는 데까지 더 받습니다. 환생한 적이 없으면 고급 사냥터와 다르지 않습니다.',
+  '땅마다 그곳에서만 나오는 장비가 있습니다. 권하는 횟수의 절반은 환생한 사람에게만 나옵니다.',
+];
+
 export class HelpWindow extends GameWindow {
   constructor(onClose: () => void) {
     super('help', '도움말', onClose);
@@ -70,6 +79,8 @@ export class HelpWindow extends GameWindow {
       ...FOCUS_HELP.map((text) => h('p', {}, text)),
       h('h3', {}, '환생'),
       h('p', {}, REBIRTH_HELP),
+      h('h3', {}, '바깥 땅'),
+      ...OUTER_HELP.map((text) => h('p', {}, text)),
     );
   }
 
