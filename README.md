@@ -34,6 +34,8 @@
 | <img src="docs/images/title.png" width="420" alt="닉네임과 무기를 고르는 처음 화면"> | <img src="docs/images/town.png" width="420" alt="마을 광장에 모여 이야기하는 사람들"> |
 | **사냥터** | **대장간** |
 | <img src="docs/images/hunt.png" width="420" alt="초급 사냥터에서 함께 사냥하는 네 사람"> | <img src="docs/images/smith.png" width="420" alt="카타나를 +9로 강화하는 대장간 창"> |
+| **동양 사신의 산** | **동양지옥 황천길** |
+| <img src="docs/images/guardians.png" width="420" alt="네 사람이 청룡, 백호, 주작, 현무와 싸우는 화면"> | <img src="docs/images/underworld.png" width="420" alt="무지개와 금빛 오라를 두른 네 사람이 구미호, 저승사자와 싸우는 화면"> |
 
 ## 무기 9종
 
