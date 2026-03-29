@@ -20,10 +20,10 @@
 ## 어떤 게임인가
 
 - **맵 하나, 모두 함께.** 채널도 방도 없다. 1152×960칸 맵 하나에서 만난다. 둘이 함께 잡으면 보상을 두 배로 쳐서 나누므로 서로 손해가 없다.
-- **걸어서 이어지는 여섯 땅.** 한가운데의 초보자 마을과 사냥터에서 30레벨까지 크고, 사방으로 동양, 서양, 천국과 극락, 두 지옥이 붙어 있고, 그 바깥은 모두 우주다. 바깥 땅에는 아직 몬스터가 없다.
+- **걸어서 이어지는 여섯 땅.** 한가운데의 초보자 마을과 사냥터에서 30레벨까지 크고, 사방으로 동양, 서양, 천국과 극락, 두 지옥이 붙어 있고, 그 바깥은 모두 우주다. 바깥 땅에는 땅마다 전설 속의 것들이 살고, 땅마다 따로 나오는 장비가 있다.
 - **무기가 곧 직업.** 무기 9종을 언제든 바꿔 들 수 있고, 예비 무기를 하나 지녀 싸우다가 `Q`로 바꾼다.
 - **한 우물을 파면 전념.** 레벨 구간(5\~10, 10\~20, 20\~30)을 한 무기로만 싸워 끝내면 스킬이 하나 더 열리고 그 무기의 스킬이 모두 강해진다.
-- **끝이 없는 환생.** 30레벨이 되면 1레벨로 돌아가는 대신 무기 칸, 스킬 재사용, 공격력, 이동 속도 가운데 하나를 영영 얻는다. 전념과 장비는 그대로 남고, 횟수에는 제한이 없다. 거듭할수록 몸을 두른 테두리와 오라가 회색에서 금색, 무지개, 검은 불꽃으로 바뀐다.
+- **끝이 없는 환생.** 30레벨이 되면 1레벨로 돌아가는 대신 무기 칸, 스킬 재사용, 공격력, 이동 속도 가운데 하나를 영영 얻는다. 최대 체력과 방어력도 10%씩 올라 더 먼 땅으로 나아간다. 전념과 장비는 그대로 남고, 횟수에는 제한이 없다. 거듭할수록 몸을 두른 테두리와 오라가 회색에서 금색, 무지개, 검은 불꽃으로 바뀐다.
 - **화면을 쓸어버리는 필살기.** 환생하며 한 무기의 전념 여섯을 채우면 열린다. 근접은 체력을 10%까지 내던져 보이는 몬스터를 한 번에 베고, 오브는 10초 동안 독의 비를 내린다.
 - **30분마다 보스.** 잿빛 이무기의 체력은 모인 사람에 맞춰 늘어난다. 붉은 바닥을 보고 피한다.
 - **장비와 강화.** 몬스터가 떨어뜨린 장비를 대장간에서 +10까지 강화한다. 실패해도 장비는 그대로다.
@@ -69,6 +69,18 @@
 <img src="docs/images/monsters/ashen_imugi.png" alt=""><br>
 <b>잿빛 이무기</b> · 보스, 20레벨 이상 추천
 </div>
+
+바깥 땅에는 43종이 산다. 모두 30레벨이고, 얼마나 센지는 권하는 환생 횟수로 안다. 아래는 그 가운데 몇이다. 자세한 숫자는 [게임 규칙](docs/game-rules.md)에 있다.
+
+| 땅 | | | | |
+|:---:|:---:|:---:|:---:|:---:|
+| 동양<br><sub>환생 2\~5</sub> | <img src="docs/images/monsters/three_legged_crow.png" alt=""><br>삼족오 | <img src="docs/images/monsters/haetae.png" alt=""><br>해태 | <img src="docs/images/monsters/white_tiger.png" alt=""><br>백호 | <img src="docs/images/monsters/azure_dragon.png" alt=""><br>청룡 |
+| 서양<br><sub>환생 8\~17</sub> | <img src="docs/images/monsters/unicorn.png" alt=""><br>유니콘 | <img src="docs/images/monsters/griffin.png" alt=""><br>그리핀 | <img src="docs/images/monsters/chimera.png" alt=""><br>키메라 | <img src="docs/images/monsters/hydra.png" alt=""><br>히드라 |
+| 천국<br><sub>환생 22</sub> | <img src="docs/images/monsters/pegasus.png" alt=""><br>페가수스 | <img src="docs/images/monsters/trumpet_angel.png" alt=""><br>나팔 천사 | <img src="docs/images/monsters/guardian_angel.png" alt=""><br>파수 천사 | <img src="docs/images/monsters/wheel_angel.png" alt=""><br>바퀴 천사 |
+| 극락<br><sub>환생 28</sub> | <img src="docs/images/monsters/cloud_maiden.png" alt=""><br>선녀 | <img src="docs/images/monsters/cloud_soldier.png" alt=""><br>구름 무사 | <img src="docs/images/monsters/kalavinka.png" alt=""><br>가릉빈가 | <img src="docs/images/monsters/jade_pagoda.png" alt=""><br>옥돌탑지기 |
+| 서양지옥<br><sub>환생 35</sub> | <img src="docs/images/monsters/imp.png" alt=""><br>꼬마 악마 | <img src="docs/images/monsters/horned_devil.png" alt=""><br>뿔 악마 | <img src="docs/images/monsters/cerberus.png" alt=""><br>켈베로스 | |
+| 동양지옥<br><sub>환생 70</sub> | <img src="docs/images/monsters/road_goblin.png" alt=""><br>등불 도깨비 | <img src="docs/images/monsters/hungry_ghost.png" alt=""><br>아귀 | <img src="docs/images/monsters/death_messenger.png" alt=""><br>저승사자 | <img src="docs/images/monsters/nine_tailed_fox.png" alt=""><br>구미호 |
+| 우주<br><sub>환생 200\~400</sub> | <img src="docs/images/monsters/void_stalker.png" alt=""><br>외계 포식자 | <img src="docs/images/monsters/mi_go.png" alt=""><br>미고 | <img src="docs/images/monsters/rahu.png" alt=""><br>라후 | <img src="docs/images/monsters/rlyeh_sleeper.png" alt=""><br>르뤼에의 권속 |
 
 ## 조작
 
