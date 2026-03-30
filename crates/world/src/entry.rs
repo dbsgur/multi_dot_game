@@ -32,6 +32,7 @@ struct Limits {
     cooldowns: Cooldowns,
     /// [`Regen::hp_from`]
     regen_hp_from: u32,
+    travelled_at: Option<u32>,
 }
 
 /// 이름으로 찾는 표. 이름은 대소문자를 가리지 않는다.
@@ -111,7 +112,7 @@ impl World {
             moved_at: None,
             settle_at: None,
             visited: Visited::restore(save.visited, zone_at(pos)),
-            travelled_at: None,
+            travelled_at: limits.travelled_at,
             chat: limits.chat,
             muted_until: 0,
             blocked: Blocklist::restore(save.blocked),
@@ -190,6 +191,7 @@ impl World {
             chat: player.chat,
             cooldowns: player.cooldowns.carried_over(),
             regen_hp_from: player.regen.hp_from,
+            travelled_at: player.travelled_at,
         };
         let key = name_key(&player.name);
         if self.names.online.get(&key) == Some(&id) {

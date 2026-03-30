@@ -2,6 +2,7 @@ use protocol::dir::{LEFT, RIGHT};
 use protocol::{ClientMsg, boon};
 
 use super::*;
+use crate::bag::starting_weapon;
 use crate::map::Pos;
 use crate::player::CharacterSave;
 use crate::world::testing::{Sim, refusals};
@@ -126,6 +127,61 @@ fn a_step_that_waited_for_the_landing_does_not_delay_the_rest() {
         }
     }
     assert_eq!(walked, [1, 3, 6, 9]);
+}
+
+/// 옮겼다고 알리는 틱의 `Moves`는 브라우저가 버리므로, 그 틱에 돌아서면 함께 건너간 사람이 모른다.
+#[test]
+fn a_heal_asked_before_the_landing_is_told_waits_for_it() {
+    const HEALING_TOUCH: u8 = 65;
+    let mut turned = 0;
+    for dir in 0..4 {
+        let mut sim = Sim::new();
+        let [healer, friend] = [("가", 9), ("나", 1)].map(|(name, weapon)| {
+            sim.join(CharacterSave {
+                name: name.into(),
+                dir,
+                items: vec![starting_weapon(1, weapon)],
+                ..traveller(120, 120, BEEN)
+            })
+        });
+        sim.advance_by(2);
+        sim.player(friend).hp = 10;
+        for id in [healer, friend] {
+            sim.world.handle(id, ClientMsg::Travel { zone: EAST });
+        }
+        sim.skill(healer, HEALING_TOUCH, friend);
+        let healed = |msgs: &[ServerMsg]| {
+            let mut msgs = msgs.iter();
+            msgs.any(|msg| matches!(msg, ServerMsg::SkillFx { .. }))
+        };
+        assert!(!healed(&sim.tick(healer)));
+        assert!(healed(&sim.tick(healer)));
+        sim.advance();
+        let faces = sim.player(healer).dir;
+        turned += u8::from(faces != dir);
+        assert_eq!(sim.clients[&friend].others[&healer].dir, faces);
+    }
+    assert!(turned > 0);
+}
+
+#[test]
+fn leaving_and_coming_back_does_not_skip_the_wait() {
+    let mut sim = Sim::new();
+    let id = sim.join(traveller(120, 120, BEEN));
+    sim.advance();
+    assert_eq!(
+        landings(&sim.ask(id, ClientMsg::Travel { zone: EAST })).len(),
+        1
+    );
+    let save = sim.leave(id);
+    let id = sim.join(save);
+    let msgs = sim.ask(id, ClientMsg::Travel { zone: HELL });
+    assert_eq!(refusals(&msgs), [reject::COOLDOWN]);
+    sim.advance_by(3 * TICKS_PER_SEC);
+    assert_eq!(
+        landings(&sim.ask(id, ClientMsg::Travel { zone: HELL })).len(),
+        1
+    );
 }
 
 #[test]

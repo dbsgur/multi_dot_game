@@ -48,6 +48,10 @@ impl StepQueue {
         self.held_until = u64::from(tick) * TICK_MS;
     }
 
+    pub fn is_held(&self, tick: u32) -> bool {
+        u64::from(tick) * TICK_MS < self.held_until
+    }
+
     /// 자리가 없으면 `false`.
     fn push(&mut self, step: Step) -> bool {
         match self.waiting.iter_mut().find(|slot| slot.is_none()) {

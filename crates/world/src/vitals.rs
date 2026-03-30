@@ -198,7 +198,7 @@ impl World {
         let player = self.player_mut(slot);
         player.revive_at = None;
         player.fill();
-        self.send_to(slot, home);
+        self.send_to(slot, home, self.tick);
     }
 }
 

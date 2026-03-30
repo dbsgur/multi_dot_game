@@ -153,7 +153,7 @@ impl World {
         self.boss_forgets_weight(slot);
         // 1레벨이 살 수 있는 곳은 처음 마을 둘레뿐이다.
         if zone_at(self.player(slot).pos) != Zone::HOME {
-            self.send_to(slot, Zone::HOME);
+            self.send_to(slot, Zone::HOME, self.tick + 1);
         }
         Ok(())
     }

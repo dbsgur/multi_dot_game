@@ -68,20 +68,19 @@ impl World {
             return Err(reject::COOLDOWN);
         }
         self.player_mut(slot).travelled_at = Some(now);
-        self.send_to(slot, to);
+        self.send_to(slot, to, now + 1);
         Ok(())
     }
 
     /// 안전지대 `zone`으로 옮긴다. 걷던 걸음은 거절한다.
-    pub(crate) fn send_to(&mut self, slot: u16, zone: Zone) {
+    pub(crate) fn send_to(&mut self, slot: u16, zone: Zone, told_at: u32) {
         let to = self.spawn_in(zone);
-        let tick = self.tick;
         let player = self.player_mut(slot);
         player.refuse_steps();
         // 옮겼다고 알리는 틱에 걷기까지 하면 남들이 보는 자리가 한 칸 어긋난다.
-        player.steps.hold_until(tick + 2);
+        player.steps.hold_until(told_at + 1);
         let from = std::mem::replace(&mut player.pos, to);
-        player.settle_at = None;
+        player.settle_at = Some(told_at + 1);
         player.visit(zone);
         let msg = ServerMsg::Teleport {
             id: player.id,

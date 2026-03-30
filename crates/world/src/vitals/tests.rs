@@ -237,6 +237,23 @@ fn death_drops_the_waiting_requests() {
 }
 
 #[test]
+fn one_walks_again_from_the_tick_after_waking() {
+    let (mut sim, id) = arena(10);
+    about_to_be_hit(&mut sim, id, 1);
+    sim.advance();
+    sim.hold_monsters();
+    let woke = |msgs: Vec<ServerMsg>| {
+        let mut msgs = msgs.into_iter();
+        msgs.any(|msg| matches!(msg, ServerMsg::Teleport { .. }))
+    };
+    while !woke(sim.tick(id)) {}
+    sim.step(id, 1, RIGHT);
+    let msgs = sim.tick(id);
+    let walked = |msg: &ServerMsg| matches!(msg, ServerMsg::StepAck { ok: true, .. });
+    assert!(msgs.iter().any(walked), "{msgs:?}");
+}
+
+#[test]
 fn leaving_while_dead_starts_over_in_town() {
     let (mut sim, id) = arena(10);
     about_to_be_hit(&mut sim, id, 1);

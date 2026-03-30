@@ -169,6 +169,9 @@ impl World {
             let Some(player) = &mut self.players[usize::from(slot)] else {
                 continue;
             };
+            if player.steps.is_held(now) {
+                continue;
+            }
             if let Some(target) = player.cooldowns.take_attack(now)
                 && let Err(code) = self.strike(slot, target)
             {
