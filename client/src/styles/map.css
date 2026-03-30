@@ -318,6 +318,11 @@
   .window.map {
     --right: 0px;
   }
+
+  /* 가입을 권하는 칸이 목록을 가리지 않게 창 뒤로 보낸다. */
+  .toasts:has(~ .map:not([hidden])) {
+    z-index: 0;
+  }
 }
 
 @media (max-width: 860px) {

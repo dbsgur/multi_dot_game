@@ -265,12 +265,18 @@
   text-wrap: balance;
 }
 
+/* 흰 바닥 위에서도 글자가 읽히게 한다. */
+.banner-zone,
+.banner-danger,
+.banner-notice {
+  padding: 4px 24px 8px;
+  background: linear-gradient(90deg, transparent, rgb(29 26 38 / 62%) 24px calc(100% - 24px), transparent);
+}
+
 /* 긴 글도 양옆의 칸을 가리지 않고 두세 줄에 들어가게 한다. 뒤의 바닥 표시는 비쳐 보여야 한다. */
 .banner-notice {
   width: max-content;
   max-width: min(576px, calc(100vw - 448px));
-  padding: 4px 24px 8px;
-  background: linear-gradient(90deg, transparent, rgb(29 26 38 / 62%) 24px calc(100% - 24px), transparent);
   white-space: pre-wrap;
   word-break: keep-all;
   overflow-wrap: anywhere;
