@@ -94,7 +94,8 @@ export function fullOf(member: Member): { hp: number; mp: number; atk: number; d
   const total = { hp: 0, mp: 0, atk: 0, def: 0 };
   for (const key of ['hp', 'mp', 'atk', 'def'] as const) {
     const [base, perLevel] = weaponData.base[key] as [number, number];
-    total[key] = Math.floor((base + perLevel * member.level) * weapon[key]);
+    // 곱한 값이 126 대신 125.99…가 되기도 한다.
+    total[key] = Math.floor((base + perLevel * member.level) * weapon[key] + 1e-6);
     for (const slot of [Slot.Main, Slot.Armor, Slot.Accessory]) {
       const stack = heldBy(member, slot);
       if (stack) total[key] += powerOf(ITEMS.get(stack.item)!, stack.plus)[key];

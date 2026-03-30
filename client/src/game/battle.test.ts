@@ -3,7 +3,7 @@ import { BossState, Dir, HitKind, PlayerFlag, type ServerMsg, StatusKind } from 
 import { BOSS, MONSTERS, SKILLS } from './data';
 import { FX } from './fx';
 import {
-  FIELD, ME, TOWN, Weapon, inkDrop, monsterOf, receive, stats, visitor, weaponItem, welcome, worldWith,
+  FIELD, ME, TOWN, Weapon, inkRabbit, monsterOf, receive, stats, visitor, weaponItem, welcome, worldWith,
 } from './testing';
 import type { World } from './world';
 
@@ -29,7 +29,7 @@ const kinds = ({ effects }: World) => effects.list.map(({ kind }) => kind);
 
 describe('싸움을 화면 상태로 옮기기', () => {
   it('때린 쪽은 상대를 보고 맞은 쪽은 체력이 준다', () => {
-    const world = worldWith(Katana, visitor(8), inkDrop(20, 1));
+    const world = worldWith(Katana, visitor(8), inkRabbit(20, 1));
     receive(world, 2000, hit(8, 20, 60));
     expect(monsterOf(world, 20)).toMatchObject({ hpPct: 60, hurtAt: 2000 });
     expect(world.entities.get(8)).toMatchObject({ attackAt: 2000, attackDir: Dir.Right });
@@ -38,7 +38,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('남의 싸움은 옅게, 나와 얽힌 싸움은 또렷하게 그린다', () => {
-    const world = worldWith(Katana, visitor(8), inkDrop(20, 1));
+    const world = worldWith(Katana, visitor(8), inkRabbit(20, 1));
     let now = 2000;
     const isFaint = (blow: ServerMsg) => {
       receive(world, (now += 1000), blow);
@@ -50,7 +50,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('내가 준 피해, 스킬, 받은 피해, 막은 피해, 이어지는 피해를 다른 모양으로 띄운다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     receive(
       world, 2000, hit(ME, 20, 60), hit(ME, 20, 30, HitKind.Skill), hit(20, ME, 90),
       hit(20, ME, 90, HitKind.Blocked), hit(ME, 20, 29, HitKind.OverTime),
@@ -61,7 +61,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('한쪽만 아는 번호면 아는 쪽만 고치고, 모르는 번호는 무시한다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     receive(
       world, 2000, hit(999, 20, 40), hit(20, 998, 40), hit(999, 998, 1),
       { type: 'Death', id: 999 }, { type: 'LevelUp', id: 999, level: 2 },
@@ -73,7 +73,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('지팡이의 공격은 불덩이가 닿을 때 맞은 것으로 보인다', () => {
-    const world = worldWith(Staff, inkDrop(20, 4));
+    const world = worldWith(Staff, inkRabbit(20, 4));
     receive(world, 2000, hit(ME, 20, 0), { type: 'Death', id: 20 });
     const [bolt, blow] = world.effects.list;
     expect(bolt).toMatchObject({ kind: 'bolt_fire', start: 2000, x, dx: 4 });
@@ -83,7 +83,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('여러 번 때리는 스킬은 숫자도 하나씩 늦게 뜬다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     const blow = hit(ME, 20, 50, HitKind.Skill);
     receive(world, 2000, cast(ME, 'katana_flurry', 1), blow, blow, blow);
     const starts = world.effects.texts.map(({ start }) => start);
@@ -91,9 +91,9 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('죽은 몬스터는 Leave 없이 사라지고, 같은 번호로 새 몬스터가 온다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     const first = monsterOf(world, 20);
-    receive(world, 2000, hit(ME, 20, 0), { type: 'Death', id: 20 }, inkDrop(20, 3));
+    receive(world, 2000, hit(ME, 20, 0), { type: 'Death', id: 20 }, inkRabbit(20, 3));
     expect(first.dead).toBe(true);
     expect(world.fallen.map(({ monster }) => monster)).toEqual([first]);
     expect(monsterOf(world, 20)).toMatchObject({ dead: false, hpPct: 100 });
@@ -101,7 +101,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('돌진하면 순간이동하지 않고 미끄러져 간다', () => {
-    const world = worldWith(Katana, inkDrop(20, 4));
+    const world = worldWith(Katana, inkRabbit(20, 4));
     receive(
       world, 2000, cast(ME, 'katana_step', 4), hit(ME, 20, 50, HitKind.Skill),
       { type: 'Teleport', id: ME, x: x + 3, y },
@@ -124,7 +124,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
   });
 
   it('끝난 이펙트를 치우고 아무리 몰려도 쌓이지 않는다', () => {
-    const world = worldWith(Katana, visitor(8), inkDrop(20, 1));
+    const world = worldWith(Katana, visitor(8), inkRabbit(20, 1));
     for (let i = 0; i < 1000; i++) receive(world, 2000, hit(8, 20, 60), hit(ME, 20, 60));
     expect(world.effects.list.length).toBeLessThanOrEqual(240);
     expect(world.effects.texts.length).toBeLessThanOrEqual(40);
@@ -170,7 +170,7 @@ describe('치유와 도움', () => {
 
 describe('상태 효과', () => {
   it('알려 준 시간만큼 이어지고, 0이면 바로 풀린다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     receive(world, 2000, status(20, StatusKind.stun, 2000), status(ME, StatusKind.reduce, 10_000));
     const { statuses } = monsterOf(world, 20);
     expect([statuses.has('stun', 3999), statuses.has('stun', 4000)]).toEqual([true, false]);
@@ -188,7 +188,7 @@ describe('상태 효과', () => {
   });
 
   it('느려진 몬스터는 그만큼 천천히 걸어 보인다', () => {
-    const world = worldWith(Katana, inkDrop(20, 3));
+    const world = worldWith(Katana, inkRabbit(20, 3));
     receive(world, 2000, status(20, StatusKind.slow, 9000, ME, 50));
     const moves = [{ id: 20, x: x + 2, y, dir: Dir.Left }];
     receive(world, 2100, { type: 'Moves', moves });
@@ -318,7 +318,7 @@ describe('죽음과 부활', () => {
   const back: ServerMsg = { type: 'Teleport', id: ME, ...TOWN };
 
   it('쓰러지면 잃은 경험치를 알고, 순간이동하면 깨어난다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     receive(world, 2000, stats({ level: 3, exp: 100, hp: 5 }));
     receive(world, 3000, hit(20, ME, 0), death, stats({ level: 3, exp: 95, hp: 0 }));
     expect(world.self).toMatchObject({ dead: true, hpPct: 0 });
@@ -347,7 +347,7 @@ describe('죽음과 부활', () => {
   });
 
   it('쓰러진 채 끊겼다 다시 들어오면 깨끗한 상태로 시작한다', () => {
-    const world = worldWith(Katana, inkDrop(20, 1));
+    const world = worldWith(Katana, inkRabbit(20, 1));
     receive(world, 2000, status(ME, StatusKind.burn), hit(20, ME, 0), death, stats({ hp: 0 }));
     receive(world, 9000, welcome(), stats());
     expect(world.self).toMatchObject({ dead: false, hpPct: 100 });

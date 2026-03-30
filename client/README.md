@@ -35,9 +35,10 @@ Node 24와 [게임 서버](../crates/server)가 필요하다. 서버 주소가 �
 | Esc | 열린 창 닫기, 고른 대상 풀기 |
 | Enter | 대화. 말한 사람의 이름을 누르면 차단하거나 신고한다 |
 | I(또는 B) | 가방 |
-| F, 사람 누르기 | 마을에서 상점과 대장간 |
+| F, 사람 누르기 | 안전지대에서 상점과 대장간 |
 | O | 환생. 30레벨이 되면 할 수 있다 |
 | P | 내 계정. 가입, 비밀번호, 차단한 사람 |
+| M | 지도. 안전지대에서는 가 본 다른 안전지대로 바로 이동 |
 | H | 도움말 |
 
 공격, 스킬, 물약, 창은 화면의 단추로도 쓴다. 창은 하나씩 열리고, 열려 있어도 걷고 싸울 수 있다.
@@ -46,7 +47,7 @@ Node 24와 [게임 서버](../crates/server)가 필요하다. 서버 주소가 �
 
 - 주소 뒤에 `?transport=ws` 또는 `?transport=wt`를 붙이면 그 방식으로만 접속한다.
 - 개발 서버이거나 주소에 `?debug`가 있으면 `window.__game`으로 내 위치와 능력치, 가방, 전념, 재사용 대기, 고른 대상, 보이는 캐릭터와 걸린 효과, 보스, fps, 응답 시간을 볼 수 있다.
-- `client`, `combat`, `battle`, `news`, `title`, `bag`, `town`, `account`, `rebirth`, `ultimate`, `aura`는 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
+- `client`, `combat`, `battle`, `news`, `title`, `bag`, `town`, `account`, `rebirth`, `ultimate`, `aura`, `map`, `travel`은 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
   `e2e/multiplayer.spec.ts`는 진짜 서버로 두 사람의 이동과 대화를, `e2e/hunt.spec.ts`는 새 캐릭터가 마을을 나가 첫 몬스터를 잡는 것까지 시험한다.
   이미 떠 있는 것을 쓰려면 `E2E_API_BASE`, `E2E_CLIENT_URL`로 주소를 넘긴다.
 

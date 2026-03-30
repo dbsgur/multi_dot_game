@@ -230,7 +230,7 @@ fn a_monster_others_are_watching_nearby_must_be_visible() {
 
 #[test]
 fn an_idle_monster_lives_in_its_own_land_and_off_the_roads() {
-    // 먹물방울은 초급 사냥터에 산다. `me`에서 `ticks`틱 동안 `at`의 것을 보았다.
+    // 먹물 토끼는 초급 사냥터에 산다. `me`에서 `ticks`틱 동안 `at`의 것을 보았다.
     let stood = |at: Pos, hp_pct, me, ticks: u32| {
         let mut s = Session::new();
         s.stream(2, &[monster_at(9, at, hp_pct)]);

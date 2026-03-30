@@ -6,7 +6,7 @@ import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
 import { bandOf } from './focus';
 import {
-  FIELD, ME, TOWN, Weapon, focus, holding, inkDrop, monsterOf, receive, spare, stats, visitor, weaponItem,
+  FIELD, ME, TOWN, Weapon, focus, holding, inkRabbit, monsterOf, receive, spare, stats, visitor, weaponItem,
   welcome, worldWith,
 } from './testing';
 import type { World } from './world';
@@ -43,7 +43,7 @@ const accept = (kind: number, slot: number, now: number) => {
 };
 
 describe('기본 공격', () => {
-  beforeEach(() => enterAs(Katana, inkDrop(21, 3), inkDrop(20, 1)));
+  beforeEach(() => enterAs(Katana, inkRabbit(21, 3), inkRabbit(20, 1)));
 
   it('고른 것이 없으면 사거리 안의 가장 가까운 몬스터를 골라 그쪽을 본다', () => {
     expect(combat.attack(2000)).toEqual(attack(20));
@@ -55,9 +55,9 @@ describe('기본 공격', () => {
   it.each([[Katana, 1], [Glaive, 2], [Staff, 5], [Bow, 6]])(
     '%i번 무기는 %i칸까지 닿는다',
     (kind, range) => {
-      enterAs(kind, inkDrop(20, range));
+      enterAs(kind, inkRabbit(20, range));
       expect(combat.attack(2000)).toEqual(attack(20));
-      enterAs(kind, inkDrop(20, range + 1));
+      enterAs(kind, inkRabbit(20, range + 1));
       expect(combat.attack(2000)).toEqual(refused(Refusal.NoTarget));
     },
   );
@@ -132,7 +132,7 @@ describe('기본 공격', () => {
 
   it('죽은 몬스터의 번호를 이어받은 몬스터는 고른 것이 아니다', () => {
     combat.select(monsterOf(world, 20));
-    receive(world, 2000, { type: 'Death', id: 20 }, inkDrop(20, 6));
+    receive(world, 2000, { type: 'Death', id: 20 }, inkRabbit(20, 6));
     expect(combat.target).toBeNull();
     expect(combat.attack(2000)).toEqual(refused(Refusal.NoTarget));
   });
@@ -141,7 +141,7 @@ describe('기본 공격', () => {
 describe('고른 몬스터가 멀 때', () => {
   const FAR = 30;
   beforeEach(() => {
-    enterAs(Katana, inkDrop(FAR, 7), inkDrop(21, 1), inkDrop(20, 1, 1), stats({ mp: 99 }));
+    enterAs(Katana, inkRabbit(FAR, 7), inkRabbit(21, 1), inkRabbit(20, 1, 1), stats({ mp: 99 }));
     combat.select(monsterOf(world, FAR));
   });
 
@@ -155,7 +155,7 @@ describe('고른 몬스터가 멀 때', () => {
   });
 
   it('여럿이 때렸으면 가까운 것을, 막은 것도 때린 것으로 친다', () => {
-    enterAs(Glaive, inkDrop(FAR, 7), inkDrop(20, 2), inkDrop(21, 1));
+    enterAs(Glaive, inkRabbit(FAR, 7), inkRabbit(20, 2), inkRabbit(21, 1));
     combat.select(monsterOf(world, FAR));
     hear(2000, struckBy(20), struckBy(21, HitKind.Blocked));
     expect(combat.attack(2100)).toEqual(attack(21));
@@ -188,7 +188,7 @@ describe('고른 몬스터가 멀 때', () => {
 });
 
 describe('닿기 전에 누른 스킬', () => {
-  beforeEach(() => enterAs(Katana, inkDrop(20, 3), stats({ level: 7, mp: 99 })));
+  beforeEach(() => enterAs(Katana, inkRabbit(20, 3), stats({ level: 7, mp: 99 })));
   const comes = (at: number) => receive(world, at, moved(20, 1));
 
   it('바로 알리고, 0.6초 안에 닿으면 한 번 나간다', () => {
@@ -221,7 +221,7 @@ describe('닿기 전에 누른 스킬', () => {
 
   it('다른 스킬을 누르거나, 대상이나 무기를 바꾸거나, 마을에 들어가면 버린다', () => {
     const dropped = (change: () => void) => {
-      enterAs(Katana, inkDrop(20, 3), stats({ level: 10, mp: 99 }));
+      enterAs(Katana, inkRabbit(20, 3), stats({ level: 10, mp: 99 }));
       combat.skill(0, 2000);
       change();
       comes(2300);
@@ -244,7 +244,7 @@ describe('닿기 전에 누른 스킬', () => {
 });
 
 describe('거절', () => {
-  beforeEach(() => enterAs(Katana, inkDrop(20, 1), inkDrop(21, 1, 1)));
+  beforeEach(() => enterAs(Katana, inkRabbit(20, 1), inkRabbit(21, 1, 1)));
 
   it('때릴 수 없는 몬스터라고 하면 한동안 다른 것을 고른다', () => {
     combat.attack(2000);
@@ -269,7 +269,7 @@ describe('거절', () => {
 });
 
 describe('스킬', () => {
-  beforeEach(() => enterAs(Staff, inkDrop(20, 4)));
+  beforeEach(() => enterAs(Staff, inkRabbit(20, 4)));
 
   it('손에 든 무기의 스킬을 숫자 키 순서대로 쓴다', () => {
     receive(world, 1500, stats({ level: 10, mp: 99 }), focus(bandOf(Staff), { [Staff]: 1 }));
@@ -348,7 +348,7 @@ describe('스킬', () => {
   });
 
   it('고른 몬스터가 닿지 않는 곳에 있으면 적을 때리는 스킬만 멀다고 한다', () => {
-    enterAs(Katana, inkDrop(20, 3));
+    enterAs(Katana, inkRabbit(20, 3));
     combat.select(monsterOf(world, 20));
     const [draw, , step, read] = skillsOf(Katana);
     expect([draw, step, read].map((skill) => combat.isFar(skill!, 2000))).toEqual([true, false, false]);
@@ -357,7 +357,7 @@ describe('스킬', () => {
   it('다시 접속하면 쉬던 것과 고른 것을 잊는다', () => {
     combat.skill(0, 2000);
     combat.select(monsterOf(world, 20));
-    hear(2100, welcome(), stats(), holding(Staff), inkDrop(20, 4));
+    hear(2100, welcome(), stats(), holding(Staff), inkRabbit(20, 4));
     expect([combat.rest, combat.target]).toEqual([null, null]);
     expect(combat.skill(0, 2200)).toEqual(cast(Staff, 0, 20));
   });
@@ -366,7 +366,7 @@ describe('스킬', () => {
 describe('치유할 사람', () => {
   const TOUCH = 0;
   beforeEach(() => {
-    enterAs(Beads, inkDrop(20, 1), visitor(8, -4), visitor(9, -7));
+    enterAs(Beads, inkRabbit(20, 1), visitor(8, -4), visitor(9, -7));
     receive(world, 1500, stats({ mp: 99 }));
   });
 
@@ -429,7 +429,7 @@ describe('무기 교체와 물약', () => {
   });
 
   it('물약이 거절돼도 공격은 멈추지 않는다', () => {
-    enterAs(Katana, inkDrop(20, 1), stats({ hp: 9, hp_potion: 1 }));
+    enterAs(Katana, inkRabbit(20, 1), stats({ hp: 9, hp_potion: 1 }));
     combat.drink(0, 2000);
     expect(combat.rejected(RejectCode.Cooldown, 2050)).toBe(true);
     expect(combat.attack(2060)).toEqual(attack(20));
@@ -443,12 +443,12 @@ describe('다음 대상', () => {
   };
 
   it('가까운 것부터 차례로 고르고, 다 돌면 처음으로 간다', () => {
-    enterAs(Katana, inkDrop(23, 6), inkDrop(21, 2), inkDrop(22, 0, 2), inkDrop(20, 9));
+    enterAs(Katana, inkRabbit(23, 6), inkRabbit(21, 2), inkRabbit(22, 0, 2), inkRabbit(20, 9));
     expect([next(), next(), next(), next(), next()]).toEqual([21, 22, 23, 20, 21]);
   });
 
   it('화면 밖의 것은 고르지 않고, 없으면 그대로 비운다', () => {
-    enterAs(Katana, inkDrop(20, 1), inkDrop(21, 9));
+    enterAs(Katana, inkRabbit(20, 1), inkRabbit(21, 9));
     combat.selectNext(({ motion }) => motion.x > x + 5);
     expect(combat.target?.id).toBe(21);
     combat.selectNext(() => false);

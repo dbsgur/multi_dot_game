@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD, Weapon, inkDrop, receive, visitor, worldWith } from '../game/testing';
+import { FIELD, Weapon, inkRabbit, receive, visitor, worldWith } from '../game/testing';
 import type { ServerMsg } from '../net/protocol';
 import { showsMyName } from './my-name';
 
@@ -23,7 +23,7 @@ describe('내 이름', () => {
     expect(shown(visitor(8, 1), visitor(9, 0))).toBe(true);
     expect(shown(visitor(8, 1), visitor(9, 2))).toBe(false);
     // 몬스터는 세지 않는다.
-    expect(shown(visitor(8, 1), inkDrop(20, 1), inkDrop(21, 0, 1))).toBe(false);
+    expect(shown(visitor(8, 1), inkRabbit(20, 1), inkRabbit(21, 0, 1))).toBe(false);
   });
 
   it('사람들이 흩어지거나 내가 비켜서면 다시 감춘다', () => {

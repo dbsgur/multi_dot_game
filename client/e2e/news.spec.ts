@@ -1,6 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 import { BOSS, ITEMS } from '../src/game/data';
 import { Channel } from '../src/net/protocol';
+import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
 
 /** 동쪽 문 밖의 길. */
@@ -10,6 +11,12 @@ const NOTICE = { type: 'Chat', channel: Channel.Notice, id: 0 } as const;
 
 /** 화면 위에 큰 글씨로 떠 있는 제목. */
 const title = (page: Page) => page.locator('.banner strong');
+
+/** 함께 싸워 점수를 채운 사람에게만 보스를 잡았다고 알린다. */
+async function fought(server: FakeServer, page: Page): Promise<void> {
+  server.send('나그네', { type: 'BossPoints', points: 6, need: 6 });
+  await expect.poll(() => page.evaluate(() => window.__game?.boss?.points)).toBe(6);
+}
 
 test.beforeEach(({ server }) => {
   Object.assign(server.spawn, FIELD);
@@ -50,13 +57,14 @@ test('보상을 받으며 보스를 잡으면 받은 것을 배너로 한 번 �
   await start(page, '나그네');
   const boss = server.summonBoss();
   await expect(title(page)).toHaveText(`${BOSS.name} 등장`);
+  await fought(server, page);
   const { id: item, name } = [...ITEMS.values()].find(({ key }) => key === 'katana_3a')!;
   server.endBoss(
     boss, '나그네', { type: 'Death', id: boss },
-    { type: 'Reward', exp: 3920, gold: 2800, help: false }, { type: 'Loot', uid: 9, item },
+    { type: 'Reward', exp: 3920, gold: 100, help: false }, { type: 'Loot', uid: 9, item },
   );
   await expect(title(page)).toHaveText(`${BOSS.name}를 쓰러뜨렸습니다`);
-  await expect(page.locator('.banner p')).toHaveText(`+3920 경험치 +2800 골드 ${name}`);
+  await expect(page.locator('.banner p')).toHaveText(`+3920 경험치 +100 골드 ${name}`);
   await expect(title(page)).toBeHidden();
   await page.waitForTimeout(1000);
   await expect(title(page)).toBeHidden();
@@ -80,9 +88,10 @@ test('희귀 장비를 얻으면 배너로 알리고, 보스를 잡은 배너와
 
   const boss = server.summonBoss();
   await expect(title(page)).toHaveText(`${BOSS.name} 등장`);
+  await fought(server, page);
   server.endBoss(
     boss, '나그네', { type: 'Death', id: boss },
-    { type: 'Reward', exp: 3920, gold: 2800, help: false }, { type: 'Loot', uid: 9, item: rare.id },
+    { type: 'Reward', exp: 3920, gold: 100, help: false }, { type: 'Loot', uid: 9, item: rare.id },
   );
   await expect(title(page)).toHaveText(`${BOSS.name}를 쓰러뜨렸습니다`);
   await expect(title(page)).toHaveText('희귀! 이무기 비늘');

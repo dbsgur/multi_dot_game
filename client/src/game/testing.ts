@@ -64,7 +64,7 @@ export function boons(change: Partial<Boons> = {}): ServerMsgOf<'Boons'> {
 }
 
 /** 내 자리에서 `dx`, `dy`만큼 떨어진 먹물 토끼. */
-export function inkDrop(id: number, dx: number, dy = 0): ServerMsg {
+export function inkRabbit(id: number, dx: number, dy = 0): ServerMsg {
   const { x, y } = FIELD;
   return { type: 'EnterMonster', id, kind: 1, x: x + dx, y: y + dy, dir: Dir.Left, hp_pct: 100 };
 }
