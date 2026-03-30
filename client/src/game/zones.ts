@@ -87,7 +87,7 @@ export function signText({ zone, arrow }: Sign): string {
   return `${arrow} ${to.safe ? to.name : `${to.realm} · ${zoneDetail(to)}`}`;
 }
 
-/** 구역의 가장 약한 몬스터보다 이만큼 넘게 낮으면 몇 대 못 버틴다. */
+/** 구역의 첫 레벨보다 이만큼 넘게 낮으면 몇 대 못 버틴다. */
 const SAFE_GAP = 3;
 
 /** 지금 들어가면 몇 대 못 버티는 곳인지. `rebirths`는 내가 환생한 횟수. */

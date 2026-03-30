@@ -88,6 +88,9 @@ test.describe('큰 지도', () => {
     await expect(bamboo).toHaveText(`동양대숲환생 ${rebirths}`);
     await expect(rows.filter({ hasText: '중급 사냥터' })).not.toContainText('위험');
     await expect(rows.filter({ hasText: '잠든 도시' })).toContainText('위험');
+    // 갓 환생한 1레벨은 횟수를 채웠어도 몇 대에 쓰러진다.
+    server.setMember(NAME, { level: 1 });
+    await expect(bamboo).toContainText('위험');
     server.warp(NAME, 280, 0);
     await expect(bigMap(page).getByRole('img', { name: /지금 있는 곳은 동양 대숲/ })).toBeVisible();
   });

@@ -1,4 +1,5 @@
 import { BOSS } from '../game/data';
+import { fatalBlows } from '../game/foes';
 import { MAP } from '../game/map';
 import { NOT_IN_SAFE_ZONE_TEXT, NOT_VISITED_TEXT, hasVisited, whyNotTravel } from '../game/travel';
 import { SAFE_ZONES, SIGNS, ZONES, type Zone, centerOf, isDangerous, zoneAt } from '../game/zones';
@@ -79,11 +80,12 @@ export class MapWindow extends GameWindow {
       this.say(why, 'bad');
     }
     const here = zoneAt(me.x, me.y)!;
-    const state = JSON.stringify([stats.level, self.rebirths, visited, here.id, this.picked?.id, this.asked]);
+    const state = JSON.stringify([stats.level, stats.max_hp, stats.def, self.rebirths, visited, here.id, this.picked?.id, this.asked]);
     const changed = force || state !== this.drawn;
     if (changed) {
       this.drawn = state;
-      this.dangers = new Set(HUNTS.filter((zone) => isDangerous(zone, stats.level, self.rebirths)));
+      this.dangers = new Set(HUNTS.filter((zone) =>
+        isDangerous(zone, stats.level, self.rebirths) || fatalBlows(zone, stats) !== undefined));
       this.board.replaceChildren(
         this.ground,
         ...drawLabels(this.dangers, here, (zone) => hasVisited(visited, zone), (zone) => this.pick(zone)),
