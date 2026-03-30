@@ -56,7 +56,7 @@ pub struct PeerVitals {
 }
 
 impl PeerVitals {
-    /// 위에서부터 환생 10비트, 이동 은혜 2, 레벨 5, 체력 7, 죽음 1, 무기 7, tick 32비트.
+    /// 위에서부터 환생 10비트, 이동 은혜 2, 레벨 5, 체력 7, 죽음 1, 무기 8, tick 31비트.
     /// 환생은 1,023번까지만 센다. 레벨은 1 이상이라 0이면 비어 있는 칸이다.
     pub fn packed(&self) -> u64 {
         let fields = [
@@ -64,13 +64,13 @@ impl PeerVitals {
             (self.speed.into(), 5),
             (self.level.into(), 7),
             (self.hp_pct.into(), 1),
-            (self.dead.into(), 7),
-            (self.weapon.into(), 32),
+            (self.dead.into(), 8),
+            (self.weapon.into(), 31),
         ];
         let above = fields
             .iter()
             .fold(0, |sum, &(value, next)| (sum | u64::from(value)) << next);
-        above | u64::from(self.since)
+        above | u64::from(self.since & 0x7fff_ffff)
     }
 
     fn unpacked(packed: u64) -> Option<Self> {
@@ -82,8 +82,8 @@ impl PeerVitals {
             speed: take(52, 2) as u8,
             hp_pct: take(40, 7) as u8,
             dead: take(39, 1) != 0,
-            weapon: take(32, 7) as u8,
-            since: packed as u32,
+            weapon: take(31, 8) as u8,
+            since: take(0, 31) as u32,
         })
     }
 }
@@ -221,9 +221,9 @@ mod tests {
             rebirths: 1_023,
             speed: 2,
             hp_pct: 100,
-            weapon: 66,
+            weapon: 176,
             dead: true,
-            since: u32::MAX,
+            since: u32::MAX >> 1,
         };
         roster.set_vitals(1, vitals);
         let peer = |id, at, step_ms, vitals| Peer {
@@ -263,6 +263,10 @@ mod tests {
             PeerVitals { speed: 1, ..base },
             PeerVitals { hp_pct: 2, ..base },
             PeerVitals { weapon: 2, ..base },
+            PeerVitals {
+                weapon: 176,
+                ..base
+            },
             PeerVitals { dead: true, ..base },
             PeerVitals { since: 2, ..base },
         ];
