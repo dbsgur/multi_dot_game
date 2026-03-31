@@ -433,3 +433,22 @@ pub(crate) fn check_tiles(world: &World) {
     let occupied = world.monsters.occupied.iter().filter(|&&on| on).count();
     assert_eq!(occupied, tiles.len());
 }
+
+#[test]
+fn outer_lands_refill_faster_once_half_a_kind_is_gone() {
+    let (tiger, imp) = (9, 38);
+    // 여섯 가운데 차례로 죽을 때마다 다시 나올 때까지의 틱.
+    let waits = |id: u8| -> Vec<u32> {
+        let homes: Vec<_> = (0..6).map(|n| (id, 20 + 4 * n, 20)).collect();
+        let mut sim = Sim::with_monsters(&homes);
+        let next = |slot: u16| {
+            let wait = sim.world.monsters.wait(slot, kind(id));
+            sim.world.monsters.remove(slot, 1000);
+            wait
+        };
+        (0..6).map(next).collect()
+    };
+    // 셋이 남을 때까지는 그대로이고, 둘만 남기는 것부터 빨라진다.
+    assert_eq!(waits(imp), [150, 150, 150, 50, 50, 50]);
+    assert_eq!(waits(tiger), [250; 6]);
+}

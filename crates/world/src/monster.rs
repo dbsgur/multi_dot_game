@@ -20,6 +20,8 @@ pub(crate) const LEASH: u8 = 12;
 /// 새로 나오거나 추격을 포기한 뒤 먼저 공격하지 않는 틱 수.
 /// 화면에 나타나기도 전에 때리거나, 갈 수 없는 곳의 사람을 두고 오락가락하지 않게 한다.
 const REST_TICKS: u32 = 20;
+/// 사람이 몰린 바깥 땅에서는 이만큼 빨리 다시 나온다.
+const CROWDED: u32 = 3;
 /// 화면 전체를 쓰는 스킬이 가로와 세로로 닿는 칸 수. 화면이 보여 주는 가장 넓은 범위이고,
 /// 화면 크기를 속여 이득을 보지 못하게 누구나 같다.
 const SCREEN: [u8; 2] = [32, 16];
@@ -105,6 +107,8 @@ pub(crate) struct Monsters {
     slot_of: Vec<u16>,
     /// 몬스터가 서 있는 칸.
     occupied: Vec<bool>,
+    /// 종류마다, 살아 있는 수와 자리의 수.
+    counts: Vec<(u16, u16)>,
     /// 이번 틱에 죽은 자리. 죽었다고 알릴 때까지는 보이는 목록에 남아 있어야 한다.
     fallen: Vec<u16>,
 }
@@ -113,6 +117,11 @@ impl Monsters {
     /// 처음에는 모두 비어 있고 첫 틱에 나온다.
     pub fn new(viewers: usize, homes: Vec<Home>) -> Self {
         let count = homes.len();
+        let kinds = homes.iter().map(|home| home.kind + 1).max().unwrap_or(0);
+        let mut counts = vec![(0, 0); kinds];
+        for home in &homes {
+            counts[home.kind].1 += 1;
+        }
         let all = homes
             .into_iter()
             .map(|home| Monster {
@@ -142,6 +151,7 @@ impl Monsters {
             traces: vec![Trace::Still; count],
             slot_of: vec![NO_SLOT; usize::from(u16::MAX) + 1],
             occupied: vec![false; TILES],
+            counts,
             fallen: Vec::new(),
         }
     }
@@ -193,9 +203,21 @@ impl Monsters {
         monster.move_at = now + REST_TICKS;
         monster.attack_at = now;
         monster.rest_until = now + REST_TICKS;
+        self.counts[monster.kind].0 += 1;
         self.slot_of[usize::from(id)] = slot;
         self.occupied[index_of(pos)] = true;
         self.grid.insert(slot, pos);
+    }
+
+    /// 지금 죽는 `slot`이 다시 나올 때까지의 틱. 바깥 땅에 사람이 몰려 그 종류가 반도 남지 않으면
+    /// [`CROWDED`]배 빨리 나온다. 혼자 사냥할 때는 그만큼 줄지 않아 달라지는 것이 없다.
+    pub fn wait(&self, slot: u16, kind: &Kind) -> u32 {
+        let (alive, whole) = self.counts[self.all[usize::from(slot)].kind];
+        // 지금 죽는 것도 아직 살아 있는 것으로 세어져 있다.
+        match kind.zone.outer().is_some() && 2 * (alive - 1) < whole {
+            true => (kind.respawn_ticks / CROWDED).max(1),
+            false => kind.respawn_ticks,
+        }
     }
 
     /// 죽은 몬스터를 맵에서 뺀다.
@@ -203,6 +225,7 @@ impl Monsters {
         let monster = &mut self.all[usize::from(slot)];
         monster.mood = Mood::Dead { respawn_at };
         monster.statuses.clear();
+        self.counts[monster.kind].0 -= 1;
         self.slot_of[usize::from(monster.id)] = NO_SLOT;
         self.occupied[index_of(monster.pos)] = false;
         self.grid.remove(slot, monster.pos);

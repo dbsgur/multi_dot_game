@@ -310,7 +310,8 @@ impl World {
             Audience::seeing(Who::Monster(slot)),
             ServerMsg::Death { id },
         );
-        self.monsters.remove(slot, self.tick + kind.respawn_ticks);
+        let wait = self.monsters.wait(slot, kind);
+        self.monsters.remove(slot, self.tick + wait);
         self.ids.give_back(id);
         if kind.is_boss() {
             return self.boss_falls();
