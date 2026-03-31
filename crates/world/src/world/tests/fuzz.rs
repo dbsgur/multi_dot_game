@@ -42,7 +42,7 @@ fn random_requests_at_the_gates_never_break_the_world() {
         let homes = spawn::place(&map, data, &mut Rng::new(seed));
         let mut world = World::with_monsters(60, map, data, homes, Rng::new(seed));
         world.boss.comes_after(20);
-        fuzz(world, seed, true, 3000)
+        fuzz(world, seed, true, 4000)
     });
     check_seen(plays);
 }

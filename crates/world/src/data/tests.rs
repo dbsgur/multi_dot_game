@@ -176,7 +176,7 @@ const OUTER_LANDS: [(&str, [f64; 3], u32); 13] = [
     ("west_2", [3.2, 3.2, 1.75], 200),
     ("west_3", [4.1, 3.9, 2.0], 225),
     ("heaven", [6.0, 5.2, 2.5], 230),
-    ("paradise", [7.0, 6.2, 2.8], 270),
+    ("paradise", [8.0, 6.2, 2.8], 290),
     ("hell_west", [9.0, 8.0, 3.6], 280),
     ("hell_east", [18.0, 14.0, 4.5], 400),
     ("space_1", [180.0, 40.0, 9.0], 1500),
@@ -240,6 +240,31 @@ fn each_land_is_harder_and_space_is_a_hundred_times_hell() {
     assert_eq!(toil("space_3").round(), 100.0 * toil("hell_east").round());
     let between = toil("space_2") / 100.0;
     assert!((toil("hell_west")..toil("hell_east")).contains(&between));
+}
+
+/// 땅의 배수가 차례대로여도, 센 몬스터가 드문 땅은 실제로는 앞의 땅보다 쉬울 수 있다.
+#[test]
+fn the_monsters_placed_in_each_land_are_harder_than_those_before() {
+    let data = GameData::load();
+    // 놓인 마릿수로 평균한 체력 × 공격력과, 가장 센 것의 그 값.
+    let toils = |key: &str| {
+        let zone = Zone::named(key).unwrap();
+        let toil = |kind: &Kind| u64::from(kind.hp) * u64::from(kind.atk);
+        let own = data.monsters.iter().filter(|kind| kind.zone == zone);
+        // 보스는 마릿수가 0이다.
+        let own: Vec<_> = own.filter(|kind| kind.count > 0).collect();
+        let count: u64 = own.iter().map(|kind| kind.count as u64).sum();
+        let whole: u64 = own.iter().map(|kind| kind.count as u64 * toil(kind)).sum();
+        let most = own.iter().map(|kind| toil(kind)).max();
+        (whole / count, most.unwrap())
+    };
+    let keys = ["advanced"]
+        .into_iter()
+        .chain(OUTER_LANDS.map(|land| land.0));
+    let lands: Vec<_> = keys.map(toils).collect();
+    for two in lands.windows(2) {
+        assert!(two[0].0 < two[1].0 && two[0].1 < two[1].1, "{lands:?}");
+    }
 }
 
 #[test]
