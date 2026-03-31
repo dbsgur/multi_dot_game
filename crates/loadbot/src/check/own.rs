@@ -5,7 +5,7 @@ mod ledger;
 mod rebirth;
 mod travel;
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::ops::RangeInclusive;
 
 use protocol::{ClientMsg, ServerMsg, boss_state, channel, slot, status};
@@ -48,7 +48,7 @@ pub struct Own<'a> {
     /// 보스와 함께 싸운 점수.
     points: u8,
     /// 싸우기 시작한 뒤(빠졌다가 돌아온 것도 시작이다)의 첫 점수와, 마지막 점수를 얻은 tick.
-    began: Option<u32>,
+    began: Option<Start>,
     scored: Option<u32>,
     /// 물약 두 가지와 무기 교체를 다시 할 수 있는 때.
     ready: [(u8, u32); 3],
@@ -64,6 +64,18 @@ pub struct Own<'a> {
     /// 마지막으로 보낸 걸음과 답을 받은 걸음의 번호.
     stepped: u16,
     acked: u16,
+    /// 내가 때린 적이 있는 몬스터.
+    bitten: HashSet<u16>,
+}
+
+/// 보스와 싸우기 시작한 때.
+#[derive(Clone, Copy)]
+struct Start {
+    tick: u32,
+    /// 보이던 보스의 체력(%).
+    hp_pct: Option<u8>,
+    /// 빠졌다가 돌아온 것이다.
+    again: bool,
 }
 
 /// 프레임 하나를 읽으며 모은 것.
@@ -95,7 +107,11 @@ struct Notes {
     rewards: Vec<(u32, u32, bool)>,
     /// 이 프레임에 가장 많았던 보스 점수와, 이 프레임 앞에 싸우기 시작한 tick.
     points: u8,
-    began: Option<u32>,
+    began: Option<Start>,
+    /// 내가 때렸고 이 프레임에 쓰러진, 보스가 아닌 몬스터의 종류.
+    slain: Vec<u8>,
+    /// 이 프레임에 보스가 쓰러졌다.
+    felled: bool,
     /// 보스 점수를 잃었는지와, 나에게만 보이는 안내를 받았는지.
     lost_points: bool,
     told: bool,
@@ -146,6 +162,7 @@ impl<'a> Own<'a> {
             travelled: None,
             stepped: 0,
             acked: 0,
+            bitten: HashSet::new(),
         }
     }
 
@@ -388,6 +405,9 @@ impl<'a> Own<'a> {
                 if dst == me {
                     self.take_blow(tick, msg, view, notes, out);
                 }
+                if src == me && dst != me {
+                    self.bitten.insert(dst);
+                }
                 if src == me {
                     self.land_blow(tick, msg, view, notes, out);
                 }
@@ -417,6 +437,16 @@ impl<'a> Own<'a> {
                 );
                 notes.causes.died = true;
                 self.effects.clear();
+            }
+            ServerMsg::Death { id } => {
+                let mine = self.bitten.remove(&id);
+                if let Some((kind, _)) = view.monster(id) {
+                    match self.rules.is_boss(kind) {
+                        true => notes.felled = true,
+                        false if mine => notes.slain.push(kind.id),
+                        false => {}
+                    }
+                }
             }
             ServerMsg::Reward { exp, gold, help } => {
                 notes.causes.exp += exp;
@@ -458,7 +488,11 @@ impl<'a> Own<'a> {
                 let begins = points <= 1 || self.scored.is_none_or(away);
                 self.scored = (points > 0 && !notes.joining).then_some(tick);
                 if begins || notes.joining {
-                    self.began = self.scored;
+                    self.began = self.scored.map(|tick| Start {
+                        tick,
+                        hp_pct: view.boss_hp(),
+                        again: points > 1,
+                    });
                 }
                 notes.points = notes.points.max(points);
             }

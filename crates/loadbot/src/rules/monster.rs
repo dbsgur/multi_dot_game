@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 
-use super::{Ability, MAX_LEVEL, Rules, Weapon, Zone, ceil, exp_need, floor, zones};
+use super::{Ability, MAX_LEVEL, Rules, Weapon, ceil, exp_need, floor, zones};
 use crate::map::{Coord, Pos};
 
 /// 이만큼 체력을 잃을 상대까지만 혼자 덤빈다.
@@ -122,6 +122,12 @@ impl Boss {
         passed.clamp(1, self.points_needed.into()) as u8
     }
 
+    /// 이만큼 있으면 일찍부터 싸운 사람은 반드시 받는 점수.
+    pub fn most_points(&self, ticks: u32) -> u8 {
+        let passed = ticks.div_ceil(self.reward_window_ticks);
+        passed.clamp(1, self.points_needed.into()) as u8
+    }
+
     /// 최대 체력이 있을 수 있는 값인지. 싸우는 사람들의 레벨과 은혜만큼 늘어나고, 은혜에는 끝이 없다.
     pub fn hp_fits(&self, max_hp: u32) -> bool {
         (self.hp_base..=MOST_BOSS_HP).contains(&max_hp)
@@ -211,16 +217,34 @@ impl Rules {
         {
             return Some(Prize::Boss);
         }
-        let most = self.toughened(me.rebirths);
-        let mut worths = self.monsters.iter().map(|monster| Worth {
-            level: monster.level.min(level + self.share.level_gap),
-            percent: monster.reward.min(most),
-        });
+        let mut worths = self.monsters.iter().map(|monster| self.worth(monster, me));
         let paid = worths.any(|met| match help {
             true => self.is_helped_share(met, level, exp, gold),
             false => is_fought_share(met, level, exp, gold),
         });
         paid.then_some(Prize::Monster)
+    }
+
+    fn worth(&self, kind: &MonsterKind, me: Grown) -> Worth {
+        Worth {
+            level: kind.level.min(me.level + self.share.level_gap),
+            percent: kind.reward.min(self.toughened(me.rebirths)),
+        }
+    }
+
+    /// `kind`를 때려잡아 받을 수 있는 보상인지.
+    pub fn pays(&self, kind: &MonsterKind, me: Grown, exp: u32, gold: u32) -> bool {
+        is_fought_share(self.worth(kind, me), me.level, exp, gold)
+    }
+
+    /// `kind`에게서 `me`가 얻는 장비의 단계.
+    pub fn tier_from(&self, kind: &MonsterKind, me: Grown) -> u8 {
+        let level = self.worth(kind, me).level;
+        let wanted = u32::from(self.rebirths_for(kind));
+        let land = zones().iter().find(|zone| zone.id == kind.zone);
+        let is_open = level >= OUTER_LEVEL && wanted <= 2 * u32::from(me.rebirths);
+        let outer = land.and_then(|land| land.tier).filter(|_| is_open);
+        outer.unwrap_or((level - 1) / 10 + 1)
     }
 
     /// 도운 몫인지. 때린 몫과 달리 함께한 사람 수로만 정해진다.
@@ -240,14 +264,8 @@ impl Rules {
     ///
     /// 바깥 땅의 단계는 낄 레벨에 거의 닿았고, 그 땅에 권하는 횟수의 절반은 환생했을 때만 나온다.
     pub fn drops(&self, me: Grown, tier: u8) -> bool {
-        let level = (me.level + self.share.level_gap).min(MAX_LEVEL);
-        let is_open = |zone: &Zone| {
-            let wanted = zone.rebirths.map(u32::from);
-            zone.tier == Some(tier)
-                && wanted.is_some_and(|times| times <= 2 * u32::from(me.rebirths))
-        };
-        (1..=(level - 1) / 10 + 1).contains(&tier)
-            || level >= OUTER_LEVEL && zones().iter().any(is_open)
+        let mut kinds = self.monsters.iter();
+        kinds.any(|kind| self.tier_from(kind, me) == tier)
     }
 }
 

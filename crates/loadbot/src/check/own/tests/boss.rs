@@ -206,3 +206,47 @@ fn the_boss_pays_those_who_fought_long_enough_with_gear() {
     assert_eq!(raid_after(299, 3, 1, true), [Violation::BadBoss]);
     assert_eq!(raid(0, 1, true), [Violation::BadBoss]);
 }
+
+#[test]
+fn latecomers_need_every_point_and_nobody_who_fought_goes_unpaid() {
+    // 보스의 체력이 `hp_pct`일 때부터 `upto`점까지 싸웠고, 쓰러지는 것을 보았다.
+    let raid = |hp_pct, upto: u8, paid: bool| {
+        let mut me = facing(20, 2, true);
+        me.next(1, &[hit(5, BOSS, 100, NORMAL, hp_pct)]);
+        for point in 1..=upto {
+            me.next(50, &[points(point)]);
+        }
+        assert_eq!(me.kinds(), []);
+        let mut msgs = vec![death(BOSS)];
+        if paid {
+            let slot = slot::BAG;
+            let found = ItemStack {
+                uid: 2,
+                item: 3,
+                plus: 0,
+                slot,
+            };
+            me.truth.items.push(found);
+            msgs.extend([
+                reward(2000, 2000),
+                me.truth.list(),
+                ServerMsg::Loot { uid: 2, item: 3 },
+            ]);
+        }
+        me.then(1, &msgs, |t| {
+            if paid {
+                (t.exp, t.gold) = (2000, 2000);
+            }
+        });
+        me.kinds()
+    };
+    assert_eq!(raid(90, 3, true), []);
+    assert_eq!(raid(90, 3, false), WRONG, "처음부터 싸웠는데 빈손");
+    assert_eq!(raid(40, 5, true), WRONG, "거의 다 쓰러졌을 때 옴");
+    assert_eq!(raid(40, 5, false), []);
+    assert_eq!(raid(40, 6, true), []);
+    assert_eq!(raid(40, 6, false), WRONG);
+    // 절반 언저리는 보이는 1% 안에서 어느 쪽인지 모른다.
+    assert_eq!(raid(50, 3, true), []);
+    assert_eq!(raid(50, 3, false), []);
+}

@@ -265,3 +265,49 @@ fn help_is_paid_only_when_it_is_worth_more_than_the_blows() {
     assert_eq!(paid(11, 3, false), []);
     assert_eq!(paid(11, 2, true), [Violation::BadReward], "혼자 다 잡음");
 }
+
+/// 무엇이 쓰러졌는지 보았으면, 다른 것을 잡아야 받을 보상도 틀린 것이다.
+#[test]
+fn a_reward_belongs_to_what_fell() {
+    let slay = |blow: bool, paid: &[(u32, u32)], found: Option<u8>| {
+        let mut truth = Truth::new(6);
+        truth.exp = 10;
+        let mut me = Me::at(FIELD, truth);
+        me.next(1, &[monster_at(FOE, (91, 128), 100)]);
+        let mut msgs = vec![death(FOE)];
+        if blow {
+            let amount = u32::from(me.truth.ability().atk) - 2;
+            msgs.insert(0, hit(ME, FOE, amount, NORMAL, 0));
+            let counts = vec![0; 9];
+            msgs.push(ServerMsg::Focus { counts, band: 1 });
+        }
+        msgs.extend(paid.iter().map(|&(exp, gold)| reward(exp, gold)));
+        if let Some(item) = found {
+            let slot = slot::BAG;
+            me.truth.items.push(ItemStack {
+                uid: 2,
+                item,
+                plus: 0,
+                slot,
+            });
+            msgs.extend([me.truth.list(), ServerMsg::Loot { uid: 2, item }]);
+        }
+        me.then(1, &msgs, |t| {
+            t.exp += paid.iter().map(|paid| paid.0).sum::<u32>();
+            t.gold = paid.iter().map(|paid| paid.1).sum();
+        });
+        me.kinds()
+    };
+    let wrong = [Violation::BadReward];
+    // 2레벨 몬스터가 쓰러졌다. 38과 22는 11레벨 몬스터의 경험치와 골드다.
+    assert_eq!(slay(true, &[(11, 4)], None), []);
+    assert_eq!(slay(true, &[(38, 22)], None), wrong);
+    assert_eq!(slay(false, &[(38, 22)], None), [], "내가 때린 것이 아님");
+    let both = [(11, 4), (38, 22)];
+    assert_eq!(slay(true, &both, None), [], "화면 밖에서도 하나 쓰러짐");
+    // 1단계 언월도와 2단계 언월도.
+    let (first, second) = (GLAIVE, GLAIVE + 2);
+    assert_eq!(slay(true, &[(11, 4)], Some(first)), []);
+    assert_eq!(slay(true, &[(11, 4)], Some(second)), wrong);
+    assert_eq!(slay(true, &[], Some(first)), wrong, "보상 없이 온 장비");
+}

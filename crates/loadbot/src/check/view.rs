@@ -207,6 +207,12 @@ impl<'a> View<'a> {
         bosses.next().map(|(id, _, at)| (id, at))
     }
 
+    /// 보이는 보스의 체력(%).
+    pub(super) fn boss_hp(&self) -> Option<u8> {
+        let (id, _) = self.boss()?;
+        self.seen.get(&id).map(|seen| seen.hp_pct)
+    }
+
     /// 보이는, 살아 있는 사람들.
     pub fn neighbors(&self) -> impl Iterator<Item = Neighbor<'_>> {
         self.seen.iter().filter_map(|(&id, seen)| match &seen.body {

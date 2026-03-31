@@ -8,7 +8,16 @@ use super::{Notes, Own};
 use crate::check::focus::Practice;
 use crate::check::vitals::OwnStats;
 use crate::check::{Findings, Violation};
-use crate::rules::{Grown, MAX_LEVEL, Prize, in_town};
+use crate::rules::{Grown, MAX_LEVEL, MonsterKind, Prize, in_town};
+
+/// 이 프레임에 받은 보상을 까닭으로 나눈 것.
+#[derive(Default)]
+struct Paid {
+    boss: bool,
+    help: bool,
+    /// 때린 몫마다 경험치와 골드.
+    blows: Vec<(u32, u32)>,
+}
 
 impl Own<'_> {
     /// 앞의 상태에서 이 프레임의 일들로 지금의 상태가 되는지 본다.
@@ -93,34 +102,63 @@ impl Own<'_> {
         levels: RangeInclusive<u8>,
         out: &mut Findings,
     ) {
+        let (rules, rebirths) = (self.rules, self.boons().total());
+        let me = |level| Grown { level, rebirths };
+        let mut paid = Paid::default();
         for &(exp, gold, help) in &notes.rewards {
-            let rebirths = self.boons().total();
-            let prize = levels.clone().find_map(|level| {
-                let me = Grown { level, rebirths };
-                self.rules.prize(me, exp, gold, help)
-            });
+            let prize = levels
+                .clone()
+                .find_map(|level| rules.prize(me(level), exp, gold, help));
+            match prize {
+                Some(Prize::Boss) => paid.boss = true,
+                Some(Prize::Monster) if help => paid.help = true,
+                Some(Prize::Monster) => paid.blows.push((exp, gold)),
+                None => {}
+            }
             let detail = || {
                 format!(
                     "tick {tick}, 레벨 {levels:?}, 환생 {rebirths}번, 경험치 {exp}, 골드 {gold}, 도움 {help}"
                 )
             };
             out.check(prize.is_some(), Violation::BadReward, detail);
-            // 보스는 충분히 함께 싸운 사람에게만, 장비 하나를 꼭 준다. 점수가 있는 채 접속했으면
-            // 언제부터 싸웠는지 모른다.
-            let fought = notes.began.map_or(0, |began| tick - began);
-            let least = self.rules.boss.least_points(fought);
-            let earned = notes.points >= least && !notes.trade.finds.is_empty();
-            out.check(
-                prize != Some(Prize::Boss) || earned,
-                Violation::BadBoss,
-                || {
-                    let finds = &notes.trade.finds;
-                    format!(
-                        "tick {tick}, {}점에 보스 보상, 장비 {finds:?}",
-                        notes.points
-                    )
-                },
-            );
+        }
+        self.check_boss_reward(tick, notes, paid.boss, out);
+
+        // 내가 때린 것이 쓰러지는 것을 빠짐없이 보았을 때만 그것과 견준다. 화면 밖에서 함께
+        // 쓰러진 것이나 남을 도와서 받은 것은 무엇의 몫인지 모른다.
+        let slain = notes.slain.iter().filter_map(|&kind| rules.monster(kind));
+        let slain: Vec<_> = slain.collect();
+        if !slain.is_empty() && paid.blows.len() <= slain.len() {
+            let fits = |fit: &dyn Fn(&MonsterKind, Grown) -> bool| {
+                let mut levels = levels.clone();
+                levels.any(|level| slain.iter().any(|kind| fit(kind, me(level))))
+            };
+            let from = || {
+                let slain = &notes.slain;
+                format!("tick {tick}, 레벨 {levels:?}, 환생 {rebirths}번, {slain:?}번에게서")
+            };
+            for &(exp, gold) in &paid.blows {
+                out.check(
+                    fits(&|kind, me| rules.pays(kind, me, exp, gold)),
+                    Violation::BadReward,
+                    || format!("{} 경험치 {exp}, 골드 {gold}", from()),
+                );
+            }
+            let finds = match paid.help || paid.boss {
+                true => &[],
+                false => &notes.trade.finds[..],
+            };
+            for find in finds {
+                let tier = match *find {
+                    ServerMsg::Loot { item, .. } => rules.item(item).map(|gear| gear.tier),
+                    _ => continue,
+                };
+                out.check(
+                    fits(&|kind, me| tier == Some(rules.tier_from(kind, me))),
+                    Violation::BadReward,
+                    || format!("{} {tier:?}단계 장비", from()),
+                );
+            }
         }
         // 보상 없이 장비가 생기지 않는다. 30레벨은 경험치를 받지 않아, 몫이 작아 골드도 0이면
         // `Reward` 없이 장비만 올 수 있다.
@@ -129,6 +167,34 @@ impl Own<'_> {
             notes.trade.finds.is_empty() || !notes.rewards.is_empty() || silent,
             Violation::BadReward,
             || format!("tick {tick}, 보상 없이 {:?}", notes.trade.finds),
+        );
+    }
+
+    /// 보스는 충분히 함께 싸운 사람에게만, 그리고 그런 사람 모두에게 장비 하나를 꼭 준다.
+    fn check_boss_reward(&self, tick: u32, notes: &Notes, paid: bool, out: &mut Findings) {
+        let (rules, points, finds) = (&self.rules.boss, notes.points, &notes.trade.finds);
+        // 점수가 있는 채 접속했으면 언제부터 싸웠는지 모른다.
+        let fought = notes.began.map_or(0, |began| tick - began.tick);
+        let began_at = notes.began.and_then(|began| began.hp_pct);
+        // 체력이 절반도 남지 않았을 때 온 사람은 언제나 다 채워야 한다. 보이는 것은 1% 단위다.
+        let least = match began_at {
+            Some(..49) => rules.points_needed,
+            _ => rules.least_points(fought),
+        };
+        out.check(
+            !paid || points >= least && !finds.is_empty(),
+            Violation::BadBoss,
+            || format!("tick {tick}, {points}점에 보스 보상, 장비 {finds:?}"),
+        );
+        let early = notes.began.is_some_and(|began| !began.again) && began_at > Some(55);
+        let enough = match early {
+            true => rules.most_points(fought),
+            false => rules.points_needed,
+        };
+        out.check(
+            !notes.felled || paid || points < enough,
+            Violation::BadBoss,
+            || format!("tick {tick}, {points}점인데 보스 보상이 없음"),
         );
     }
 
