@@ -15,6 +15,8 @@ const LEVEL_SPAN: u8 = 6;
 const OUTER_LEVEL: u8 = 21;
 /// 보스의 최대 체력은 아무리 많은 사람이 싸워도 여기서 멈춘다.
 const MOST_BOSS_HP: u32 = u32::MAX / 2;
+/// 보스와 일찍부터 싸운 사람이 놓쳐도 되는 구간.
+const SPARE_WINDOWS: u32 = 2;
 /// 이보다 많은 사람이 함께 잡으면 도운 몫은 언제나 경험치 1에 골드 0이다.
 const MOST_HELPERS: u32 = 400;
 
@@ -118,14 +120,18 @@ impl Boss {
     /// 싸우기 시작해 점수를 얻고 `ticks`가 지나 보스가 쓰러졌을 때, 보상을 받을 수 있는 가장 적은 점수.
     /// 일찍부터 싸웠으면 그때부터 지나온 구간의 수까지 줄어든다. 구간이 언제 바뀌는지는 모른다.
     pub fn least_points(&self, ticks: u32) -> u8 {
-        let passed = ticks / self.reward_window_ticks;
-        passed.clamp(1, self.points_needed.into()) as u8
+        self.points_after(ticks / self.reward_window_ticks)
     }
 
-    /// 이만큼 있으면 일찍부터 싸운 사람은 반드시 받는 점수.
+    /// 이만큼 있으면 은혜를 지니고 일찍부터 싸운 사람은 반드시 받는 점수.
     pub fn most_points(&self, ticks: u32) -> u8 {
-        let passed = ticks.div_ceil(self.reward_window_ticks);
-        passed.clamp(1, self.points_needed.into()) as u8
+        self.points_after(ticks.div_ceil(self.reward_window_ticks))
+    }
+
+    /// 일찍부터 싸워 `windows`구간을 지나온 사람에게 필요한 점수.
+    fn points_after(&self, windows: u32) -> u8 {
+        let needed = windows.saturating_sub(SPARE_WINDOWS);
+        needed.clamp(1, self.points_needed.into()) as u8
     }
 
     /// 최대 체력이 있을 수 있는 값인지. 싸우는 사람들의 레벨과 은혜만큼 늘어나고, 은혜에는 끝이 없다.
@@ -434,8 +440,11 @@ mod tests {
 
     #[test]
     fn a_quick_kill_needs_only_the_windows_since_the_first_blow() {
-        let least = [0, 49, 100, 299, 300, 9000].map(|ticks| RULES.boss.least_points(ticks));
-        assert_eq!(least, [1, 1, 2, 5, 6, 6]);
+        let after = [0, 149, 199, 200, 399, 400, 9000];
+        let least = after.map(|ticks| RULES.boss.least_points(ticks));
+        assert_eq!(least, [1, 1, 1, 2, 5, 6, 6]);
+        let most = after.map(|ticks| RULES.boss.most_points(ticks));
+        assert_eq!(most, [1, 1, 2, 2, 6, 6, 6]);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::loot::pick_grade;
+use crate::world::testing::veteran;
 
 const TOO_SHORT: &str = "30초 이상 함께 싸우면 보상을 받습니다";
 
@@ -172,14 +173,43 @@ fn leave(sim: &mut Sim, left: u32) {
     boss.hp = boss.max_hp * left / 100;
 }
 
+/// 공격력 은혜를 `power`번 고른 30레벨 카타나.
+fn blessed(sim: &mut Sim, name: &str, (x, y): (i16, i16), power: u16) -> u16 {
+    let mut save = veteran(name, KATANA, 6, x, y);
+    save.boons.powers[usize::from(KATANA) - 1] = power;
+    sim.join(save)
+}
+
+/// 첫 삶끼리는 아무리 빨리 쓰러뜨려도 여섯 점이 있어야 한다.
+#[test]
+fn a_fight_without_any_blessing_always_asks_for_all_six() {
+    let mut sim = arena();
+    let ids = [("가", 90), ("나", 92)].map(|(name, x)| sim.join_as(name, KATANA, 30, x, 90));
+    next_window(&mut sim);
+    for _ in 0..5 {
+        for id in ids {
+            hit(&mut sim, id, 100);
+        }
+        next_window(&mut sim);
+    }
+    assert_eq!(sim.world.boss.fighters.points("가"), Some(5));
+    // 마지막 한 대까지 여섯 구간을 채운 사람만 받는다.
+    slay(&mut sim, ids[1]);
+    sim.advance();
+    assert_eq!(ids.map(|id| rewards(sim.last(id)).len()), [0, 1]);
+    assert_eq!(notices(sim.last(ids[0]), channel::SYSTEM), [TOO_SHORT]);
+}
+
 /// 센 무리는 여섯 구간을 채우기 전에 쓰러뜨린다. 앞서 누가 건드리고 갔어도 마찬가지다.
 #[test]
 fn a_quick_fight_pays_whoever_fought_from_early_on() {
     for poked in [false, true] {
         let mut sim = arena();
         // 막판에 온 사람과 건드리고 간 사람은 보스에게 맞지 않게 멀리 둔다.
-        let [strong, friend, late, poker] = [("가", 227), ("나", 226), ("다", 90), ("라", 92)]
-            .map(|(name, x)| sim.join_as(name, KATANA, 30, x, if x > 200 { 236 } else { 90 }));
+        // 센 사람은 하나뿐이고 나머지는 첫 삶이다.
+        let strong = blessed(&mut sim, "가", (227, 236), 100);
+        let [friend, late, poker] = [("나", 226, 236), ("다", 90, 90), ("라", 92, 90)]
+            .map(|(name, x, y)| sim.join_as(name, KATANA, 30, x, y));
         let everyone = [strong, friend, late, poker];
         if poked {
             hit(&mut sim, poker, 100);
@@ -215,8 +245,8 @@ fn a_quick_fight_pays_whoever_fought_from_early_on() {
 #[test]
 fn a_scout_who_comes_back_with_friends_is_paid_like_them() {
     let mut sim = arena();
-    let [scout, friend] =
-        [("가", 227), ("나", 226)].map(|(name, x)| sim.join_as(name, KATANA, 30, x, 236));
+    let scout = sim.join_as("가", KATANA, 30, 227, 236);
+    let friend = blessed(&mut sim, "나", (226, 236), 1);
     hit(&mut sim, scout, 100);
     sim.advance_by(400);
     for left in [90, 75, 60, 40] {
@@ -232,4 +262,27 @@ fn a_scout_who_comes_back_with_friends_is_paid_like_them() {
     sim.advance();
     let paid = [scout, friend].map(|id| !rewards(sim.last(id)).is_empty());
     assert_eq!(paid, [true, true]);
+}
+
+/// 물러나 물약을 마시거나 한 번 쓰러져 두 구간을 놓쳐도 받는다. 세 구간을 놓치면 못 받는다.
+#[test]
+fn a_quick_fight_forgives_two_missed_windows() {
+    for (missed, paid) in [(2, true), (3, false)] {
+        let mut sim = arena();
+        // 보스에게 맞는 것도 함께 싸운 것으로 세므로 멀리 둔다.
+        let friend = blessed(&mut sim, "가", (90, 90), 1);
+        next_window(&mut sim);
+        for round in 0..5 {
+            if round == 0 || round > missed {
+                hit(&mut sim, friend, 100);
+            }
+            next_window(&mut sim);
+        }
+        let points = sim.world.boss.fighters.points("가");
+        assert_eq!(points, Some(5 - missed));
+        let killer = sim.join_as("나", KATANA, 30, 92, 90);
+        slay(&mut sim, killer);
+        sim.advance();
+        assert_eq!(!rewards(sim.last(friend)).is_empty(), paid, "{missed}구간");
+    }
 }

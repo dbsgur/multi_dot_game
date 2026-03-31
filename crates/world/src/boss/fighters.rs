@@ -116,12 +116,15 @@ impl Fighters {
 
     /// 지금 참여 중인 사람들과 싸울 때 보스의 최대 체력.
     pub fn boss_hp(&self, rules: &Boss) -> u32 {
-        let active = self.by_name.values().filter(|fighter| fighter.active);
-        let extra = active.map(|fighter| {
+        let active = || self.by_name.values().filter(|fighter| fighter.active);
+        let extra = active().map(|fighter| {
             let weight = rules.hp_per_level_sq * u32::from(fighter.level).pow(2);
             u64::from(weight) * u64::from(fighter.power) / 100
         });
-        let hp = u64::from(rules.hp_base) + extra.sum::<u64>();
+        // 레벨의 몫에만 은혜를 곱하면, 몫이 거의 없는 갓 환생한 사람이 바탕 체력을 몇 초에 지운다.
+        let strongest = active().map(|fighter| fighter.power).max().unwrap_or(100);
+        let base = u64::from(rules.hp_base) * u64::from(strongest) / 100;
+        let hp = base + extra.sum::<u64>();
         hp.min(MOST_HP.into()) as u32
     }
 
@@ -155,20 +158,26 @@ impl Fighters {
     }
 
     /// `window`번째 구간에 보스가 쓰러졌다. 점수가 있는 사람마다 이름과, 모자란 때에는 필요한 점수.
+    ///
+    /// 공격력 은혜가 있는 사람이 하나도 없던 싸움은 언제나 `usual`이다. 첫 삶끼리는 아무리 잘 갖춰도
+    /// 여섯 구간보다 오래 걸려, 줄여 주면 덜 싸운 사람만 덕을 본다.
     pub fn results(self, window: u32, usual: u8) -> impl Iterator<Item = (String, Option<u8>)> {
+        let blessed = self.by_name.values().any(|fighter| fighter.power > 100);
         self.scored().map(move |(name, fighter)| {
-            let need = needed(fighter.began, window, usual);
+            let need = needed(fighter.began.filter(|_| blessed), window, usual);
             (name, (fighter.points < need).then_some(need))
         })
     }
 }
 
+/// 일찍부터 싸운 사람이 놓쳐도 되는 구간. 물러나 물약을 마시거나 한 번 쓰러졌다 돌아올 만큼이다.
+const SPARE: u32 = 2;
+
 /// `ended`번째 구간에 쓰러진 보스의 보상을 받는 데 필요한 점수. 일찍부터 싸운 사람은 그때부터
-/// 지나온 구간보다 하나 적게만 있으면 된다. 금방 쓰러뜨리면 여섯 구간이 지나지 않기 때문이고,
-/// 하나를 빼는 것은 보스가 새 구간에 들어서자마자 쓰러지면 그 구간에는 때릴 틈이 없기 때문이다.
+/// 지나온 구간에서 [`SPARE`]를 뺀 만큼만 있으면 된다. 금방 쓰러뜨리면 여섯 구간이 지나지 않는다.
 fn needed(began: Option<u32>, ended: u32, usual: u8) -> u8 {
-    let passed = began.map_or(usual.into(), |began| ended - began);
-    passed.clamp(1, usual.into()) as u8
+    let passed = began.map(|began| (ended - began).saturating_sub(SPARE));
+    passed.map_or(usual, |passed| passed.clamp(1, usual.into()) as u8)
 }
 
 #[cfg(test)]
@@ -179,10 +188,7 @@ mod tests {
     fn quick_fights_need_fewer_points() {
         // 모두 여섯째 구간에 때리기 시작했다. 쓰러진 구간마다 필요한 점수.
         let need = |ended| needed(Some(5), ended, 6);
-        assert_eq!(
-            [5, 6, 7, 9, 10, 11, 12, 34].map(need),
-            [1, 1, 2, 4, 5, 6, 6, 6]
-        );
+        assert_eq!([5, 8, 9, 10, 12, 13, 34].map(need), [1, 1, 2, 3, 5, 6, 6]);
         // 막판에 온 사람은 언제나 여섯이다.
         assert_eq!(needed(None, 5, 6), 6);
     }

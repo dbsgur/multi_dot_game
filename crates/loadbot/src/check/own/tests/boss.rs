@@ -1,9 +1,10 @@
 //! 보스와 싸우는 나.
 
-use protocol::boss_state;
+use protocol::{boon, boss_state};
 
 use super::*;
 use crate::map::Coord;
+use crate::rules::Wish;
 
 const BOSS: u16 = 900;
 const WRONG: [Violation; 1] = [Violation::BadBoss];
@@ -30,8 +31,12 @@ fn slam(away: Coord, radius: u8) -> ServerMsg {
 
 /// 보스가 제단에 나와 있고, 나는 거기서 `away`칸 떨어져 있다. 접속한 지 2초가 지났다.
 fn facing(level: u8, away: Coord, visible: bool) -> Me {
+    facing_as(Truth::new(level), away, visible)
+}
+
+fn facing_as(truth: Truth, away: Coord, visible: bool) -> Me {
     let (x, y) = RULES.boss.altar();
-    let mut me = Me::at(beside(away), Truth::new(level));
+    let mut me = Me::at(beside(away), truth);
     let state = ServerMsg::Boss {
         state: boss_state::ALIVE,
         next_in: 600,
@@ -198,8 +203,8 @@ fn the_boss_pays_those_who_fought_long_enough_with_gear() {
     assert_eq!(raid(6, 1, false), [Violation::BadBoss], "장비가 없음");
     // 금방 쓰러뜨렸으면 처음부터 싸운 사람은 여섯 점이 안 되어도 받는다.
     assert_eq!(raid(3, 1, true), []);
-    assert_eq!(raid(3, 99, true), []);
-    assert_eq!(raid(3, 100, true), [Violation::BadBoss], "4구간에 3점");
+    assert_eq!(raid(3, 199, true), []);
+    assert_eq!(raid(3, 200, true), [Violation::BadBoss], "6구간에 3점");
     assert_eq!(raid(5, 1000, true), [Violation::BadBoss]);
     // 30초 넘게 쉬었다가 돌아왔으면 돌아온 때부터 센다.
     assert_eq!(raid_after(300, 3, 1, true), []);
@@ -210,8 +215,12 @@ fn the_boss_pays_those_who_fought_long_enough_with_gear() {
 #[test]
 fn latecomers_need_every_point_and_nobody_who_fought_goes_unpaid() {
     // 보스의 체력이 `hp_pct`일 때부터 `upto`점까지 싸웠고, 쓰러지는 것을 보았다.
-    let raid = |hp_pct, upto: u8, paid: bool| {
-        let mut me = facing(20, 2, true);
+    let fight = |boons: Boons, hp_pct, upto: u8, paid: bool| {
+        let mut truth = Truth::new(20);
+        truth.boons = boons;
+        let ability = truth.ability();
+        (truth.hp, truth.mp) = (ability.max_hp, ability.max_mp);
+        let mut me = facing_as(truth, 2, true);
         me.next(1, &[hit(5, BOSS, 100, NORMAL, hp_pct)]);
         for point in 1..=upto {
             me.next(50, &[points(point)]);
@@ -240,8 +249,16 @@ fn latecomers_need_every_point_and_nobody_who_fought_goes_unpaid() {
         });
         me.kinds()
     };
+    let strong = Boons::default().with(Wish {
+        boon: boon::POWER,
+        weapon: 1,
+    });
+    let raid = |hp_pct, upto, paid| fight(strong, hp_pct, upto, paid);
     assert_eq!(raid(90, 3, true), []);
     assert_eq!(raid(90, 3, false), WRONG, "처음부터 싸웠는데 빈손");
+    // 은혜를 지닌 사람이 하나도 없으면 줄지 않는데, 남이 지녔는지는 모른다.
+    assert_eq!(fight(Boons::default(), 90, 3, false), []);
+    assert_eq!(fight(Boons::default(), 90, 6, false), WRONG);
     assert_eq!(raid(40, 5, true), WRONG, "거의 다 쓰러졌을 때 옴");
     assert_eq!(raid(40, 5, false), []);
     assert_eq!(raid(40, 6, true), []);

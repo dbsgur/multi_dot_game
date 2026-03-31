@@ -33,9 +33,9 @@ fn blessed(sim: &mut Sim, name: &str, level: u8, powers: [u16; 2]) -> u16 {
     })
 }
 
-/// 참여 중인 사람들의 짐.
+/// 참여 중인 사람들과 싸우는 보스의 최대 체력. 바탕 체력에는 그 가운데 가장 큰 은혜를 곱한다.
 fn load(sim: &Sim) -> u32 {
-    boss(sim).max_hp - BASE
+    boss(sim).max_hp
 }
 
 /// 마을로 데려가 환생시킨다.
@@ -73,11 +73,13 @@ fn it_strikes_each_person_as_hard_as_their_body_has_grown() {
 #[test]
 fn the_load_follows_level_and_the_boon_of_the_weapon_in_hand() {
     for (level, power, expected) in [
-        (1, 0, 46),
-        (30, 0, 41_400),
-        (30, 3, 53_820),
-        (30, 30, 165_600),
-        (1, 1, 50),
+        (1, 0, BASE + 46),
+        (30, 0, BASE + 41_400),
+        (30, 3, 13_000 + 53_820),
+        (30, 30, 40_000 + 165_600),
+        (1, 1, 11_000 + 50),
+        // 갓 환생한 사람은 제 몫이 거의 없다. 바탕도 함께 커져야 몇 초에 지우지 못한다.
+        (1, 1000, 1_010_000 + 4_646),
     ] {
         let mut sim = arena();
         let id = blessed(&mut sim, "가", level, [power, 1000]);
@@ -92,12 +94,12 @@ fn a_stronger_weapon_adds_health_before_its_blow_and_a_weaker_one_takes_none() {
     let mut sim = arena();
     let id = blessed(&mut sim, "가", 30, [3, 10]);
     hit(&mut sim, id, 1);
-    let light = BASE + 53_820;
+    let light = 13_000 + 53_820;
     boss_mut(&mut sim).hp = light / 2;
     sim.swap(id);
     assert_eq!(boss(&sim).max_hp, light, "들기만 해서는 늘지 않는다");
     hit(&mut sim, id, 1);
-    let heavy = BASE + 82_800;
+    let heavy = 20_000 + 82_800;
     assert_eq!((boss(&sim).hp, boss(&sim).max_hp), (heavy / 2 - 1, heavy));
 
     sim.advance_by(15);
@@ -107,10 +109,10 @@ fn a_stronger_weapon_adds_health_before_its_blow_and_a_weaker_one_takes_none() {
     // 한동안 쉬었다가 돌아오면 그때 든 무기로 새로 센다.
     put(&mut sim, id, 190, 236);
     sim.advance_by(310);
-    assert_eq!(load(&sim), 0);
+    assert_eq!(load(&sim), BASE);
     put(&mut sim, id, EDGE.0, EDGE.1);
     hit(&mut sim, id, 1);
-    assert_eq!(load(&sim), 53_820);
+    assert_eq!(load(&sim), light);
 }
 
 #[test]
@@ -134,14 +136,14 @@ fn rain_counts_as_fighting_with_the_orb_that_called_it() {
     sim.advance();
     sim.skill(id, 80, 0);
     sim.advance();
-    assert_eq!(load(&sim), 41_400 * 120 / 100);
+    assert_eq!(load(&sim), (BASE + 41_400) * 120 / 100);
     let called = sim.world.tick;
     // 은혜가 훨씬 큰 카타나를 들었지만 때리는 것은 비뿐이다. 내려치기는 80틱에 처음 떨어진다.
     sim.swap(id);
     let mut health = boss(&sim).hp;
     for second in 1..=7 {
         sim.advance_by(10);
-        assert_eq!(load(&sim), 41_400 * 120 / 100);
+        assert_eq!(load(&sim), (BASE + 41_400) * 120 / 100);
         assert!(boss(&sim).hp < health, "{second}초");
         health = boss(&sim).hp;
         let last_at = sim.world.boss.fighters.last_at();
@@ -150,7 +152,7 @@ fn rain_counts_as_fighting_with_the_orb_that_called_it() {
     assert_eq!(sim.world.boss.fighters.points("가"), Some(2));
     // 카타나로 때리면 그때 늘어난다.
     hit(&mut sim, id, 1);
-    assert_eq!(load(&sim), 41_400 * 4);
+    assert_eq!(load(&sim), (BASE + 41_400) * 4);
 }
 
 #[test]
@@ -160,7 +162,7 @@ fn an_ultimate_from_afar_counts_as_fighting_too() {
     let id = sim.join(veteran("가", KATANA, 6, 200, 236));
     sim.advance();
     sim.cast(id, 74, 0);
-    assert_eq!(load(&sim), 41_400);
+    assert_eq!(load(&sim), BASE + 41_400);
     assert!(boss(&sim).hp_pct() > 90);
     assert_eq!(sim.world.boss.fighters.points("가"), Some(1));
 }
@@ -173,11 +175,11 @@ fn a_rebirth_lifts_the_load_at_once_but_keeps_the_points() {
     for id in [id, other] {
         hit(&mut sim, id, 1);
     }
-    assert_eq!(load(&sim), 53_820 + 41_400);
+    assert_eq!(load(&sim), 13_000 + 53_820 + 41_400);
     let max = boss(&sim).max_hp;
     boss_mut(&mut sim).hp = max / 2;
     reborn(&mut sim, id);
-    assert_eq!(load(&sim), 41_400);
+    assert_eq!(load(&sim), BASE + 41_400);
     assert_eq!(boss(&sim).hp, boss(&sim).max_hp / 2);
     assert_eq!(sim.world.boss.fighters.points("가"), Some(1));
 
@@ -185,7 +187,7 @@ fn a_rebirth_lifts_the_load_at_once_but_keeps_the_points() {
     sim.advance_by(50);
     put(&mut sim, id, EDGE.0, EDGE.1);
     hit(&mut sim, id, 1);
-    assert_eq!(load(&sim), 41_400 + 46 * 140 / 100);
+    assert_eq!(load(&sim), 14_000 + 41_400 + 46 * 140 / 100);
     assert_eq!(sim.world.boss.fighters.points("가"), Some(2));
 }
 
@@ -215,7 +217,7 @@ fn health_stops_growing_before_it_overflows() {
     let ids: Vec<u16> = (0..12)
         .map(|i| blessed(&mut sim, &format!("p{i}"), 30, [u16::MAX, 0]))
         .collect();
-    let share = 41_400 * 655_450 / 100;
+    let share = (u64::from(BASE) + 41_400) * 655_450 / 100;
     hit(&mut sim, ids[0], 1);
     assert_eq!(u64::from(load(&sim)), share);
     let max = boss(&sim).max_hp;
