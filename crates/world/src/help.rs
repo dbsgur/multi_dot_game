@@ -1,6 +1,8 @@
 use crate::data::ticks;
 use crate::events::Who;
+use crate::map::Pos;
 use crate::world::World;
+use crate::zone::zone_at;
 
 /// 사람이나 몬스터 하나에게 남아 있는 도움 표시.
 ///
@@ -54,17 +56,35 @@ impl World {
     pub(crate) fn helpers_of(&self, target: u16, damage: &[(u16, u32)]) -> Vec<u16> {
         let now = self.tick;
         let monster = &self.monsters.all[usize::from(target)];
-        let mut helpers: Vec<u16> = monster.helped_by.left(now).collect();
+        let outer = self.data.monsters[monster.kind].zone.outer().is_some();
+        // `at`에 있는 상대에게 표시를 붙인 사람 가운데 도운 것으로 치는 사람.
+        let counts = |helper: u16, at: Pos| {
+            let slot = self.slot(helper);
+            slot.is_some_and(|slot| !outer || self.stands_by(slot, at))
+        };
+        let on = |marks: &HelpMarks, at: Pos| -> Vec<u16> {
+            let left = marks.left(now);
+            left.filter(|&helper| counts(helper, at)).collect()
+        };
+        let mut helpers = on(&monster.helped_by, monster.pos);
         let hurt = damage.iter().filter(|&&(_, dealt)| dealt > 0);
         for &fighter in hurt.map(|(player, _)| player).chain(&monster.struck) {
             if let Some(slot) = self.slot(fighter) {
-                helpers.extend(self.player(slot).helped_by.left(now));
+                let friend = self.player(slot);
+                helpers.extend(on(&friend.helped_by, friend.pos));
             }
         }
-        helpers.retain(|&helper| self.slot(helper).is_some());
         helpers.sort_unstable();
         helpers.dedup();
         helpers
+    }
+
+    /// 바깥 땅에서 도운 것으로 치는 자리에 `slot`이 있는지. 안전지대 밖에서, 도운 상대가 있는 `at`
+    /// 가까이 있어야 한다. 표시는 10초 넘게 남으므로, 자리를 보지 않으면 안전지대에 서서 드나드는
+    /// 친구에게 버프만 걸어도 한 번도 위험하지 않고 다 큰다.
+    fn stands_by(&self, slot: u16, at: Pos) -> bool {
+        let pos = self.player(slot).pos;
+        !zone_at(pos).is_safe() && pos.distance(at) <= self.data.share.help_reach
     }
 }
 

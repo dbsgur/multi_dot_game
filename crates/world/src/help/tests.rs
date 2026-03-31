@@ -1,6 +1,7 @@
 use protocol::ServerMsg;
 
 use crate::focus::Focus;
+use crate::map::Pos;
 use crate::world::testing::{KATANA, STAFF, Sim, veteran};
 
 const BOAR: u8 = 4;
@@ -255,4 +256,35 @@ fn one_who_fights_and_helps_is_paid_the_larger_part_once() {
         sim.cast(ids[0], TAUNT, 0);
     });
     assert_eq!(paid, [WHOLE]);
+}
+
+/// `kind`번 몬스터와 싸우는 카타나에게 고양을 건 오브가 `at`으로 옮겨 갔을 때 도운 사람들.
+fn helpers_after_moving(kind: u8, at: (i16, i16)) -> usize {
+    let mut sim = Sim::with_monsters(&[(kind, 100, 120)]);
+    sim.hold_monsters();
+    let orb = sim.join(veteran("벗", ORB, 3, 99, 120));
+    let fighter = sim.join(veteran("가", KATANA, 3, 99, 121));
+    sim.advance_by(2);
+    sim.cast(orb, INSPIRE, 0);
+    sim.world.monsters.all[0].blame(fighter, 1);
+    assert_eq!(helpers(&sim), [orb]);
+    let (slot, to) = (sim.world.slot(orb).unwrap(), Pos::new(at.0, at.1));
+    let from = std::mem::replace(&mut sim.player(orb).pos, to);
+    sim.world.grid.relocate(slot, from, to);
+    helpers(&sim).len()
+}
+
+#[test]
+fn in_outer_lands_a_helper_must_stand_by_outside_the_safe_zone() {
+    let imp = 38;
+    // 카타나는 (99, 121)에 있고 마을은 x 104부터다.
+    for (at, counts) in [
+        ((89, 121), 1),
+        ((88, 121), 0),
+        ((103, 121), 1),
+        ((104, 121), 0),
+    ] {
+        assert_eq!(helpers_after_moving(imp, at), counts, "바깥 땅, {at:?}");
+        assert_eq!(helpers_after_moving(FOX, at), 1, "가운데 땅, {at:?}");
+    }
 }

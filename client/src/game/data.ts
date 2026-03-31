@@ -95,6 +95,8 @@ export const BAG = {
 export const SHOP = shopData;
 export const REBIRTH = rebirthData;
 export const BOSS = monsterData.boss;
+/** 바깥 땅에서는 도운 상대에게서 이 칸 안에 있어야 도움 보상을 받는다. */
+export const HELP_REACH = monsterData.share.help_reach;
 
 export const MONSTERS = new Map(
   ([...monsterData.monsters, monsterData.boss] as MonsterKind[]).map((monster) => [monster.id, monster]),

@@ -105,6 +105,8 @@ pub(crate) struct Share {
     pub help_min: f64,
     /// 도움 표시가 적어도 이만큼 남는다.
     pub help_ticks: u32,
+    /// 바깥 땅에서는 도운 상대에게서 이 칸 안에 있어야 도운 것으로 친다.
+    pub help_reach: u8,
     /// 이 구역까지의 몬스터는 한 대만 때려도 도운 것으로 친다.
     pub touch_zone: Zone,
     /// 내 레벨보다 이만큼 높은 몬스터까지만 제값을 받는다.
@@ -274,7 +276,10 @@ impl Boss {
 impl Share {
     fn check(&self) -> Result<(), String> {
         ensure(
-            self.together >= 1.0 && (0.0..=1.0).contains(&self.help_min) && self.help_ticks > 0,
+            self.together >= 1.0
+                && (0.0..=1.0).contains(&self.help_min)
+                && self.help_ticks > 0
+                && self.help_reach > 0,
             "share: together must be at least 1 and help_min between 0 and 1",
         )
     }
