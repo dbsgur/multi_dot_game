@@ -55,7 +55,7 @@ export function stepMsOf({ speed }: Boons): number {
 
 /** 공격력 은혜를 `count`번 고른 무기의 공격력. `sum`은 레벨과 낀 장비를 합친 것. */
 export function boostedAtk(sum: number, count: number): number {
-  return Math.min(MAX_U16, Math.floor((sum * powerPercent(count)) / 100));
+  return Math.floor((sum * powerPercent(count)) / 100);
 }
 
 /** 공격력에 곱하는 백분율. */
