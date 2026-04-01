@@ -194,7 +194,7 @@ impl World {
         let weapon = player.bag.weapon();
         let blow = Blow {
             weapon: weapon.id,
-            power: player.atk().into(),
+            power: player.atk(),
             kind: hit_kind::NORMAL,
         };
         let interval = player.statuses.attack_ticks(weapon.attack_ticks);
@@ -322,7 +322,7 @@ impl World {
 }
 
 /// 스킬 위력을 곱한 공격력(내림).
-pub(crate) fn boosted(atk: u16, power: f64) -> u32 {
+pub(crate) fn boosted(atk: u32, power: f64) -> u32 {
     floor(f64::from(atk) * power)
 }
 

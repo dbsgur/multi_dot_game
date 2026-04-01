@@ -164,12 +164,13 @@ impl Statuses {
         taunt.map(|effect| effect.by)
     }
 
-    pub fn atk(&self, base: u16) -> u16 {
+    pub fn atk(&self, base: u32) -> u32 {
         scaled(base, 1.0 + self.value(AtkUp) - self.value(AtkDown))
     }
 
     pub fn def(&self, base: u16) -> u16 {
-        scaled(base, 1.0 + self.value(DefUp) - self.value(DefDown))
+        let def = scaled(base.into(), 1.0 + self.value(DefUp) - self.value(DefDown));
+        def.min(u16::MAX.into()) as u16
     }
 
     /// 기본 공격 간격.
@@ -208,8 +209,8 @@ impl Statuses {
     }
 }
 
-fn scaled(base: u16, ratio: f64) -> u16 {
-    floor(f64::from(base) * ratio).min(u16::MAX.into()) as u16
+fn scaled(base: u32, ratio: f64) -> u32 {
+    floor(f64::from(base) * ratio)
 }
 
 #[cfg(test)]

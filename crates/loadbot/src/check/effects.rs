@@ -159,15 +159,27 @@ impl Effects {
             .any(|e| wanted(e.status) && e.from < tick && tick < e.until)
     }
 
+    /// 지금 적용되는 공격력.
+    pub fn atks(&self, base: u32, tick: u32) -> RangeInclusive<u32> {
+        self.scaled(base, ATK_UP, ATK_DOWN, tick)
+    }
+
+    /// 지금 적용되는 방어력. 2바이트에서 멈춘다.
+    pub fn defs(&self, base: u16, tick: u32) -> RangeInclusive<u16> {
+        let defs = self.scaled(base.into(), DEF_UP, DEF_DOWN, tick);
+        let short = |def: &u32| (*def).min(u16::MAX.into()) as u16;
+        short(defs.start())..=short(defs.end())
+    }
+
     /// `up`만큼 높이고 `down`만큼 낮춘 능력치. 비율은 반올림해서 오므로 정확한 값이 아니라 범위다.
-    pub fn scaled(&self, base: u16, up: u8, down: u8, tick: u32) -> RangeInclusive<u16> {
+    fn scaled(&self, base: u32, up: u8, down: u8, tick: u32) -> RangeInclusive<u32> {
         let ratio = |status, off: f64| match self.value(status, tick) {
             Some(percent) => (f64::from(percent) + off) / 100.0,
             None => 0.0,
         };
         let at = |off: f64| {
             let sum = (1.0 + ratio(up, off) - ratio(down, -off)).max(0.0);
-            floor(f64::from(base) * sum).min(u16::MAX.into()) as u16
+            floor(f64::from(base) * sum)
         };
         at(-0.5)..=at(0.5)
     }
@@ -285,10 +297,10 @@ mod tests {
     #[test]
     fn abilities_are_scaled_within_the_rounding_of_the_percentage() {
         let mut on = Effects::default();
-        assert_eq!(on.scaled(100, ATK_UP, ATK_DOWN, 10), 100..=100);
+        assert_eq!(on.atks(100, 10), 100..=100);
         cast(57, &mut on, 10, heard(ATK_UP, 24, 15_000));
-        assert_eq!(on.scaled(100, ATK_UP, ATK_DOWN, 10), 123..=124);
-        assert_eq!(on.scaled(100, ATK_UP, ATK_DOWN, 160), 100..=100);
+        assert_eq!(on.atks(100, 10), 123..=124);
+        assert_eq!(on.atks(100, 160), 100..=100);
     }
 
     #[test]

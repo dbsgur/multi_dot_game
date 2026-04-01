@@ -129,7 +129,9 @@ fn numbers_round_the_way_the_rules_say() {
     assert_eq!(with(DefUp, 0.6).def(22), 35);
     assert_eq!(with(DefDown, 0.25).def(22), 16);
     assert_eq!(with(AtkUp, 0.25).def(33), 33, "공격력만 오른다");
-    assert_eq!(with(AtkUp, 1.0).atk(u16::MAX), u16::MAX);
+    assert_eq!(with(AtkUp, 0.75).atk(100_000), 175_000);
+    let most = with(DefUp, 1.0).def(u16::MAX);
+    assert_eq!(most, u16::MAX, "방어력은 2바이트에서 멈춘다");
     // 올림(틱 × (1 − value)). 딱 떨어지는 것은 소수 오차로 커지지 않는다.
     assert_eq!(with(Haste, 0.3).attack_ticks(9), 7);
     assert_eq!(with(Haste, 0.3).attack_ticks(10), 7);

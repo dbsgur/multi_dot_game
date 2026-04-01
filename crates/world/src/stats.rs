@@ -14,7 +14,7 @@ use crate::world::World;
 pub(crate) struct Stats {
     pub max_hp: u32,
     pub max_mp: u16,
-    pub atk: u16,
+    pub atk: u32,
     pub def: u16,
 }
 
@@ -30,7 +30,7 @@ impl Stats {
         let bare = Self {
             max_hp: at(base.hp, weapon.hp),
             max_mp: at(base.mp, weapon.mp) as u16,
-            atk: at(base.atk, weapon.atk) as u16,
+            atk: at(base.atk, weapon.atk),
             def: at(base.def, weapon.def) as u16,
         };
         let sum = bag.worn().fold(bare, |sum, stack| {
@@ -43,17 +43,14 @@ impl Stats {
                 def: sum.def + gear.def,
             }
         });
-        let grown = |sum: u32, percent: u32, most: u32| {
-            let grown = u64::from(sum) * u64::from(percent) / 100;
-            grown.min(most.into()) as u32
-        };
+        let grown = |sum: u32, percent: u32| u64::from(sum) * u64::from(percent) / 100;
         let (body, power) = (boons.body_percent(), boons.power_percent(weapon.id));
-        let short = u16::MAX.into();
+        // 더한 값이 수천을 넘지 않아, 65,535번 환생해도 체력과 공격력은 4바이트에 들어간다.
         Self {
-            max_hp: grown(sum.max_hp, body, u32::MAX),
+            max_hp: grown(sum.max_hp, body) as u32,
             max_mp: sum.max_mp,
-            atk: grown(sum.atk.into(), power, short) as u16,
-            def: grown(sum.def.into(), body, short) as u16,
+            atk: grown(sum.atk, power) as u32,
+            def: grown(sum.def.into(), body).min(u16::MAX.into()) as u16,
         }
     }
 }
@@ -72,7 +69,7 @@ impl Item {
         Stats {
             max_hp: raise(self.hp, 0).into(),
             max_mp: raise(self.mp, 0),
-            atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))),
+            atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))).into(),
             def: raise(self.def, least(self.kind == ItemKind::Armor)),
         }
     }
@@ -144,7 +141,7 @@ mod tests {
             atk,
             def,
         } = stats;
-        [max_hp, max_mp.into(), atk.into(), def.into()]
+        [max_hp, max_mp.into(), atk, def.into()]
     }
 
     #[test]

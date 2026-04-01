@@ -124,7 +124,7 @@ pub enum Goods {
 pub struct Ability {
     pub max_hp: u32,
     pub max_mp: u16,
-    pub atk: u16,
+    pub atk: u32,
     pub def: u16,
 }
 
@@ -155,7 +155,7 @@ impl Rules {
         let bare = Ability {
             max_hp: at(base.hp, weapon.hp).into(),
             max_mp: at(base.mp, weapon.mp),
-            atk: at(base.atk, weapon.atk),
+            atk: at(base.atk, weapon.atk).into(),
             def: at(base.def, weapon.def),
         };
         let mut worn = items
@@ -172,11 +172,10 @@ impl Rules {
         })?;
         let times = |sum: u32, percent: u32| u64::from(sum) * u64::from(percent) / 100;
         let body = self.toughened(boons.total());
-        let atk = times(sum.atk.into(), self.empowered(boons.power(weapon.id)));
         Some(Ability {
-            max_hp: times(sum.max_hp, body).min(u32::MAX.into()) as u32,
+            max_hp: times(sum.max_hp, body) as u32,
             max_mp: sum.max_mp,
-            atk: atk.min(u16::MAX.into()) as u16,
+            atk: times(sum.atk, self.empowered(boons.power(weapon.id))) as u32,
             def: times(sum.def.into(), body).min(u16::MAX.into()) as u16,
         })
     }
@@ -208,13 +207,13 @@ impl Rules {
         Some(Ability {
             max_hp: raise(item.hp, 0).into(),
             max_mp: raise(item.mp, 0),
-            atk: raise(item.atk, least(Part::Weapon)),
+            atk: raise(item.atk, least(Part::Weapon)).into(),
             def: raise(item.def, least(Part::Armor)),
         })
     }
 
     /// `rebirths`번 환생한 사람이 `kind`인 무기를 끝까지 강화했을 때 가장 높은 공격력.
-    pub fn best_atk(&self, kind: u8, rebirths: u16) -> u16 {
+    pub fn best_atk(&self, kind: u8, rebirths: u16) -> u32 {
         let me = Grown {
             level: MAX_LEVEL,
             rebirths,
@@ -279,7 +278,7 @@ mod tests {
     fn numbers(level: u8, items: &[(u8, u8, u8)]) -> [u32; 4] {
         let a = RULES.ability(level, &worn(items), &Boons::default());
         let a = a.unwrap();
-        [a.max_hp, a.max_mp.into(), a.atk.into(), a.def.into()]
+        [a.max_hp, a.max_mp.into(), a.atk, a.def.into()]
     }
 
     #[test]
@@ -352,10 +351,8 @@ mod tests {
             [142, 156, 170, 284, 568]
         );
         assert_eq!(atk(30, &most, 3, 30), 142, "다른 무기의 은혜");
-        assert_eq!(atk(30, &most, 2, 4605), 65_533);
-        for times in [4606, u16::MAX] {
-            assert_eq!(atk(30, &most, 2, times), 65_535);
-        }
+        assert_eq!(atk(30, &most, 2, 4606), 65_547, "2바이트를 넘어도 는다");
+        assert_eq!(atk(30, &most, 2, u16::MAX), 930_739);
     }
 
     #[test]
@@ -383,7 +380,7 @@ mod tests {
     fn enhancing_adds_a_rounded_up_share_and_at_least_one_to_the_main_stat() {
         let gear = |item, plus| {
             let a = RULES.gear(item, plus).unwrap();
-            [a.max_hp, a.max_mp.into(), a.atk.into(), a.def.into()]
+            [a.max_hp, a.max_mp.into(), a.atk, a.def.into()]
         };
         // 나무 대방패(공격력 3, 방어력 2).
         assert_eq!(gear(19, 3), [0, 0, 6, 3]);

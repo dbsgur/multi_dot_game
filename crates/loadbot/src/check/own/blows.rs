@@ -136,7 +136,7 @@ impl Own<'_> {
         let rebirths = self.boons().total();
         let mut wounds = Vec::new();
         for power in powers {
-            let atks = effects.scaled(power, status::ATK_UP, status::ATK_DOWN, tick);
+            let atks = effects.atks(power, tick);
             let least = self.rules.wound(kind, *atks.start(), *defs.end(), rebirths);
             let most = self.rules.wound(kind, *atks.end(), *defs.start(), rebirths);
             wounds.extend(least..=most);
@@ -181,7 +181,7 @@ impl Own<'_> {
             // 끝나자마자 다시 걸린 효과는 그 사이의 세기를 알 수 없다.
             && ![dst, self.self_id].iter().any(|&id| notes.is_touched(id))
         {
-            let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
+            let defs = effects.defs(kind.def, tick);
             let wounds = damage(*atks.start(), *defs.end())..=damage(*atks.end(), *defs.start());
             out.check(wounds.contains(&amount), Violation::WrongDamage, || {
                 format!("tick {tick}, 내 공격력 {atks:?}, 방어력 {defs:?}, {msg:?}")
@@ -190,7 +190,7 @@ impl Own<'_> {
     }
 
     /// 이 틱에 때리는 동안 있을 수 있는 내 공격력. 이 틱에 바뀌었으면 그 앞뒤 사이다.
-    fn atks(&self, tick: u32, notes: &Notes) -> Option<RangeInclusive<u16>> {
+    fn atks(&self, tick: u32, notes: &Notes) -> Option<RangeInclusive<u32>> {
         let before = self.stats?;
         let now = notes.now.unwrap_or(before);
         let (mut least, most) = (before.atk.min(now.atk), before.atk.max(now.atk));
@@ -199,9 +199,7 @@ impl Own<'_> {
             let items = notes.trade.inventory.as_deref();
             let items = items.unwrap_or(self.gear.items());
             let then = self.rules.ability(before.level, items, self.boons())?;
-            let then = self
-                .effects
-                .scaled(then.atk, status::ATK_UP, status::ATK_DOWN, tick);
+            let then = self.effects.atks(then.atk, tick);
             least = least.min(*then.start());
         }
         Some(least..=most)
@@ -245,7 +243,7 @@ impl Own<'_> {
         let Some((kind, effects)) = view.monster(dst) else {
             return;
         };
-        let defs = effects.scaled(kind.def, status::DEF_UP, status::DEF_DOWN, tick);
+        let defs = effects.defs(kind.def, tick);
         // 같은 틱에 남이 방어력을 먼저 깎았을 수 있다.
         let defs = match notes.touched.contains(&(dst, status::DEF_DOWN)) {
             true => {

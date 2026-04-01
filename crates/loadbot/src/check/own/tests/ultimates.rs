@@ -319,7 +319,7 @@ fn a_power_boon_makes_my_orb_support_more() {
         me.truth.mp -= RULES.skill(57).unwrap().mp;
         let mut stats = me.truth.stats();
         if let ServerMsg::Stats { atk, .. } = &mut stats {
-            *atk = (f64::from(*atk) * (1.0 + f64::from(value) / 100.0)) as u16;
+            *atk = (f64::from(*atk) * (1.0 + f64::from(value) / 100.0)) as u32;
         }
         let status = put(ME, ME, status::ATK_UP, value, 15_000);
         me.next(1, &[&accepted(57)[..], &[status, stats]].concat());

@@ -17,7 +17,7 @@ const DRAW: u8 = 9;
 const INSPIRE: u8 = 57;
 
 /// `level`인 사람이 `items`를 끼고 `power`번 고른 카타나의 공격력.
-fn atk(level: u8, items: &[(u8, u8, u8)], power: u16) -> u16 {
+fn atk(level: u8, items: &[(u8, u8, u8)], power: u16) -> u32 {
     let boons = chosen(KATANA, 0, power);
     let mut sim = Sim::new();
     let save = CharacterSave {
@@ -93,11 +93,9 @@ fn power_multiplies_the_whole_attack_and_rounds_down() {
     let times = [0, 1, 2, 10, 30];
     assert_eq!(times.map(|n| atk(1, &wood, n)), [15, 16, 18, 30, 60]);
     assert_eq!(times.map(|n| atk(30, &storm, n)), [142, 156, 170, 284, 568]);
-    let last = [4604, 4605, 4606, 4607, u16::MAX];
-    assert_eq!(
-        last.map(|n| atk(30, &storm, n)),
-        [65_518, 65_533, 65_535, 65_535, 65_535]
-    );
+    // 2바이트를 넘어도 멈추지 않는다.
+    let last = [4604, 4606, u16::MAX];
+    assert_eq!(last.map(|n| atk(30, &storm, n)), [65_518, 65_547, 930_739]);
     // 다른 무기를 들면 듣지 않는다.
     assert_eq!(
         atk(1, &[(1, 0, slot::MAIN)], 30),
@@ -129,21 +127,22 @@ fn blows_grow_past_sixteen_bits() {
     });
     sim.advance_by(5);
     let fox = &mut sim.world.monsters.all[0];
-    (fox.hp, fox.max_hp) = (1_000_000, 1_000_000);
+    (fox.hp, fox.max_hp) = (100_000_000, 100_000_000);
     let now = sim.world.tick;
     let buff = Lasting::new(EffectKind::AtkUp, 0.75, 0, id, now, 1000);
     sim.player(id).statuses.put(buff, id, now);
-    assert_eq!(sim.player(id).atk(), u16::MAX);
+    let atk = sim.player(id).atk();
+    assert_eq!(atk, sim.player(id).stats.atk * 7 / 4);
     let fox = sim.monster(0).id;
     sim.attack(id, fox);
     let blow = hits(&sim.tick(id))[0].2;
     let def = sim.world.data.monsters[usize::from(FOX) - 1].def;
-    assert_eq!(blow, u32::from(u16::MAX - def));
+    assert_eq!(blow, atk - u32::from(def));
     sim.advance_by(10);
     let before = sim.monster(0).hp;
     sim.skill(id, DRAW, fox);
     let blow = hits(&sim.tick(id))[0].2;
-    assert!(blow > u16::MAX.into());
+    assert!(blow > 2 * atk, "피해는 자르지 않는다");
     assert_eq!(sim.monster(0).hp, before - blow);
 }
 

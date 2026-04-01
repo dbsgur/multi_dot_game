@@ -81,7 +81,7 @@ fn a_better_orb_and_focus_make_the_same_buff_stronger() {
     assert!(told(&sim, id).contains(&expected), "건 사람도 안다");
     assert_eq!(
         sim.player(friend).atk(),
-        (f64::from(before) * 1.37).floor() as u16
+        (f64::from(before) * 1.37).floor() as u32
     );
     // 늘어난 공격력은 내 능력치 창에도 보인다.
     let shown = sim.last(friend).iter().find_map(|msg| match *msg {
@@ -125,11 +125,11 @@ fn a_weakened_monster_hits_softer_and_is_hit_harder() {
     assert_eq!(struck(&mut sim, id), (atk - def, hit_kind::NORMAL));
 
     sim.cast(id, RIFT, target);
-    let foe_def = (22.0 * (1.0 - 0.25 * scale)).floor() as u16;
+    let foe_def = (22.0 * (1.0 - 0.25 * scale)).floor() as u32;
     sim.advance_by(7);
     sim.attack(id, target);
     let blow = hits(&sim.tick(id))[0];
-    assert_eq!(blow.2, u32::from(sim.player(id).atk() - foe_def));
+    assert_eq!(blow.2, sim.player(id).atk() - foe_def);
 }
 
 #[test]

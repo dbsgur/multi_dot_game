@@ -1,6 +1,6 @@
 {
   "client": [
-    { "hex": "01040600616263313233", "debug": "Hello { version: 4, token: \"abc123\" }" },
+    { "hex": "01050600616263313233", "debug": "Hello { version: 5, token: \"abc123\" }" },
     { "hex": "02efbe03", "debug": "Step { seq: 48879, dir: 3 }" },
     { "hex": "030c00ec9588eb85952120f09f9089", "debug": "Chat { text: \"안녕! 🐉\" }" },
     { "hex": "040102", "debug": "Attack { target: 513 }" },
@@ -27,7 +27,7 @@
     { "hex": "06ffff0a000b0000", "debug": "StepAck { seq: 65535, x: 10, y: 11, ok: false }" },
     { "hex": "07050080008000", "debug": "Teleport { id: 5, x: 128, y: 128 }" },
     { "hex": "080005000900eb8298eab7b8eb84a41800ec97aceab8b020ec9e90eba6ac20ec9e88eb8298ec9a943f", "debug": "Chat { channel: 0, id: 5, name: \"나그네\", text: \"여기 자리 있나요?\" }" },
-    { "hex": "090740e20100d403000001000000701101002800320021000c0000286bee0900", "debug": "Stats { level: 7, exp: 123456, exp_need: 980, hp: 1, max_hp: 70000, mp: 40, max_mp: 50, atk: 33, def: 12, gold: 4000000000, hp_potion: 9, mp_potion: 0 }" },
+    { "hex": "090740e20100d4030000010000007011010028003200b3330e000c0000286bee0900", "debug": "Stats { level: 7, exp: 123456, exp_need: 980, hp: 1, max_hp: 70000, mp: 40, max_mp: 50, atk: 930739, def: 12, gold: 4000000000, hp_potion: 9, mp_potion: 0 }" },
     { "hex": "0a05000900701101000100", "debug": "Hit { src: 5, dst: 9, amount: 70000, kind: 1, hp_pct: 0 }" },
     { "hex": "0b0900", "debug": "Death { id: 9 }" },
     { "hex": "0c05000407000800", "debug": "SkillFx { src: 5, skill: 4, x: 7, y: 8 }" },

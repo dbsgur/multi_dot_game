@@ -49,7 +49,7 @@ fn is_hit_the_same_way_as_any_monster() {
     let struck = hits(&sim.tick(id));
     assert_eq!(
         (struck[0].0, struck[0].1, struck[0].2),
-        (id, target, u32::from(atk - def))
+        (id, target, atk - u32::from(def))
     );
     sim.advance_by(10);
     sim.skill(id, FIREBALL, target);

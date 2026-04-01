@@ -43,7 +43,7 @@ fn a_blow_takes_attack_minus_defence() {
     let (atk, kind) = (sim.player(id).stats.atk, &sim.world.data.monsters[0]);
     sim.attack(id, target);
     let msgs = sim.tick(id);
-    let damage = u32::from(atk - kind.def);
+    let damage = atk - u32::from(kind.def);
     let left = kind.hp - damage;
     assert_eq!(sim.monster(0).hp, left);
     let pct = (left * 100 / kind.hp) as u8;
@@ -53,7 +53,7 @@ fn a_blow_takes_attack_minus_defence() {
 #[test]
 fn a_hopeless_blow_still_takes_one() {
     let (mut sim, id, target) = duel(FOX, 1);
-    assert!(sim.player(id).stats.atk < sim.world.data.monsters[6].def);
+    assert!(sim.player(id).stats.atk < sim.world.data.monsters[6].def.into());
     sim.attack(id, target);
     assert_eq!(hits(&sim.tick(id)), [(id, target, 1, NORMAL, 99)]);
 }

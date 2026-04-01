@@ -172,7 +172,7 @@ impl Skill {
     }
 
     /// `atk`로 `strength`배 세게 때릴 때, 방어력을 빼기 전의 힘.
-    pub fn blow(&self, atk: u16, strength: f64) -> u32 {
+    pub fn blow(&self, atk: u32, strength: f64) -> u32 {
         floor(f64::from(atk) * self.power * strength)
     }
 }
@@ -236,7 +236,7 @@ impl Rules {
 
     /// 효과의 세기에 곱하는 배율. 오브와 염주에는 손에 든 무기의 공격력 `atk`를
     /// 은혜를 고른 횟수 `times`만큼 키워 더한다.
-    pub fn strength(&self, skill: &Skill, focus: u8, atk: u16, times: u16) -> f64 {
+    pub fn strength(&self, skill: &Skill, focus: u8, atk: u32, times: u16) -> f64 {
         let support = match SUPPORTERS.contains(&skill.weapon) {
             true => {
                 let atk = f64::from(atk) * f64::from(self.empowered(times)) / 100.0;

@@ -98,7 +98,7 @@ fn my_own_blessing_is_exactly_as_strong_as_my_focus() {
         );
         let mut stats = truth.stats();
         if let ServerMsg::Stats { atk, .. } = &mut stats {
-            *atk = (f64::from(*atk) * 1.325) as u16;
+            *atk = (f64::from(*atk) * 1.325) as u32;
         }
         let status = put(ME, ME, status::ATK_UP, value, 10_000);
         let [cooldown, shown] = accepted(7);
@@ -153,7 +153,7 @@ fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
     let mut me = Me::at(FIELD, Truth::new(6));
     me.next(1, &[monster_at(FOE, (91, 128), 100)]);
     let hold = |item| ServerMsg::Weapon { id: ME, item };
-    let blow = strike(u32::from(me.truth.ability().atk) - 2);
+    let blow = strike(me.truth.ability().atk - 2);
     me.next(1, &[hold(250), blow.clone()]);
     assert_eq!(me.kinds(), [Violation::WrongGear]);
     // 다시 아는 무기로 때린 것은 전념으로 센다.
@@ -276,7 +276,7 @@ fn a_reward_belongs_to_what_fell() {
         me.next(1, &[monster_at(FOE, (91, 128), 100)]);
         let mut msgs = vec![death(FOE)];
         if blow {
-            let amount = u32::from(me.truth.ability().atk) - 2;
+            let amount = me.truth.ability().atk - 2;
             msgs.insert(0, hit(ME, FOE, amount, NORMAL, 0));
             let counts = vec![0; 9];
             msgs.push(ServerMsg::Focus { counts, band: 1 });

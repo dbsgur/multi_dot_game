@@ -178,7 +178,7 @@ fn strengthen(scene: Scene<'_>) -> Option<ClientMsg> {
 /// 같은 칸의 장비끼리 견주는 값. 공격력과 방어력을 체력과 마력보다 무겁게 친다.
 fn worth(rules: &Rules, stack: &ItemStack) -> u32 {
     rules.gear(stack.item, stack.plus).map_or(0, |more| {
-        u32::from(more.atk + more.def) * 5 + more.max_hp + u32::from(more.max_mp)
+        (more.atk + u32::from(more.def)) * 5 + more.max_hp + u32::from(more.max_mp)
     })
 }
 

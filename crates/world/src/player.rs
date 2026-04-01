@@ -139,7 +139,7 @@ impl Player {
     }
 
     /// 지금 적용되는 공격력. 때릴 때는 언제나 이 값을 쓴다.
-    pub fn atk(&self) -> u16 {
+    pub fn atk(&self) -> u32 {
         self.statuses.atk(self.stats.atk)
     }
 

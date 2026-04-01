@@ -129,7 +129,7 @@ impl World {
         let now = self.tick;
         let id = self.player(slot).id;
         let attacker = &mut self.monsters.all[usize::from(monster)];
-        let (src, atk) = (attacker.id, attacker.statuses.atk(atk));
+        let (src, atk) = (attacker.id, attacker.statuses.atk(atk.into()));
         if !attacker.struck.contains(&id) {
             attacker.struck.push(id);
         }

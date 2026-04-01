@@ -259,7 +259,7 @@ wire_messages! {
             max_hp: u32,
             mp: u16,
             max_mp: u16,
-            atk: u16,
+            atk: u32,
             def: u16,
             gold: u32,
             hp_potion: u8,

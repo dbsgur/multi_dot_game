@@ -29,7 +29,7 @@ pub struct MonsterKind {
     /// 보스는 함께 싸우는 사람에 따라 달라지므로 0이다.
     #[serde(default)]
     pub hp: u32,
-    pub atk: u16,
+    pub atk: u32,
     pub def: u16,
     pub attack_ticks: u32,
     pub move_ticks: u32,
@@ -65,7 +65,7 @@ pub struct Boss {
     pub slam_radius: u8,
     pub far_slam_radius: u8,
     pub slam_warning_ticks: u32,
-    pub slam_atk: u16,
+    pub slam_atk: u32,
     #[serde(rename = "reward_min_windows")]
     pub points_needed: u8,
     /// 이 시간마다 한 점까지 얻는다.
@@ -153,10 +153,10 @@ impl Rules {
 
     /// `kind`가 공격력 `atk`로 방어력이 `def`이고 `rebirths`번 환생한 사람을 때려 깎는 체력.
     /// 보스는 맞는 사람의 몸이 단단해진 만큼 세게 때린다.
-    pub fn wound(&self, kind: &MonsterKind, atk: u16, def: u16, rebirths: u16) -> u32 {
+    pub fn wound(&self, kind: &MonsterKind, atk: u32, def: u16, rebirths: u16) -> u32 {
         let atk = match self.is_boss(kind) {
-            true => u32::from(atk) * self.toughened(rebirths) / 100,
-            false => atk.into(),
+            true => atk * self.toughened(rebirths) / 100,
+            false => atk,
         };
         let least = ceil(f64::from(atk) * kind.min_damage_ratio);
         atk.saturating_sub(def.into()).max(least).max(1)
@@ -327,8 +327,8 @@ fn is_fought_share(met: Worth, level: u8, exp: u32, gold: u32) -> bool {
 }
 
 /// 방어력을 빼도 적어도 1은 깎는다.
-pub fn damage(atk: u16, def: u16) -> u32 {
-    u32::from(atk.saturating_sub(def).max(1))
+pub fn damage(atk: u32, def: u16) -> u32 {
+    atk.saturating_sub(def.into()).max(1)
 }
 
 #[cfg(test)]

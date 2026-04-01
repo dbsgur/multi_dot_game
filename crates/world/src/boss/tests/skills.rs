@@ -282,7 +282,7 @@ fn a_weakened_defence_lets_more_through() {
     let blow = hits(&sim.tick(dealer))
         .into_iter()
         .find(|hit| hit.0 == dealer);
-    assert_eq!(blow.unwrap().2, u32::from(atk - def));
+    assert_eq!(blow.unwrap().2, atk - u32::from(def));
 }
 
 #[test]

@@ -65,12 +65,8 @@ impl Own<'_> {
             detail,
         );
         let fits = ability(now.level).is_some_and(|ability| {
-            let atks = self
-                .effects
-                .scaled(ability.atk, status::ATK_UP, status::ATK_DOWN, tick);
-            let defs = self
-                .effects
-                .scaled(ability.def, status::DEF_UP, status::DEF_DOWN, tick);
+            let atks = self.effects.atks(ability.atk, tick);
+            let defs = self.effects.defs(ability.def, tick);
             (now.max_hp, now.max_mp) == (ability.max_hp, ability.max_mp)
                 && atks.contains(&now.atk)
                 && defs.contains(&now.def)

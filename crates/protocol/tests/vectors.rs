@@ -135,7 +135,7 @@ fn server_samples() -> Vec<ServerMsg> {
             max_hp: 70_000,
             mp: 40,
             max_mp: 50,
-            atk: 33,
+            atk: 930_739,
             def: 12,
             gold: 4_000_000_000,
             hp_potion: 9,

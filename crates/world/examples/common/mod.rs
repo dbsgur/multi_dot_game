@@ -19,7 +19,7 @@ pub struct Stats {
     pub max_hp: u32,
     pub mp: u16,
     pub max_mp: u16,
-    pub atk: u16,
+    pub atk: u32,
     pub def: u16,
     pub gold: u32,
     pub potions: [u8; 2],
