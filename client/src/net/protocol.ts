@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;

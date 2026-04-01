@@ -3,6 +3,7 @@ import vectors from '@shared/protocol-vectors.json' with { type: 'json' };
 import {
   type ClientMsg,
   DecodeError,
+  PROTOCOL_VERSION,
   type ServerMsg,
   decodeClient,
   decodeFrame,
@@ -54,6 +55,14 @@ const serverTypes: Record<ServerMsg['type'], true> = {
 };
 
 describe('표준 예시', () => {
+  // 예시는 Rust가 만든다. 한쪽만 번호를 올리면 아무도 접속하지 못한다.
+  it('프로토콜 번호가 서버와 같다', () => {
+    expect(decodeClient(fromHex(vectors.client[0]!.hex))).toMatchObject({
+      type: 'Hello',
+      version: PROTOCOL_VERSION,
+    });
+  });
+
   it.each(vectors.client)('client $debug', ({ hex, debug }) => {
     const msg = decodeClient(fromHex(hex));
     expect(rustDebug(msg, msg.type)).toBe(debug);
