@@ -1,6 +1,7 @@
 //! 보스를 잡은 보상.
 
 use super::*;
+use crate::Boons;
 use crate::loot::pick_grade;
 use crate::world::testing::veteran;
 
@@ -182,7 +183,7 @@ fn blessed(sim: &mut Sim, name: &str, (x, y): (i16, i16), power: u16) -> u16 {
 
 /// 첫 삶끼리는 아무리 빨리 쓰러뜨려도 여섯 점이 있어야 한다.
 #[test]
-fn a_fight_without_any_blessing_always_asks_for_all_six() {
+fn a_fight_of_first_lives_always_asks_for_all_six() {
     let mut sim = arena();
     let ids = [("가", 90), ("나", 92)].map(|(name, x)| sim.join_as(name, KATANA, 30, x, 90));
     next_window(&mut sim);
@@ -285,4 +286,56 @@ fn a_quick_fight_forgives_two_missed_windows() {
         sim.advance();
         assert_eq!(!rewards(sim.last(friend)).is_empty(), paid, "{missed}구간");
     }
+}
+
+/// 공격력 은혜를 고르지 않았거나 그 무기를 들지 않았어도, 환생한 사람이 낀 싸움은 금방 끝난다.
+#[test]
+fn a_quick_fight_pays_the_reborn_whatever_they_chose() {
+    const OTHER: usize = STAFF as usize - 1;
+    type Choose = fn(&mut Boons);
+    let choices: [(&str, Choose); 3] = [
+        ("재사용", |boons| boons.cooldowns[0] = 1),
+        ("이동", |boons| boons.speed = 1),
+        ("다른 무기의 공격력", |boons| {
+            boons.powers[OTHER] = 100
+        }),
+    ];
+    for (name, choose) in choices {
+        let mut sim = arena();
+        let mut save = veteran("가", KATANA, 6, 90, 90);
+        choose(&mut save.boons);
+        let ids = [sim.join(save), sim.join_as("나", KATANA, 30, 92, 90)];
+        next_window(&mut sim);
+        for _ in 0..4 {
+            for id in ids {
+                hit(&mut sim, id, 100);
+            }
+            next_window(&mut sim);
+        }
+        slay(&mut sim, ids[0]);
+        sim.advance();
+        let paid = ids.map(|id| rewards(sim.last(id)).len());
+        assert_eq!(paid, [1, 1], "{name}");
+    }
+}
+
+/// 환생한 사람이 먼저 빠졌어도, 함께 싸운 첫 삶은 줄어든 점수로 받는다.
+#[test]
+fn a_quick_fight_remembers_the_reborn_who_left_it() {
+    let mut sim = arena();
+    let strong = blessed(&mut sim, "가", (90, 90), 100);
+    let friend = sim.join_as("나", KATANA, 30, 92, 90);
+    next_window(&mut sim);
+    hit(&mut sim, strong, 100);
+    sim.advance_by(400);
+    next_window(&mut sim);
+    for _ in 0..4 {
+        hit(&mut sim, friend, 100);
+        next_window(&mut sim);
+    }
+    assert!(!sim.world.boss.fighters.is_active("가"));
+    slay(&mut sim, friend);
+    sim.advance();
+    let paid = [strong, friend].map(|id| !rewards(sim.last(id)).is_empty());
+    assert_eq!(paid, [false, true]);
 }

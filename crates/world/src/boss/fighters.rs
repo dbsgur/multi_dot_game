@@ -10,6 +10,8 @@ const MOST_HP: u32 = u32::MAX / 2;
 #[derive(Default)]
 pub(super) struct Fighters {
     by_name: BTreeMap<String, Fighter>,
+    /// 환생한 적이 있는 사람이 한 번이라도 함께 싸웠다. 빠지거나 무기를 바꿔도 지워지지 않는다.
+    pub reborn: bool,
 }
 
 struct Fighter {
@@ -159,12 +161,13 @@ impl Fighters {
 
     /// `window`번째 구간에 보스가 쓰러졌다. 점수가 있는 사람마다 이름과, 모자란 때에는 필요한 점수.
     ///
-    /// 공격력 은혜가 있는 사람이 하나도 없던 싸움은 언제나 `usual`이다. 첫 삶끼리는 아무리 잘 갖춰도
-    /// 여섯 구간보다 오래 걸려, 줄여 주면 덜 싸운 사람만 덕을 본다.
+    /// 환생한 사람이 하나도 없던 싸움은 언제나 `usual`이다. 첫 삶끼리는 아무리 잘 갖춰도 여섯
+    /// 구간보다 오래 걸려, 줄여 주면 덜 싸운 사람만 덕을 본다. 공격력 은혜가 없어도 여러 번 환생한
+    /// 무리는 재사용 은혜와 전념만으로 금방 쓰러뜨리므로, 은혜의 종류는 가리지 않는다.
     pub fn results(self, window: u32, usual: u8) -> impl Iterator<Item = (String, Option<u8>)> {
-        let blessed = self.by_name.values().any(|fighter| fighter.power > 100);
+        let reborn = self.reborn;
         self.scored().map(move |(name, fighter)| {
-            let need = needed(fighter.began.filter(|_| blessed), window, usual);
+            let need = needed(fighter.began.filter(|_| reborn), window, usual);
             (name, (fighter.points < need).then_some(need))
         })
     }

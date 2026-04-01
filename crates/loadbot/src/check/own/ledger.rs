@@ -182,13 +182,10 @@ impl Own<'_> {
             Violation::BadBoss,
             || format!("tick {tick}, {points}점에 보스 보상, 장비 {finds:?}"),
         );
-        // 공격력 은혜를 지닌 사람이 하나도 없으면 줄지 않는다. 남의 은혜는 모르므로 내 것만 본다.
-        let mut worn = self.gear.items().iter().filter(|it| it.slot != slot::BAG);
-        let blessed = worn.all(|it| {
-            let weapon = self.rules.weapon_of(it.item);
-            weapon.is_none_or(|weapon| self.boons().power(weapon.id) > 0)
-        });
-        let early = blessed && notes.began.is_some_and(|began| !began.again) && began_at > Some(55);
+        // 환생한 사람이 하나도 없으면 줄지 않는다. 남이 환생했는지는 견주지 않고 나만 본다.
+        let early = notes
+            .began
+            .is_some_and(|began| began.reborn && !began.again && began.hp_pct > Some(55));
         let enough = match early {
             true => rules.most_points(fought),
             false => rules.points_needed,

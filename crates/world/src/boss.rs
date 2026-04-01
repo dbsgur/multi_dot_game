@@ -195,10 +195,12 @@ impl World {
         };
         let player = self.player(slot);
         let power = player.boons.power_percent(weapon);
+        let reborn = player.boons.rebirths() > 0;
         let (key, weight) = (name_key(&player.name), (player.level, power));
         let window = (now - since) / rules.reward_window_ticks;
         let need = rules.reward_min_windows;
         let joins = !self.boss.fighters.is_active(&key);
+        self.boss.fighters.reborn |= reborn;
         let news = self
             .boss
             .fighters

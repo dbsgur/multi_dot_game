@@ -76,6 +76,8 @@ struct Start {
     hp_pct: Option<u8>,
     /// 빠졌다가 돌아온 것이다.
     again: bool,
+    /// 그때 이미 환생한 적이 있었다.
+    reborn: bool,
 }
 
 /// 프레임 하나를 읽으며 모은 것.
@@ -492,6 +494,7 @@ impl<'a> Own<'a> {
                         tick,
                         hp_pct: view.boss_hp(),
                         again: points > 1,
+                        reborn: self.boons().total() > 0,
                     });
                 }
                 notes.points = notes.points.max(points);

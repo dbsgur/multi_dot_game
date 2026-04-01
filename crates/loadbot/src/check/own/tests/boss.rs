@@ -249,14 +249,14 @@ fn latecomers_need_every_point_and_nobody_who_fought_goes_unpaid() {
         });
         me.kinds()
     };
-    let strong = Boons::default().with(Wish {
-        boon: boon::POWER,
-        weapon: 1,
+    let reborn = Boons::default().with(Wish {
+        boon: boon::SPEED,
+        weapon: 0,
     });
-    let raid = |hp_pct, upto, paid| fight(strong, hp_pct, upto, paid);
+    let raid = |hp_pct, upto, paid| fight(reborn, hp_pct, upto, paid);
     assert_eq!(raid(90, 3, true), []);
     assert_eq!(raid(90, 3, false), WRONG, "처음부터 싸웠는데 빈손");
-    // 은혜를 지닌 사람이 하나도 없으면 줄지 않는데, 남이 지녔는지는 모른다.
+    // 환생한 사람이 하나도 없으면 줄지 않는데, 남이 환생했는지는 견주지 않는다.
     assert_eq!(fight(Boons::default(), 90, 3, false), []);
     assert_eq!(fight(Boons::default(), 90, 6, false), WRONG);
     assert_eq!(raid(40, 5, true), WRONG, "거의 다 쓰러졌을 때 옴");
