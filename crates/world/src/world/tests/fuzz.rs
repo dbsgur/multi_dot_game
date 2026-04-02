@@ -115,6 +115,7 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
             }
         }
 
+        let moods: Vec<Mood> = world.monsters.all.iter().map(|m| m.mood).collect();
         let mut told = HashMap::new();
         world.tick(|id, output| {
             let Some(frame) = output.single_frame() else {
@@ -139,13 +140,12 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
 
         // 한 사람은 한 마리에 100%까지만 받는다. 바깥 땅의 몬스터는 그 전체가 더 많거나 적다.
         let tick = world.tick;
-        let fallen = world.monsters.all.iter().filter_map(|monster| {
+        // 되살아나는 데 걸리는 시간은 그때그때 다르다. 앞 틱과 달라졌으면 지금 쓰러진 것이다.
+        let fallen = world.monsters.all.iter().zip(moods);
+        let fallen = fallen.filter_map(|(monster, before)| {
             let kind = &world.data.monsters[monster.kind];
-            (monster.mood
-                == Mood::Dead {
-                    respawn_at: tick + kind.respawn_ticks,
-                })
-            .then(|| (growth::exp_of(kind.level) * kind.reward.max(100)).div_ceil(100))
+            let dead = matches!(monster.mood, Mood::Dead { .. }) && monster.mood != before;
+            dead.then(|| (growth::exp_of(kind.level) * kind.reward.max(100)).div_ceil(100))
         });
         let worth: Vec<u32> = fallen.collect();
         seen.kills += worth.len();

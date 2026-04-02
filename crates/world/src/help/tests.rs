@@ -258,14 +258,18 @@ fn one_who_fights_and_helps_is_paid_the_larger_part_once() {
     assert_eq!(paid, [WHOLE]);
 }
 
-/// `kind`번 몬스터와 싸우는 카타나에게 고양을 건 오브가 `at`으로 옮겨 갔을 때 도운 사람들.
-fn helpers_after_moving(kind: u8, at: (i16, i16)) -> usize {
+/// 이 번호인 사람이 돕게 한다.
+type Help = fn(&mut Sim, u16);
+
+/// (100, 120)의 `kind`번 몬스터와 (99, 121)의 카타나가 싸울 때, (99, 120)에서 `help`한 오브가 `at`으로
+/// 옮겨 간 뒤의 도운 사람들.
+fn helpers_after_moving(kind: u8, at: (i16, i16), help: Help) -> usize {
     let mut sim = Sim::with_monsters(&[(kind, 100, 120)]);
     sim.hold_monsters();
     let orb = sim.join(veteran("벗", ORB, 3, 99, 120));
     let fighter = sim.join(veteran("가", KATANA, 3, 99, 121));
     sim.advance_by(2);
-    sim.cast(orb, INSPIRE, 0);
+    help(&mut sim, orb);
     sim.world.monsters.all[0].blame(fighter, 1);
     assert_eq!(helpers(&sim), [orb]);
     let (slot, to) = (sim.world.slot(orb).unwrap(), Pos::new(at.0, at.1));
@@ -277,14 +281,20 @@ fn helpers_after_moving(kind: u8, at: (i16, i16)) -> usize {
 #[test]
 fn in_outer_lands_a_helper_must_stand_by_outside_the_safe_zone() {
     let imp = 38;
-    // 카타나는 (99, 121)에 있고 마을은 x 104부터다.
-    for (at, counts) in [
-        ((89, 121), 1),
-        ((88, 121), 0),
-        ((103, 121), 1),
-        ((104, 121), 0),
-    ] {
-        assert_eq!(helpers_after_moving(imp, at), counts, "바깥 땅, {at:?}");
-        assert_eq!(helpers_after_moving(FOX, at), 1, "가운데 땅, {at:?}");
+    // 마을은 x 104부터다. 사람을 도왔으면 그 사람에게서, 몬스터에게 걸었으면 몬스터에게서 잰다.
+    let inspire = |sim: &mut Sim, orb| {
+        sim.cast(orb, INSPIRE, 0);
+    };
+    let weaken = |sim: &mut Sim, orb| {
+        let target = sim.monster(0).id;
+        sim.cast(orb, WEAKEN, target);
+    };
+    let ways: [(&str, Help, i16); 2] = [("고양", inspire, 89), ("쇠약", weaken, 90)];
+    for (name, help, edge) in ways {
+        for (x, counts) in [(edge, 1), (edge - 1, 0), (103, 1), (104, 0)] {
+            let left = |kind| helpers_after_moving(kind, (x, 121), help);
+            assert_eq!(left(imp), counts, "바깥 땅, {name}, {x}");
+            assert_eq!(left(FOX), 1, "가운데 땅, {name}, {x}");
+        }
     }
 }

@@ -452,3 +452,20 @@ fn outer_lands_refill_faster_once_half_a_kind_is_gone() {
     assert_eq!(waits(imp), [150, 150, 150, 50, 50, 50]);
     assert_eq!(waits(tiger), [250; 6]);
 }
+
+#[test]
+fn slain_monsters_of_the_outer_lands_wait_less_as_they_run_out() {
+    let imp = 38;
+    let homes: Vec<_> = (0..4).map(|n| (imp, 20 + 4 * n, 20)).collect();
+    let mut sim = Sim::with_monsters(&homes);
+    let id = sim.join_as("가", KATANA, 30, 26, 30);
+    let slot = sim.world.slot(id).unwrap();
+    let waits = [0, 1, 2, 3].map(|target| {
+        sim.world.wound(slot, target, u32::MAX, hit_kind::NORMAL);
+        match sim.monster(target.into()).mood {
+            Mood::Dead { respawn_at } => respawn_at - sim.world.tick,
+            mood => panic!("쓰러지지 않음: {mood:?}"),
+        }
+    });
+    assert_eq!(waits, [150, 150, 50, 50]);
+}
