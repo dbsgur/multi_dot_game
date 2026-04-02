@@ -267,3 +267,26 @@ fn latecomers_need_every_point_and_nobody_who_fought_goes_unpaid() {
     assert_eq!(raid(50, 3, true), []);
     assert_eq!(raid(50, 3, false), []);
 }
+
+#[test]
+fn whoever_joins_as_the_boss_drops_below_half_is_a_latecomer() {
+    // 앞 프레임에는 `before`%였는데, 내가 첫 점수를 얻은 틱에 남들이 `after`%까지 깎았다.
+    let fight = |before, after| {
+        let mut truth = Truth::new(20);
+        truth.boons = Boons::default().with(Wish {
+            boon: boon::SPEED,
+            weapon: 0,
+        });
+        let ability = truth.ability();
+        (truth.hp, truth.mp) = (ability.max_hp, ability.max_mp);
+        let mut me = facing_as(truth, 2, true);
+        me.next(1, &[hit(5, BOSS, 100, NORMAL, before)]);
+        me.next(1, &[points(1), hit(5, BOSS, 100, NORMAL, after)]);
+        assert_eq!(me.kinds(), []);
+        me.next(1, &[death(BOSS)]);
+        me.kinds()
+    };
+    assert_eq!(fight(100, 60), WRONG, "일찍부터 싸웠는데 빈손");
+    assert_eq!(fight(100, 40), []);
+    assert_eq!(fight(58, 45), []);
+}

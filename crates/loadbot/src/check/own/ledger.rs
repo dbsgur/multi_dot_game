@@ -185,7 +185,7 @@ impl Own<'_> {
         // 환생한 사람이 하나도 없으면 줄지 않는다. 남이 환생했는지는 견주지 않고 나만 본다.
         let early = notes
             .began
-            .is_some_and(|began| began.reborn && !began.again && began.hp_pct > Some(55));
+            .is_some_and(|began| began.reborn && !began.again && began.left > Some(55));
         let enough = match early {
             true => rules.most_points(fought),
             false => rules.points_needed,

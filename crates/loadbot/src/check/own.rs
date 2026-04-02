@@ -72,8 +72,9 @@ pub struct Own<'a> {
 #[derive(Clone, Copy)]
 struct Start {
     tick: u32,
-    /// 보이던 보스의 체력(%).
+    /// 보이던 보스의 체력(%)과, 그 틱이 끝났을 때의 것. 같은 틱에 남이 먼저 때려 절반 아래였을 수 있다.
     hp_pct: Option<u8>,
+    left: Option<u8>,
     /// 빠졌다가 돌아온 것이다.
     again: bool,
     /// 그때 이미 환생한 적이 있었다.
@@ -110,6 +111,8 @@ struct Notes {
     /// 이 프레임에 가장 많았던 보스 점수와, 이 프레임 앞에 싸우기 시작한 tick.
     points: u8,
     began: Option<Start>,
+    /// 이 틱이 끝났을 때 보이는 보스의 체력(%).
+    boss_left: Option<u8>,
     /// 내가 때렸고 이 프레임에 쓰러진, 보스가 아닌 몬스터의 종류.
     slain: Vec<u8>,
     /// 이 프레임에 보스가 쓰러졌다.
@@ -135,6 +138,16 @@ impl Notes {
         let changes = |&(on, status): &(u16, u8)| on == id && status != status::RAIN;
         self.touched.iter().any(changes)
     }
+}
+
+/// 이 프레임의 일이 모두 끝났을 때 보이는 보스의 체력(%). 달라졌으면 틱의 끝에 `Hit`으로 알려 온다.
+fn boss_left(msgs: &[ServerMsg], view: &View<'_>) -> Option<u8> {
+    let (boss, _) = view.boss()?;
+    let heard = msgs.iter().rev().find_map(|msg| match *msg {
+        ServerMsg::Hit { dst, hp_pct, .. } if dst == boss => Some(hp_pct),
+        _ => None,
+    });
+    heard.or(view.boss_hp())
 }
 
 impl<'a> Own<'a> {
@@ -284,6 +297,7 @@ impl<'a> Own<'a> {
             now: msgs.iter().rev().find_map(OwnStats::heard),
             points: self.points,
             began: self.began,
+            boss_left: boss_left(msgs, view),
             hand: self.gear.in_slot(slot::MAIN).map(|stack| stack.item),
             touched: touched(msgs).collect(),
             strikes: Strikes::new(msgs),
@@ -493,6 +507,7 @@ impl<'a> Own<'a> {
                     self.began = self.scored.map(|tick| Start {
                         tick,
                         hp_pct: view.boss_hp(),
+                        left: notes.boss_left,
                         again: points > 1,
                         reborn: self.boons().total() > 0,
                     });
