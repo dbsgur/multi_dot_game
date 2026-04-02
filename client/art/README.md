@@ -15,7 +15,7 @@ node client/art/build.mjs
 | `client/art/scene.png` | 실제 화면처럼 배치해 본 검토용. 게임에는 쓰지 않는다 |
 
 `shared/data`의 타일, 몬스터, 아이템, 스킬, 무기, 지속 효과 중 그림이 없는 것이 있으면 오류로 끝난다.
-아직 `shared/data`에 넣지 않은 데이터는 폴더를 `ART_DATA`로 넘기면 함께 검사한다. 예: `ART_DATA=/tmp/next/data node client/art/build.mjs`
+아직 `shared/data`에 넣지 않은 데이터는 폴더를 `ART_DATA`로 넘기면 함께 검사한다. 예: `ART_DATA=<데이터 폴더> node client/art/build.mjs`
 
 ## 불러오기
 
