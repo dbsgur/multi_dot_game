@@ -40,7 +40,7 @@ test('처음 닿은 안전 구역은 바로 갈 수 있다고 한 번 알리고,
   await expect(place(page, HOME_TOWN)).toHaveText(`${HOME_TOWN.name}바로 이동`);
   // 지도 위의 이름을 눌러도 된다.
   await page.locator('.map-place button', { hasText: HOME_TOWN.name }).click();
-  await expect(question(page)).toContainText(`${HOME_TOWN.name} 바로 이동할까요?`);
+  await expect(question(page)).toHaveText(/^초보자 마을로 바로 이동할까요\?/);
   expect(travels(server)).toEqual([]);
   await go(page).click();
   await expect(bigMap(page)).toBeHidden();
@@ -103,6 +103,10 @@ test('못 가는 까닭을 그 자리에서 말하고 보내지 않는다', asyn
   await expect(place(page, EAST)).toHaveText(`${EAST.name}가 본 곳`);
   await place(page, EAST).click();
   await expect(why(page)).toHaveText(`${EAST.name}: 안전 구역 안에서만 바로 이동할 수 있습니다.`);
+  // 갈 수 있게 되면 옛말을 남기지 않는다.
+  server.warp(NAME, centerOf(HOME_TOWN).x, centerOf(HOME_TOWN).y);
+  await expect(place(page, EAST)).toHaveText(`${EAST.name}바로 이동`);
+  await expect(why(page)).toBeHidden();
   expect(travels(server)).toEqual([]);
 });
 

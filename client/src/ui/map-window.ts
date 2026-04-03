@@ -1,5 +1,6 @@
 import { BOSS } from '../game/data';
 import { fatalBlows } from '../game/foes';
+import { toward } from '../game/josa';
 import { MAP } from '../game/map';
 import { NOT_IN_SAFE_ZONE_TEXT, NOT_VISITED_TEXT, hasVisited, whyNotTravel } from '../game/travel';
 import { SAFE_ZONES, SIGNS, ZONES, type Zone, centerOf, isDangerous, zoneAt } from '../game/zones';
@@ -33,6 +34,8 @@ export class MapWindow extends GameWindow {
   private drawn = '';
   /** 가겠느냐고 묻고 있는 안전지대. */
   private picked: Zone | null = null;
+  /** 못 간다고 말해 둔 안전지대. 갈 수 있게 되면 그 말을 지운다. */
+  private refused: Zone | null = null;
   /** 가겠다고 보내고 답을 기다리는 중. */
   private asked = false;
 
@@ -76,8 +79,13 @@ export class MapWindow extends GameWindow {
     // 묻는 사이에 안전지대를 벗어났을 수 있다.
     const why = this.picked && !this.asked ? whyNotTravel(this.context.world, this.picked) : null;
     if (why) {
+      this.refused = this.picked;
       this.picked = null;
       this.say(why, 'bad');
+    }
+    if (this.refused && whyNotTravel(this.context.world, this.refused) === null) {
+      this.refused = null;
+      this.say('');
     }
     const here = zoneAt(me.x, me.y)!;
     const state = JSON.stringify([stats.level, stats.max_hp, stats.def, self.rebirths, visited, here.id, this.picked?.id, this.asked]);
@@ -141,6 +149,7 @@ export class MapWindow extends GameWindow {
     if (this.asked) return;
     const why = whyNotTravel(this.context.world, zone);
     this.picked = why ? null : zone;
+    this.refused = why ? zone : null;
     this.say(why ? `${zone.name}: ${why}` : '', 'bad');
     this.refresh(true);
     // 자판으로 골랐으면 그 답도 자판으로 한다.
@@ -164,7 +173,7 @@ export class MapWindow extends GameWindow {
     return h(
       'div',
       { className: 'map-question', attrs: { role: 'group', 'aria-label': '바로 이동' } },
-      h('p', {}, h('strong', {}, to.name), ' 바로 이동할까요?'),
+      h('p', {}, h('strong', {}, toward(to.name)), ' 바로 이동할까요?'),
       button('go', this.asked ? '이동하는 중' : '이동하기', 'primary', () => this.go(to)),
       button('stop', '그만두기', 'plain', () => {
         this.picked = null;
