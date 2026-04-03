@@ -16,11 +16,11 @@ it('희귀 장비는 새로 얻은 것만 센다', () => {
 
 describe('보스를 쓰러뜨리고 받은 것', () => {
   it('경험치, 골드, 장비를 한 줄로 적는다', () => {
-    expect(bossPrize([reward(3920, 2800), loot], 28)).toBe('+3920 경험치  +2800 골드  서리 카타나');
+    expect(bossPrize([reward(3920, 2800), loot], 28)).toBe('+3,920 경험치  +2,800 골드  서리 카타나');
   });
 
   it('최고 레벨은 경험치를 받지 않으므로 적지 않는다', () => {
-    expect(bossPrize([reward(0, 3000), loot], 30)).toBe('+3000 골드  서리 카타나');
+    expect(bossPrize([reward(0, 3000), loot], 30)).toBe('+3,000 골드  서리 카타나');
   });
 
   it('같은 순간에 잡은 일반 몬스터의 보상과 섞지 않는다', () => {
@@ -30,7 +30,7 @@ describe('보스를 쓰러뜨리고 받은 것', () => {
 
   it('바깥 몬스터가 주는 큰 골드를 보스의 것으로 읽지 않는다', () => {
     expect(bossPrize([reward(0, 2250)], 30)).toBeNull();
-    expect(bossPrize([reward(0, 180), reward(0, 3000)], 30)).toBe('+3000 골드');
+    expect(bossPrize([reward(0, 180), reward(0, 3000)], 30)).toBe('+3,000 골드');
   });
 
   it('함께 싸웠어도 보상을 받지 못했거나 보스가 떠났으면 없다', () => {

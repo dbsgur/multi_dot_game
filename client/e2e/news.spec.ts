@@ -64,7 +64,7 @@ test('보상을 받으며 보스를 잡으면 받은 것을 배너로 한 번 �
     { type: 'Reward', exp: 3920, gold: 100, help: false }, { type: 'Loot', uid: 9, item },
   );
   await expect(title(page)).toHaveText(`${BOSS.name}를 쓰러뜨렸습니다`);
-  await expect(page.locator('.banner p')).toHaveText(`+3920 경험치 +100 골드 ${name}`);
+  await expect(page.locator('.banner p')).toHaveText(`+3,920 경험치 +100 골드 ${name}`);
   await expect(title(page)).toBeHidden();
   await page.waitForTimeout(1000);
   await expect(title(page)).toBeHidden();

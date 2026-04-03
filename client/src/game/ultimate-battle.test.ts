@@ -39,7 +39,7 @@ describe('필살기로 한꺼번에 쓰러뜨리기', () => {
   it('마흔 마리를 쓰러뜨려도 보상은 마지막 하나가 쓰러질 때 한 줄로 뜬다', () => {
     const world = sweep(40);
     const gained = texts(world, 'gained');
-    expect(gained.map(({ text }) => text)).toEqual(['+1200 경험치 +200 골드']);
+    expect(gained.map(({ text }) => text)).toEqual(['+1,200 경험치 +200 골드']);
     expect(gained[0]!.start).toBe(Math.max(...world.fallen.map(({ at }) => at)));
   });
 

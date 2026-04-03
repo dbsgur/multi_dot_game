@@ -265,10 +265,8 @@
   text-wrap: balance;
 }
 
-/* 흰 바닥 위에서도 글자가 읽히게 한다. */
-.banner-zone,
-.banner-danger,
-.banner-notice {
+/* 흰 바닥이나 몬스터의 이름표 위에서도 글자가 읽히게 한다. */
+.banner > * {
   padding: 4px 24px 8px;
   background: linear-gradient(90deg, transparent, rgb(29 26 38 / 62%) 24px calc(100% - 24px), transparent);
 }

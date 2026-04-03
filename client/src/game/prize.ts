@@ -4,7 +4,8 @@ import { RARE } from './gear';
 
 /** "+11 경험치", "+3 골드". 받지 않은 것은 뺀다. */
 export function gainsOf({ exp, gold }: Pick<ServerMsgOf<'Reward'>, 'exp' | 'gold'>): string[] {
-  return [...(exp > 0 ? [`+${exp} 경험치`] : []), ...(gold > 0 ? [`+${gold} 골드`] : [])];
+  const gains = [[exp, '경험치'], [gold, '골드']] as const;
+  return gains.filter(([amount]) => amount > 0).map(([amount, unit]) => `+${amount.toLocaleString('ko-KR')} ${unit}`);
 }
 
 /** 이 프레임에서 새로 얻은 희귀 장비. */
