@@ -21,7 +21,8 @@ export class DeathPanel {
   update(death: Death | null, home: string, now: number): void {
     this.element.hidden = death === null;
     if (!death) return;
-    const seconds = Math.ceil((death.at + REVIVE_MS - now) / 1000);
+    // 화면을 그리는 때는 소식이 온 때보다 조금 앞설 수 있다.
+    const seconds = Math.ceil(Math.min(REVIVE_MS, death.at + REVIVE_MS - now) / 1000);
     setText(this.countdown, `${seconds > 0 ? `${seconds}초 뒤` : '곧'} ${home}에서 깨어납니다.`);
     setText(this.loss, death.lostExp ? `잃은 경험치 ${death.lostExp}` : '');
   }
