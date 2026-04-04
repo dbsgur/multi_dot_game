@@ -1,7 +1,7 @@
 //! 혼자이거나 함께 사냥하는 봇들.
 
 use protocol::ServerMsg;
-use world::{CharacterSave, Config, Map, Pos, World, zone_at};
+use world::{CharacterSave, Config, Map, Pos, World, Zone, zone_at};
 
 use crate::bot::{Bot, Friend};
 use crate::common::rules::{Kind, Rules};
@@ -282,7 +282,8 @@ impl Bot<'_> {
 
     fn go_to_town(&mut self) {
         if self.can_step() {
-            let is_town = |pos| zone_at(pos).is_safe();
+            // 가까운 문 밖의 안전지대로 가면, 가는 길의 몬스터 때문에 첫 삶을 견줄 수 없다.
+            let is_town = |pos| zone_at(pos) == Zone::HOME;
             self.path = self.land.path(self.me.at, is_town);
             self.walk();
         }
