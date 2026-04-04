@@ -18,7 +18,8 @@ const packMap: Plugin = {
 export default defineConfig({
   plugins: [packMap],
   resolve: { alias: { '@shared': fromHere('../shared') } },
-  server: { port: 5173, fs: { allow: [fromHere('.'), fromHere('../shared')] } },
+  // 다른 포트의 화면은 서버가 받아 주지 않는다. 조용히 옮겨 가지 않고 멈춘다.
+  server: { port: 5173, strictPort: true, fs: { allow: [fromHere('.'), fromHere('../shared')] } },
   build: { target: 'es2022' },
   test: { include: ['src/**/*.test.ts'] },
 });
