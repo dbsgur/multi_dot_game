@@ -3,6 +3,8 @@
 node_modules
 dist
 *.log
+/report.json
+/mix.sql
 .env
 .env.*
 !.env.example

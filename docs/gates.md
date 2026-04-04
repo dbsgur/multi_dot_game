@@ -121,11 +121,12 @@
 docker compose exec db createdb -U mdg mdg_load
 DATABASE_URL=postgres://mdg:mdg@127.0.0.1:5433/mdg_load ADMIN_TOKEN=local MAX_CONNECTIONS_PER_IP=5000 \
   GUESTS_PER_IP_HOUR=1000000 GUESTS_PER_IP_DAY=1000000 cargo run --release -p server
+docker compose exec -T db psql -U mdg mdg_load < mix.sql   # 섞어서 잴 때만. 표는 서버가 켤 때 만든다
 ADMIN_TOKEN=local cargo run --release -p loadbot -- --count 1000 --duration 3600 --behavior hunt --chat-rate 1 --report report.json
 docker compose exec db dropdb -U mdg mdg_load
 ```
 
-`--behavior`는 `walk`, `crowd`, `hunt`, `town`, `boss`, `travel`. `boss`는 서버를 `BOSS_FIRST_SECONDS=20`으로 띄워야 바로 보스가 나온다. 봇이 마을에서 제단까지 걸어가는 데 50초쯤 걸리므로 2분 넘게 잰다(위 표는 제단 곁에서 시작시켰다).
+`--behavior`는 `walk`, `crowd`, `hunt`, `town`, `boss`, `travel`. 서버의 포트를 바꿨으면 `--api http://127.0.0.1:<포트>`를 준다. `boss`는 서버를 `BOSS_FIRST_SECONDS=20`으로 띄워야 바로 보스가 나온다. 봇이 마을에서 제단까지 걸어가는 데 50초쯤 걸리므로 2분 넘게 잰다(위 표는 제단 곁에서 시작시켰다).
 
 `--zone <key>`를 주면 `zones.json`의 그 구역에서만 논다(`boss`와 `travel`에는 줄 수 없고, `hunt`에는 몬스터가 사는 구역만, `town`에는 안전지대만 줄 수 있다). 봇은 5초마다 서로의 화면을 견주는데, 한 번 견줄 때 보이는 상대가 평균 1.5명이 안 되면 확인한 것이 없다고 보아 실패한다. `walk`는 오래 걸을수록 넓은 맵으로 흩어진다. 봇 1,000개는 45초 뒤에 17명, 3분 뒤에 7명, 20분 뒤에 1.5명이고, 170개는 2분을 넘기지 못한다. 오래 재려면 `--zone`이나 `crowd`로 모은다.
 
@@ -136,7 +137,7 @@ docker compose exec db dropdb -U mdg mdg_load
   NEW.y := 119 + floor(random() * 9);
 ```
 
-레벨과 장비, 골드, 은혜, 전념을 섞으려면 접속시키기 전에 DB에 이렇게 해 둔다. 셋 중 하나쯤은 30레벨이고, 절반은 환생한 적이 있다. 환생한 봇은 전념이 0~6으로 고르게 섞여, 여섯인 봇은 필살기를 쓴다.
+레벨과 장비, 골드, 은혜, 전념을 섞으려면 아래를 `mix.sql`로 저장해, 서버를 켠 뒤 봇을 붙이기 전에 DB에 넣는다. 셋 중 하나쯤은 30레벨이고, 절반은 환생한 적이 있다. 환생한 봇은 전념이 0~6으로 고르게 섞여, 여섯인 봇은 필살기를 쓴다.
 
 ```sql
 CREATE FUNCTION mix() RETURNS trigger LANGUAGE plpgsql AS $$

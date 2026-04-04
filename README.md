@@ -19,7 +19,7 @@
 
 ## 어떤 게임인가
 
-- **맵 하나, 모두 함께.** 채널도 방도 없다. 1152×960칸 맵 하나에서 만난다. 둘이 함께 잡으면 보상을 두 배로 쳐서 나누므로 서로 손해가 없다.
+- **맵 하나, 모두 함께.** 채널도 방도 없다. 1152×960칸 맵 하나에서 만난다. 둘이 함께 잡으면 보상을 두 배로 쳐서 나누므로 대개 혼자보다 더 번다.
 - **걸어서 이어지는 여섯 땅.** 한가운데의 초보자 마을과 사냥터에서 30레벨까지 크고, 사방으로 동양, 서양, 천국과 극락, 두 지옥이 붙어 있고, 그 바깥은 모두 우주다. 바깥 땅에는 땅마다 전설 속의 것들이 살고, 땅마다 따로 나오는 장비가 있다.
 - **무기가 곧 직업.** 무기 9종을 언제든 바꿔 들 수 있고, 예비 무기를 하나 지녀 싸우다가 `Q`로 바꾼다.
 - **한 우물을 파면 전념.** 레벨 구간(5\~10, 10\~20, 20\~30)을 한 무기로만 싸워 끝내면 스킬이 하나 더 열리고 그 무기의 스킬이 모두 강해진다.
@@ -176,9 +176,10 @@ cd client && pnpm typecheck && pnpm test && pnpm e2e
 | 명령 | 하는 일 |
 |---|---|
 | `cargo run --release -p world --bin genmap` | `shared/map.bin`을 다시 만든다. 뒤에 파일 이름을 적으면 거기에 쓴다. 땅의 글자 그림은 `crates/world/src/bin/genmap`에 있다 |
-| `cargo run --release -p world --example balance` | 무기마다 30레벨까지 걸리는 시간, 둘이 함께일 때의 벌이, 보스를 잡는 시간을 잰다 |
+| `cargo run --release -p world --example balance` | 무기마다 30레벨까지 걸리는 시간, 둘이 함께일 때의 벌이, 보스를 잡는 시간을 잰다. 다 재는 데 몇 분에서 20분쯤 걸리고, 뒤에 `solo 1`을 적으면 혼자 크는 것만 한 판씩 잰다 |
 | `cargo run --release -p world --example tick_bench` | 1,000명이 있을 때 틱 하나에 걸리는 시간을 잰다 |
 | `node client/art/build.mjs` | 그림을 다시 만든다 |
+| `UPDATE_VECTORS=1 cargo test -p protocol` | 프로토콜 예시 `shared/protocol-vectors.json`을 다시 만든다 |
 | `scripts/backup.sh`, `scripts/restore.sh` | DB 백업과 복원 |
 
 ## 문서
