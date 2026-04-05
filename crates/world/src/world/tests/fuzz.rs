@@ -140,12 +140,20 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
 
         // 한 사람은 한 마리에 100%까지만 받는다. 바깥 땅의 몬스터는 그 전체가 더 많거나 적다.
         let tick = world.tick;
+        // 보스는 잡은 사람의 레벨로 준다. 경험치가 쌓이는 가장 높은 레벨의 몫이 가장 크다.
+        let boss = &world.data.boss;
+        let boss_prize = f64::from(exp_need(MAX_LEVEL - 1)) * boss.reward_exp_ratio;
+        let boss_prize = (boss_prize as u32).max(boss.reward_exp_min);
         // 되살아나는 데 걸리는 시간은 그때그때 다르다. 앞 틱과 달라졌으면 지금 쓰러진 것이다.
-        let fallen = world.monsters.all.iter().zip(moods);
-        let fallen = fallen.filter_map(|(monster, before)| {
+        let fallen = world.monsters.all.iter().zip(moods).zip(0..);
+        let fallen = fallen.filter_map(|((monster, before), slot)| {
             let kind = &world.data.monsters[monster.kind];
             let dead = matches!(monster.mood, Mood::Dead { .. }) && monster.mood != before;
-            dead.then(|| (growth::exp_of(kind.level) * kind.reward.max(100)).div_ceil(100))
+            let worth = match slot == world.boss.slot {
+                true => boss_prize,
+                false => (growth::exp_of(kind.level) * kind.reward.max(100)).div_ceil(100),
+            };
+            dead.then_some(worth)
         });
         let worth: Vec<u32> = fallen.collect();
         seen.kills += worth.len();
