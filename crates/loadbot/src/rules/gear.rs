@@ -142,7 +142,7 @@ impl Rules {
         self.weapon(self.item(item)?.weapon?)
     }
 
-    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 낀 장비`. 최대 체력과 방어력에는
+    /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 낀 장비`. 최대 체력과 방어력, 최대 마력에는
     /// 환생한 횟수만큼을, 공격력에는 손에 든 무기의 은혜를 곱한다(내림).
     /// 손에 든 무기가 없으면 `None`.
     pub fn ability(&self, level: u8, items: &[ItemStack], boons: &Boons) -> Option<Ability> {
@@ -172,9 +172,10 @@ impl Rules {
         })?;
         let times = |sum: u32, percent: u32| u64::from(sum) * u64::from(percent) / 100;
         let body = self.toughened(boons.total());
+        let mp = times(sum.max_mp.into(), self.deepened(boons.total()));
         Some(Ability {
             max_hp: times(sum.max_hp, body) as u32,
-            max_mp: sum.max_mp,
+            max_mp: mp.min(u16::MAX.into()) as u16,
             atk: times(sum.atk, self.empowered(boons.power(weapon.id))) as u32,
             def: times(sum.def.into(), body).min(u16::MAX.into()) as u16,
         })
@@ -188,6 +189,12 @@ impl Rules {
     /// `rebirths`번 환생한 사람의 최대 체력과 방어력에 곱하는 비율(%).
     pub fn toughened(&self, rebirths: u16) -> u32 {
         100 + self.rebirth.body_percent * u32::from(rebirths)
+    }
+
+    /// `rebirths`번 환생한 사람의 최대 마력에 곱하는 비율(%). 끝이 있다.
+    pub fn deepened(&self, rebirths: u16) -> u32 {
+        let more = self.rebirth.mp_percent * u32::from(rebirths);
+        100 + more.min(self.rebirth.mp_max_percent)
     }
 
     /// 장비 하나가 더해 주는 능력치.
@@ -329,8 +336,14 @@ mod tests {
             [max_hp, max_mp.into(), def.into()]
         };
         let [hp, mp, def] = body(2, 0);
-        for (times, percent) in [(1, 110), (3, 130), (35, 450), (1000, 10_100)] {
-            let grown = [hp * percent / 100, mp, def * percent / 100];
+        // 최대 마력은 2%씩, 두 배까지만 는다.
+        for (times, percent, mana) in [
+            (1, 110, 102),
+            (3, 130, 106),
+            (35, 450, 170),
+            (1000, 10_100, 200),
+        ] {
+            let grown = [hp * percent / 100, mp * mana / 100, def * percent / 100];
             assert_eq!([2, 9].map(|weapon| body(weapon, times)), [grown; 2]);
         }
         assert_eq!(body(2, u16::MAX)[2], 65_535, "방어력의 끝");

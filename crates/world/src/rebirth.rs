@@ -99,6 +99,13 @@ impl Boons {
         100 + GameData::load().rebirth.body_percent * u32::from(self.rebirths())
     }
 
+    /// 환생한 횟수만큼 최대 마력에 곱하는 비율(%). 끝이 있다.
+    pub(crate) fn mp_percent(&self) -> u32 {
+        let rules = &GameData::load().rebirth;
+        let more = rules.mp_percent * u32::from(self.rebirths());
+        100 + more.min(rules.mp_max_percent)
+    }
+
     /// `skill`을 다시 쓸 수 있을 때까지의 시간.
     pub(crate) fn cooldown_ms(&self, skill: &Skill) -> u32 {
         let rules = &GameData::load().rebirth;

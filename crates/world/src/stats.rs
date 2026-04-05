@@ -20,7 +20,8 @@ pub(crate) struct Stats {
 
 impl Stats {
     /// `내림((기본 + 레벨당 × 레벨) × 무기 배율) + 장비`. 손에 들지 않은 무기는 더하지 않는다.
-    /// 마지막에 최대 체력과 방어력에는 환생한 횟수만큼을, 공격력에는 손에 든 무기의 은혜를 곱한다(내림).
+    /// 마지막에 최대 체력과 방어력, 최대 마력에는 환생한 횟수만큼을, 공격력에는 손에 든 무기의 은혜를
+    /// 곱한다(내림).
     pub fn of(level: u8, bag: &Bag, boons: &Boons) -> Self {
         let data = GameData::load();
         let (base, weapon) = (&data.weapons.base, bag.weapon());
@@ -45,10 +46,11 @@ impl Stats {
         });
         let grown = |sum: u32, percent: u32| u64::from(sum) * u64::from(percent) / 100;
         let (body, power) = (boons.body_percent(), boons.power_percent(weapon.id));
+        let mp = grown(sum.max_mp.into(), boons.mp_percent());
         // 더한 값이 수천을 넘지 않아, 65,535번 환생해도 체력과 공격력은 4바이트에 들어간다.
         Self {
             max_hp: grown(sum.max_hp, body) as u32,
-            max_mp: sum.max_mp,
+            max_mp: mp.min(u16::MAX.into()) as u16,
             atk: grown(sum.atk, power) as u32,
             def: grown(sum.def.into(), body).min(u16::MAX.into()) as u16,
         }

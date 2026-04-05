@@ -12,6 +12,8 @@ import {
   crowdedText,
   gainText,
   gearAfter,
+  mpGainText,
+  mpPercent,
   needsWeapon,
   overflowOf,
   rebirthsOf,
@@ -28,7 +30,8 @@ import { boonDetail, boonRows, weaponGrid } from './rebirth-choices';
 
 const INTRO =
   '1레벨로 돌아가는 대신 하나를 골라 영영 지닙니다. 같은 것을 다시 골라도 쌓이고, 횟수에는 끝이 없습니다. ' +
-  `무엇을 고르든 최대 체력과 방어력도 ${REBIRTH.body_percent}%씩 오릅니다.`;
+  `무엇을 고르든 최대 체력과 방어력도 ${REBIRTH.body_percent}%씩 오르고, ` +
+  `최대 마력은 ${REBIRTH.mp_percent}%씩 ${100 + REBIRTH.mp_max_percent}%가 될 때까지 오릅니다.`;
 /** 앞 단추를 두 번 눌러도 새로 나온 단추가 눌리지 않게, 나온 뒤 이만큼은 듣지 않는다. */
 const SETTLE_MS = 500;
 
@@ -93,7 +96,7 @@ export class RebirthWindow extends GameWindow {
     const count = rebirthsOf(boons);
     const head = [
       h('p', {}, INTRO),
-      ...(count > 0 ? [h('p', { className: 'dim' }, `지금까지 환생 ${count}번, 최대 체력과 방어력 +${bodyPercent(count) - 100}%`)] : []),
+      ...(count > 0 ? [h('p', { className: 'dim' }, `지금까지 환생 ${count}번, 최대 체력과 방어력 +${bodyPercent(count) - 100}%, 최대 마력 +${mpPercent(count) - 100}%`)] : []),
       ...(why ? [h('p', { className: 'bad', attrs: { role: 'status' } }, why)] : []),
     ];
     // 고른 것을 더 고를 수 없게 됐으면 확인할 것도 없다.
@@ -166,7 +169,12 @@ export class RebirthWindow extends GameWindow {
     const list = h(
       'dl',
       { className: 'rebirth-parts' },
-      ...part('얻는 것', h('strong', {}, gainText(boons, this.boon!, this.kind)), bodyGainText(rebirthsOf(boons))),
+      ...part(
+        '얻는 것',
+        h('strong', {}, gainText(boons, this.boon!, this.kind)),
+        bodyGainText(rebirthsOf(boons)),
+        ...[mpGainText(rebirthsOf(boons))].filter((text) => text !== null),
+      ),
       ...part(
         '사라지는 것',
         `레벨 ${stats!.level} → 1`,

@@ -53,7 +53,7 @@ const REBIRTH_HELP =
   `어디서 하든 ${HOME_TOWN.name}에서 다시 시작합니다.`;
 
 const OUTER_HELP: readonly string[] = [
-  `환생할 때마다 최대 체력과 방어력이 ${REBIRTH.body_percent}%씩 오릅니다. ${HOME_TOWN.name}과 사냥터 바깥은 그렇게 강해진 사람의 땅입니다.`,
+  `환생할 때마다 최대 체력과 방어력이 ${REBIRTH.body_percent}%씩, 최대 마력이 ${REBIRTH.mp_percent}%씩(두 배까지) 오릅니다. ${HOME_TOWN.name}과 사냥터 바깥은 그렇게 강해진 사람의 땅입니다.`,
   "바깥 몬스터의 머리 위에 적힌 '환생 5+'는 다섯 번은 환생하고 오기를 권한다는 뜻입니다. " +
     `이름이 빨간 몬스터는 ${DEADLY_BLOWS}대 안에, 노란 몬스터는 ${RISKY_BLOWS}대 안에 나를 쓰러뜨립니다.`,
   '경험치와 골드는 내가 환생한 만큼, 그 몬스터가 줄 수 있는 데까지 더 받습니다. 환생한 적이 없으면 고급 사냥터와 다르지 않습니다.',

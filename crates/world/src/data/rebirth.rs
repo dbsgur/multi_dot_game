@@ -22,6 +22,10 @@ pub(crate) struct Rebirth {
     pub atk_percent: u32,
     /// 환생할 때마다 최대 체력과 방어력에 더하는 %. 무엇을 골랐든 오른다.
     pub body_percent: u32,
+    /// 환생할 때마다 최대 마력에 더하는 %. 무엇을 골랐든 오른다.
+    pub mp_percent: u32,
+    /// 최대 마력에 더하는 %의 끝. 회복이 최대치의 비율이라, 끝없이 오르면 마력이 마르지 않는다.
+    pub mp_max_percent: u32,
     /// 이동 속도를 고른 횟수마다, 한 칸 걷는 데 걸리는 시간.
     pub step_ms: Vec<u16>,
 }
@@ -43,6 +47,10 @@ impl Rebirth {
                 .iter()
                 .all(|&grows| grows > 0),
             "rebirth: cooldown_step_ms, atk_percent and body_percent must be positive",
+        )?;
+        ensure(
+            this.mp_percent > 0 && this.mp_max_percent.is_multiple_of(this.mp_percent),
+            "rebirth: mp_max_percent must be reached in whole steps of mp_percent",
         )?;
         ensure(
             (1..=100).contains(&this.cooldown_min_percent),

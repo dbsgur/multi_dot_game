@@ -30,10 +30,10 @@ fn atk(level: u8, items: &[(u8, u8, u8)], power: u16) -> u32 {
     let now = player.stats;
     let grown = |whole: u32| whole * boons.body_percent() / 100;
     assert_eq!(
-        (now.max_hp, now.max_mp, u32::from(now.def)),
+        (now.max_hp, u32::from(now.max_mp), u32::from(now.def)),
         (
             grown(bare.max_hp),
-            bare.max_mp,
+            u32::from(bare.max_mp) * boons.mp_percent() / 100,
             grown(bare.def.into()).min(65_535)
         ),
         "공격력 은혜는 공격력에만 곱한다"
@@ -64,12 +64,6 @@ fn every_rebirth_hardens_the_body_by_a_tenth_of_the_first() {
         (max_hp, max_mp, def)
     };
     let times = [0, 1, 3, 35, 1000].map(|times| body(chosen(KATANA, 0, times)));
-    let mp = times[0].1;
-    assert_eq!(
-        times.map(|(_, max_mp, _)| max_mp),
-        [mp; 5],
-        "마력은 그대로다"
-    );
     let (hp, def) = (times[0].0, u32::from(times[0].2));
     for ((max_hp, _, now), percent) in times.into_iter().zip([100, 110, 130, 450, 10_100]) {
         assert_eq!(max_hp, hp * percent / 100);
@@ -84,6 +78,31 @@ fn every_rebirth_hardens_the_body_by_a_tenth_of_the_first() {
     // 끝없이 환생해도 넘치지 않는다.
     let (most_hp, _, most_def) = body(chosen(KATANA, 0, u16::MAX));
     assert_eq!((most_hp, most_def), (hp * 655_450 / 100, 65_535));
+}
+
+/// 재사용 은혜로 스킬을 두 배 자주 쓰게 되는 만큼만 마력이 는다.
+#[test]
+fn every_rebirth_adds_a_fiftieth_of_the_first_mana_until_it_doubles() {
+    // 30레벨 오브 210에 먹구름 오브 +10의 마력 108.
+    let gear = [(48, 10, slot::MAIN)];
+    let mana = |boons: Boons| {
+        let mut sim = Sim::new();
+        let id = sim.join(CharacterSave {
+            level: 30,
+            ..elder(&gear, boons)
+        });
+        sim.player(id).stats.max_mp
+    };
+    let first = mana(Boons::default());
+    assert_eq!(first, 318);
+    let after = [1, 2, 25, 49, 50, 51, 1000, u16::MAX].map(|times| mana(chosen(KATANA, 0, times)));
+    assert_eq!(after, [324, 330, 477, 629, 636, 636, 636, 636]);
+    let boons = |slots, speed| Boons {
+        slots,
+        speed,
+        ..Boons::default()
+    };
+    assert_eq!(mana(boons(1, 1)), 330, "어느 은혜인지는 묻지 않는다");
 }
 
 #[test]

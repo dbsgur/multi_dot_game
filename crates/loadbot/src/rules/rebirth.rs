@@ -22,6 +22,9 @@ pub struct Rebirth {
     pub atk_percent: u32,
     /// 환생 한 번에 최대 체력과 방어력에 더하는 비율(%).
     pub body_percent: u32,
+    /// 환생 한 번에 최대 마력에 더하는 비율(%)과 그 끝.
+    pub mp_percent: u32,
+    pub mp_max_percent: u32,
     /// 이동 은혜를 0, 1, 2번 골랐을 때 한 칸 가는 시간.
     step_ms: Vec<u16>,
 }

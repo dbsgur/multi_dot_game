@@ -96,6 +96,7 @@ fn the_real_tables_say_what_the_rules_say() {
         (1000, 50)
     );
     assert_eq!(rebirth.atk_percent, 10);
+    assert_eq!((rebirth.mp_percent, rebirth.mp_max_percent), (2, 100));
 }
 
 /// 바깥 땅의 장비는 셋째 단계의 같은 장비를 단계마다 정한 만큼 키운 것이다.
@@ -538,6 +539,9 @@ fn a_bad_rebirth_table_is_refused_at_start() {
             r#""atk_percent": 0"#,
             "must be positive",
         ),
+        (r#""mp_percent": 2"#, r#""mp_percent": 0"#, "whole steps"),
+        // 3%씩으로는 100%에 딱 닿지 않는다.
+        (r#""mp_percent": 2"#, r#""mp_percent": 3"#, "whole steps"),
         (least, r#""cooldown_min_percent": 0"#, "between 1 and 100"),
         (least, r#""cooldown_min_percent": 101"#, "between 1 and 100"),
         // 3초의 55%는 1.65초다.

@@ -73,6 +73,23 @@ export function boostedBody(sum: number, rebirths: number): number {
   return Math.floor((sum * bodyPercent(rebirths)) / 100);
 }
 
+/** 최대 마력에 곱하는 백분율. 무엇을 골랐든 환생한 횟수만큼 오르다가 멈춘다. */
+export function mpPercent(rebirths: number): number {
+  return 100 + Math.min(REBIRTH.mp_percent * rebirths, REBIRTH.mp_max_percent);
+}
+
+/** `rebirths`번 환생한 사람의 최대 마력. `sum`은 레벨과 낀 장비를 합친 것. */
+export function boostedMp(sum: number, rebirths: number): number {
+  return Math.floor((sum * mpPercent(rebirths)) / 100);
+}
+
+/** 환생할 때마다 저절로 오르는 마력. 다 올랐으면 null. "최대 마력 +2% → +4%" */
+export function mpGainText(rebirths: number): string | null {
+  const [now, next] = [rebirths, rebirths + 1].map((count) => mpPercent(count) - 100);
+  if (next === now) return null;
+  return `최대 마력 ${now! > 0 ? `+${now}% → ` : ''}+${next}%`;
+}
+
 /** 환생할 때마다 저절로 오르는 것. "최대 체력과 방어력 +10% → +20%" */
 export function bodyGainText(rebirths: number): string {
   const [now, next] = [rebirths, rebirths + 1].map((count) => bodyPercent(count) - 100);
