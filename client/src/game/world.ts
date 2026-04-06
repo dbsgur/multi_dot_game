@@ -40,6 +40,8 @@ export interface Self extends Fighter {
   kind: 'self';
   /** 손에 든 무기의 item id. */
   weapon: number;
+  /** 그 무기의 강화 수치. */
+  weaponPlus: number;
   admin: boolean;
   /** 환생한 횟수. */
   rebirths: number;
@@ -48,6 +50,7 @@ export interface Self extends Fighter {
 export interface Player extends Fighter {
   kind: 'player';
   weapon: number;
+  weaponPlus: number;
   level: number;
   admin: boolean;
   rebirths: number;
@@ -187,6 +190,7 @@ export class World {
         this.self = {
           kind: 'self',
           weapon: 0,
+          weaponPlus: 0,
           admin: msg.admin,
           rebirths: 0,
           ...fighter(msg.self_id, msg.name, 100),
@@ -213,6 +217,7 @@ export class World {
         this.entities.set(msg.id, {
           kind: 'player',
           weapon: msg.weapon,
+          weaponPlus: msg.weapon_plus,
           level: msg.level,
           admin: (msg.flags & PlayerFlag.Admin) !== 0,
           rebirths: msg.rebirths,
@@ -271,13 +276,19 @@ export class World {
         break;
       case 'Weapon': {
         const character = this.find(msg.id);
-        if (character && character.kind !== 'monster') character.weapon = msg.item;
+        if (character && character.kind !== 'monster') {
+          character.weapon = msg.item;
+          character.weaponPlus = msg.plus;
+        }
         break;
       }
       case 'Inventory': {
         this.inventory = msg.items;
         const held = this.worn(Slot.Main);
-        if (this.self && held) this.self.weapon = held.item;
+        if (this.self && held) {
+          this.self.weapon = held.item;
+          this.self.weaponPlus = held.plus;
+        }
         break;
       }
       case 'Focus':

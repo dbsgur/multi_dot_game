@@ -95,7 +95,11 @@ fn a_new_weapon_in_hand_is_seen_by_everyone_near() {
     // 바꾸기 전에 보낸 요청은 새 무기로 나가지 않는다.
     sim.attack(id, target);
     let msgs = sim.ask(id, equip(2, slot::MAIN));
-    let weapon = ServerMsg::Weapon { id, item: WAND };
+    let weapon = ServerMsg::Weapon {
+        id,
+        item: WAND,
+        plus: 0,
+    };
     assert!(msgs.contains(&weapon) && sim.last(watcher).contains(&weapon));
     assert!(hits(&msgs).is_empty());
     assert_eq!(places(&mut sim, id), [(1, slot::BAG), (2, slot::MAIN)]);

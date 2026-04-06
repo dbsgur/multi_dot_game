@@ -16,8 +16,8 @@ pub struct Seen {
     pub dead: bool,
     /// 플레이어면 `None`.
     pub monster: Option<u8>,
-    /// 손에 든 무기의 장비 번호. 몬스터면 0.
-    pub weapon: u8,
+    /// 손에 든 무기의 장비 번호와 강화 수치. 몬스터면 0.
+    pub weapon: (u8, u16),
     pub life: Life,
     pub statuses: Effects,
     /// 마지막으로 위치를 적용한 틱.
@@ -109,10 +109,10 @@ impl Client {
                 }
             }
             ServerMsg::Blocked { ref names } => self.blocked.clone_from(names),
-            ServerMsg::Weapon { id, item } => {
+            ServerMsg::Weapon { id, item, plus } => {
                 if let Some(seen) = self.others.get_mut(&id) {
-                    assert_ne!(seen.weapon, item, "바뀌지 않았는데 알림");
-                    seen.weapon = item;
+                    assert_ne!(seen.weapon, (item, plus), "바뀌지 않았는데 알림");
+                    seen.weapon = (item, plus);
                 } else {
                     assert_eq!(id, self.id, "모르는 번호의 무기");
                 }
@@ -125,6 +125,7 @@ impl Client {
                 level,
                 hp_pct,
                 weapon,
+                weapon_plus,
                 flags,
                 rebirths,
                 step_ms,
@@ -137,6 +138,7 @@ impl Client {
                     rebirths,
                     step_ms,
                 };
+                let weapon = (weapon, weapon_plus);
                 self.enter(id, tick, Pos::new(x, y), dir, hp_pct, Err((weapon, life)));
             }
             ServerMsg::EnterMonster {
@@ -238,7 +240,7 @@ impl Client {
         pos: Pos,
         dir: u8,
         hp_pct: u8,
-        look: Result<u8, (u8, Life)>,
+        look: Result<u8, ((u8, u16), Life)>,
     ) {
         let (weapon, life) = look.err().unwrap_or_default();
         let seen = Seen {

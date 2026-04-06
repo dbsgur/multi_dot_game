@@ -134,7 +134,11 @@ fn swapping_changes_the_hand_and_waits() {
         };
         let msgs = [
             cooldown,
-            ServerMsg::Weapon { id: ME, item },
+            ServerMsg::Weapon {
+                id: ME,
+                item,
+                plus: 0,
+            },
             me.truth.list(),
         ];
         me.own.asked(&ClientMsg::Swap { slot: slot::SPARE });
@@ -152,7 +156,11 @@ fn swapping_changes_the_hand_and_waits() {
 fn a_blow_with_an_unknown_weapon_is_found_and_the_bot_keeps_watching() {
     let mut me = Me::at(FIELD, Truth::new(6));
     me.next(1, &[monster_at(FOE, (91, 128), 100)]);
-    let hold = |item| ServerMsg::Weapon { id: ME, item };
+    let hold = |item| ServerMsg::Weapon {
+        id: ME,
+        item,
+        plus: 0,
+    };
     let blow = strike(me.truth.ability().atk - 2);
     me.next(1, &[hold(250), blow.clone()]);
     assert_eq!(me.kinds(), [Violation::WrongGear]);

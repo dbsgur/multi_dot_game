@@ -104,7 +104,7 @@ impl World {
             gold: save.gold,
             hp_potion: save.hp_potion.min(potion_max),
             mp_potion: save.mp_potion.min(potion_max),
-            shown_weapon: bag.hand().item,
+            shown_weapon: (bag.hand().item, bag.hand().plus),
             bag,
             focus: FocusTrack::restore(save.focus, level, &boons),
             boons,

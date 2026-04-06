@@ -1,6 +1,6 @@
 {
   "client": [
-    { "hex": "01060600616263313233", "debug": "Hello { version: 6, token: \"abc123\" }" },
+    { "hex": "01070600616263313233", "debug": "Hello { version: 7, token: \"abc123\" }" },
     { "hex": "02efbe03", "debug": "Step { seq: 48879, dir: 3 }" },
     { "hex": "030c00ec9588eb85952120f09f9089", "debug": "Chat { text: \"안녕! 🐉\" }" },
     { "hex": "040102", "debug": "Attack { target: 513 }" },
@@ -20,7 +20,7 @@
   ],
   "server": [
     { "hex": "01032c01efbeadde80007f000001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 3, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
-    { "hex": "022d0140fe5f02021e3704030300c8000700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: -448, y: 607, dir: 2, level: 30, hp_pct: 55, weapon: 4, flags: 3, rebirths: 3, step_ms: 200, name: \"검객1\" }" },
+    { "hex": "022d0140fe5f02021e3704e703030300c8000700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: -448, y: 607, dir: 2, level: 30, hp_pct: 55, weapon: 4, weapon_plus: 999, flags: 3, rebirths: 3, step_ms: 200, name: \"검객1\" }" },
     { "hex": "03090003010002000164", "debug": "EnterMonster { id: 9, kind: 3, x: 1, y: 2, dir: 1, hp_pct: 100 }" },
     { "hex": "040301000001ffff", "debug": "Leave { ids: [1, 256, 65535] }" },
     { "hex": "0502010002000300000110bf02a0fe03", "debug": "Moves { moves: [Move { id: 1, x: 2, y: 3, dir: 0 }, Move { id: 4097, x: 703, y: -352, dir: 3 }] }" },
@@ -43,7 +43,7 @@
     { "hex": "1601000000012c01", "debug": "Enhanced { uid: 1, ok: true, plus: 300 }" },
     { "hex": "1709000900d0070500", "debug": "Status { id: 9, status: 9, value: 0, ms: 2000, src: 5 }" },
     { "hex": "170500120010270500", "debug": "Status { id: 5, status: 18, value: 0, ms: 10000, src: 5 }" },
-    { "hex": "18050036", "debug": "Weapon { id: 5, item: 54 }" },
+    { "hex": "180500362c01", "debug": "Weapon { id: 5, item: 54, plus: 300 }" },
     { "hex": "19090002000000000000008200", "debug": "Focus { counts: [0, 2, 0, 0, 0, 0, 0, 0, 0], band: 130 }" },
     { "hex": "1ae400ec0003dc05", "debug": "Slam { x: 228, y: 236, radius: 3, ms: 1500 }" },
     { "hex": "1b0306", "debug": "BossPoints { points: 3, need: 6 }" },

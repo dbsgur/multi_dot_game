@@ -215,14 +215,17 @@ fn enhancing_costs_more_each_time_and_is_told_after_the_bag() {
         assert_eq!(sim.player(id).stats.atk, atk + 1);
         let items = sim.player(id).bag.items().to_vec();
         assert_eq!(items[0].plus, plus);
-        assert_eq!(msgs[0], ServerMsg::Inventory { items });
+        // 손에 든 것이라 겉모습도 달라진다. 둘레의 사람들과 함께 가장 먼저 듣는다.
+        let shown = ServerMsg::Weapon { id, item: 1, plus };
+        assert_eq!(msgs[0], shown);
+        assert_eq!(msgs[1], ServerMsg::Inventory { items });
         let told = ServerMsg::Enhanced {
             uid: 1,
             ok: true,
             plus,
         };
-        assert_eq!(msgs[1], told);
-        assert!(matches!(msgs[2], ServerMsg::Stats { .. }));
+        assert_eq!(msgs[2], told);
+        assert!(matches!(msgs[3], ServerMsg::Stats { .. }));
     }
     let code = refused(&mut sim, id, Enhance { uid: 1 });
     assert_eq!(code, reject::NOT_ENOUGH_GOLD);
@@ -322,4 +325,44 @@ fn worn_gear_can_be_enhanced_and_keeps_the_hp_ratio() {
     assert_eq!(player.stats.max_hp, old.max_hp + 2);
     let expected = hp * player.stats.max_hp / old.max_hp;
     assert_eq!(player.hp, expected);
+}
+
+#[test]
+fn a_stronger_weapon_in_hand_is_shown_to_everyone_near() {
+    let (mut sim, id) = shopper(100_000, &[(61, 0, slot::ACCESSORY)]);
+    let watcher = sim.join_at("나", 121, 120);
+    sim.advance_by(2);
+    let told = |msgs: &[ServerMsg]| {
+        let weapons = msgs.iter().filter_map(|msg| match *msg {
+            ServerMsg::Weapon {
+                id: who,
+                item,
+                plus,
+            } => Some((who, item, plus)),
+            _ => None,
+        });
+        weapons.collect::<Vec<_>>()
+    };
+    // 손에 든 것이 아니면 겉으로 달라지는 것이 없다.
+    let msgs = sim.ask(id, Enhance { uid: 2 });
+    assert_eq!(told(&msgs), []);
+    assert_eq!(told(sim.last(watcher)), []);
+    let mut plus = 0;
+    while plus < 3 {
+        let msgs = sim.ask(id, Enhance { uid: 1 });
+        let now = sim.player(id).bag.hand().plus;
+        let news = if now > plus {
+            vec![(id, 1, now)]
+        } else {
+            vec![]
+        };
+        assert_eq!(told(&msgs), news);
+        assert_eq!(told(sim.last(watcher)), news);
+        plus = now;
+    }
+    // 뒤에 온 사람도 같은 수치를 본다.
+    let late = sim.join_at("다", 119, 120);
+    sim.advance_by(2);
+    let seen = sim.clients[&late].others[&id].weapon;
+    assert_eq!(seen, (1, 3));
 }

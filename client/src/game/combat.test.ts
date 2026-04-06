@@ -231,7 +231,7 @@ describe('닿기 전에 누른 스킬', () => {
     expect(dropped(() => combat.skill(1, 2100))).toEqual(cast(Katana, 1, 20));
     expect(dropped(() => combat.select(null))).toBeNull();
     expect(dropped(() => combat.selectNext(() => true))).toBeNull();
-    expect(dropped(() => hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow) }))).toBeNull();
+    expect(dropped(() => hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow), plus: 0 }))).toBeNull();
     expect(dropped(() => world.me.teleport(TOWN.x, TOWN.y))).toBeNull();
   });
 
@@ -307,7 +307,7 @@ describe('스킬', () => {
     combat.skill(0, 9000);
     accept(Staff, 0, 9010);
     combat.skill(1, 9300);
-    hear(9400, { type: 'Weapon', id: ME, item: weaponItem(Bow) });
+    hear(9400, { type: 'Weapon', id: ME, item: weaponItem(Bow), plus: 0 });
     expect(combat.flush(9900)).toBeNull();
   });
 
@@ -322,9 +322,9 @@ describe('스킬', () => {
 
   it('무기를 바꿨다 돌아와도 재사용 대기는 이어진다', () => {
     accept(Staff, 0, 2000);
-    hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow) });
+    hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow), plus: 0 });
     expect(combat.skill(0, 2200)).toEqual(cast(Bow, 0, 20));
-    hear(3000, { type: 'Weapon', id: ME, item: weaponItem(Staff) });
+    hear(3000, { type: 'Weapon', id: ME, item: weaponItem(Staff), plus: 0 });
     expect(combat.skill(0, 3100)).toEqual(refused(Refusal.Cooldown));
   });
 

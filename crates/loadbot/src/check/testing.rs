@@ -41,6 +41,7 @@ pub fn with_past(id: u16, level: u8, rebirths: u16, step_ms: u16) -> ServerMsg {
         level,
         hp_pct: 100,
         weapon: GLAIVE,
+        weapon_plus: 0,
         flags: 0,
         rebirths,
         step_ms,

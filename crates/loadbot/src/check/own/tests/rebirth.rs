@@ -80,6 +80,7 @@ fn told(truth: &Truth) -> Vec<ServerMsg> {
         ServerMsg::Weapon {
             id: ME,
             item: GLAIVE,
+            plus: 0,
         },
         truth.list(),
         ServerMsg::Focus {

@@ -76,17 +76,17 @@ impl<'a> View<'a> {
         &mut self,
         tick: u32,
         id: u16,
-        item: u8,
+        (item, plus): (u8, u16),
         fight: &mut Fight,
         out: &mut Findings,
     ) {
-        let news = || format!("무기 {item}");
+        let news = || format!("무기 {item} +{plus}");
         let Some(seen) = self.person(tick, id, news, out) else {
             return;
         };
         seen.changed = tick;
         if let Body::Player(person) = &mut seen.body {
-            person.item = item;
+            (person.item, person.plus) = (item, plus);
             if !fight.armed.contains(&id) {
                 fight.armed.push(id);
             }
@@ -135,17 +135,18 @@ impl<'a> View<'a> {
         fight.reborn.push(id);
     }
 
-    /// 손에는 레벨에 맞는 무기만 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
+    /// 손에는 레벨에 맞는 무기만, 강화할 수 있는 데까지만 올려 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
     pub(super) fn settle_people(&self, tick: u32, fight: &Fight, out: &mut Findings) {
         for id in &fight.armed {
             let Some(Body::Player(person)) = self.seen.get(id).map(|seen| &seen.body) else {
                 continue;
             };
             let gear = self.rules.item(person.item);
-            let ok = gear.is_some_and(|gear| gear.weapon.is_some() && gear.level <= person.level);
+            let fits = gear.is_some_and(|gear| gear.weapon.is_some() && gear.level <= person.level);
+            let ok = fits && person.plus <= self.rules.shop.enhance.max;
             out.check(ok, Violation::UnknownKind, || {
-                let (level, item) = (person.level, person.item);
-                format!("tick {tick}, id {id}, 레벨 {level}, 손에 든 장비 {item}")
+                let (level, item, plus) = (person.level, person.item, person.plus);
+                format!("tick {tick}, id {id}, 레벨 {level}, 손에 든 장비 {item} +{plus}")
             });
         }
         for id in &fight.reborn {

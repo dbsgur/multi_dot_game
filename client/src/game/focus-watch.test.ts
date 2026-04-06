@@ -8,7 +8,7 @@ import {
 } from './testing';
 
 const { Orb, Glaive, Bow } = Weapon;
-const hold = (kind: number) => ({ type: 'Weapon', id: ME, item: weaponItem(kind) }) as const;
+const hold = (kind: number) => ({ type: 'Weapon', id: ME, item: weaponItem(kind), plus: 0 }) as const;
 
 /** 오브로 이어 가다 언월도로 바꿔 경고를 띄운 때. */
 function warned(level = 7) {
@@ -40,7 +40,7 @@ describe('싸움을 멈추고 알릴 때', () => {
       const world = worldWith(Orb, stats({ level: 7 }), focus(band));
       const watch = new FocusWatch();
       watch.update(world);
-      receive(world, 2000, { type: 'Weapon', id: ME, item });
+      receive(world, 2000, { type: 'Weapon', id: ME, item, plus: 0 });
       return watch.update(world)?.type === 'break';
     };
     const glaive = weaponItem(Glaive);
@@ -58,7 +58,7 @@ describe('싸움을 멈추고 알릴 때', () => {
     expect(early).toMatchObject({ type: 'break', text: expect.stringContaining('언월도로 싸우면') });
     // 답이 오기 전에 다른 소식이 와도 미리 띄운 말을 거두지 않는다.
     expect(watch.update(world)).toBeNull();
-    receive(world, 2000, { type: 'Weapon', id: ME, item: weaponItem(Glaive) });
+    receive(world, 2000, { type: 'Weapon', id: ME, item: weaponItem(Glaive), plus: 0 });
     expect(watch.update(world)).toEqual(early);
   });
 

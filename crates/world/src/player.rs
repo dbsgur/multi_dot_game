@@ -91,8 +91,8 @@ pub(crate) struct Player {
     pub hp_potion: u8,
     pub mp_potion: u8,
     pub bag: Bag,
-    /// 남들이 알고 있는, 손에 든 무기의 장비 번호.
-    pub shown_weapon: u8,
+    /// 남들이 알고 있는, 손에 든 무기의 장비 번호와 강화 수치.
+    pub shown_weapon: (u8, u16),
     pub focus: FocusTrack,
     pub boons: Boons,
     pub steps: StepQueue,
@@ -189,6 +189,7 @@ impl Player {
             level: self.level,
             hp_pct: self.hp_pct(),
             weapon: self.bag.hand().item,
+            weapon_plus: self.bag.hand().plus,
             flags,
             rebirths: self.boons.rebirths(),
             step_ms: self.boons.step_ms(),

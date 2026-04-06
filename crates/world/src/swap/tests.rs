@@ -66,7 +66,11 @@ fn swapping_changes_the_hand_the_stats_and_the_look() {
     sim.swap(id);
     let msgs = sim.tick(id);
     assert!(msgs.contains(&ServerMsg::Cooldown { skill: 0, ms: 1500 }));
-    let weapon = ServerMsg::Weapon { id, item: SHIELD };
+    let weapon = ServerMsg::Weapon {
+        id,
+        item: SHIELD,
+        plus: 0,
+    };
     assert!(msgs.contains(&weapon));
     assert!(sim.last(watcher).contains(&weapon));
     let items = |msg: &ServerMsg| match msg {
@@ -137,7 +141,12 @@ fn the_next_weapon_comes_in_turn_and_all_come_around() {
         let weapon = hand(&mut sim, id);
         held.push(weapon);
         let msgs = sim.tick(id);
-        assert!(msgs.contains(&ServerMsg::Weapon { id, item: weapon }));
+        let told = ServerMsg::Weapon {
+            id,
+            item: weapon,
+            plus: 0,
+        };
+        assert!(msgs.contains(&told));
         assert!(msgs.contains(&ServerMsg::Cooldown { skill: 0, ms: 1500 }));
         sim.advance_by(14);
     }

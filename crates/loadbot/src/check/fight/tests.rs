@@ -92,7 +92,14 @@ fn combat_far_away_is_not_told() {
     s.stream(4, &[hit(77, 78, 5, NORMAL, 50)]);
     s.stream(5, &[put(2, 78, STUN, 0, 1000)]);
     s.stream(6, &[ServerMsg::LevelUp { id: 77, level: 2 }]);
-    s.stream(7, &[ServerMsg::Weapon { id: 77, item: 1 }]);
+    s.stream(
+        7,
+        &[ServerMsg::Weapon {
+            id: 77,
+            item: 1,
+            plus: 0,
+        }],
+    );
     assert_eq!(s.kinds(), [Violation::UnseenCombat; 5]);
 }
 

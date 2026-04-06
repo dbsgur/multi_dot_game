@@ -78,6 +78,7 @@ fn server_samples() -> Vec<ServerMsg> {
             level: 30,
             hp_pct: 55,
             weapon: 4,
+            weapon_plus: 999,
             flags: player_flag::DEAD | player_flag::ADMIN,
             rebirths: 3,
             step_ms: 200,
@@ -218,7 +219,11 @@ fn server_samples() -> Vec<ServerMsg> {
             ms: 10_000,
             src: 5,
         },
-        ServerMsg::Weapon { id: 5, item: 54 },
+        ServerMsg::Weapon {
+            id: 5,
+            item: 54,
+            plus: 300,
+        },
         ServerMsg::Focus {
             counts: vec![0, 2, 0, 0, 0, 0, 0, 0, 0],
             band: 130,

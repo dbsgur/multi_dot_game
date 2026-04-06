@@ -176,7 +176,14 @@ fn rain_falls_where_one_stood_before_a_dash() {
     let (from, near, far) = ((60, 60), (64, 60), (28, 60));
     let mut s = facing_from(from, ORB, &[near, far]);
     s.stream(10, &downpour(from, 2));
-    s.stream(12, &[ServerMsg::Weapon { id: 2, item: 7 }]);
+    s.stream(
+        12,
+        &[ServerMsg::Weapon {
+            id: 2,
+            item: 7,
+            plus: 0,
+        }],
+    );
     // 비가 먼저 때리고 뛰어들지만 `Teleport`가 `Hit`보다 앞에 온다.
     let dash = ServerMsg::SkillFx {
         src: 2,

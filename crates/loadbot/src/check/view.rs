@@ -311,7 +311,9 @@ impl<'a> View<'a> {
             }
             &ServerMsg::Death { id } => self.death(tick, id, fight, out),
             &ServerMsg::LevelUp { id, level } => self.level_up(tick, id, level, out),
-            &ServerMsg::Weapon { id, item } => self.weapon(tick, id, item, fight, out),
+            &ServerMsg::Weapon { id, item, plus } => {
+                self.weapon(tick, id, (item, plus), fight, out);
+            }
             ServerMsg::Reborn { .. } => self.reborn(tick, msg, fight, out),
             ServerMsg::Slam { .. } => self.mark_slam(tick, msg, out),
             ServerMsg::Boss { .. } => self.boss_state(tick, msg, fight, out),
@@ -355,6 +357,7 @@ impl<'a> View<'a> {
                 level,
                 hp_pct,
                 weapon,
+                weapon_plus,
                 flags,
                 rebirths,
                 step_ms,
@@ -366,6 +369,7 @@ impl<'a> View<'a> {
                     step_ms,
                     name: name.clone(),
                     item: weapon,
+                    plus: weapon_plus,
                     rhythm: Rhythm::default(),
                 };
                 self.check_entered(id, &person, out);

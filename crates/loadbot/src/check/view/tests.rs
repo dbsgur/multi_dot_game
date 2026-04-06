@@ -351,6 +351,7 @@ fn people_enter_alive_or_marked_dead_with_a_weapon_they_can_hold() {
         level,
         hp_pct,
         weapon,
+        weapon_plus: 0,
         flags,
         rebirths: 0,
         step_ms: 300,

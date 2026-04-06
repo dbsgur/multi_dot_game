@@ -4,6 +4,7 @@ use protocol::{ItemStack, slot};
 use super::*;
 use crate::check::testing::*;
 use crate::map::Pos;
+use crate::rules::tests::RULES;
 
 const PLAZA: Pos = (128, 128);
 /// 21레벨부터 드는 언월도.
@@ -31,6 +32,10 @@ fn reborn(id: u16, rebirths: u16, step_ms: u16) -> ServerMsg {
         rebirths,
         step_ms,
     }
+}
+
+fn held(item: u8, plus: u16) -> ServerMsg {
+    ServerMsg::Weapon { id: 2, item, plus }
 }
 
 fn after(who: ServerMsg, msgs: &[ServerMsg]) -> Vec<Violation> {
@@ -96,12 +101,20 @@ fn the_reborn_start_over_at_level_one() {
 
 #[test]
 fn the_reborn_hold_what_a_beginner_can_and_are_healed() {
-    let to = |item| ServerMsg::Weapon { id: 2, item };
+    let to = |item| held(item, 0);
     let armed = |msgs: &[ServerMsg]| after(elder(2, HEAVY, 100), msgs);
     assert_eq!(armed(&[reborn(2, 3, 200), to(GLAIVE)]), []);
     assert_eq!(armed(&[reborn(2, 3, 200)]), [Violation::UnknownKind]);
     let bronze = [reborn(2, 3, 200), to(3)];
     assert_eq!(armed(&bronze), [Violation::UnknownKind], "11레벨 무기");
+    let most = RULES.shop.enhance.max;
+    let honed = |plus| after(elder(2, HEAVY, 100), &[held(HEAVY, plus)]);
+    assert_eq!(honed(most), []);
+    assert_eq!(
+        honed(most + 1),
+        [Violation::UnknownKind],
+        "끝보다 높은 강화"
+    );
 
     let healed = [reborn(2, 3, 200), hit(2, 2, 90, HEAL, 100)];
     let hurt = || elder(2, GLAIVE, 50);
@@ -117,7 +130,7 @@ fn a_rebirth_is_told_before_anything_else_in_its_tick() {
         s.stream(3, msgs);
         s.kinds()
     };
-    let (reborn, hand) = (reborn(2, 3, 200), ServerMsg::Weapon { id: 2, item: 1 });
+    let (reborn, hand) = (reborn(2, 3, 200), held(1, 0));
     let blow = hit(ME, 9, 5, NORMAL, 92);
     assert_eq!(told(&[reborn.clone(), hand.clone(), blow.clone()]), []);
     let order = [Violation::CombatOrder];

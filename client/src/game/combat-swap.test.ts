@@ -26,7 +26,7 @@ const hear = (now: number, ...msgs: ServerMsg[]) => {
 /** 카타나를 넣고 활을 든 답. */
 const armed = (now: number) =>
   hear(now, { type: 'Cooldown', skill: CooldownKey.Swap, ms: 1500 }, {
-    type: 'Weapon', id: ME, item: weaponItem(Bow),
+    type: 'Weapon', id: ME, item: weaponItem(Bow), plus: 0,
   });
 
 beforeEach(() => {

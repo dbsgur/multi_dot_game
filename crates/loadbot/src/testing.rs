@@ -118,6 +118,7 @@ impl Fake {
     /// `slot` 칸의 무기를 손에 들어 달라는 요청을 들어준다.
     pub fn turn(&mut self, slot: u8) {
         assert!(RULES.turn(&mut self.items, slot));
+        let hand = self.items.iter().find(|s| s.slot == slot::MAIN).unwrap();
         let msgs = [
             ServerMsg::Cooldown {
                 skill: SWAP,
@@ -125,12 +126,8 @@ impl Fake {
             },
             ServerMsg::Weapon {
                 id: ME,
-                item: self
-                    .items
-                    .iter()
-                    .find(|s| s.slot == slot::MAIN)
-                    .unwrap()
-                    .item,
+                item: hand.item,
+                plus: hand.plus,
             },
             ServerMsg::Inventory {
                 items: self.items.clone(),
@@ -165,6 +162,7 @@ impl Fake {
             level: 1,
             hp_pct,
             weapon: first_weapon(1),
+            weapon_plus: 0,
             flags: 0,
             rebirths: 0,
             step_ms: 300,

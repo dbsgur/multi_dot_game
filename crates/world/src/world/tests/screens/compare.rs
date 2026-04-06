@@ -82,11 +82,14 @@ pub(super) struct Shown {
     hp_pct: u8,
     dead: bool,
     monster: Option<u8>,
-    weapon: u8,
+    weapon: (u8, u16),
     life: Life,
 }
 
-pub(super) fn without_place(shown: Vec<Shown>) -> Vec<(u16, u8, bool, Option<u8>, u8, Life)> {
+/// 자리와 방향을 뺀, 한 사람이나 몬스터의 모습.
+type Look = (u16, u8, bool, Option<u8>, (u8, u16), Life);
+
+pub(super) fn without_place(shown: Vec<Shown>) -> Vec<Look> {
     shown
         .into_iter()
         .map(|s| (s.id, s.hp_pct, s.dead, s.monster, s.weapon, s.life))
@@ -124,7 +127,7 @@ pub(super) fn truth(world: &World, id: u16) -> Vec<Shown> {
             hp_pct: p.hp_pct(),
             dead: p.is_dead(),
             monster: None,
-            weapon: p.bag.hand().item,
+            weapon: (p.bag.hand().item, p.bag.hand().plus),
             life: Life {
                 level: p.level,
                 rebirths: p.boons.rebirths(),
@@ -143,7 +146,7 @@ pub(super) fn truth(world: &World, id: u16) -> Vec<Shown> {
             hp_pct: m.hp_pct(),
             dead: false,
             monster: Some(kind.id),
-            weapon: 0,
+            weapon: (0, 0),
             life: Life::default(),
         }
     });

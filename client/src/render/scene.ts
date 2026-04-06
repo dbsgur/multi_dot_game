@@ -145,8 +145,8 @@ export class Scene {
           },
           { type: 'EnterMonster', id: 2, kind: 1, ...at, hp_pct: 100 },
           {
-            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, flags: 0, rebirths: 5,
-            step_ms: STEP_MS, name: '나',
+            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, weapon_plus: 0, flags: 0,
+            rebirths: 5, step_ms: STEP_MS, name: '나',
           },
           { type: 'Hit', ...damage, kind: HitKind.Normal },
           { type: 'Hit', ...damage, kind: HitKind.Skill },

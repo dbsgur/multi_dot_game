@@ -73,7 +73,7 @@ export function inkRabbit(id: number, dx: number, dy = 0): ServerMsg {
 export function visitor(id: number, dx = -1, weapon: number = Weapon.Katana, flags = 0): ServerMsg {
   return {
     type: 'EnterPlayer', id, x: FIELD.x + dx, y: FIELD.y, dir: Dir.Down, level: 3, hp_pct: 100,
-    weapon: weaponItem(weapon), flags, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
+    weapon: weaponItem(weapon), weapon_plus: 0, flags, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
   };
 }
 

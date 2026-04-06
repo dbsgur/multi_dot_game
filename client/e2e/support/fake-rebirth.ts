@@ -3,7 +3,7 @@ import { canPick, gearAfter, needsWeapon, overflowOf, rebirthsOf, stepMsOf, with
 import { HOME_TOWN, TOWN_CENTER, isInTown, zoneAt } from '../../src/game/zones';
 import { Boon, type ClientMsg, FocusBand, HitKind, RejectCode } from '../../src/net/protocol';
 import { sendBag } from './fake-bag';
-import { type Member, type Room, boonsOf, fullOf, statsOf, weaponItem } from './fake-state';
+import { type Member, type Room, boonsOf, fullOf, statsOf, weaponMsg } from './fake-state';
 import { moveTo } from './fake-travel';
 
 type RebirthMsg = Extract<ClientMsg, { type: 'Rebirth' }>;
@@ -13,7 +13,7 @@ export function rebirth(room: Room, member: Member, msg: RebirthMsg): void {
   const code = whyNot(member, msg);
   if (code !== null) return void member.outbox.push({ type: 'Reject', code });
   const { id, nextUid } = member;
-  const [weapon, hurt] = [weaponItem(member), member.hp < fullOf(member).hp];
+  const [weapon, hurt] = [weaponMsg(member), member.hp < fullOf(member).hp];
   const after = gearAfter(member.items, nextUid);
   member.items = after.items.map((stack) => ({ ...stack }));
   if (after.isNew) member.nextUid += 1;
@@ -24,7 +24,8 @@ export function rebirth(room: Room, member: Member, msg: RebirthMsg): void {
   Object.assign(member, { hp, mp });
   const { boons } = member;
   room.broadcast({ type: 'Reborn', id, rebirths: rebirthsOf(boons), step_ms: stepMsOf(boons) });
-  if (weaponItem(member) !== weapon) room.broadcast({ type: 'Weapon', id, item: weaponItem(member) });
+  const shown = weaponMsg(member);
+  if (shown.item !== weapon.item || shown.plus !== weapon.plus) room.broadcast(shown);
   if (hurt) {
     room.broadcast({ type: 'Hit', src: id, dst: id, amount: 0, kind: HitKind.Heal, hp_pct: 100 });
   }

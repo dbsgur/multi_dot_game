@@ -235,6 +235,8 @@ wire_messages! {
             hp_pct: u8,
             /// 손에 든 무기의 item id.
             weapon: u8,
+            /// 그 무기의 강화 수치.
+            weapon_plus: u16,
             flags: u8,
             /// 환생한 횟수.
             rebirths: u16,
@@ -288,8 +290,8 @@ wire_messages! {
         0x16 => Enhanced { uid: u32, ok: bool, plus: u16 },
         /// 효과가 걸림. `ms`가 0이면 풀림. `value`는 백분율, `src`는 건 사람의 번호이고 모르면 0.
         0x17 => Status { id: u16, status: u8, value: u8, ms: u16, src: u16 },
-        /// 보이는 사람(나 포함)이 손에 든 무기를 바꿈. `item`은 item id.
-        0x18 => Weapon { id: u16, item: u8 },
+        /// 보이는 사람(나 포함)이 손에 든 무기를 바꾸거나 강화함. `item`은 item id, `plus`는 강화 수치.
+        0x18 => Weapon { id: u16, item: u8, plus: u16 },
         /// 전념 상태. `counts`는 무기 번호 순서로 쌓인 수 9개.
         /// `band`는 이번 구간에 싸운 무기들. 값은 `focus_band`.
         0x19 => Focus { counts: Vec<u8>, band: u16 },

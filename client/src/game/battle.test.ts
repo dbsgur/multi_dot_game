@@ -65,7 +65,7 @@ describe('싸움을 화면 상태로 옮기기', () => {
     receive(
       world, 2000, hit(999, 20, 40), hit(20, 998, 40), hit(999, 998, 1),
       { type: 'Death', id: 999 }, { type: 'LevelUp', id: 999, level: 2 },
-      status(999, StatusKind.freeze), { type: 'Weapon', id: 999, item: 1 },
+      status(999, StatusKind.freeze), { type: 'Weapon', id: 999, item: 1, plus: 0 },
       cast(999, 'beads_circle'), { type: 'SkillFx', src: ME, skill: 99, x, y },
     );
     expect(monsterOf(world, 20).hpPct).toBe(40);
@@ -113,14 +113,14 @@ describe('싸움을 화면 상태로 옮기기', () => {
     expect(kinds(world)).toContain('dash');
   });
 
-  it('무기를 바꾸면 겉모습이 바로 바뀐다', () => {
+  it('무기를 바꾸거나 강화하면 겉모습이 바로 바뀐다', () => {
     const world = worldWith(Katana, visitor(8));
     receive(
-      world, 2000, { type: 'Weapon', id: 8, item: weaponItem(Orb) },
-      { type: 'Weapon', id: ME, item: weaponItem(Staff) },
+      world, 2000, { type: 'Weapon', id: 8, item: weaponItem(Orb), plus: 120 },
+      { type: 'Weapon', id: ME, item: weaponItem(Staff), plus: 7 },
     );
-    expect(world.entities.get(8)).toMatchObject({ weapon: weaponItem(Orb) });
-    expect(world.self!.weapon).toBe(weaponItem(Staff));
+    expect(world.entities.get(8)).toMatchObject({ weapon: weaponItem(Orb), weaponPlus: 120 });
+    expect(world.self).toMatchObject({ weapon: weaponItem(Staff), weaponPlus: 7 });
   });
 
   it('끝난 이펙트를 치우고 아무리 몰려도 쌓이지 않는다', () => {

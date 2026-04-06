@@ -368,7 +368,9 @@ impl<'a> Own<'a> {
                 notes.trod.push(self.at);
                 notes.causes.in_town |= in_town(self.at);
             }
-            ServerMsg::Weapon { id, item } if id == me => (self.hand, notes.armed) = (item, true),
+            ServerMsg::Weapon { id, item, .. } if id == me => {
+                (self.hand, notes.armed) = (item, true)
+            }
             ServerMsg::Reborn {
                 id,
                 rebirths,

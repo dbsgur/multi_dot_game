@@ -96,12 +96,14 @@ impl World {
         let player = self.player_mut(slot);
         let before = (player.hp, player.hp_pct());
         player.refresh_stats();
-        let (id, item) = (player.id, player.bag.hand().item);
-        let shown = std::mem::replace(&mut player.shown_weapon, item);
-        if shown != item {
+        let id = player.id;
+        let hand = player.bag.hand();
+        let (item, plus) = (hand.item, hand.plus);
+        let shown = std::mem::replace(&mut player.shown_weapon, (item, plus));
+        if shown != (item, plus) {
             self.events.push(
                 Audience::seeing(Who::Player(slot)),
-                ServerMsg::Weapon { id, item },
+                ServerMsg::Weapon { id, item, plus },
             );
         }
         self.show_recovery(slot, slot, before);

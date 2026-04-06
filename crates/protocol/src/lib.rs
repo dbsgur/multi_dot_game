@@ -10,7 +10,7 @@ pub use messages::*;
 pub use wire::{DecodeError, Reader, Wire};
 
 /// 메시지 형식이 바뀌면 올린다. 서버와 다르면 접속이 거절된다.
-pub const PROTOCOL_VERSION: u8 = 6;
+pub const PROTOCOL_VERSION: u8 = 7;
 
 /// 클라이언트가 보낼 수 있는 메시지 하나의 최대 크기.
 pub const MAX_CLIENT_FRAME: usize = 1024;

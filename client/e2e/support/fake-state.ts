@@ -83,6 +83,12 @@ export function weaponItem(member: Member): number {
   return heldBy(member, Slot.Main)!.item;
 }
 
+/** 남들에게 보이는 무기. 종류와 강화 수치 가운데 하나라도 달라지면 알린다. */
+export function weaponMsg(member: Member): ServerMsg & { type: 'Weapon' } {
+  const { item, plus } = heldBy(member, Slot.Main)!;
+  return { type: 'Weapon', id: member.id, item, plus };
+}
+
 export function weaponKind(member: Member): number {
   return kindOf(weaponItem(member));
 }
@@ -128,6 +134,7 @@ export function enterPlayer(member: Member): ServerMsg {
   const { id, x, y, dir, level, name, hp, admin, revivesAt, boons } = member;
   return {
     type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), name,
+    weapon_plus: heldBy(member, Slot.Main)!.plus,
     hp_pct: percentOf(hp, fullOf(member).hp), rebirths: rebirthsOf(boons), step_ms: stepMsOf(boons),
     flags: (revivesAt === null ? 0 : PlayerFlag.Dead) | (admin ? PlayerFlag.Admin : 0),
   };

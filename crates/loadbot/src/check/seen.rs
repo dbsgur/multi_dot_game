@@ -21,6 +21,8 @@ pub struct Person {
     pub name: String,
     /// 손에 든 무기의 item id.
     pub item: u8,
+    /// 그 무기의 강화 수치.
+    pub plus: u16,
     pub rhythm: Rhythm,
 }
 

@@ -28,7 +28,7 @@ import {
   enterPlayer,
   fullOf,
   healthOf,
-  statsOf,
+  statsOf, weaponMsg,
 } from './fake-state';
 import { moveTo, travel, visit } from './fake-travel';
 import { map } from './walker';
@@ -153,7 +153,7 @@ export class FakeServer implements Room {
     const uid = addItem(member, item, plus, slot);
     sendBag(member);
     if (slot === Slot.Bag) member.outbox.push({ type: 'Loot', uid, item });
-    if (slot === Slot.Main) this.broadcast({ type: 'Weapon', id: member.id, item });
+    if (slot === Slot.Main) this.broadcast(weaponMsg(member));
     member.outbox.push(statsOf(member));
     return uid;
   }

@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
@@ -304,6 +304,7 @@ const serverMsg = messages({
       level: u8,
       hp_pct: u8,
       weapon: u8,
+      weapon_plus: u16,
       flags: u8,
       rebirths: u16,
       step_ms: u16,
@@ -347,7 +348,7 @@ const serverMsg = messages({
   Reject: [0x15, { code: u8 }],
   Enhanced: [0x16, { uid: u32, ok: bool, plus: u16 }],
   Status: [0x17, { id: u16, status: u8, value: u8, ms: u16, src: u16 }],
-  Weapon: [0x18, { id: u16, item: u8 }],
+  Weapon: [0x18, { id: u16, item: u8, plus: u16 }],
   Focus: [0x19, { counts: list(u8), band: u16 }],
   Slam: [0x1a, { x: i16, y: i16, radius: u8, ms: u16 }],
   BossPoints: [0x1b, { points: u8, need: u8 }],

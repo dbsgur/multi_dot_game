@@ -10,7 +10,7 @@ import { World } from './world';
 const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
 const here = welcome({ x: 128, y: 127 });
 const enter = (id: number, x = 130, y = 127): ServerMsg => ({
-  type: 'EnterPlayer', id, x, y, dir: Dir.Left, level: 3, hp_pct: 100, weapon: 1,
+  type: 'EnterPlayer', id, x, y, dir: Dir.Left, level: 3, hp_pct: 100, weapon: 1, weapon_plus: 4,
   flags: PlayerFlag.Admin, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
 });
 
@@ -28,7 +28,7 @@ describe('World', () => {
     expect(world.me.pose(1000)).toMatchObject({ x: 128, y: 127 });
     expect([...world.entities.keys()]).toEqual([8]);
     expect(world.entities.get(8)).toMatchObject({
-      kind: 'player', name: '손님8', admin: true, level: 3, weapon: 1,
+      kind: 'player', name: '손님8', admin: true, level: 3, weapon: 1, weaponPlus: 4,
     });
   });
 

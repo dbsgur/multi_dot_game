@@ -115,7 +115,11 @@ fn a_new_life_starts_at_one_and_keeps_everything_else() {
         kind: hit_kind::HEAL,
         hp_pct: 100,
     };
-    let weapon = ServerMsg::Weapon { id, item: 7 };
+    let weapon = ServerMsg::Weapon {
+        id,
+        item: 7,
+        plus: 9,
+    };
     let potion = hits(&msgs)[0].4;
     assert!(potion < 100, "물약을 마신 것이 먼저다");
     assert_eq!((&msgs[1], &msgs[2]), (&reborn, &weapon), "{msgs:?}");
@@ -178,7 +182,7 @@ fn only_what_changed_is_told_but_the_bag_focus_and_boons_always_are() {
         "{msgs:?}"
     );
 
-    // 번호만 다른 같은 무기를 들면 겉모습은 그대로다.
+    // 같은 무기라도 강화 수치가 다르면 겉모습이 달라진다.
     let gear = [(7, 2, slot::MAIN), (7, 10, slot::BAG)];
     let id = sim.join(CharacterSave {
         name: "나".into(),
@@ -188,7 +192,12 @@ fn only_what_changed_is_told_but_the_bag_focus_and_boons_always_are() {
     sim.rebirth(id, boon::SLOT, 0);
     let msgs = sim.tick(id);
     assert_eq!(sim.player(id).bag.hand().uid, 2);
-    assert!(!msgs.iter().any(|m| matches!(m, ServerMsg::Weapon { .. })));
+    let weapon = ServerMsg::Weapon {
+        id,
+        item: 7,
+        plus: 10,
+    };
+    assert!(msgs.contains(&weapon), "{msgs:?}");
 }
 
 #[test]
