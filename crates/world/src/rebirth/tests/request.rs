@@ -239,7 +239,7 @@ fn each_refusal_comes_in_its_turn_and_changes_nothing() {
     let full = Boons {
         slots: 7,
         speed: 2,
-        ..chosen(KATANA, 90, 0)
+        ..chosen(KATANA, 180, 0)
     };
     let bad = [
         (0, 0),

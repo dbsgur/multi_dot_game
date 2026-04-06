@@ -108,17 +108,18 @@ describe('은혜의 세기', () => {
     expect(percents).toEqual(['39.0%', '40.0%', '41.0%', '49.0%']);
   });
 
-  it('재사용은 1초씩 줄어 원래의 절반에서 멈춘다', () => {
+  it('재사용은 1초씩 줄어 0초에서 멈춘다', () => {
     const katana = [...SKILLS.values()].filter(({ weapon, order }) => weapon === Katana && order < 8);
     const at = (count: number) => katana.map((skill) => cooldownOf(skill, count) / 1000);
     expect(at(0)).toEqual([4, 6, 8, 11, 22, 16, 11, 28]);
     expect(at(1)).toEqual([3, 5, 7, 10, 21, 15, 10, 27]);
     expect(at(2)).toEqual([2, 4, 6, 9, 20, 14, 9, 26]);
-    expect(at(14)).toEqual([2, 3, 4, 5.5, 11, 8, 5.5, 14]);
-    const shortened = Array.from({ length: 14 }, (_, n) =>
+    expect(at(14)).toEqual([0, 0, 0, 0, 8, 2, 0, 14]);
+    expect(at(28)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    const shortened = Array.from({ length: 16 }, (_, n) =>
       katana.filter((skill) => cooldownOf(skill, n + 1) < cooldownOf(skill, n)).length,
     );
-    expect(shortened).toEqual([8, 8, 7, 6, 5, 5, 3, 3, 2, 2, 2, 1, 1, 1]);
+    expect(shortened).toEqual([8, 8, 8, 8, 7, 7, 6, 6, 5, 5, 5, 3, 3, 3, 3, 3]);
   });
 
   it('하나도 줄지 않게 되면 더 고를 수 없다. 끝까지 남는 것은 필살기다', () => {
@@ -128,14 +129,14 @@ describe('은혜의 세기', () => {
       return count;
     };
     const plainMost = (kind: number) =>
-      Math.max(...skillsOf(kind).slice(0, -1).map(({ cooldown_ms }) => Math.ceil(cooldown_ms / 2000)));
-    expect(WEAPONS.map(({ id }) => plainMost(id))).toEqual([14, 14, 14, 15, 14, 14, 14, 16, 15]);
-    const ultimates = WEAPONS.map(({ id }) => skillsOf(id).at(-1)!.cooldown_ms / 2000);
+      Math.max(...skillsOf(kind).slice(0, -1).map(({ cooldown_ms }) => cooldown_ms / 1000));
+    expect(WEAPONS.map(({ id }) => plainMost(id))).toEqual([28, 28, 28, 30, 28, 28, 28, 32, 30]);
+    const ultimates = WEAPONS.map(({ id }) => skillsOf(id).at(-1)!.cooldown_ms / 1000);
     expect(WEAPONS.map(({ id }) => most(id))).toEqual(ultimates);
-    expect(ultimates).toEqual([90, 90, 90, 90, 90, 60, 60, 90, 60]);
-    expect(canPick(counted('cooldowns', Bow, 59), Boon.Cooldown, Bow)).toBe(true);
-    expect(canPick(counted('cooldowns', Bow, 60), Boon.Cooldown, Bow)).toBe(false);
-    expect(canPick(counted('cooldowns', Bow, 60), Boon.Cooldown, Katana)).toBe(true);
+    expect(ultimates).toEqual([180, 180, 180, 180, 180, 120, 120, 180, 120]);
+    expect(canPick(counted('cooldowns', Bow, 119), Boon.Cooldown, Bow)).toBe(true);
+    expect(canPick(counted('cooldowns', Bow, 120), Boon.Cooldown, Bow)).toBe(false);
+    expect(canPick(counted('cooldowns', Bow, 120), Boon.Cooldown, Katana)).toBe(true);
   });
 
   it('무기 칸은 일곱 번, 이동은 두 번까지고 공격력은 끝이 없다', () => {

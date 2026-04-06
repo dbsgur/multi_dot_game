@@ -1,6 +1,5 @@
 use serde::Deserialize;
 
-use super::skill::Skill;
 use super::{ensure, read};
 use crate::TICK_MS;
 
@@ -16,8 +15,6 @@ pub(crate) struct Rebirth {
     pub max_slots: u8,
     /// 재사용을 한 번 고를 때마다 주는 시간.
     pub cooldown_step_ms: u32,
-    /// 재사용은 원래의 몇 %까지 주는지.
-    pub cooldown_min_percent: u32,
     /// 공격력을 한 번 고를 때마다 더하는 %.
     pub atk_percent: u32,
     /// 환생할 때마다 최대 체력과 방어력에 더하는 %. 무엇을 골랐든 오른다.
@@ -31,12 +28,7 @@ pub(crate) struct Rebirth {
 }
 
 impl Rebirth {
-    /// `skill_rest_ticks`는 스킬을 쓴 뒤 모두가 쉬는 시간.
-    pub(super) fn parse(
-        text: &str,
-        skills: &[Skill],
-        skill_rest_ticks: u32,
-    ) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
         let this: Self = read("rebirth", text)?;
         ensure(
             this.max_slots <= MOST_SLOTS,
@@ -52,9 +44,10 @@ impl Rebirth {
             this.mp_percent > 0 && this.mp_max_percent.is_multiple_of(this.mp_percent),
             "rebirth: mp_max_percent must be reached in whole steps of mp_percent",
         )?;
+        // 줄어든 재사용도 틱 단위로 센다.
         ensure(
-            (1..=100).contains(&this.cooldown_min_percent),
-            "rebirth: cooldown_min_percent must be between 1 and 100",
+            u64::from(this.cooldown_step_ms).is_multiple_of(TICK_MS),
+            "rebirth: cooldown_step_ms must be whole ticks",
         )?;
         ensure(
             this.step_ms.first() == Some(&STEP_MS),
@@ -69,17 +62,6 @@ impl Rebirth {
             this.step_ms.iter().all(|&ms| u64::from(ms) >= TICK_MS),
             "rebirth: step_ms must not be shorter than a tick",
         )?;
-        for skill in skills {
-            let percents = u64::from(skill.cooldown_ms) * u64::from(this.cooldown_min_percent);
-            ensure(
-                percents.is_multiple_of(100 * TICK_MS),
-                &format!("rebirth: skill {} must wait whole ticks", skill.id),
-            )?;
-            ensure(
-                percents / 100 > u64::from(skill_rest_ticks) * TICK_MS,
-                &format!("rebirth: skill {} must outlast skill_rest_ms", skill.id),
-            )?;
-        }
         Ok(this)
     }
 

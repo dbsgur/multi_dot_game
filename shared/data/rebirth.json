@@ -1,7 +1,6 @@
 {
   "max_slots": 7,
   "cooldown_step_ms": 1000,
-  "cooldown_min_percent": 50,
   "atk_percent": 10,
   "body_percent": 10,
   "mp_percent": 2,

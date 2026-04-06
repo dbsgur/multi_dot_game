@@ -93,7 +93,8 @@ describe('지금 내 값', () => {
     const facts = (name: string, boon: number) => factsOf(skillOf(name), boon);
     expect(facts('발도', 0)).toContain('재사용 4초 ·');
     expect(facts('발도', 1)).toContain('재사용 3초 (원래 4초) ·');
-    expect(facts('출혈상', 14)).toContain('재사용 5.5초 (원래 11초) ·');
+    expect(facts('출혈상', 5)).toContain('재사용 6초 (원래 11초) ·');
+    expect(facts('출혈상', 14)).toContain('재사용 0초 (원래 11초) ·');
   });
 
   it('딱 가운데인 값은 올린다', () => {

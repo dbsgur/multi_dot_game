@@ -16,8 +16,6 @@ pub struct Rebirth {
     /// 무기 칸 은혜의 최대 횟수.
     max_slots: u8,
     cooldown_step_ms: u32,
-    /// 원래 재사용의 이만큼(%)까지만 줄어든다.
-    cooldown_min_percent: u32,
     /// 공격력 은혜 하나에 더하는 비율(%).
     pub atk_percent: u32,
     /// 환생 한 번에 최대 체력과 방어력에 더하는 비율(%).
@@ -140,9 +138,8 @@ impl Rules {
     /// `skill`의 재사용(ms). `times`는 그 무기의 재사용 은혜.
     pub fn cooldown_ms(&self, skill: &Skill, times: u16) -> u32 {
         let rebirth = &self.rebirth;
-        let least = skill.cooldown_ms * rebirth.cooldown_min_percent / 100;
         let less = rebirth.cooldown_step_ms * u32::from(times);
-        skill.cooldown_ms.saturating_sub(less).max(least)
+        skill.cooldown_ms.saturating_sub(less)
     }
 
     /// 한 칸 가는 시간. 없는 횟수면 `None`.
@@ -313,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn cooldowns_shrink_a_second_at_a_time_down_to_half() {
+    fn cooldowns_shrink_a_second_at_a_time_down_to_nothing() {
         let katana = RULES.skills.iter().filter(|skill| skill.weapon == KATANA);
         let mut by_key: Vec<_> = katana.collect();
         by_key.sort_by_key(|skill| skill.id);
@@ -335,10 +332,11 @@ mod tests {
         );
         assert_eq!(
             seconds(14),
-            [2.0, 3.0, 4.0, 5.5, 11.0, 8.0, 5.5, 14.0, 166.0]
+            [0.0, 0.0, 0.0, 0.0, 8.0, 2.0, 0.0, 14.0, 166.0]
         );
-        assert_eq!(seconds(90)[8], 90.0);
-        assert_eq!(seconds(u16::MAX), seconds(90));
+        assert_eq!(seconds(28), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 152.0]);
+        assert_eq!(seconds(180), [0.0; 9]);
+        assert_eq!(seconds(u16::MAX), seconds(180));
     }
 
     #[test]
@@ -352,16 +350,16 @@ mod tests {
             assert!(RULES.boons_fit(&boons));
             boons.total()
         };
-        // 필살기까지 세므로 근접과 오브는 90번, 나머지는 60번이다.
+        // 필살기가 0초가 될 때까지라 근접과 오브는 180번, 나머지는 120번이다.
         let cooldowns: Vec<u16> = (1..=WEAPON_KINDS)
             .map(|kind| most(boon::COOLDOWN, kind))
             .collect();
-        assert_eq!(cooldowns, [90, 90, 90, 90, 90, 60, 60, 90, 60]);
+        assert_eq!(cooldowns, [180, 180, 180, 180, 180, 120, 120, 180, 120]);
         assert_eq!((most(boon::SLOT, 0), most(boon::SPEED, 0)), (7, 2));
         assert_eq!(most(boon::POWER, ORB), 1000, "끝이 없다");
         assert!(!RULES.boons_fit(&many(boon::SLOT, 0, 8)));
         assert!(!RULES.boons_fit(&many(boon::SPEED, 0, 3)));
-        assert!(!RULES.boons_fit(&many(boon::COOLDOWN, KATANA, 91)));
+        assert!(!RULES.boons_fit(&many(boon::COOLDOWN, KATANA, 181)));
     }
 
     #[test]

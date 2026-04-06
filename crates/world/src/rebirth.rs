@@ -111,8 +111,7 @@ impl Boons {
         let rules = &GameData::load().rebirth;
         let times = u32::from(self.cooldowns[index_of(skill.weapon)]);
         let saved = rules.cooldown_step_ms.saturating_mul(times);
-        let least = skill.cooldown_ms * rules.cooldown_min_percent / 100;
-        skill.cooldown_ms.saturating_sub(saved).max(least)
+        skill.cooldown_ms.saturating_sub(saved)
     }
 
     pub(crate) fn msg(&self) -> ServerMsg {

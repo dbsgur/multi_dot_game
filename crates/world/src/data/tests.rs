@@ -91,10 +91,7 @@ fn the_real_tables_say_what_the_rules_say() {
     let rebirth = &data.rebirth;
     assert_eq!((rebirth.max_slots, rebirth.max_speed()), (7, 2));
     assert_eq!(rebirth.step_ms, [300, 200, 150]);
-    assert_eq!(
-        (rebirth.cooldown_step_ms, rebirth.cooldown_min_percent),
-        (1000, 50)
-    );
+    assert_eq!(rebirth.cooldown_step_ms, 1000);
     assert_eq!(rebirth.atk_percent, 10);
     assert_eq!((rebirth.mp_percent, rebirth.mp_max_percent), (2, 100));
 }
@@ -526,7 +523,6 @@ fn bad_monsters_are_refused_at_start() {
 
 #[test]
 fn a_bad_rebirth_table_is_refused_at_start() {
-    let least = r#""cooldown_min_percent": 50"#;
     for (from, to, why) in [
         (r#""max_slots": 7"#, r#""max_slots": 8"#, "max_slots"),
         (
@@ -542,12 +538,11 @@ fn a_bad_rebirth_table_is_refused_at_start() {
         (r#""mp_percent": 2"#, r#""mp_percent": 0"#, "whole steps"),
         // 3%씩으로는 100%에 딱 닿지 않는다.
         (r#""mp_percent": 2"#, r#""mp_percent": 3"#, "whole steps"),
-        (least, r#""cooldown_min_percent": 0"#, "between 1 and 100"),
-        (least, r#""cooldown_min_percent": 101"#, "between 1 and 100"),
-        // 3초의 55%는 1.65초다.
-        (least, r#""cooldown_min_percent": 55"#, "whole ticks"),
-        // 3초의 20%는 0.6초다.
-        (least, r#""cooldown_min_percent": 20"#, "outlast"),
+        (
+            r#""cooldown_step_ms": 1000"#,
+            r#""cooldown_step_ms": 950"#,
+            "whole ticks",
+        ),
         ("[300, 200, 150]", "[]", "usual step"),
         ("[300, 200, 150]", "[200, 150]", "usual step"),
         ("[300, 200, 150]", "[300, 200, 200]", "shorter"),
@@ -557,14 +552,4 @@ fn a_bad_rebirth_table_is_refused_at_start() {
         let rebirth = &broken(FILES.rebirth, from, to);
         refuses(Files { rebirth, ..FILES }, why);
     }
-}
-
-#[test]
-fn a_shortened_cooldown_must_be_longer_than_the_rest_after_a_skill() {
-    let rest = r#""skill_rest_ms": 700"#;
-    // 가장 짧은 3초의 절반이 1.5초다.
-    let weapons = &broken(FILES.weapons, rest, r#""skill_rest_ms": 1500"#);
-    refuses(Files { weapons, ..FILES }, "outlast");
-    let weapons = &broken(FILES.weapons, rest, r#""skill_rest_ms": 1400"#);
-    assert!(GameData::parse(Files { weapons, ..FILES }).is_ok());
 }

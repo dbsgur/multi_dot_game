@@ -73,7 +73,7 @@ impl GameData {
         let bag = item::parse(files.items)?;
         let shop = Shop::parse(files.shop, &bag.items)?;
         let monsters = monster::parse(files.monsters)?;
-        let rebirth = Rebirth::parse(files.rebirth, &skills, weapons.skill_rest_ticks)?;
+        let rebirth = Rebirth::parse(files.rebirth)?;
         Ok(Self {
             weapons,
             skills,

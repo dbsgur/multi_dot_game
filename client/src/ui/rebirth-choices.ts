@@ -1,4 +1,14 @@
-import { ITEMS, REBIRTH, type Skill, WEAPONS, isUltimate, isUnlocked, skillsOf, weaponOf } from '../game/data';
+import {
+  ITEMS,
+  REBIRTH,
+  SKILL_REST_MS,
+  type Skill,
+  WEAPONS,
+  isUltimate,
+  isUnlocked,
+  skillsOf,
+  weaponOf,
+} from '../game/data';
 import { focusOf } from '../game/focus';
 import { masteryOf, percentText, supportOf } from '../game/gear';
 import {
@@ -43,7 +53,8 @@ const ROWS: readonly Row[] = [
     boon: Boon.Cooldown,
     name: '스킬 재사용',
     text: () =>
-      `고른 무기류의 스킬을 ${REBIRTH.cooldown_step_ms / 1000}초 빨리 다시 씁니다. 원래의 절반까지 줄어듭니다.`,
+      `고른 무기류의 스킬을 ${REBIRTH.cooldown_step_ms / 1000}초 빨리 다시 씁니다. 0초가 될 때까지 줄어들고, ` +
+      `스킬을 쓴 뒤 ${SKILL_REST_MS / 1000}초 쉬는 것은 그대로입니다.`,
     // 끝은 무기류마다 다르다.
     end: '',
   },
@@ -131,7 +142,7 @@ export function boonDetail(world: World, boon: number, kind: number): HTMLElemen
     'div',
     { className: 'detail', attrs: { role: 'group', 'aria-label': `${weaponOf(kind).name}의 변화` } },
     ...lines,
-    ...(over.length > 0 ? [h('p', { className: 'dim' }, `${over.join(', ')}: 모두 절반까지 줄었습니다.`)] : []),
+    ...(over.length > 0 ? [h('p', { className: 'dim' }, `${over.join(', ')}: 더 줄일 스킬이 없습니다.`)] : []),
   );
 }
 
@@ -164,7 +175,7 @@ function cooldownLines({ boons, focus, stats }: World, kind: number): HTMLElemen
       ...skills.map(({ name, now, next }) =>
         next < now
           ? h('li', {}, `${name} ${now}초 → ${next}초`)
-          : h('li', { className: 'dim' }, `${name} ${now}초, 이미 절반`),
+          : h('li', { className: 'dim' }, `${name} ${now}초, 더 줄지 않음`),
       ),
     ),
     h('p', { className: 'dim' }, '스킬을 자주 쓰는 만큼 마력도 더 듭니다.'),

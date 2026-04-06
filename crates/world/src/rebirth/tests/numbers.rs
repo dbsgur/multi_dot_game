@@ -216,25 +216,27 @@ fn cooldowns(weapon: u8, times: u8) -> Vec<u32> {
 }
 
 #[test]
-fn cooldowns_shrink_a_second_at_a_time_down_to_half() {
+fn cooldowns_shrink_a_second_at_a_time_down_to_nothing() {
     for (times, seconds) in [
-        (0, [4., 6., 8., 11., 22., 16., 11., 28., 180.]),
-        (1, [3., 5., 7., 10., 21., 15., 10., 27., 179.]),
-        (2, [2., 4., 6., 9., 20., 14., 9., 26., 178.]),
-        (14, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 166.]),
-        (90, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 90.]),
-        (255, [2., 3., 4., 5.5, 11., 8., 5.5, 14., 90.]),
+        (0, [4, 6, 8, 11, 22, 16, 11, 28, 180]),
+        (1, [3, 5, 7, 10, 21, 15, 10, 27, 179]),
+        (4, [0, 2, 4, 7, 18, 12, 7, 24, 176]),
+        (14, [0, 0, 0, 0, 8, 2, 0, 14, 166]),
+        (28, [0, 0, 0, 0, 0, 0, 0, 0, 152]),
+        (180, [0; 9]),
+        (255, [0; 9]),
     ] {
-        let ms = seconds.map(|second: f64| (second * 1000.0) as u32);
+        let ms = seconds.map(|second: u32| second * 1000);
         assert_eq!(cooldowns(KATANA, times), ms, "{times}번");
     }
-    let shrunk = (1..=14).map(|times| {
+    let shrunk = |times: u8| {
         let (before, now) = (cooldowns(KATANA, times - 1), cooldowns(KATANA, times));
         let both = before[..8].iter().zip(&now[..8]);
         both.filter(|(before, now)| now < before).count()
-    });
-    let expected = [8, 8, 7, 6, 5, 5, 3, 3, 2, 2, 2, 1, 1, 1];
-    assert_eq!(shrunk.collect::<Vec<_>>(), expected);
+    };
+    let expected = [8, 8, 8, 8, 7, 7, 6, 6, 5, 5, 5, 3, 3, 3, 3, 3];
+    assert_eq!((1..=16).map(shrunk).collect::<Vec<_>>(), expected);
+    assert_eq!([22, 23, 28, 29].map(shrunk), [2, 1, 1, 0]);
 }
 
 #[test]
@@ -247,7 +249,8 @@ fn a_cooldown_can_be_chosen_while_any_skill_still_shrinks() {
         boons.cooldowns[index_of(weapon)]
     };
     let all: Vec<u8> = (1..=WEAPON_KINDS).map(most).collect();
-    assert_eq!(all, [90, 90, 90, 90, 90, 60, 60, 90, 60]);
+    // 가장 긴 필살기가 0초가 될 때까지다.
+    assert_eq!(all, [180, 180, 180, 180, 180, 120, 120, 180, 120]);
     let common = |weapon: u8| {
         let shrinks = |times: &u8| {
             let (before, now) = (cooldowns(weapon, times - 1), cooldowns(weapon, *times));
@@ -256,7 +259,7 @@ fn a_cooldown_can_be_chosen_while_any_skill_still_shrinks() {
         (1..=255).filter(shrinks).max().unwrap()
     };
     let all: Vec<u8> = (1..=WEAPON_KINDS).map(common).collect();
-    assert_eq!(all, [14, 14, 14, 15, 14, 14, 14, 16, 15]);
+    assert_eq!(all, [28, 28, 28, 30, 28, 28, 28, 32, 30]);
 }
 
 #[test]
@@ -292,7 +295,7 @@ fn the_other_boons_end_where_the_table_says() {
 #[test]
 fn the_cooldown_that_is_told_is_the_one_that_is_kept() {
     let kinds = [(KATANA, 7), (BOW, 37), (ORB, 43)].into_iter();
-    let cases = kinds.flat_map(|kind| [0, 1, 2, 7, 14, 90].map(|times| (kind, times)));
+    let cases = kinds.flat_map(|kind| [0, 1, 2, 7, 14, 180].map(|times| (kind, times)));
     for ((weapon, item), times) in cases {
         for skill in skills_of(weapon) {
             let mut sim = Sim::with_monsters(&[(FOX, 91, 90)]);
@@ -323,7 +326,9 @@ fn the_cooldown_that_is_told_is_the_one_that_is_kept() {
             }
             let ms = chosen(weapon, times, 0).cooldown_ms(skill);
             let told = (skill.id, ms);
-            assert_eq!(used, [(0, told), (ms / 100, told)], "{times}번");
+            // 재사용이 0초가 되어도 스킬을 쓴 뒤에는 모두가 잠깐 쉰다.
+            let again = (ms / 100).max(GameData::load().weapons.skill_rest_ticks);
+            assert_eq!(used, [(0, told), (again, told)], "{times}번");
         }
     }
 }

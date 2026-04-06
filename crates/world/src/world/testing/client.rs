@@ -77,7 +77,7 @@ impl Client {
             ServerMsg::StepAck { x, y, .. } => self.pos = Some(Pos::new(x, y)),
             ServerMsg::Stats { .. } => self.stats = Some(msg.clone()),
             ServerMsg::Cooldown { skill, ms } => {
-                assert!(ms > 0 && ms % 100 == 0, "틱으로 떨어지지 않는 {ms}ms");
+                assert!(ms % 100 == 0, "틱으로 떨어지지 않는 {ms}ms");
                 self.cooldowns.insert(skill, tick + ms / 100);
             }
             ServerMsg::Inventory { ref items } => self.items.clone_from(items),

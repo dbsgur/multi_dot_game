@@ -98,8 +98,7 @@ export function bodyGainText(rebirths: number): string {
 
 /** 재사용 은혜를 `count`번 고른 무기의 스킬을 다시 쓰기까지의 시간. */
 export function cooldownOf({ cooldown_ms }: Pick<Skill, 'cooldown_ms'>, count: number): number {
-  const least = (cooldown_ms * REBIRTH.cooldown_min_percent) / 100;
-  return Math.max(cooldown_ms - REBIRTH.cooldown_step_ms * count, least);
+  return Math.max(cooldown_ms - REBIRTH.cooldown_step_ms * count, 0);
 }
 
 /** 재사용 은혜를 한 번 더 고르면 줄어드는 스킬이 있는지. */

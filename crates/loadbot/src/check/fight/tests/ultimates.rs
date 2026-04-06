@@ -213,7 +213,7 @@ fn rain_may_fall_ahead_of_someone_whose_steps_were_lost() {
 
 #[test]
 fn others_may_only_be_as_quick_with_skills_as_their_rebirths() {
-    // 휩쓸기의 재사용은 4초이고 한 번에 1초씩, 2초까지 준다.
+    // 휩쓸기의 재사용은 4초이고 한 번에 1초씩 준다. 0초가 되어도 스킬 뒤 0.7초는 쉰다.
     let again = |rebirths, ticks: u32| {
         let mut s = Session::new();
         s.stream(2, &[with_past(2, 1, rebirths, STEP_MS), monster(9)]);
@@ -226,5 +226,6 @@ fn others_may_only_be_as_quick_with_skills_as_their_rebirths() {
     let wrong = [Violation::TooSoon];
     assert_eq!(again(0, 39), wrong);
     assert_eq!((again(1, 30), again(1, 29)), (vec![], wrong.to_vec()));
-    assert_eq!((again(50, 20), again(50, 19)), (vec![], wrong.to_vec()));
+    assert_eq!((again(3, 10), again(3, 9)), (vec![], wrong.to_vec()));
+    assert_eq!((again(50, 7), again(50, 6)), (vec![], wrong.to_vec()));
 }
