@@ -14,7 +14,7 @@ struct Purse {
     gold: u32,
     potions: [u8; 2],
     /// uid마다 장비 번호와 강화 수치.
-    gear: BTreeMap<u32, (u8, u8)>,
+    gear: BTreeMap<u32, (u8, u16)>,
 }
 
 impl Purse {
@@ -81,7 +81,7 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
             expected.gold -= base * (u32::from(*plus) + 1);
             let after = new.gear[&uid].1;
             let ok = after != *plus;
-            *plus += u8::from(ok);
+            *plus += u16::from(ok);
             if ok { "강화 성공" } else { "강화 실패" }
         }
         ClientMsg::UsePotion { kind } => {

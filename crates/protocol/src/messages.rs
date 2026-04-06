@@ -204,7 +204,7 @@ wire_struct! {
         /// `shared/data/items.json`의 `id`.
         item: u8,
         /// 강화 수치.
-        plus: u8,
+        plus: u16,
         /// `slot`의 값.
         slot: u8,
     }
@@ -285,7 +285,7 @@ wire_messages! {
         0x13 => Pong { t: u32 },
         0x14 => Kick { reason: u8, text: String },
         0x15 => Reject { code: u8 },
-        0x16 => Enhanced { uid: u32, ok: bool, plus: u8 },
+        0x16 => Enhanced { uid: u32, ok: bool, plus: u16 },
         /// 효과가 걸림. `ms`가 0이면 풀림. `value`는 백분율, `src`는 건 사람의 번호이고 모르면 0.
         0x17 => Status { id: u16, status: u8, value: u8, ms: u16, src: u16 },
         /// 보이는 사람(나 포함)이 손에 든 무기를 바꿈. `item`은 item id.
@@ -298,7 +298,7 @@ wire_messages! {
         /// 보스와 함께 싸운 점수. `need`를 채우면 보상을 받는다.
         0x1B => BossPoints { points: u8, need: u8 },
         /// 가방이 가득 차 저절로 판 장비.
-        0x1C => AutoSold { item: u8, plus: u8, gold: u32 },
+        0x1C => AutoSold { item: u8, plus: u16, gold: u32 },
         /// 차단한 사람 전부. 접속할 때와 바뀔 때 온다.
         0x1D => Blocked { names: Vec<String> },
         /// 보이는 사람(나 포함)이 환생함. 이제 1레벨이고, 같은 묶음의 나머지는 모두 환생한 뒤의 것이다.

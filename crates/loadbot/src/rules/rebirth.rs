@@ -279,10 +279,10 @@ mod tests {
 
     /// `(item, plus, slot)`마다 1번부터 번호를 붙인다.
     fn bag(items: &[(u8, u8, u8)]) -> Vec<ItemStack> {
-        let stack = |(&(item, plus, slot), uid)| ItemStack {
+        let stack = |(&(item, plus, slot), uid): (&(u8, u8, u8), u32)| ItemStack {
             uid,
             item,
-            plus,
+            plus: plus.into(),
             slot,
         };
         items.iter().zip(1..).map(stack).collect()
@@ -300,7 +300,7 @@ mod tests {
         Ok(items)
     }
 
-    fn in_slot(items: &[ItemStack], slot: u8) -> Option<(u32, u8, u8)> {
+    fn in_slot(items: &[ItemStack], slot: u8) -> Option<(u32, u8, u16)> {
         let found = items.iter().find(|stack| stack.slot == slot)?;
         Some((found.uid, found.item, found.plus))
     }

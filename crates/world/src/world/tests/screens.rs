@@ -276,7 +276,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
     let items = items.zip(1..).map(|(slot, uid)| ItemStack {
         uid,
         item: random_weapon(rng),
-        plus: rng.below(4) as u8,
+        plus: rng.below(4) as u16,
         slot,
     });
     let items = items.collect();

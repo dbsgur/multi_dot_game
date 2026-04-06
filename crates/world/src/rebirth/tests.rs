@@ -23,7 +23,7 @@ fn stacks(items: &[(u8, u8, u8)]) -> Vec<ItemStack> {
         .map(|(&(item, plus, slot), uid)| ItemStack {
             uid,
             item,
-            plus,
+            plus: plus.into(),
             slot,
         });
     stacks.collect()

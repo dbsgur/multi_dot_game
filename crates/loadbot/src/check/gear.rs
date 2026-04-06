@@ -22,7 +22,7 @@ pub struct Trade {
     /// 온 순서대로 `Loot`와 `AutoSold`.
     pub finds: Vec<ServerMsg>,
     /// (번호, 성공, 강화 수치)
-    pub enhanced: Option<(u32, bool, u8)>,
+    pub enhanced: Option<(u32, bool, u16)>,
     /// 몬스터에게서 받은 골드.
     pub gold: u32,
     pub drank: [bool; 2],
@@ -367,9 +367,9 @@ impl Outcome {
                 let stack = self.items.iter_mut().find(|stack| stack.uid == uid)?;
                 let cost = rules.enhance_cost(stack.item, stack.plus)?;
                 self.gold = self.gold.checked_sub(cost)?;
-                let chance = rules.shop.enhance.chance.get(usize::from(stack.plus));
-                let certain = chance.is_some_and(|&chance| chance >= 1.0);
-                stack.plus += u8::from(ok);
+                let chance = rules.shop.enhance.chance(stack.plus);
+                let certain = chance.is_some_and(|chance| chance >= 1.0);
+                stack.plus += u16::from(ok);
                 if told != uid || plus != stack.plus || (certain && !ok) {
                     let wrong = format!("{stack:?}의 강화 결과가 번호 {told}, 성공 {ok}, +{plus}");
                     self.wrong.push(wrong);
@@ -449,7 +449,7 @@ impl Outcome {
     /// 가방이 가득 차 가장 싼 것이 팔렸다. `new`는 바로 뒤에 들어온 장비이고, 없으면 새것이 팔린 것이다.
     fn auto_sell(
         &mut self,
-        (item, plus, gold): (u8, u8, u32),
+        (item, plus, gold): (u8, u16, u32),
         new: Option<u8>,
         listed: &[ItemStack],
         rules: &Rules,

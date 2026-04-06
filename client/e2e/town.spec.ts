@@ -343,10 +343,31 @@ test.describe('대장간', () => {
     await expect(strike).toBeFocused();
     Math.random = () => 0;
     await page.keyboard.press('Enter');
-    await expect(smith(page)).toContainText('더 강화할 수 없습니다.');
+    // +10이 끝이 아니다. 같은 확률로 이어진다.
+    await expect(smith(page)).toContainText('무쇠 언월도 +10 → +11');
+    await expect(smith(page).getByRole('button', { name: '330골드로 강화하기' })).toBeEnabled();
     expect(sent(server, 'Enhance')).toEqual([
       { type: 'Enhance', uid },
       { type: 'Enhance', uid },
     ]);
+  });
+
+  test('+999까지 강화한 장비는 숫자가 넘치지 않고, 더 강화할 수 없다고 알린다', async ({ browser, server }) => {
+    const page = await open(browser, server);
+    await start(page, NAME);
+    server.give(NAME, IRON_GLAIVE, 999, 1);
+    server.warp(NAME, SMITH.x, SMITH.y + 2);
+    server.setMember(NAME, { gold: 4_000_000_000 });
+    await page.getByRole('button', { name: 'F 대장간 열기' }).click();
+    await expect(smith(page)).toContainText('무쇠 언월도 +999');
+    await expect(smith(page)).toContainText('더 강화할 수 없습니다.');
+    await expect(smith(page).getByRole('button', { name: /강화하기/ })).toHaveCount(0);
+    // 읽어 주는 글자만 담은 칸은 일부러 1px이다.
+    const cut = await smith(page).evaluate((window) =>
+      [...window.querySelectorAll('*:not(.sr-only)')]
+        .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 1)
+        .map((part) => part.textContent),
+    );
+    expect(cut).toEqual([]);
   });
 });

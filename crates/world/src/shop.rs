@@ -81,8 +81,7 @@ impl World {
         let stack = player.bag.get(uid).ok_or(reject::NOT_FOUND)?;
         let from = stack.plus;
         let gear = data.item(stack.item).ok_or(reject::NOT_FOUND)?;
-        let chance = rules.chance.get(usize::from(from));
-        let chance = *chance.ok_or(reject::MAX_ENHANCE)?;
+        let chance = rules.chance(from).ok_or(reject::MAX_ENHANCE)?;
         let base = rules.cost_base[usize::from(gear.tier) - 1];
         player.pay(base * (u32::from(from) + 1))?;
 
@@ -91,7 +90,7 @@ impl World {
             self.player_mut(slot).bag.enhance(uid);
             self.gear_changed(slot);
         }
-        let plus = from + u8::from(ok);
+        let plus = from + u16::from(ok);
         self.events
             .push(Audience::Only(slot), ServerMsg::Enhanced { uid, ok, plus });
         Ok(())

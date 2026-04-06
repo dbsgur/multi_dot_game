@@ -223,7 +223,7 @@ pub fn usual(rules: &Rules, weapon: u8, level: u8) -> CharacterSave {
     focus.counts[usize::from(weapon) - 1] = level / 10;
     // 단계가 끝날 무렵에 강화도 끝난다.
     let progress = (level - 1) % 10 + 1;
-    let plus = |goals: [u8; 3]| (goals[usize::from(tier) - 1] * progress + 5) / 10;
+    let plus = |goals: [u16; 3]| (goals[usize::from(tier) - 1] * u16::from(progress) + 5) / 10;
     CharacterSave {
         level,
         hp_potion: 99,

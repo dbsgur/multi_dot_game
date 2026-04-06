@@ -160,7 +160,7 @@ fn server_samples() -> Vec<ServerMsg> {
                 ItemStack {
                     uid: 1,
                     item: 24,
-                    plus: 7,
+                    plus: 999,
                     slot: slot::MAIN,
                 },
                 ItemStack {
@@ -202,7 +202,7 @@ fn server_samples() -> Vec<ServerMsg> {
         ServerMsg::Enhanced {
             uid: 1,
             ok: true,
-            plus: 8,
+            plus: 300,
         },
         ServerMsg::Status {
             id: 9,

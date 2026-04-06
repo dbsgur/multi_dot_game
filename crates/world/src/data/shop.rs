@@ -3,6 +3,9 @@ use serde::Deserialize;
 use super::item::{Item, TIERS};
 use super::{Check, ensure, read};
 
+/// 강화 수치는 세 자리까지 적는다.
+const MOST_PLUS: u16 = 999;
+
 pub(crate) struct Shop {
     pub potion: Potion,
     pub enhance: Enhance,
@@ -20,15 +23,29 @@ pub(crate) struct Potion {
 }
 
 pub(crate) struct Enhance {
-    pub max: u8,
+    pub max: u16,
     /// 강화 하나마다 기본값에서 오르는 %.
     pub percent: u32,
     /// 무기의 공격력과 갑옷의 방어력이 강화 하나마다 적어도 오르는 값.
     pub main_min: u32,
     /// 단계(1~8)마다. 비용은 여기에 `지금 강화 + 1`을 곱한다.
     pub cost_base: [u32; TIERS as usize],
-    /// 지금 강화 수치마다 성공할 확률.
-    pub chance: Vec<f64>,
+    /// 지금 강화 수치마다 성공할 확률. 적힌 것보다 높은 수치에는 마지막 값을 쓴다.
+    chance: Vec<f64>,
+}
+
+impl Enhance {
+    /// 강화 수치가 `plus`인 장비를 한 번 더 강화할 때 성공할 확률. 더 강화할 수 없으면 `None`.
+    pub fn chance(&self, plus: u16) -> Option<f64> {
+        let known = self.chance.get(usize::from(plus)).or(self.chance.last());
+        known.copied().filter(|_| plus < self.max)
+    }
+
+    /// 강화한 능력치 하나. `least`는 강화 하나마다 적어도 오르는 값이다.
+    pub fn raise(&self, base: u16, least: u32, plus: u16) -> u32 {
+        let each = (u32::from(base) * self.percent).max(least * 100);
+        u32::from(base) + (each * u32::from(plus)).div_ceil(100)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +71,7 @@ struct File {
 
 #[derive(Deserialize)]
 struct EnhanceRow {
-    max: u8,
+    max: u16,
     bonus_per_plus: f64,
     main_min_per_plus: u32,
     cost_base: [u32; TIERS as usize],
@@ -98,7 +115,7 @@ impl Shop {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             potion,
-            enhance: file.enhance.check()?,
+            enhance: file.enhance.check(items)?,
             entries,
         })
     }
@@ -109,32 +126,48 @@ impl Shop {
 }
 
 impl EnhanceRow {
-    fn check(self) -> Result<Enhance, String> {
+    fn check(self, items: &[Item]) -> Result<Enhance, String> {
         let percent = self.bonus_per_plus * 100.0;
         ensure(
             (0.0..=100.0).contains(&percent) && (percent - percent.round()).abs() < 1e-6,
             "enhance: bonus_per_plus must be a whole percent",
         )?;
         ensure(
-            self.main_min_per_plus <= 100 && self.max <= 20,
+            self.main_min_per_plus <= 100 && self.max <= MOST_PLUS,
             "enhance: max and main_min_per_plus are too big",
         )?;
         ensure(
-            self.chance.len() == usize::from(self.max)
+            (1..=usize::from(self.max)).contains(&self.chance.len())
                 && self.chance.iter().all(|&c| c > 0.0 && c <= 1.0),
-            "enhance: needs one chance between 0 and 1 for each step",
+            "enhance: needs chances between 0 and 1, no more than one for each step",
         )?;
         ensure(
             self.cost_base.iter().all(|&cost| cost > 0),
             "enhance: cost_base must be positive",
         )?;
-        Ok(Enhance {
+        // 한 번에 치르는 값은 가진 골드처럼 4바이트로 센다.
+        ensure(
+            (self.cost_base.iter()).all(|&cost| cost.checked_mul(self.max.into()).is_some()),
+            "enhance: the last step costs more gold than anyone can hold",
+        )?;
+        let enhance = Enhance {
             max: self.max,
             percent: percent.round() as u32,
             main_min: self.main_min_per_plus,
             cost_base: self.cost_base,
             chance: self.chance,
-        })
+        };
+        // 장비 하나의 능력치는 2바이트로 센다. 끝까지 강화해도 넘치면 안 된다.
+        let most = |base: u16| enhance.raise(base, enhance.main_min, enhance.max);
+        ensure(
+            (items.iter()).all(|item| {
+                [item.hp, item.mp, item.atk, item.def]
+                    .iter()
+                    .all(|&base| most(base) <= u16::MAX.into())
+            }),
+            "enhance: max makes an item stronger than its numbers can hold",
+        )?;
+        Ok(enhance)
     }
 }
 

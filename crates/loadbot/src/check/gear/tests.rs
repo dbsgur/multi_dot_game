@@ -139,7 +139,7 @@ fn selling_pays_the_full_price_once() {
 
 #[test]
 fn enhancing_takes_gold_even_when_it_fails_but_never_fails_early() {
-    let enhance = |plus: u8, ok: bool, gold: u32| {
+    let enhance = |plus: u16, ok: bool, gold: u32| {
         let mut me = Ledger::new(&[(2, ROBE)]);
         me.items[1].plus = plus;
         me.gear = Gear::default();
@@ -151,9 +151,9 @@ fn enhancing_takes_gold_even_when_it_fails_but_never_fails_early() {
             &mut Findings::default(),
         );
         me.gear.asked(&ClientMsg::Enhance { uid: 2 });
-        me.items[1].plus += u8::from(ok);
+        me.items[1].plus += u16::from(ok);
         let trade = Trade {
-            enhanced: Some((2, ok, plus + u8::from(ok))),
+            enhanced: Some((2, ok, plus + u16::from(ok))),
             ..nothing()
         };
         me.settle(trade, gold)
@@ -351,7 +351,8 @@ fn every_slot_holds_at_most_one_fitting_thing() {
     assert_eq!(listed(|items| items[1].slot = slot::ACCESSORY), wrong);
     assert_eq!(listed(|items| items[0].slot = slot::BAG), wrong, "빈손");
     assert_eq!(listed(|items| items[0].item = 3), wrong, "11레벨부터");
-    assert_eq!(listed(|items| items[0].plus = 11), wrong);
+    assert_eq!(listed(|items| items[0].plus = 999), []);
+    assert_eq!(listed(|items| items[0].plus = 1000), wrong);
     assert_eq!(listed(|items| items[0].item = 0), wrong, "없는 장비");
     let full = |items: &mut Vec<ItemStack>| {
         items.extend((3..34).map(|uid| stack(uid, ROBE, slot::BAG)));

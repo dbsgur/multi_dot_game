@@ -75,7 +75,7 @@ impl TryFrom<Row> for (CharacterSave, Standing) {
     type Error = sqlx::Error;
 
     fn try_from(row: Row) -> sqlx::Result<Self> {
-        let items: Vec<(u32, u8, u8, u8)> = read_json(&row.items)?;
+        let items: Vec<(u32, u8, u16, u8)> = read_json(&row.items)?;
         let items = items.into_iter().map(|(uid, item, plus, slot)| ItemStack {
             uid,
             item,

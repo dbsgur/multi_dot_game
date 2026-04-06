@@ -170,7 +170,9 @@ export function upgradeOf({ item: id, plus }: ItemStack, mastery: Mastery): Upgr
     const { percent } = supportOf(item, plus + 1, mastery)!;
     changes.push({ label: support.name, from: percentText(support.percent), to: percentText(percent) });
   }
-  return { cost: cost_base[item.tier - 1]! * (plus + 1), chance: chance[plus]!, changes };
+  // 적힌 것보다 높은 수치에는 마지막 확률이 이어진다.
+  const odds = chance[Math.min(plus, chance.length - 1)]!;
+  return { cost: cost_base[item.tier - 1]! * (plus + 1), chance: odds, changes };
 }
 
 /** 팔기 전에 한 번 더 물어볼 것. 강화한 것과 희귀는 되돌릴 수 없는 손해가 크다. */

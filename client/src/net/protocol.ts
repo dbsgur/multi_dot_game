@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
@@ -257,7 +257,7 @@ function messages<M extends Messages>(defs: M): Codec<Union<M>> {
 }
 
 const move = struct({ id: u16, x: i16, y: i16, dir: u8 });
-const itemStack = struct({ uid: u32, item: u8, plus: u8, slot: u8 });
+const itemStack = struct({ uid: u32, item: u8, plus: u16, slot: u8 });
 
 const clientMsg = messages({
   Hello: [0x01, { version: u8, token: str }],
@@ -345,13 +345,13 @@ const serverMsg = messages({
   Pong: [0x13, { t: u32 }],
   Kick: [0x14, { reason: u8, text: str }],
   Reject: [0x15, { code: u8 }],
-  Enhanced: [0x16, { uid: u32, ok: bool, plus: u8 }],
+  Enhanced: [0x16, { uid: u32, ok: bool, plus: u16 }],
   Status: [0x17, { id: u16, status: u8, value: u8, ms: u16, src: u16 }],
   Weapon: [0x18, { id: u16, item: u8 }],
   Focus: [0x19, { counts: list(u8), band: u16 }],
   Slam: [0x1a, { x: i16, y: i16, radius: u8, ms: u16 }],
   BossPoints: [0x1b, { points: u8, need: u8 }],
-  AutoSold: [0x1c, { item: u8, plus: u8, gold: u32 }],
+  AutoSold: [0x1c, { item: u8, plus: u16, gold: u32 }],
   Blocked: [0x1d, { names: list(str) }],
   Reborn: [0x1e, { id: u16, rebirths: u16, step_ms: u16 }],
   Boons: [0x1f, { slots: u8, speed: u8, cooldowns: list(u8), powers: list(u16) }],

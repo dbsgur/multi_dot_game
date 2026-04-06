@@ -16,7 +16,7 @@ const BRONZE: u8 = 4;
 const ROBE: u8 = 55;
 
 /// 마을에 선, 언월도를 손에 든 사람. `items`는 (장비 번호, 강화, 칸)이고 uid는 2부터다.
-fn shopper(gold: u32, items: &[(u8, u8, u8)]) -> (Sim, u16) {
+fn shopper(gold: u32, items: &[(u8, u16, u8)]) -> (Sim, u16) {
     let mut sim = Sim::new();
     let worn = (1, 0, slot::MAIN);
     let all = std::iter::once(&worn).chain(items).zip(1..);
@@ -233,7 +233,7 @@ fn enhancing_costs_more_each_time_and_is_told_after_the_bag() {
 #[test]
 fn a_failure_costs_only_gold() {
     // 3단계 방패 +9: 500 × 10골드에 15%.
-    let (mut sim, id) = shopper(u32::MAX, &[(23, 9, slot::BAG)]);
+    let (mut sim, id) = shopper(u32::MAX, &[(23, 9, slot::BAG), (23, 999, slot::BAG)]);
     let mut failures = 0;
     loop {
         let before = sim.world.save(id).unwrap();
@@ -252,21 +252,51 @@ fn a_failure_costs_only_gold() {
         failures += 1;
     }
     assert!(failures > 0);
-    let code = refused(&mut sim, id, Enhance { uid: 2 });
+    // +10이 끝이 아니다. 끝은 +999다.
+    let before = sim.world.save(id).unwrap().gold;
+    sim.ask(id, Enhance { uid: 2 });
+    assert_eq!(sim.world.save(id).unwrap().gold, before - 5500);
+    let code = refused(&mut sim, id, Enhance { uid: 3 });
     assert_eq!(code, reject::MAX_ENHANCE);
+}
+
+#[test]
+fn the_last_step_costs_a_thousand_times_the_first_and_then_it_ends() {
+    // 8단계 일식 쌍칼 +998: 10,000 × 999골드.
+    let (mut sim, id) = shopper(u32::MAX, &[(160, 998, slot::BAG)]);
+    let slot = sim.world.slot(id).unwrap();
+    for tries in 1.. {
+        let before = sim.world.save(id).unwrap().gold;
+        sim.world.enhance(slot, 2).unwrap();
+        let after = sim.world.save(id).unwrap();
+        assert_eq!(after.gold, before - 9_990_000);
+        if after.items[1].plus == 999 {
+            break;
+        }
+        assert!(tries < 500, "15%인데 500번을 실패함");
+    }
+    assert_eq!(sim.world.enhance(slot, 2), Err(reject::MAX_ENHANCE));
+    // 끝까지 강화한 무기의 공격력: 83 + 올림(83 × 8% × 999).
+    let blades = GameData::load().item(160).unwrap();
+    assert_eq!(blades.stats(999).atk, 6717);
 }
 
 #[test]
 fn success_comes_as_often_as_promised() {
     let (mut sim, id) = shopper(0, &[]);
     let slot = sim.world.slot(id).unwrap();
-    for (plus, &chance) in (0..).zip(&GameData::load().shop.enhance.chance) {
+    let rules = &GameData::load().shop.enhance;
+    let promised = [1.0, 1.0, 1.0, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15];
+    // 적힌 것보다 높은 수치에는 마지막 확률이 이어진다.
+    let later = [10, 11, 500, 998].map(|plus| (plus, 0.15));
+    for (plus, chance) in (0..).zip(promised).chain(later) {
+        assert_eq!(rules.chance(plus), Some(chance));
         let mut wins = 0;
         for _ in 0..4000 {
             let mut save = sim.world.save(id).unwrap();
             save.items[0].plus = plus;
             let player = sim.world.player_mut(slot);
-            player.gold = 1000;
+            player.gold = 100_000;
             player.bag = crate::bag::Bag::restore(save.items, save.next_uid, 30, &save.boons);
             sim.world.enhance(slot, 1).unwrap();
             wins += u32::from(sim.world.player(slot).bag.hand().plus > plus);
@@ -275,6 +305,10 @@ fn success_comes_as_often_as_promised() {
         assert!(off.abs() < 0.03, "+{plus}: {wins} {chance}");
         assert!(chance < 1.0 || wins == 4000);
     }
+    assert_eq!(
+        [999, 1000, u16::MAX].map(|plus| rules.chance(plus)),
+        [None; 3]
+    );
 }
 
 #[test]

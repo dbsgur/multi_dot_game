@@ -242,12 +242,12 @@ fn progress_of(world: &World, id: u16) -> u64 {
     rebirths * up_to(MAX_LEVEL) + up_to(save.level) + u64::from(save.exp)
 }
 
-/// 고를 수 있는 만큼 고른 은혜. 가끔은 공격력이 아주 많다. 많이 환생할수록 몸이 단단해지므로
+/// 고를 수 있는 만큼 고른 은혜. 재사용은 필살기가 0초가 되는 데까지고, 가끔은 공격력이 아주 많다. 많이 환생할수록 몸이 단단해지므로
 /// 셋에 둘은 몬스터에게 쓰러질 만큼만 고른다.
 pub(super) fn random_boons(rng: &mut Rng) -> Boons {
     let (most_haste, most_power) = match rng.below(40) {
-        0 => (20, 60_000),
-        1..14 => (20, 4),
+        0 => (181, 60_000),
+        1..14 => (181, 4),
         _ => (1, 1),
     };
     Boons {
@@ -257,6 +257,25 @@ pub(super) fn random_boons(rng: &mut Rng) -> Boons {
         powers: std::array::from_fn(|_| rng.below(most_power) as u16),
     }
 }
+
+/// 말이 안 되게 높은 강화도 섞는다.
+const PLUSES: [u16; 15] = [
+    0,
+    0,
+    1,
+    2,
+    3,
+    5,
+    8,
+    10,
+    10,
+    11,
+    60,
+    300,
+    999,
+    1200,
+    u16::MAX,
+];
 
 /// 아무 몬스터 근처의 캐릭터. 보스가 나와 있으면 절반은 그 곁이다. `wild`면 말이 안 되는 값도 섞는다.
 fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> CharacterSave {
@@ -290,9 +309,9 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
             counts: [6; 9],
             band: 0,
         },
-        // 절반은 필살기를 자주 쓴다. 대신 많이 환생한 몸이라 좀처럼 쓰러지지 않는다.
+        // 절반은 필살기를 기다리지 않고 쓴다. 대신 많이 환생한 몸이라 좀처럼 쓰러지지 않는다.
         boons: Boons {
-            cooldowns: [[90, 0][rng.below(2)]; 9],
+            cooldowns: [[180, 0][rng.below(2)]; 9],
             ..Boons::default()
         },
         ..CharacterSave::new_guest(format!("p{}", round % 50), weapon(rng))
@@ -317,7 +336,7 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
             .map(|_| ItemStack {
                 uid: rng.below(6) as u32,
                 item: rng.below(180) as u8,
-                plus: rng.below(15) as u8,
+                plus: PLUSES[rng.below(PLUSES.len())],
                 slot: rng.below(14) as u8,
             })
             .collect(),

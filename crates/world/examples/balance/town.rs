@@ -9,8 +9,8 @@ use crate::common::rules::Item;
 /// 마을에 온 김에 채워 두는 물약.
 const STOCK: u32 = 15;
 /// 단계마다 무기와 갑옷을 이만큼까지 강화한다.
-pub const WEAPON_PLUS: [u8; 3] = [3, 4, 6];
-pub const ARMOR_PLUS: [u8; 3] = [1, 3, 5];
+pub const WEAPON_PLUS: [u16; 3] = [3, 4, 6];
+pub const ARMOR_PLUS: [u16; 3] = [1, 3, 5];
 /// 싸우지 않은 지 이만큼 지나야 갈아 끼울 수 있다.
 const CALM: u32 = 5 * TICKS_PER_SEC;
 

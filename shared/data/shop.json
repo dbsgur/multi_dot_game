@@ -1,6 +1,6 @@
 {
   "potion": {"max": 99, "heal_ratio": 0.4, "cooldown_ms": 8000},
-  "enhance": {"max": 10, "bonus_per_plus": 0.08, "main_min_per_plus": 1, "cost_base": [30, 150, 500, 600, 1000, 1500, 5000, 10000], "chance": [1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]},
+  "enhance": {"max": 999, "bonus_per_plus": 0.08, "main_min_per_plus": 1, "cost_base": [30, 150, 500, 600, 1000, 1500, 5000, 10000], "chance": [1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]},
   "entries": [
     {"id": 1, "type": "hp_potion", "price": 8},
     {"id": 2, "type": "mp_potion", "price": 8},

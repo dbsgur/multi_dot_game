@@ -334,8 +334,8 @@ mod tests {
             };
             Effects::default().hear(10, heard(ATK_UP, value, 15_000), &why, &RULES)
         };
-        // 은혜 없이 가장 센 고양은 40%쯤이다.
-        assert!(!hear(50, 0) && hear(50, 9));
+        // 끝까지 강화한 오브로는 은혜가 없어도 상한에 닿는다. 누구도 그 위로는 못 간다.
+        assert!(hear(50, 0) && hear(75, 0) && !hear(76, 0));
         assert!(hear(75, 1000) && !hear(76, 1000));
     }
 }

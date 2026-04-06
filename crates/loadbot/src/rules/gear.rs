@@ -94,13 +94,21 @@ pub struct PotionRules {
 
 #[derive(Deserialize)]
 pub struct EnhanceRules {
-    pub max: u8,
+    pub max: u16,
     bonus_per_plus: f64,
     main_min_per_plus: u32,
     /// 장비 단계마다.
     cost_base: Vec<u32>,
-    /// 지금 강화 수치마다 성공할 확률.
-    pub chance: Vec<f64>,
+    /// 지금 강화 수치마다 성공할 확률. 적힌 것보다 높은 수치에는 마지막 값을 쓴다.
+    chance: Vec<f64>,
+}
+
+impl EnhanceRules {
+    /// 강화 수치가 `plus`인 장비를 한 번 더 강화할 때 성공할 확률. 더 강화할 수 없으면 `None`.
+    pub fn chance(&self, plus: u16) -> Option<f64> {
+        let known = self.chance.get(usize::from(plus)).or(self.chance.last());
+        known.copied().filter(|_| plus < self.max)
+    }
 }
 
 #[derive(Deserialize)]
@@ -198,13 +206,15 @@ impl Rules {
     }
 
     /// 장비 하나가 더해 주는 능력치.
-    pub fn gear(&self, item: u8, plus: u8) -> Option<Ability> {
+    pub fn gear(&self, item: u8, plus: u16) -> Option<Ability> {
         let item = self.item(item)?;
         let rules = &self.shop.enhance;
         let percent = (rules.bonus_per_plus * 100.0).round() as u32;
+        // 끝까지 강화해도 2바이트에 든다.
         let raise = |base: u16, least: u32| {
             let each = (u32::from(base) * percent).max(least * 100);
-            base + (each * u32::from(plus)).div_ceil(100) as u16
+            let whole = u32::from(base) + (each * u32::from(plus)).div_ceil(100);
+            whole.min(u16::MAX.into()) as u16
         };
         // 무기의 공격력과 갑옷의 방어력은 강화할 때마다 적어도 이만큼 오른다.
         let least = |part| match item.part == part {
@@ -234,7 +244,7 @@ impl Rules {
     }
 
     /// `plus`에서 하나 더 강화하는 값.
-    pub fn enhance_cost(&self, item: u8, plus: u8) -> Option<u32> {
+    pub fn enhance_cost(&self, item: u8, plus: u16) -> Option<u32> {
         let tier = usize::from(self.item(item)?.tier);
         Some(self.shop.enhance.cost_base.get(tier - 1)? * (u32::from(plus) + 1))
     }
@@ -273,10 +283,10 @@ mod tests {
 
     fn worn(items: &[(u8, u8, u8)]) -> Vec<ItemStack> {
         let items = items.iter().zip(1..);
-        let stack = |(&(item, plus, slot), uid)| ItemStack {
+        let stack = |(&(item, plus, slot), uid): (&(u8, u8, u8), u32)| ItemStack {
             uid,
             item,
-            plus,
+            plus: plus.into(),
             slot,
         };
         items.map(stack).collect()

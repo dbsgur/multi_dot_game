@@ -150,8 +150,16 @@ describe('강화', () => {
     expect(changes.at(-1)).toMatchObject({ label: '치유의 손길', from: expect.stringMatching(/^\d+\.\d%$/) });
   });
 
-  it('+10이면 더 할 수 없다', () => {
-    expect(upgradeOf(stack(weapon(GLAIVE), Slot.Main, 10), NO_FOCUS)).toBeNull();
+  it('+10 뒤로는 마지막 확률이 이어지고, +999이면 더 할 수 없다', () => {
+    const at = (plus: number) => upgradeOf(stack(weapon(GLAIVE), Slot.Main, plus), NO_FOCUS);
+    expect(at(9)).toMatchObject({ cost: 300, chance: 0.15 });
+    expect(at(10)).toMatchObject({ cost: 330, chance: 0.15 });
+    expect(at(998)).toEqual({
+      cost: 29_970,
+      chance: 0.15,
+      changes: [{ label: '공격력', from: '1002', to: '1003' }],
+    });
+    expect(at(999)).toBeNull();
   });
 });
 

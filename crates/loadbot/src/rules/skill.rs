@@ -418,8 +418,8 @@ mod tests {
         assert!(shows(71, status::DEF_UP, 255, 8000), "나머지는 255%까지");
         // 남의 전념은 환생해야 셋을 넘는다.
         assert_eq!([0, 1, 9].map(|n| RULES.most_focus(n)), [3, 6, 6]);
-        assert!(!RULES.strengths(uplift, 0).contains(&2.2));
-        assert!(RULES.strengths(uplift, 2).contains(&2.2));
+        let most = |rebirths| *RULES.strengths(uplift, rebirths).end();
+        assert!(most(0) < most(1) && most(1) < most(2));
     }
 
     #[test]

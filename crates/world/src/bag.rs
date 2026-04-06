@@ -257,7 +257,7 @@ pub(crate) fn starting_weapon(uid: u32, weapon: u8) -> ItemStack {
 mod tests {
     use super::*;
 
-    fn stack(uid: u32, item: u8, plus: u8, slot: u8) -> ItemStack {
+    fn stack(uid: u32, item: u8, plus: u16, slot: u8) -> ItemStack {
         ItemStack {
             uid,
             item,
@@ -267,7 +267,7 @@ mod tests {
     }
 
     /// (uid, item, plus, slot)
-    fn restored(items: &[(u32, u8, u8, u8)], next_uid: u32, level: u8) -> Vec<(u32, u8, u8, u8)> {
+    fn restored(items: &[(u32, u8, u16, u8)], next_uid: u32, level: u8) -> Vec<(u32, u8, u16, u8)> {
         let items = items.iter().map(|&(u, i, p, s)| stack(u, i, p, s));
         let bag = Bag::restore(items.collect(), next_uid, level, &Boons::default());
         let all = bag.items().iter();
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(
             restored(
                 &[
-                    (1, 1, 99, slot::MAIN),
+                    (1, 1, 9999, slot::MAIN),
                     (2, 0, 0, slot::BAG),
                     (3, 200, 0, slot::ARMOR),
                     (4, 7, 0, slot::MAIN),
@@ -312,7 +312,7 @@ mod tests {
                 20
             ),
             [
-                (1, 1, 10, slot::MAIN),
+                (1, 1, 999, slot::MAIN),
                 (4, 7, 0, slot::BAG),
                 (5, 55, 0, slot::BAG),
                 (6, 55, 0, slot::BAG),
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn someone_with_empty_hands_gets_a_weapon() {
-        let hand = |items: &[(u32, u8, u8, u8)], level| {
+        let hand = |items: &[(u32, u8, u16, u8)], level| {
             let all = restored(items, 0, level);
             let held: Vec<_> = all.into_iter().filter(|i| i.3 == slot::MAIN).collect();
             assert_eq!(held.len(), 1);

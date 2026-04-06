@@ -2,7 +2,6 @@ use protocol::ServerMsg;
 
 use crate::bag::Bag;
 use crate::data::item::{Item, ItemKind};
-use crate::data::shop::Enhance;
 use crate::data::{GameData, floor};
 use crate::events::{Audience, Who};
 use crate::player::Player;
@@ -39,15 +38,15 @@ impl Stats {
             let gear = gear.stats(stack.plus);
             Self {
                 max_hp: sum.max_hp + gear.max_hp,
-                max_mp: sum.max_mp + gear.max_mp,
+                max_mp: sum.max_mp.saturating_add(gear.max_mp),
                 atk: sum.atk + gear.atk,
-                def: sum.def + gear.def,
+                def: sum.def.saturating_add(gear.def),
             }
         });
         let grown = |sum: u32, percent: u32| u64::from(sum) * u64::from(percent) / 100;
         let (body, power) = (boons.body_percent(), boons.power_percent(weapon.id));
         let mp = grown(sum.max_mp.into(), boons.mp_percent());
-        // 더한 값이 수천을 넘지 않아, 65,535번 환생해도 체력과 공격력은 4바이트에 들어간다.
+        // 끝까지 강화한 것을 모두 더해도 수만이라, 65,535번 환생해도 체력과 공격력은 4바이트에 들어간다.
         Self {
             max_hp: grown(sum.max_hp, body) as u32,
             max_mp: mp.min(u16::MAX.into()) as u16,
@@ -59,20 +58,17 @@ impl Stats {
 
 impl Item {
     /// 강화를 더한 능력치. 무기의 공격력과 갑옷의 방어력은 강화할 때마다 적어도 1 오른다.
-    pub fn stats(&self, plus: u8) -> Stats {
-        let Enhance {
-            percent, main_min, ..
-        } = GameData::load().shop.enhance;
-        let raise = |base: u16, least: u32| {
-            let each = (u32::from(base) * percent).max(least * 100);
-            base + (each * u32::from(plus)).div_ceil(100) as u16
-        };
-        let least = |main: bool| if main { main_min } else { 0 };
+    pub fn stats(&self, plus: u16) -> Stats {
+        let rules = &GameData::load().shop.enhance;
+        let raise = |base: u16, least: u32| rules.raise(base, least, plus);
+        let least = |main: bool| if main { rules.main_min } else { 0 };
+        // 끝까지 강화해도 2바이트에 드는 것은 표를 읽을 때 확인했다.
+        let small = |stat: u32| stat.min(u16::MAX.into()) as u16;
         Stats {
-            max_hp: raise(self.hp, 0).into(),
-            max_mp: raise(self.mp, 0),
-            atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))).into(),
-            def: raise(self.def, least(self.kind == ItemKind::Armor)),
+            max_hp: raise(self.hp, 0),
+            max_mp: small(raise(self.mp, 0)),
+            atk: raise(self.atk, least(matches!(self.kind, ItemKind::Weapon(_)))),
+            def: small(raise(self.def, least(self.kind == ItemKind::Armor))),
         }
     }
 }
@@ -125,7 +121,7 @@ mod tests {
             .map(|(&(item, plus, slot), uid)| ItemStack {
                 uid,
                 item,
-                plus,
+                plus: plus.into(),
                 slot,
             });
         Bag::restore(items.collect(), 100, 30, &Boons::default())

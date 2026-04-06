@@ -118,7 +118,7 @@ function enhance(member: Member, stack: ItemStack, tier: number): number | null 
   const cost = cost_base[tier - 1]! * (stack.plus + 1);
   if (member.gold < cost) return RejectCode.NotEnoughGold;
   member.gold -= cost;
-  const ok = Math.random() < chance[stack.plus]!;
+  const ok = Math.random() < chance[Math.min(stack.plus, chance.length - 1)]!;
   if (ok) stack.plus += 1;
   member.outbox.push({ type: 'Enhanced', uid: stack.uid, ok, plus: stack.plus });
   return null;

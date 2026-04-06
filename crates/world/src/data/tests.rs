@@ -86,6 +86,7 @@ fn the_real_tables_say_what_the_rules_say() {
         (data.shop.enhance.percent, data.shop.enhance.main_min),
         (8, 1)
     );
+    assert_eq!(data.shop.enhance.max, 999);
     assert_eq!(data.starter(8).id, 43);
 
     let rebirth = &data.rebirth;
@@ -456,8 +457,26 @@ fn bad_items_and_shops_are_refused_at_start() {
     for (from, to, why) in [
         (r#""item": 3"#, r#""item": 190"#, "no such item"),
         (r#""price": 8"#, r#""price": 0"#, "price"),
-        ("0.25, 0.15]", "0.25]", "one chance"),
-        ("0.25, 0.15]", "0.25, 1.5]", "one chance"),
+        ("0.25, 0.15]", "0.25, 1.5]", "chances between 0 and 1"),
+        (
+            "[1, 1, 1, 0.8, 0.7, 0.6, 0.45, 0.35, 0.25, 0.15]",
+            "[]",
+            "chances between 0 and 1",
+        ),
+        // 확률을 열 개 적었는데 아홉 번만 강화할 수 있다.
+        (r#""max": 999"#, r#""max": 9"#, "no more than one for each"),
+        (r#""max": 999"#, r#""max": 1000"#, "too big"),
+        // 일식 갑옷의 체력 325는 +2,500이면 65,535를 넘는다. 그 전에 세 자리에서 막는다.
+        (
+            r#""bonus_per_plus": 0.08"#,
+            r#""bonus_per_plus": 0.81"#,
+            "stronger than its numbers can hold",
+        ),
+        (
+            "[30, 150, 500, 600, 1000, 1500, 5000, 10000]",
+            "[30, 150, 500, 600, 1000, 1500, 5000, 5000000]",
+            "more gold than anyone can hold",
+        ),
         (
             r#""bonus_per_plus": 0.08"#,
             r#""bonus_per_plus": 0.085"#,

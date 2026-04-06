@@ -18,7 +18,7 @@ use crate::walker::Walker;
 /// 사냥하러 나갈 때 갖추는 체력 물약과 마력 물약.
 const WANTED_POTIONS: [u8; 2] = [10, 5];
 /// 볼일을 볼 때는 여기까지만 강화한다.
-const WANTED_PLUS: u8 = 6;
+const WANTED_PLUS: u16 = 6;
 /// 이만큼까지만 차단해 두고, 차면 하나를 푼다.
 const MAX_BLOCKED: usize = 3;
 /// 환생해서 못 끼게 된 좋은 장비는 이만큼까지 팔지 않고 두었다가 다시 낀다.
