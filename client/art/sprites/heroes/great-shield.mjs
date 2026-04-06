@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { SKIN } from '../bodies.mjs';
-import { drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
 /** 큰 방패: 뿔 달린 치우 투구와 두꺼운 쇠 어깨. 몸집이 한 칸 가득 넓고 손은 무쇠 건틀릿이다. */
 const C = {
@@ -150,29 +150,29 @@ export const greatShieldHero = {
     const body = inked(...torso(figure, facing, step), [head[facing], 0, 1 + nod]);
     if (facing === 'up') {
       return [
-        inked([shieldEdge, 0, 12 + bob]),
+        armed([shieldEdge, 0, 12 + bob]),
         inked(...torso(figure, 'up', step, 1), [head.up, 1, 1 + bob]),
-        inked([gauntlet, 11, 18 + bob]),
+        armed([gauntlet, 11, 18 + bob]),
       ];
     }
-    if (facing === 'side') return [body, inked([shieldEdge, 0, 13])];
-    return [body, inked([gauntlet, 1, [18, 17, 19][step]]), inked([shield, [5, 5, 4][step], 13])];
+    if (facing === 'side') return [body, armed([shieldEdge, 0, 13])];
+    return [body, armed([gauntlet, 1, [18, 17, 19][step]]), armed([shield, [5, 5, 4][step], 13])];
   }),
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([shield, 11, 11]),
-      inked([punchFront, 0, 16]),
+      armed([shield, 11, 11]),
+      armed([punchFront, 0, 16]),
     ),
     up: strike(
-      inked([punchFront.flipY(), 8, 1]),
+      armed([punchFront.flipY(), 8, 1]),
       inked(...torso(figure, 'up', 1), [head.up, -2, 2]),
-      inked([shieldEdge, -3, 12]),
+      armed([shieldEdge, -3, 12]),
     ),
     side: strike(
-      inked([shield, 8, 11]),
+      armed([shield, 8, 11]),
       inked([figure.legs.lunge, 1, 21], [figure.body.side, 1, 14], [head.side, 0, 1]),
-      inked([punchSide, -8, 15]),
+      armed([punchSide, -8, 15]),
     ),
   },
 };

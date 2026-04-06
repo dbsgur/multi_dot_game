@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { COAT, FACE, SKIN } from '../bodies.mjs';
-import { drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
 /** 활: 꿩 깃을 꽂은 털모자에 물방울무늬 옥빛 저고리를 입은 사냥꾼. 벽화 속 활잡이 차림이다. */
 const C = {
@@ -103,7 +103,7 @@ export const bowHero = {
         inked([feather.flipX(), 8, bob]),
         inked(...base, [head.up, dx, 1 + bob]),
         inked([quiverBack, 6, 12 + bob]),
-        inked([bow.flipX(), 0, 8 + swing]),
+        armed([bow.flipX(), 0, 8 + swing]),
       ];
     }
     if (facing === 'side') {
@@ -111,27 +111,27 @@ export const bowHero = {
         inked([feather.flipX(), 8, bob]),
         inked([quiver, 11, 13 + bob]),
         inked(...base, [head.side, dx, 1 + bob]),
-        inked([shortBow.flipX(), 0, 13 + bob - swing]),
+        armed([shortBow.flipX(), 0, 13 + bob - swing]),
       ];
     }
     return [
       inked([feather, 1, bob]),
       inked([quiver, 0, 11 + bob]),
       inked(...base, [head.down, dx, 1 + bob]),
-      inked([bow, 12, 8 + swing]),
+      armed([bow, 12, 8 + swing]),
     ];
   }),
   attack: {
     down: strike(
       inked([feather, 2, 0]),
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([drawnDown, 0, 15]),
-      inked([arrowDown, 6, 14]),
+      armed([drawnDown, 0, 15]),
+      armed([arrowDown, 6, 14]),
       inked([fist, 7, 14]),
     ),
     up: strike(
-      inked([drawnUp, -2, 1]),
-      inked([arrowDown.flipY(), 6, 0]),
+      armed([drawnUp, -2, 1]),
+      armed([arrowDown.flipY(), 6, 0]),
       inked([feather.flipX(), 8, 1]),
       inked(...torso(figure, 'up', 2), [head.up, 0, 2]),
       inked([quiverBack, 5, 13]),
@@ -140,8 +140,8 @@ export const bowHero = {
       inked([feather.flipX(), 8, 0]),
       inked([quiver, 11, 13]),
       inked([figure.legs.sideWide, 1, 21], [figure.body.sideForward, 1, 14], [head.side, 1, 1]),
-      inked([drawnSide, -7, 9]),
-      inked([arrowSide, -11, 14]),
+      armed([drawnSide, -7, 9]),
+      armed([arrowSide, -11, 14]),
       inked([fist, -7, 15], [fist, 3, 15]),
     ),
   },

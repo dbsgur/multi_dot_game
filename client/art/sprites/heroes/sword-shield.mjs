@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { COAT, SKIN } from '../bodies.mjs';
-import { drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
 /** 칼과 방패: 뾰족한 투구에 금빛 두정을 박은 푸른 갑옷, 둥근 등나무 방패와 짧은 환도. */
 const C = {
@@ -99,29 +99,29 @@ export const swordShieldHero = {
     const figureLayer = inked(...torso(figure, facing, step, dx), [head[facing], dx, 1 + bob]);
     const swing = step === 0 ? 0 : step === 1 ? 1 : -1;
     if (facing === 'up') {
-      return [inked([roundEdge, 0, 14 + bob]), figureLayer, inked([upright, 13, 8 + swing]), inked([fist, 13, 16 + swing])];
+      return [armed([roundEdge, 0, 14 + bob]), figureLayer, armed([upright, 13, 8 + swing]), inked([fist, 13, 16 + swing])];
     }
     if (facing === 'side') {
-      return [inked([upright, 13, 6 + swing]), figureLayer, inked([fist, 12, 14 + swing]), inked([round, 1, 14 + bob])];
+      return [armed([upright, 13, 6 + swing]), figureLayer, inked([fist, 12, 14 + swing]), armed([round, 1, 14 + bob])];
     }
-    return [figureLayer, inked([upright, 1, 8 + swing]), inked([fist, 1, 16 + swing]), inked([round, 8, 14 + bob])];
+    return [figureLayer, armed([upright, 1, 8 + swing]), inked([fist, 1, 16 + swing]), armed([round, 8, 14 + bob])];
   }),
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([round, 9, 13]),
-      inked([chop, -5, 15]),
+      armed([round, 9, 13]),
+      armed([chop, -5, 15]),
       inked([fist, 1, 16]),
     ),
     up: strike(
-      inked([roundEdge, -1, 13]),
-      inked([chop.flipX().flipY(), 13, 2]),
+      armed([roundEdge, -1, 13]),
+      armed([chop.flipX().flipY(), 13, 2]),
       inked(...torso(figure, 'up', 2), [head.up, 0, 2]),
     ),
     side: strike(
-      inked([round, 9, 13]),
+      armed([round, 9, 13]),
       inked([figure.legs.lunge, 1, 21], [figure.body.sideForward, 2, 14], [head.side, 1, 1]),
-      inked([level, -12, 15]),
+      armed([level, -12, 15]),
       inked([fist, 2, 16]),
     ),
   },

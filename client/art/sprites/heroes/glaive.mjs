@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { COAT, SKIN } from '../bodies.mjs';
-import { drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
 /** 언월도: 붉은 상모를 단 전립에 검은 전복, 붉은 소매를 입은 무관. */
 const C = {
@@ -100,29 +100,29 @@ export const glaiveHero = {
     if (facing === 'up') {
       return [
         inked(...torso(figure, 'up', step, 1), [head.up, 1, 1 + bob]),
-        inked([glaive.flipX(), 1, 1 + bob]),
+        armed([glaive.flipX(), 1, 1 + bob]),
         inked([fist, 3, 17 + bob]),
       ];
     }
     return [
       inked(...torso(figure, facing, step, -1), [head[facing], -1, 1 + bob]),
-      inked([glaive, 11, 1 + bob]),
+      armed([glaive, 11, 1 + bob]),
       inked([fist, 11, 17 + bob]),
     ];
   }),
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 1), [head.down, 0, 2]),
-      inked([swept, -11, 13]),
+      armed([swept, -11, 13]),
       inked([fist, 5, 16], [fist, 11, 14]),
     ),
     up: strike(
-      inked([swept.flipY().flipX(), -2, 0]),
+      armed([swept.flipY().flipX(), -2, 0]),
       inked(...torso(figure, 'up', 2), [head.up, 0, 2]),
     ),
     side: strike(
       inked([figure.legs.lunge, 1, 21], [figure.body.sideForward, 2, 14], [head.side, 1, 1]),
-      inked([level, -14, 15]),
+      armed([level, -14, 15]),
       inked([fist, 2, 16], [fist, 8, 16]),
     ),
   },

@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { ROBE, SKIN } from '../bodies.mjs';
-import { bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
+import { armed, bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
 /** 오브: 나뭇가지처럼 솟은 금관에 긴 머리, 색동 소매를 단 하늘빛 예복의 무녀. 손 위에 보랏빛 구슬이 떠다닌다. */
 const C = {
@@ -99,7 +99,7 @@ const bigHalo = glass([
   '..aaaaaaaaaa..', '....aaaaaa....',
 ]);
 const fist = glass(['Ls', 'sS']);
-const floating = (x, y) => [bare([halo, x - 2, y - 2]), inked([orb, x, y])];
+const floating = (x, y) => [bare([halo, x - 2, y - 2]), armed([orb, x, y])];
 
 export const orbHero = {
   ...walk((facing, step, bob) => {
@@ -114,18 +114,18 @@ export const orbHero = {
     down: strike(
       inked(...torso(figure, 'down', 0), [longHair.down, 2, 14], [head.down, 0, 1]),
       bare([bigHalo, 1, 10]),
-      inked([bigOrb, 4, 13]),
+      armed([bigOrb, 4, 13]),
       inked([fist, 2, 18], [fist, 12, 18]),
     ),
     up: strike(
       bare([bigHalo, 9, 0]),
-      inked([bigOrb, 12, 2]),
+      armed([bigOrb, 12, 2]),
       inked(...torso(figure, 'up', 2), [longHair.up, 3, 15], [head.up, 0, 2]),
     ),
     side: strike(
       inked(...torso(figure, 'side', 1), [longHair.side, 9, 15], [head.side, 1, 2]),
       bare([bigHalo, -12, 8]),
-      inked([bigOrb, -9, 11]),
+      armed([bigOrb, -9, 11]),
       inked([fist, 1, 16]),
     ),
   },

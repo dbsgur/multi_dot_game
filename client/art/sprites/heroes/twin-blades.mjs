@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { COAT, FACE, SKIN } from '../bodies.mjs';
-import { drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
 /** 조선쌍칼: 양쪽으로 튼 쌍상투에 붉은 댕기, 노란 저고리와 분홍 바지를 입은 칼춤꾼. */
 const C = {
@@ -68,33 +68,33 @@ export const twinBladesHero = {
     const [left, right] = step === 0 ? [0, 0] : step === 1 ? [-1, 1] : [1, -1];
     if (facing === 'side') {
       return [
-        inked([poised.flipX(), 10, 13 + left], [fist, 10, 17 + left]),
+        armed([poised.flipX(), 10, 13 + left], [fist, 10, 17 + left]),
         body,
-        inked([poised, 0, 14 + right]),
+        armed([poised, 0, 14 + right]),
         inked([fist, 3, 18 + right]),
       ];
     }
     return [
       body,
-      inked([upright, 0, 8 + left], [upright.flipX(), 13, 8 + right]),
+      armed([upright, 0, 8 + left], [upright.flipX(), 13, 8 + right]),
       inked([fist, 1, 17 + left], [fist, 13, 17 + right]),
     ];
   }),
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([fan.flipY(), -6, 15], [fan.flipY().flipX(), 14, 15]),
+      armed([fan.flipY(), -6, 15], [fan.flipY().flipX(), 14, 15]),
       inked([fist, 1, 15], [fist, 13, 15]),
     ),
     up: strike(
-      inked([fan, -5, 7], [fan.flipX(), 13, 7]),
+      armed([fan, -5, 7], [fan.flipX(), 13, 7]),
       inked(...torso(figure, 'up', 0), [head.up, 0, 1]),
       inked([fist, 1, 14], [fist, 13, 14]),
     ),
     side: strike(
       inked([figure.legs.lunge, 1, 21], [figure.body.sideForward, 2, 14], [head.side, 1, 1]),
-      inked([level, -8, 18]),
-      inked([fan, -4, 8]),
+      armed([level, -8, 18]),
+      armed([fan, -4, 8]),
       inked([fist, 3, 14], [fist, 3, 18]),
     ),
   },

@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { ROBE, SKIN } from '../bodies.mjs';
-import { drawAll, inked, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
 /** 염주: 민머리에 잿빛 승복, 주황 가사를 두르고 주먹만 한 염주를 목에 건 스님. */
 const C = {
@@ -91,7 +91,7 @@ const NECKLACE = {
   up: [[2, 14], [12, 14], [5, 14], [9, 14]],
   side: [[8, 14], [5, 15], [3, 17]],
 };
-const string = (cells, dx, dy) => cells.map(([x, y]) => inked([bead, x + dx, y + dy]));
+const string = (cells, dx, dy) => cells.map(([x, y]) => armed([bead, x + dx, y + dy]));
 const bigFist = wood(['.LLss.', 'LsLsLs', 'LsSsSS', 'sssSSS', '.SSSS.']);
 /** 염주를 감은 손. */
 const wrap = wood(['hbhb', 'bdbd']);
@@ -106,8 +106,8 @@ const dressed = (facing, step, bob, dx = 0) => [
 export const beadsHero = {
   ...walk((facing, step, bob) => dressed(facing, step, bob)),
   attack: {
-    down: strike(...dressed('down', 0, 0), inked([bigFist, 0, 18])),
-    up: strike(inked([bigFist, 12, 5], [wrap, 13, 10]), ...dressed('up', 2, 1)),
-    side: strike(...dressed('side', 1, 1, 1), inked([sideFist, -6, 15])),
+    down: strike(...dressed('down', 0, 0), armed([bigFist, 0, 18])),
+    up: strike(armed([bigFist, 12, 5], [wrap, 13, 10]), ...dressed('up', 2, 1)),
+    side: strike(...dressed('side', 1, 1, 1), armed([sideFist, -6, 15])),
   },
 };

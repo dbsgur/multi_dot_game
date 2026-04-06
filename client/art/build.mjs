@@ -61,6 +61,7 @@ function requiredNames({ tiles, zones, looks, boss, monsters, items, skills }) {
     ...tiles.filter(({ pair }) => pair).map(({ name }) => `prop/${name}#1`),
     ...npcs.flatMap(({ name }) => [`prop/${name}`, ...towns.map(({ key }) => `prop/${name}_${key}`)]),
     ...looks.flatMap(({ key }) => playerNames(key)),
+    ...looks.flatMap(({ key }) => playerNames(key).map((name) => name.replace('player/', 'edge/'))),
     ...monsters.flatMap(({ key }) => numbered(`monster/${key}`, 2)),
     ...(boss ? numbered(`boss/${boss.key}`, 2) : []),
     ...items.map(({ key }) => `item/${key}`),

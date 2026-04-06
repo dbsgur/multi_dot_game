@@ -1,4 +1,5 @@
 import { Canvas, sprite } from '../../lib/canvas.mjs';
+import { colorIndex } from '../../palette.mjs';
 import { LEGS } from '../bodies.mjs';
 
 const WIDTH = 16;
@@ -13,14 +14,32 @@ export const drawAll = (poses, legend) =>
 export const inked = (...parts) => ({ parts, outlined: true });
 /** 외곽선 없는 층. 빛과 이미 두른 외곽선 위의 손에 쓴다. */
 export const bare = (...parts) => ({ parts, outlined: false });
+/** 무기의 층. `inked`와 같게 그리고, 강화한 무기가 빛날 자리로도 적어 둔다. */
+export const armed = (...parts) => ({ parts, outlined: true, weapon: true });
+
+/** 무기 그림에서 둘레의 선이 차지한 칸과 그 안쪽 칸의 색. 그림으로 쓰지 않고 자리만 알린다. */
+const EDGE = 'paper3';
+const CORE = 'stone1';
+const edges = new WeakMap();
+
+/** `canvas`에서 무기가 보이는 자리. 둘레의 선과 안쪽이 다른 색으로 칠해져 있다. */
+export const edgeOf = (canvas) => edges.get(canvas);
 
 function compose(width, left, layers) {
   const canvas = new Canvas(width, HEIGHT);
-  for (const { parts, outlined } of layers) {
+  const edge = new Canvas(width, HEIGHT);
+  for (const { parts, outlined, weapon } of layers) {
     const sheet = new Canvas(width, HEIGHT);
     for (const [part, x, y] of parts) sheet.blit(part, left + x, y);
-    canvas.blit(outlined ? sheet.outline('ink') : sheet);
+    const inside = sheet.pixels.slice();
+    if (outlined) sheet.outline('ink');
+    canvas.blit(sheet);
+    // 뒤에 그린 층이 덮은 칸은 무기가 보이지 않는 자리다.
+    sheet.pixels.forEach((color, at) => {
+      if (color) edge.pixels[at] = weapon ? colorIndex(inside[at] ? CORE : EDGE) : 0;
+    });
   }
+  edges.set(canvas, edge);
   return canvas;
 }
 
@@ -30,10 +49,10 @@ export function strike(...layers) {
   const used = (x) => Array.from({ length: HEIGHT }, (_, y) => canvas.get(x, y)).some(Boolean);
   let [from, to] = [REACH, REACH + WIDTH];
   for (let x = 0; x < canvas.width; x++) if (used(x)) [from, to] = [Math.min(from, x), Math.max(to, x + 1)];
-  return {
-    canvas: new Canvas(to - from, HEIGHT).blit(canvas, -from, 0),
-    anchor: { x: (REACH + WIDTH / 2 - from) / (to - from), y: 1 },
-  };
+  const cut = (wide) => new Canvas(to - from, HEIGHT).blit(wide, -from, 0);
+  const cropped = cut(canvas);
+  edges.set(cropped, cut(edgeOf(canvas)));
+  return { canvas: cropped, anchor: { x: (REACH + WIDTH / 2 - from) / (to - from), y: 1 } };
 }
 
 const BODY_POSES = {

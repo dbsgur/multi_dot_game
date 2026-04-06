@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { COAT, FACE, SKIN } from '../bodies.mjs';
-import { drawAll, inked, strike, torso, walk } from './figure.mjs';
+import { armed, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
 /** 카타나: 흰 머리띠로 머리를 높이 묶고, 짙은 쪽빛 저고리에 통 넓은 흰 바지를 입은 칼잡이. */
 const C = {
@@ -122,30 +122,30 @@ export const katanaHero = {
     const dx = facing === 'up' ? 0 : -1;
     const body = inked(...torso(figure, facing, step, dx), [head[facing], dx, 1 + bob]);
     if (facing === 'up') {
-      return [inked([sheathed.flipX(), 0, 15 + bob]), body, inked([tail.up[sway], step === 2 ? 4 : 5, 2 + bob])];
+      return [armed([sheathed.flipX(), 0, 15 + bob]), body, inked([tail.up[sway], step === 2 ? 4 : 5, 2 + bob])];
     }
     if (facing === 'side') {
-      return [inked([tail.side[sway], 8, 1 + bob]), body, inked([hip, 2, 16 + bob])];
+      return [inked([tail.side[sway], 8, 1 + bob]), body, armed([hip, 2, 16 + bob])];
     }
-    return [inked([tail.down[sway], 10, 1 + bob]), body, inked([sheathed, 2, 15 + bob])];
+    return [inked([tail.down[sway], 10, 1 + bob]), body, armed([sheathed, 2, 15 + bob])];
   }),
   attack: {
     down: strike(
       inked([tail.down[1], 11, 1]),
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([slashDown, -9, 14]),
+      armed([slashDown, -9, 14]),
       inked([fist, 5, 14]),
     ),
     up: strike(
       inked(...torso(figure, 'up', 1), [head.up, 0, 2]),
       inked([tail.up[1], 5, 3]),
-      inked([slashUp, 10, 1]),
+      armed([slashUp, 10, 1]),
       inked([fist, 12, 13]),
     ),
     side: strike(
       inked([tail.side[1], 9, 2]),
       inked([legs.sideWide, 1, 21], [figure.body.sideForward, 1, 14], [head.side, 0, 2]),
-      inked([slashSide, -14, 13]),
+      armed([slashSide, -14, 13]),
       inked([fist, 1, 16]),
     ),
   },

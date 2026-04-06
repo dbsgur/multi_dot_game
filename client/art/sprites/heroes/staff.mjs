@@ -1,6 +1,6 @@
 import { sprite } from '../../lib/canvas.mjs';
 import { FACE, ROBE, SKIN } from '../bodies.mjs';
-import { bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
+import { armed, bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
 /** 지팡이: 넓은 삿갓에 보랏빛 두루마기를 입은 술사. 구부러진 나무 끝에 불씨를 달고 다닌다. */
 const C = {
@@ -49,27 +49,27 @@ export const staffHero = {
   ...walk((facing, step, bob) => {
     const lift = step === 1 ? 0 : 1;
     const body = inked(...torso(figure, facing, step), [head[facing], 0, 1 + bob]);
-    if (facing === 'up') return [body, inked([crook.flipX(), 0, 5 + lift]), inked([fist, 1, 17 + bob])];
-    return [body, inked([crook, 11, 5 + lift]), inked([fist, 12, 17 + bob])];
+    if (facing === 'up') return [body, armed([crook.flipX(), 0, 5 + lift]), inked([fist, 1, 17 + bob])];
+    return [body, armed([crook, 11, 5 + lift]), inked([fist, 12, 17 + bob])];
   }),
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
       bare([bigGlow, 3, 13]),
-      inked([blaze, 5, 15]),
+      armed([blaze, 5, 15]),
       inked([fist, 2, 17], [fist, 12, 17]),
     ),
     up: strike(
       bare([bigGlow, 10, 0]),
-      inked([raised, 13, 7]),
+      armed([raised, 13, 7]),
       inked(...torso(figure, 'up', 2), [head.up, 0, 2]),
-      inked([blaze, 12, 2]),
+      armed([blaze, 12, 2]),
     ),
     side: strike(
       inked(...torso(figure, 'side', 1), [head.side, 1, 2]),
       bare([bigGlow, -13, 11]),
-      inked([levelPole, -6, 16]),
-      inked([blaze, -11, 13]),
+      armed([levelPole, -6, 16]),
+      armed([blaze, -11, 13]),
       inked([fist, 2, 16], [fist, 6, 16]),
     ),
   },
