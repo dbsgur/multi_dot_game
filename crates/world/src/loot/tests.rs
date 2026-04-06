@@ -127,9 +127,9 @@ fn every_tier_and_grade_has_something_to_give() {
     assert!(rares.contains(&61) && rares.contains(&62), "둘 다 나온다");
 }
 
-/// 바깥 땅의 장비는 그 땅에서, 낄 때가 되었고 넉넉히 환생한 사람에게만 나온다.
+/// 바깥 땅의 장비는 그 땅에서, 낄 때가 된 사람에게 나온다. 환생한 횟수는 묻지 않는다.
 #[test]
-fn outer_gear_drops_only_in_its_land_and_for_the_reborn() {
+fn outer_gear_drops_only_in_its_land_whatever_the_rebirths() {
     let (mut sim, slot) = alone(&[(1, slot::MAIN)]);
     let mut tiers = |zone: &str, level: u8, rebirths: u16| {
         let zone = Zone::named(zone).unwrap();
@@ -144,9 +144,8 @@ fn outer_gear_drops_only_in_its_land_and_for_the_reborn() {
         tiers.dedup();
         tiers
     };
-    // 대숲은 두 번을 권하므로 한 번부터, 별가루 벌판은 이백 번을 권하므로 백 번부터다.
-    assert_eq!([0, 1, 2].map(|n| tiers("east_1", 30, n)), [[3], [4], [4]]);
-    assert_eq!([99, 100].map(|n| tiers("space_1", 30, n)), [[3], [8]]);
+    assert_eq!([0, 1, 2].map(|n| tiers("east_1", 30, n)), [[4]; 3]);
+    assert_eq!([0, 99, 100].map(|n| tiers("space_1", 30, n)), [[8]; 3]);
     assert_eq!(
         [11, 20, 21].map(|at| tiers("heaven", at, 50)),
         [[2], [2], [6]]

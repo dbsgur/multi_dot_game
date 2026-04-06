@@ -246,10 +246,10 @@ impl Rules {
     /// `kind`에게서 `me`가 얻는 장비의 단계.
     pub fn tier_from(&self, kind: &MonsterKind, me: Grown) -> u8 {
         let level = self.worth(kind, me).level;
-        let wanted = u32::from(self.rebirths_for(kind));
         let land = zones().iter().find(|zone| zone.id == kind.zone);
-        let is_open = level >= OUTER_LEVEL && wanted <= 2 * u32::from(me.rebirths);
-        let outer = land.and_then(|land| land.tier).filter(|_| is_open);
+        let outer = land
+            .and_then(|land| land.tier)
+            .filter(|_| level >= OUTER_LEVEL);
         outer.unwrap_or((level - 1) / 10 + 1)
     }
 
@@ -268,7 +268,7 @@ impl Rules {
 
     /// `me`가 잡아서 얻을 수 있는 장비의 단계인지.
     ///
-    /// 바깥 땅의 단계는 낄 레벨에 거의 닿았고, 그 땅에 권하는 횟수의 절반은 환생했을 때만 나온다.
+    /// 바깥 땅의 단계는 낄 레벨에 거의 닿았을 때 나온다. 환생한 횟수는 묻지 않는다.
     pub fn drops(&self, me: Grown, tier: u8) -> bool {
         let mut kinds = self.monsters.iter();
         kinds.any(|kind| self.tier_from(kind, me) == tier)
@@ -463,12 +463,9 @@ mod tests {
         assert_eq!(tiers(5, 0), [1]);
         assert_eq!(tiers(6, 0), [1, 2]);
         assert_eq!(tiers(15, 5000), [1, 2]);
-        assert_eq!(tiers(30, 0), [1, 2, 3]);
-        // 바깥 땅은 권하는 횟수(2, 8, 22, 35, 200)의 절반부터, 보상 레벨 21부터다.
-        assert_eq!(tiers(16, 1), [1, 2, 3, 4]);
-        assert_eq!(tiers(30, 17), [1, 2, 3, 4, 5, 6]);
-        assert_eq!(tiers(30, 99), [1, 2, 3, 4, 5, 6, 7]);
-        assert_eq!(tiers(30, 100), [1, 2, 3, 4, 5, 6, 7, 8]);
+        // 바깥 땅의 단계는 보상 레벨 21부터다. 환생하지 않았어도 나온다.
+        let all = [1, 2, 3, 4, 5, 6, 7, 8];
+        assert_eq!([tiers(16, 0), tiers(30, 0), tiers(30, 1000)], [all; 3]);
     }
 
     #[test]

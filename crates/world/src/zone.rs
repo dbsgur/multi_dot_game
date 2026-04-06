@@ -31,7 +31,6 @@ struct Def {
 
 /// 환생한 사람이 가는 바깥 사냥터.
 pub(crate) struct Outer {
-    pub rebirths: u16,
     pub tier: u8,
 }
 
@@ -100,10 +99,8 @@ impl Zone {
 
     /// 가운데 땅과 안전지대면 `None`.
     pub(crate) fn outer(self) -> Option<Outer> {
-        let Def { rebirths, tier, .. } = self.def();
-        rebirths
-            .zip(*tier)
-            .map(|(rebirths, tier)| Outer { rebirths, tier })
+        // 권하는 환생 횟수는 화면이 알려 줄 뿐, 서버의 셈에는 쓰이지 않는다.
+        self.def().tier.map(|tier| Outer { tier })
     }
 
     fn def(self) -> &'static Def {
@@ -338,8 +335,12 @@ mod tests {
         let mut lands: Vec<_> = (0..).map_while(Zone::numbered).collect();
         lands.retain(|zone| zone.outer().is_some());
         lands.sort_by_key(|zone| zone.rank());
-        let outer = lands.iter().filter_map(|zone| zone.outer());
-        let told: Vec<_> = outer.map(|outer| (outer.rebirths, outer.tier)).collect();
+        let outer = lands
+            .iter()
+            .filter_map(|zone| Some((zone.def().rebirths?, zone.outer()?)));
+        let told: Vec<_> = outer
+            .map(|(rebirths, outer)| (rebirths, outer.tier))
+            .collect();
         assert_eq!(told.len(), 13);
         assert!(told.windows(2).all(|two| two[0].0 < two[1].0), "{told:?}");
         assert!(told.windows(2).all(|two| two[0].1 <= two[1].1), "{told:?}");

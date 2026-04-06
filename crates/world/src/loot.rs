@@ -59,11 +59,8 @@ impl World {
     /// `zone`의 몬스터에게서 장비가 나왔는지 뽑는다. `level`은 보상 레벨, `share`는 몫(0~1).
     pub(crate) fn roll_drop(&mut self, slot: u16, zone: Zone, level: u8, share: f64) -> Option<u8> {
         let grade = pick_grade(self.data.drop_chance, share, self.rng.unit())?;
-        // 바깥 땅의 장비는 낄 레벨에 거의 닿았고, 권하는 횟수의 절반은 환생한 사람에게만 나온다.
-        let rebirths = u32::from(self.player(slot).boons.rebirths());
-        let outer = zone
-            .outer()
-            .filter(|land| level >= OUTER_LEVEL && 2 * rebirths >= u32::from(land.rebirths));
+        // 바깥 땅의 장비는 낄 레벨에 거의 닿은 사람에게 나온다. 몇 번 환생했는지는 묻지 않는다.
+        let outer = zone.outer().filter(|_| level >= OUTER_LEVEL);
         let tier = outer.map_or(tier_of(level), |land| land.tier);
         Some(self.pick_item(slot, tier, grade))
     }
