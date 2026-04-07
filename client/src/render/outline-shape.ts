@@ -59,6 +59,64 @@ function fillTrappedGlow(cells: Uint8Array, stride: number): void {
   }
 }
 
+/** 무기 자리 그림에서 둘레의 선은 밝고 안쪽은 어둡다. */
+const BRIGHT = 0xc0;
+
+export interface Edge {
+  /** 둘레의 선만 하얗게 칠한 그림. 크기는 원래 그림과 같다. */
+  readonly line: Uint8ClampedArray<ArrayBuffer>;
+  /** 그 선이 지나는 칸들. 그림의 왼쪽 위에서 잰다. */
+  readonly spots: readonly (readonly [number, number])[];
+  /** 무기가 보이는 칸이면 1. */
+  readonly held: Uint8Array;
+}
+
+/** 무기 자리 그림을 선과 자리로 푼다. */
+export function traceEdge({ data, width }: Pixels, { x, y, w, h }: Box): Edge {
+  const line = new Uint8ClampedArray(w * h * 4);
+  const held = new Uint8Array(w * h);
+  const spots: [number, number][] = [];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const from = ((y + j) * width + x + i) * 4;
+      if (data[from + 3] === 0) continue;
+      held[j * w + i] = 1;
+      if (data[from]! < BRIGHT) continue;
+      line.fill(0xff, (j * w + i) * 4, (j * w + i) * 4 + 4);
+      spots.push([i, j]);
+    }
+  }
+  return { line, spots, held };
+}
+
+/**
+ * 무기에서 `reach`칸까지 번지는 하얀 빛. 사방으로 `reach`칸씩 넓다.
+ * 무기가 있는 칸은 비워 무기가 흐려지지 않게 하고, 멀수록 옅다.
+ */
+export function spreadGlow(held: Uint8Array, w: number, h: number, reach: number): Uint8ClampedArray<ArrayBuffer> {
+  const stride = w + reach * 2;
+  const far = reach + 1;
+  const away = new Uint8Array(stride * (h + reach * 2)).fill(far);
+  held.forEach((cell, at) => {
+    if (cell) away[(Math.floor(at / w) + reach) * stride + (at % w) + reach] = 0;
+  });
+  const sides = [1, -1, stride, -stride];
+  for (let step = 1; step <= reach; step++) {
+    // 옆줄로 넘어가 닿은 것처럼 보이는 칸은 그림의 왼쪽 끝과 오른쪽 끝이다. 거기까지는 무기에서 `reach`칸이 넘는다.
+    const reached: number[] = [];
+    away.forEach((cell, at) => {
+      if (cell === far && sides.some((side) => away[at + side] === step - 1)) reached.push(at);
+    });
+    reached.forEach((at) => (away[at] = step));
+  }
+  const glow = new Uint8ClampedArray(away.length * 4);
+  away.forEach((cell, at) => {
+    if (cell === 0 || cell === far) return;
+    glow.set([0xff, 0xff, 0xff, Math.round((0xff * (far - cell)) / far)], at * 4);
+  });
+  return glow;
+}
+
 const TINTS: Readonly<Record<PlainColor, number>> = {
   gray: 0xdde4f0,
   green: 0x59e06a,
@@ -77,8 +135,9 @@ const RAINBOW_PX = 24;
 const RAINBOW_BEATS = 60;
 const WHITENED = 0.15;
 
-/** 발에서 `up`만큼 위의 테두리 색. 무지개만 높이와 장면에 따라 다르다. */
-export function outlineTint(color: OutlineColor, up: number, beat: number): number {
+/** 발에서 `up`만큼 위의 테두리 색. 무지개만 높이와 장면에 따라 다르다. 숫자로 주면 그 색이다. */
+export function outlineTint(color: OutlineColor | number, up: number, beat: number): number {
+  if (typeof color === 'number') return color;
   if (color !== 'rainbow') return TINTS[color];
   const cycle = RAINBOW_PX * RAINBOW_BEATS;
   const turn = (up * RAINBOW_BEATS - beat * RAINBOW_PX) % cycle;

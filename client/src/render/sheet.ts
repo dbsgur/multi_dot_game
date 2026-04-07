@@ -64,6 +64,14 @@ export function attackName(kind: number, dir: number): string {
   return `player/${weaponOf(kind).key}/attack/${FACING[dir]}`;
 }
 
+const PERSON = 'player/';
+const EDGE = 'edge/';
+
+/** 사람 그림 `name`에서 무기가 보이는 자리를 담은 그림의 이름. */
+export function edgeName(name: string): string {
+  return EDGE + name.slice(PERSON.length);
+}
+
 export function monsterName(key: string, frame: number): string {
   return `${key === monsterData.boss.key ? 'boss' : 'monster'}/${key}/${frame}`;
 }
@@ -135,7 +143,12 @@ export class Sheet {
 
   /** 살아 있는 사람을 그리는 그림의 이름들. */
   people(): string[] {
-    return [...this.frames.keys()].filter((name) => name.startsWith('player/') && name !== GHOST);
+    return [...this.frames.keys()].filter((name) => name.startsWith(PERSON) && name !== GHOST);
+  }
+
+  /** 그 가운데 무기가 보이는 자리의 그림이 있는 것들. 대용 그림에는 없다. */
+  armedPeople(): string[] {
+    return this.people().filter((name) => this.frames.has(edgeName(name)));
   }
 
   /** `name`, `name#1`, `name#2`… 중 하나를 칸 좌표로 고른다. 그림이 없으면 null. */

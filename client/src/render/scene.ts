@@ -11,6 +11,7 @@ import { Dir, HitKind, StatusKind } from '../net/protocol';
 import { Actor, type AuraArt, type Layers } from './actor';
 import { AuraStrips } from './aura-strips';
 import { OutlineTextures } from './body-outline';
+import { EdgeTextures } from './weapon-edges';
 import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
 import { FloatingTexts } from './floating-texts';
@@ -95,7 +96,11 @@ export class Scene {
     sheet: Sheet,
   ) {
     this.textures = new SheetTextures(sheet);
-    this.auraArt = { outlines: new OutlineTextures(sheet), strips: new AuraStrips(sheet) };
+    this.auraArt = {
+      outlines: new OutlineTextures(sheet),
+      strips: new AuraStrips(sheet),
+      edges: new EdgeTextures(sheet),
+    };
     this.layers = {
       auras: new Container({ sortableChildren: true }),
       shadows: new Container(),

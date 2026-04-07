@@ -23,6 +23,8 @@ import {
 import { StatusMarks } from './status-marks';
 import type { SheetTextures } from './textures';
 import { type Camera, TILE_PX } from './viewport';
+import type { EdgeTextures } from './weapon-edges';
+import { WeaponGlow } from './weapon-glow';
 
 const MONSTER_IDLE_MS = 500;
 const ATTACK_POSE_MS = 260;
@@ -55,6 +57,8 @@ export interface Layers {
 export interface AuraArt {
   outlines: OutlineTextures;
   strips: AuraStrips;
+  /** 강화한 무기에 두를 그림. */
+  edges: EdgeTextures;
 }
 
 /** 화면에 보이는 캐릭터 하나의 그림, 그림자, 이름, 체력, 말풍선. */
@@ -67,6 +71,7 @@ export class Actor {
   private readonly bar: HealthBar;
   private readonly marks: StatusMarks;
   private readonly aura: AuraView | null;
+  private readonly glow: WeaponGlow | null;
   private bubble: { view: Container; until: number } | null = null;
   private shownFrame = '';
   private wasLit = false;
@@ -80,7 +85,7 @@ export class Actor {
   constructor(
     readonly character: Character,
     private readonly textures: SheetTextures,
-    { outlines, strips }: AuraArt,
+    { outlines, strips, edges }: AuraArt,
     private readonly layers: Layers,
     private readonly pixelRatio: number,
   ) {
@@ -90,12 +95,17 @@ export class Actor {
     this.bar = new HealthBar(character.kind === 'monster' ? MONSTER_BAR : PLAYER_BAR);
     this.marks = new StatusMarks(textures, layers.air, layers.bars);
     layers.shadows.addChild(this.shadow);
+    const armed = character.kind !== 'monster';
+    // 같은 높이면 먼저 넣은 것이 뒤에 놓인다. 무기에서 번지는 빛, 몸의 테두리, 몸, 무기의 테두리 차례다.
+    this.glow = armed ? new WeaponGlow(character, edges) : null;
+    if (this.glow) layers.sorted.addChild(this.glow.back);
     // 테두리는 몸보다 먼저 넣어야 몸 뒤에 놓인다.
     this.aura =
       character.kind === 'monster'
         ? null
         : new AuraView(character, outlines, strips, layers.auras, layers.sorted);
     layers.sorted.addChild(this.body);
+    if (this.glow) layers.sorted.addChild(this.glow.front);
     layers.bars.addChild(this.bar.view);
     layers.names.addChild(this.name);
   }
@@ -120,12 +130,9 @@ export class Actor {
     );
     this.body.zIndex = pose.y * TILE_PX + TILE_PX + 0.5 + this.order / 4;
     this.shadow.position.set(footX / camera.zoom, footY / camera.zoom - 2);
-    this.aura?.update(
-      { name: this.shownFrame, mirrored: this.mirrored, sprite: this.body },
-      footX / camera.zoom,
-      footY / camera.zoom,
-      now,
-    );
+    const drawn = { name: this.shownFrame, mirrored: this.mirrored, sprite: this.body };
+    this.aura?.update(drawn, footX / camera.zoom, footY / camera.zoom, now);
+    this.glow?.update(drawn, now);
     this.marks.update(character, footX / camera.zoom, footY / camera.zoom, this.body.height, now);
 
     const headX = camera.originX + footX;
@@ -201,6 +208,7 @@ export class Actor {
     this.bar.view.destroy({ children: true });
     this.marks.destroy();
     this.aura?.destroy();
+    this.glow?.destroy();
   }
 
   /** 머리 위의 체력, 이름, 아이콘을 `other`의 것 위로 올린다. 이미 위에 있으면 그대로 둔다. */

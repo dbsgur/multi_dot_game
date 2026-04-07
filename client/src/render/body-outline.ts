@@ -2,12 +2,11 @@ import { CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { OutlineColor } from '../game/aura';
 import { outlineTint, traceOutline } from './outline-shape';
 import type { Sheet } from './sheet';
+import { shelve } from './shelves';
 
 const SHEET_WIDTH = 1024;
-/** 옆 그림이 비치지 않게 띄우는 간격. */
-const GAP = 2;
 
-interface Traced {
+export interface Traced {
   readonly anchorX: number;
   readonly anchorY: number;
   readonly whole: Texture;
@@ -24,18 +23,11 @@ export class OutlineTextures {
 
   constructor(sheet: Sheet) {
     const people = sheet.people();
-    const spots: Rectangle[] = [];
-    let [x, y, tall] = [0, 0, 0];
-    for (const name of people) {
-      const { w, h } = sheet.frame(name);
-      if (x + w + 2 > SHEET_WIDTH) [x, y, tall] = [0, y + tall + GAP, 0];
-      spots.push(new Rectangle(x, y, w + 2, h + 2));
-      x += w + 2 + GAP;
-      tall = Math.max(tall, h + 2);
-    }
+    const sizes = people.map((name) => sheet.frame(name)).map(({ w, h }) => ({ w: w + 2, h: h + 2 }));
+    const { spots, height: tall } = shelve(sizes, SHEET_WIDTH);
     const canvas = document.createElement('canvas');
     canvas.width = SHEET_WIDTH;
-    canvas.height = y + tall;
+    canvas.height = tall;
     const ctx = canvas.getContext('2d')!;
     const { width, height } = sheet.canvas;
     const pixels = sheet.canvas.getContext('2d')!.getImageData(0, 0, width, height);
@@ -60,17 +52,22 @@ export class OutlineTextures {
   }
 }
 
-/** 한 사람의 몸을 따라 도는 한 칸 두께의 선. */
+/** 그림의 이름으로 선을 내주는 것. */
+export interface Lines {
+  of(name: string): Traced;
+}
+
+/** 한 사람의 몸이나 무기를 따라 도는 한 칸 두께의 선. */
 export class BodyOutline {
   readonly view = new Container();
   /** 한 색이면 하나, 무지개면 줄마다 하나. */
   private readonly parts: Sprite[] = [];
-  private shown: { traced: Traced; color: OutlineColor; beat: number } | null = null;
+  private shown: { traced: Traced; color: OutlineColor | number; beat: number } | null = null;
 
-  constructor(private readonly textures: OutlineTextures) {}
+  constructor(private readonly textures: Lines) {}
 
-  /** `name`은 지금 몸에 쓰는 그림. */
-  draw(name: string, mirrored: boolean, color: OutlineColor, beat: number): void {
+  /** `name`은 지금 몸에 쓰는 그림. `color`를 숫자로 주면 그 색으로 칠한다. */
+  draw(name: string, mirrored: boolean, color: OutlineColor | number, beat: number): void {
     this.view.scale.x = mirrored ? -1 : 1;
     const traced = this.textures.of(name);
     const { shown } = this;
