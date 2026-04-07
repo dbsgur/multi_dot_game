@@ -82,6 +82,56 @@
   background: var(--gold-light);
 }
 
+/* 강화한 장비의 빛. 색은 손에 든 무기의 테두리, 오라와 같고 값은 칸마다 넣어 준다. */
+
+.gear[class*='edge-']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--edge);
+  pointer-events: none;
+}
+
+.gear[class*='edge-'] .gear-plus {
+  color: var(--edge, var(--gold-light));
+}
+
+.gear.edge-rainbow::after {
+  border-image: linear-gradient(135deg, #ff4b4b, #ff9a3c, #ffe14d, #59e06a, #4db4ff, #6f78ff, #c86bff) 1;
+}
+
+/* 따로 둔 자리에서 빛나므로 밝아졌다 어두워져도 그림과 글자는 그대로다. 칸 밖으로 나가면 칸이 넘친 것으로 재진다. */
+.gear[class*='halo-']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: 0 0 calc(var(--reach) * 2) 1px var(--halo);
+  pointer-events: none;
+}
+
+.gear.halo-rainbow::before {
+  box-shadow:
+    calc(var(--reach) * -1) 0 calc(var(--reach) * 2) #ff4b4b,
+    0 calc(var(--reach) * -1) calc(var(--reach) * 2) #ffe14d,
+    var(--reach) 0 calc(var(--reach) * 2) #4db4ff,
+    0 var(--reach) calc(var(--reach) * 2) #c86bff;
+}
+
+/* 검은 오라는 칸 밖을 어둡게 덮고 안쪽만 빛난다. 끝에서는 금빛이다. */
+.gear.halo-black {
+  --inner: #b56bff;
+}
+
+.gear.halo-black::before {
+  box-shadow:
+    0 0 calc(var(--reach) * 2) 2px var(--halo),
+    inset 0 0 5px 1px var(--inner);
+}
+
+.gear.halo-black.halo-last {
+  --inner: #ffd34d;
+}
+
 .gear-grid {
   display: grid;
   grid-template-columns: repeat(6, 42px);
@@ -355,6 +405,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .gear[class*='halo-']::before {
+    animation: gear-halo 1.9s ease-in-out infinite;
+  }
+
   .working .anvil .gear-icon {
     animation: hammer 0.25s steps(2, jump-none) infinite;
   }
@@ -369,6 +423,12 @@
 
   .failed .anvil .gear-icon {
     animation: shake 0.35s steps(4, jump-none);
+  }
+}
+
+@keyframes gear-halo {
+  50% {
+    opacity: 0.55;
   }
 }
 

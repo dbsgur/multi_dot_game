@@ -9,6 +9,7 @@ import {
   statLines,
   titleOf,
 } from '../game/gear';
+import { HALO_STEPS, glowCss, glowOf } from '../game/gear-glow';
 import { josa } from '../game/josa';
 import { goldText } from '../game/trade';
 import type { ItemStack, World } from '../game/world';
@@ -57,10 +58,10 @@ export function gearSlot(
   const { selected = false, fresh = false, showWorn = false } = options;
   const tooHigh = isTooHigh(item, world);
   const badge = showWorn ? badgeOf(stack) : undefined;
-  return h(
+  const button = h(
     'button',
     {
-      className: `gear ${gradeClass(item)}${tooHigh ? ' too-high' : ''}`,
+      className: `gear ${gradeClass(item)}${tooHigh ? ' too-high' : ''}${glowClass(stack.plus)}`,
       type: 'button',
       attrs: {
         'data-key': `item-${stack.uid}`,
@@ -74,6 +75,28 @@ export function gearSlot(
     ...(fresh ? [h('span', { className: 'gear-fresh' })] : []),
     ...(stack.plus > 0 ? [h('span', { className: 'gear-plus' }, `+${stack.plus}`)] : []),
   );
+  paintGlow(button, stack.plus);
+  return button;
+}
+
+/** 강화한 장비의 칸에 붙는 이름. 테두리의 색과 오라의 색이 손에 든 무기와 같다. */
+function glowClass(plus: number): string {
+  const glow = glowOf(plus);
+  if (!glow) return '';
+  const { edge, halo } = glow;
+  const last = halo?.step === HALO_STEPS.length ? ' halo-last' : '';
+  return ` edge-${edge}${halo ? ` halo-${halo.color}${last}` : ''}`;
+}
+
+function paintGlow(button: HTMLElement, plus: number): void {
+  const glow = glowOf(plus);
+  if (!glow) return;
+  const edge = glowCss(glow.edge);
+  if (edge) button.style.setProperty('--edge', edge);
+  if (!glow.halo) return;
+  const halo = glowCss(glow.halo.color);
+  if (halo) button.style.setProperty('--halo', halo);
+  button.style.setProperty('--reach', `${glow.halo.reach}px`);
 }
 
 /** 그림을 볼 수 없는 사람에게 한 줄로 읽어 줄 설명. */

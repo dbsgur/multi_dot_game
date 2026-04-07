@@ -63,3 +63,10 @@ export const GLOW_TINTS: Readonly<Record<Exclude<EdgeColor, 'rainbow'>, number>>
   red: 0xff4b4b,
   gold: 0xffd34d,
 };
+
+/** 가방의 칸처럼 그림 밖에서 쓰는 색 이름. 무지개는 null. */
+export function glowCss(color: EdgeColor | HaloColor): string | null {
+  if (color === 'rainbow') return null;
+  if (color === 'black') return '#0d0718';
+  return `#${GLOW_TINTS[color].toString(16).padStart(6, '0')}`;
+}
