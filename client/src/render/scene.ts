@@ -96,10 +96,11 @@ export class Scene {
     sheet: Sheet,
   ) {
     this.textures = new SheetTextures(sheet);
+    const pixels = sheet.readPixels();
     this.auraArt = {
-      outlines: new OutlineTextures(sheet),
+      outlines: new OutlineTextures(sheet, pixels),
       strips: new AuraStrips(sheet),
-      edges: new EdgeTextures(sheet),
+      edges: new EdgeTextures(sheet, pixels),
     };
     this.layers = {
       auras: new Container({ sortableChildren: true }),

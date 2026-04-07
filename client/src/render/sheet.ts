@@ -135,6 +135,12 @@ export class Sheet {
     return this.frames.has(name);
   }
 
+  /** 시트 전체의 색. 읽는 데 시간이 걸리고 여러 번 읽으면 브라우저가 느리다고 알리므로, 한 번 읽어 여럿이 나눠 쓴다. */
+  readPixels(): ImageData {
+    const { width, height } = this.canvas;
+    return this.canvas.getContext('2d')!.getImageData(0, 0, width, height);
+  }
+
   frame(name: string): Frame {
     const frame = this.frames.get(name);
     if (!frame) throw new Error(`그림이 없습니다: ${name}`);

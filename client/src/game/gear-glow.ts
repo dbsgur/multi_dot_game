@@ -51,6 +51,14 @@ export function glowOf(plus: number): GearGlow | null {
   return { edge, halo: { step, color: HALO_COLORS[step - 1]!, reach: HALO_REACH[step - 1]!, sparks: step + 1 } };
 }
 
+/** `plus`에서 더 강화하면 겉모습이 언제 어떻게 달라지는지 한 줄로. 더 달라질 것이 없으면 null. */
+export function nextGlowText(plus: number): string | null {
+  if (plus < EDGE_COLORS.length) return '성공하면 테두리의 색이 바뀝니다.';
+  const next = HALO_STEPS.find((from) => from > plus);
+  if (next === undefined) return null;
+  return `+${next}에 ${next === HALO_STEPS[0] ? '오라가 생깁니다' : '오라가 한 단계 오릅니다'}.`;
+}
+
 /** 한 가지 색으로 빛나는 것들의 색. 무지개와 검정은 그리는 쪽이 따로 다룬다. */
 export const GLOW_TINTS: Readonly<Record<Exclude<EdgeColor, 'rainbow'>, number>> = {
   gray: 0xdde4f0,
@@ -64,9 +72,12 @@ export const GLOW_TINTS: Readonly<Record<Exclude<EdgeColor, 'rainbow'>, number>>
   gold: 0xffd34d,
 };
 
+/** 검은 오라가 둘레를 덮는 색. */
+export const GLOW_BLACK = 0x0d0718;
+
 /** 가방의 칸처럼 그림 밖에서 쓰는 색 이름. 무지개는 null. */
 export function glowCss(color: EdgeColor | HaloColor): string | null {
   if (color === 'rainbow') return null;
-  if (color === 'black') return '#0d0718';
-  return `#${GLOW_TINTS[color].toString(16).padStart(6, '0')}`;
+  const tint = color === 'black' ? GLOW_BLACK : GLOW_TINTS[color];
+  return `#${tint.toString(16).padStart(6, '0')}`;
 }

@@ -21,16 +21,15 @@ export interface Traced {
 export class OutlineTextures {
   private readonly traced = new Map<string, Traced>();
 
-  constructor(sheet: Sheet) {
+  /** `pixels`는 `sheet.readPixels()`로 읽은 것. */
+  constructor(sheet: Sheet, pixels: ImageData) {
     const people = sheet.people();
     const sizes = people.map((name) => sheet.frame(name)).map(({ w, h }) => ({ w: w + 2, h: h + 2 }));
-    const { spots, height: tall } = shelve(sizes, SHEET_WIDTH);
+    const { spots, height } = shelve(sizes, SHEET_WIDTH);
     const canvas = document.createElement('canvas');
     canvas.width = SHEET_WIDTH;
-    canvas.height = tall;
+    canvas.height = height;
     const ctx = canvas.getContext('2d')!;
-    const { width, height } = sheet.canvas;
-    const pixels = sheet.canvas.getContext('2d')!.getImageData(0, 0, width, height);
     const source = new CanvasSource({ resource: canvas, scaleMode: 'nearest' });
     people.forEach((name, i) => {
       const body = sheet.frame(name);

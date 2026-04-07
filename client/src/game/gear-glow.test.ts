@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHOP } from './data';
-import { EDGE_COLORS, HALO_STEPS, glowOf } from './gear-glow';
+import { EDGE_COLORS, HALO_STEPS, glowCss, glowOf, nextGlowText } from './gear-glow';
 
 /** 테두리의 색과 오라의 단계, 색. */
 const lookOf = (plus: number) => {
@@ -46,5 +46,22 @@ describe('강화 수치로 정해지는 빛', () => {
       expect(halo.reach).toBeGreaterThanOrEqual(halos[i]!.reach);
     });
     expect(halos[9]!.reach).toBeGreaterThan(halos[8]!.reach);
+  });
+
+  it('더 강화하면 겉모습이 언제 달라지는지 알려 준다', () => {
+    expect(nextGlowText(0)).toBe('성공하면 테두리의 색이 바뀝니다.');
+    expect(nextGlowText(9)).toBe('성공하면 테두리의 색이 바뀝니다.');
+    expect(nextGlowText(10)).toBe('+100에 오라가 생깁니다.');
+    expect(nextGlowText(99)).toBe('+100에 오라가 생깁니다.');
+    expect(nextGlowText(100)).toBe('+200에 오라가 한 단계 오릅니다.');
+    expect(nextGlowText(900)).toBe('+999에 오라가 한 단계 오릅니다.');
+    expect(nextGlowText(999)).toBeNull();
+  });
+
+  it('칸에 칠할 색은 그림의 색과 같고, 무지개는 따로 칠한다', () => {
+    expect(glowCss('teal')).toBe('#3fd8c4');
+    expect(glowCss('gray')).toBe('#dde4f0');
+    expect(glowCss('black')).toBe('#0d0718');
+    expect(glowCss('rainbow')).toBeNull();
   });
 });

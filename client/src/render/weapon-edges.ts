@@ -33,7 +33,8 @@ export interface WeaponEdge {
 export class EdgeTextures implements Lines {
   private readonly edges = new Map<string, WeaponEdge>();
 
-  constructor(sheet: Sheet) {
+  /** `pixels`는 `sheet.readPixels()`로 읽은 것. */
+  constructor(sheet: Sheet, pixels: ImageData) {
     const people = sheet.armedPeople();
     const boxes = people.map((name) => sheet.frame(edgeName(name)));
     const sizes = boxes.flatMap(({ w, h }) => [
@@ -45,8 +46,6 @@ export class EdgeTextures implements Lines {
     canvas.width = SHEET_WIDTH;
     canvas.height = Math.max(1, height);
     const ctx = canvas.getContext('2d')!;
-    const { width: sheetWidth, height: sheetHeight } = sheet.canvas;
-    const pixels = sheet.canvas.getContext('2d')!.getImageData(0, 0, sheetWidth, sheetHeight);
     const source = new CanvasSource({ resource: canvas, scaleMode: 'nearest' });
     const each = REACHES.length + 1;
     people.forEach((name, i) => {

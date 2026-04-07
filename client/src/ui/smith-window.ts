@@ -1,4 +1,5 @@
 import { armsOf, bagOf, itemOf, masteryOf, titleOf, upgradeOf } from '../game/gear';
+import { nextGlowText } from '../game/gear-glow';
 import { goldText, whyShort } from '../game/trade';
 import type { ItemStack, Stats } from '../game/world';
 import { type ServerMsgOf, Slot } from '../net/protocol';
@@ -131,6 +132,7 @@ export class SmithWindow extends GameWindow {
     const { cost, chance, changes } = upgrade;
     const why = whyShort(cost, stats);
     const working = this.strike !== null;
+    const glowText = nextGlowText(stack.plus);
     const button = h(
       'button',
       {
@@ -167,6 +169,7 @@ export class SmithWindow extends GameWindow {
         h('dd', { className: chance < 0.5 ? 'bad' : '' }, chanceText(chance)),
       ),
       h('p', { className: 'dim' }, chance < 1 ? '실패하면 골드만 잃고 장비는 그대로입니다.' : '꼭 성공합니다.'),
+      ...(glowText ? [h('p', { className: 'dim' }, glowText)] : []),
       ...(why ? [h('p', { className: 'bad', attrs: { role: 'status' } }, why)] : []),
       h('div', { className: 'window-actions' }, button),
     );

@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js';
-import { type EdgeColor, GLOW_TINTS, type GearGlow, HALO_STEPS, type Halo, glowOf } from '../game/gear-glow';
+import { type EdgeColor, GLOW_BLACK, GLOW_TINTS, type GearGlow, HALO_STEPS, type Halo, glowOf } from '../game/gear-glow';
 import type { Person } from '../game/world';
 import type { DrawnBody } from './aura-view';
 import { BodyOutline } from './body-outline';
@@ -19,7 +19,6 @@ const PULSE_MS = 1900;
 const SPARK_MS = 800;
 const SPARK_RISE = 6;
 /** 검은 오라는 빛을 더하지 않고 덮는다. 무기에 붙은 안쪽과 불티만 빛난다. */
-const BLACK = 0x0d0718;
 const BLACK_LIGHT = GLOW_TINTS.violet;
 /** 가장 높은 단계의 안쪽 빛과 불티. */
 const LAST_LIGHT = GLOW_TINTS.gold;
@@ -122,7 +121,7 @@ function tintOf(edge: EdgeColor): number | 'rainbow' {
 }
 
 function haloTint({ color }: Halo, beat: number): number {
-  if (color === 'black') return BLACK;
+  if (color === 'black') return GLOW_BLACK;
   return color === 'rainbow' ? outlineTint('rainbow', RAINBOW_HEIGHT, beat) : GLOW_TINTS[color];
 }
 
