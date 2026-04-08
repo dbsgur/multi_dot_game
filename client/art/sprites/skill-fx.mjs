@@ -179,12 +179,16 @@ const boltIce = frames(3, (step) => {
   for (let i = 0; i < 7; i++) canvas.set(rng.int(0, 11), rng.int(1, 11), rng.pick(['paper3', 'blue4', 'blue5']));
   return canvas.line(1 + step, 6, 9, 6, 'blue4').line(4, 4 + (step % 2), 9, 4, 'blue3').blit(ICICLE, 8, 1);
 });
-const ORB = [[1.35, 'plumVeil'], [1, 'plum1'], [0.84, 'plum2', 0.2], [0.6, 'plum3', 0.9], [0.3, 'paper3', 1.6]];
+/** 오른쪽으로 날아가는 검은 탄. 어두운 땅에서도 보이게 둘레를 보랏빛으로 두르고, 뒤로 연기가 흩어진다. */
 const boltOrb = frames(3, (step) => {
   const canvas = new Canvas(28, 17);
-  const trail = Array.from({ length: 5 }, (_, i) => [3 + i * 3, 8 + Math.sin(i * 1.3 + (step * TAU) / 3) * 2.4, 0.9 + i * 0.42]);
-  puffs(canvas, trail, [[1, 'plum2'], [0.6, 'rose']]);
-  return puffs(canvas, [[20, 8, 5]], ORB);
+  const wave = (i) => Math.sin(i * 1.2 + (step * TAU) / 3);
+  const smoke = Array.from({ length: 6 }, (_, i) => [3 + i * 2.6, 8 + wave(i) * (2.2 - i * 0.3), 0.8 + i * 0.36]);
+  puffs(canvas, smoke, [[1.7, 'plumVeil'], [1, 'plum1'], [0.55, 'ink']]);
+  // 머리가 굵고 꼬리로 갈수록 가늘어지는 혜성 꼴.
+  const body = Array.from({ length: 8 }, (_, i) => [11.5 + i * 1.5, 8, 0.9 + i * 0.33]);
+  puffs(canvas, body, [[1.9, 'plumVeil'], [1.5, step === 1 ? 'rose' : 'plum3'], [1.22, 'plum1'], [1, 'ink']]);
+  return canvas.set(22 + (step % 2), 7, 'plum2');
 });
 
 /** 하늘에서 발밑으로 꺾여 내리는 번개의 꺾인 점들. 기준점은 아래 가운데. */

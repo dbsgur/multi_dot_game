@@ -2,104 +2,102 @@ import { sprite } from '../../lib/canvas.mjs';
 import { ROBE, SKIN } from '../bodies.mjs';
 import { armed, bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
-/** 오브: 나뭇가지처럼 솟은 금관에 긴 머리, 색동 소매를 단 하늘빛 예복의 무녀. 손 위에 보랏빛 구슬이 떠다닌다. */
+/** 오브: 끝이 꺾인 검은 꼬깔모자에 붉은 긴 머리, 보랏빛 깃을 단 검은 옷의 마녀. 곁에 보랏빛 구슬이 떠다닌다. */
 const C = {
   ...SKIN,
-  h: 'ink2', H: 'ink3',
-  g: 'gold2', G: 'gold3', o: 'gold1', j: 'jade2', J: 'jade3', r: 'red2', R: 'red3',
-  P: 'blue5', p: 'blue4', q: 'blue3', Q: 'blue2', w: 'paper3', W: 'paper1',
-  t: 'red2', T: 'red3', i: 'red1', k: 'red1', K: 'red0',
+  h: 'red1', H: 'red2',
+  k: 'ink2', K: 'ink3', n: 'ink',
+  b: 'plum2', B: 'plum3', g: 'gold2', G: 'gold3',
+  P: 'stone1', p: 'ink3', q: 'ink2', Q: 'ink2', w: 'plum3', W: 'plum2',
+  t: 'gold2', T: 'gold3', i: 'gold1',
+  r: 'plum2', R: 'plum3',
 };
 const draw = (rows) => sprite(rows, C);
+/** 신발만 옷과 다른 색으로 그린다. 모자와 같은 글자를 쓰기 때문이다. */
+const BOOTS = { ...C, k: 'plum1', K: 'plum0' };
 
+/** 챙이 넓고 끝이 뒤로 꺾인 꼬깔모자. 띠에 금빛 죔쇠가 있다. */
+const HAT = {
+  down: [
+    '..........Kk....',
+    '.........Kkk....',
+    '........Kkkn....',
+    '.......KKkkn....',
+    '......KKkkkkn...',
+    '.....BbbgGbbbb..',
+    '..KKKkkkkkkkknn.',
+    '.KKkkkkkkkkkkknn',
+  ],
+  up: [
+    '....kK..........',
+    '....kkK.........',
+    '....nkkK........',
+    '....nkkKK.......',
+    '...nkkkkKK......',
+    '..bbbbbbbbB.....',
+    '.nnkkkkkkkkkKKK.',
+    'nnkkkkkkkkkkkKK.',
+  ],
+  side: [
+    '...........Kk...',
+    '..........Kkk...',
+    '.........Kkkn...',
+    '........KKkkn...',
+    '.......KKkkkkn..',
+    '......BbbbbbbbB.',
+    '..KKKkkkkkkkkkn.',
+    'KKKkkkkkkkkkkknn',
+  ],
+};
 const head = {
   down: draw([
-    '...G...GG...g...',
-    '..GJG.GJJg.gJo..',
-    '...G..gGGg..g...',
-    '...GG..Gg..go...',
-    '...HGHHGghhgh...',
-    '..HGGGGggggggo..',
-    '..gGrGgjgggrgo..',
+    ...HAT.down,
     '..hHLsssssSShh..',
-    '..gLLesssseSSg..',
-    '..JLLesssseSSJ..',
-    '..gLLesssseSSg..',
+    '..hLLesssseSSh..',
+    '..hLLesssseSSh..',
     '..hhcsssssschh..',
     '..hhLssssSSShh..',
   ]),
   up: draw([
-    '...G...GG...g...',
-    '..GJG.GJJg.gJo..',
-    '...G..gGGg..g...',
-    '...GG..Gg..go...',
-    '...HGHHGghhgh...',
-    '..HGGGGggggggo..',
-    '..gGrGgjgggrgo..',
+    ...HAT.up,
     '..hHHhhhhhhhhh..',
-    '..HHhhhhhhhhhh..',
     '..HHhhhhhhhhhh..',
     '..HHhhhhhhhhhh..',
     '..hHhhhhhhhhhh..',
     '..hhHhhhhhhhhh..',
   ]),
   side: draw([
-    '....G...GG..g...',
-    '...GJG.GJJggJo..',
-    '....G..gGGg.g...',
-    '....GG..Gg.go...',
-    '...HHGHHGghghh..',
-    '..HGGGGggggggo..',
-    '..gGrGgjgggrgo..',
-    '..LsssHhhhhhhh..',
-    '..LesssghhhhhH..',
-    '..LesssJhhhhhh..',
-    '..LesssghhhhhH..',
+    ...HAT.side,
+    '..LLsssHhhhhhh..',
+    '..LesssHhhhhhh..',
+    '..LesssShhhhhh..',
     '..scssShhhhhhh..',
     '...sssShhhhhhh..',
   ]),
 };
-/** 허리까지 내려오는 머리채. */
+/** 허리까지 내려오는 머리채. 끝을 보랏빛 끈으로 묶었다. */
 const longHair = {
   down: draw(['hh........hh', 'hh........hh', 'Hh........hh', '.h........h.']),
   up: draw(['hHhhhhhhhh', 'hHhhhhhhhh', '.HhhHhhhh.', '.HhhHhhh..', '..hhhhh...', '...RR.....', '...Rr.....']),
   side: draw(['.Hhhhh', '.Hhhhh', '.Hhhhh', '..Hhhh', '..hhh.', '..RR..', '..Rr..']),
 };
-const STRIPES = ['red2', 'gold2', 'jade2', 'paper3', 'red2'];
-/** 소매를 줄마다 다른 색으로 물들인다. */
-const SLEEVES = {
-  down: { left: [[3, 1], [2, 2], [3, 2], [2, 3], [3, 3], [1, 4], [2, 4], [3, 4]], right: [[12, 1], [12, 2], [13, 2], [12, 3], [13, 3], [12, 4], [13, 4], [14, 4]] },
-};
-const body = drawAll(ROBE, C);
-for (const pose of ['down', 'downSwing', 'up', 'upSwing']) {
-  for (const [x, y] of [...SLEEVES.down.left, ...SLEEVES.down.right]) {
-    if (body[pose].get(x, y)) body[pose].set(x, y, STRIPES[y - 1]);
-  }
-}
-for (const [pose, cells] of Object.entries({
-  side: [[7, 2, 0], [6, 3, 1], [7, 3, 1], [5, 4, 2], [6, 4, 2], [7, 4, 2]],
-  sideForward: [[5, 2, 0], [6, 2, 0], [4, 3, 1], [5, 3, 1], [3, 3, 2], [2, 3, 2]],
-  sideBack: [[8, 2, 0], [9, 2, 0], [8, 3, 1], [9, 3, 1], [10, 3, 1], [9, 4, 2], [10, 4, 2]],
-})) {
-  for (const [x, y, stripe] of cells) body[pose].set(x, y, STRIPES[stripe]);
-}
-const figure = { body };
+const figure = { body: drawAll(ROBE, BOOTS) };
 
 const O = {
-  x: 'paper3', w: 'rose', b: 'plum3', B: 'plum2', d: 'plum1', D: 'plum0', a: 'mist',
+  x: 'paper3', w: 'rose', b: 'plum3', B: 'plum2', d: 'plum1', D: 'plum0', a: 'mist', v: 'plumVeil', n: 'ink',
   s: 'skin2', L: 'skin3', S: 'skin1',
 };
 const glass = (rows) => sprite(rows, O);
 const orb = glass(['.wbb.', 'wxbBB', 'bxBBd', 'bBBdd', '.Bdd.']);
 const halo = glass(['...aaa...', '.aaaaaaa.', '.aaaaaaa.', 'aaaaaaaaa', 'aaaaaaaaa', 'aaaaaaaaa', '.aaaaaaa.', '.aaaaaaa.', '...aaa...']);
-const bigOrb = glass(['..wwbb..', '.wxxbBB.', 'wxxbbBBd', 'wxbbBBBd', 'bbbBBBdd', 'bBBBBddD', '.BBBddD.', '..dddD..']);
-const bigHalo = glass([
-  '....aaaaaa....', '..aaaaaaaaaa..', '.aaaaaaaaaaaa.', '.aaaaaaaaaaaa.', 'aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa',
-  'aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa', '.aaaaaaaaaaaa.', '.aaaaaaaaaaaa.',
-  '..aaaaaaaaaa..', '....aaaaaa....',
-]);
+/** 쏘는 동안 안쪽부터 밝아진 구슬. 둘레의 빛은 걷던 때와 같은 크기라 환생 테두리가 구슬에 붙어 돈다. */
+const lit = glass(['.xxw.', 'xxxwb', 'xxwbB', 'wwbBd', '.bBd.']);
+/** 손끝에 맺힌 검은 탄. 날아가는 것은 `fx/bolt_orb`가 잇는다. */
+const mote = glass(['.vbbv.', 'vbnnbv', 'bnnnnb', 'bnnnnb', 'vbnnbv', '.vbbv.']);
 const fist = glass(['Ls', 'sS']);
 const floating = (x, y) => [bare([halo, x - 2, y - 2]), armed([orb, x, y])];
+/** 쏠 때도 구슬은 걷던 자리 가까이에 떠 있고 밝아지기만 한다. */
+const charged = (x, y) => [bare([halo, x - 2, y - 2]), armed([lit, x, y])];
 
 export const orbHero = {
   ...walk((facing, step, bob) => {
@@ -113,20 +111,19 @@ export const orbHero = {
   attack: {
     down: strike(
       inked(...torso(figure, 'down', 0), [longHair.down, 2, 14], [head.down, 0, 1]),
-      bare([bigHalo, 1, 10]),
-      armed([bigOrb, 4, 13]),
-      inked([fist, 2, 18], [fist, 12, 18]),
+      ...charged(12, 13),
+      bare([mote, 2, 16]),
     ),
     up: strike(
-      bare([bigHalo, 9, 0]),
-      armed([bigOrb, 12, 2]),
+      bare([mote, 10, 0]),
       inked(...torso(figure, 'up', 2), [longHair.up, 3, 15], [head.up, 0, 2]),
+      ...charged(-1, 13),
     ),
     side: strike(
       inked(...torso(figure, 'side', 1), [longHair.side, 9, 15], [head.side, 1, 2]),
-      bare([bigHalo, -12, 8]),
-      armed([bigOrb, -9, 11]),
-      inked([fist, 1, 16]),
+      ...charged(-5, 9),
+      bare([mote, -6, 16]),
+      inked([fist, 0, 17]),
     ),
   },
 };
