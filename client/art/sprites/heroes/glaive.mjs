@@ -2,65 +2,71 @@ import { sprite } from '../../lib/canvas.mjs';
 import { COAT, SKIN } from '../bodies.mjs';
 import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
-/** 언월도: 붉은 상모를 단 전립에 검은 전복, 붉은 소매를 입은 무관. */
+/** 언월도: 붉은 술을 단 녹색 두건과 금테 두른 녹색 전포, 가슴까지 내려오는 검은 수염의 중원 장수. */
 const C = {
   ...SKIN,
-  h: 'ink2', H: 'ink3', i: 'stone1',
-  r: 'blue2', R: 'blue3', d: 'blue1',
-  A: 'red3', a: 'red2', q: 'red1',
-  B: 'stone1', b: 'ink3', D: 'ink2', w: 'paper3', W: 'paper1',
-  F: 'red2', f: 'red2', V: 'red1',
-  p: 'red1', P: 'red0', k: 'ink3', K: 'ink2',
-  t: 'red2', T: 'red3', g: 'gold2', G: 'gold3', o: 'gold1', n: 'ink',
+  h: 'ink2', H: 'ink3',
+  r: 'gold2', R: 'gold3', d: 'gold1',
+  A: 'jade3', a: 'jade2', q: 'jade1',
+  B: 'jade3', b: 'jade2', D: 'jade1', w: 'gold3', W: 'gold2',
+  F: 'jade2', f: 'jade2', V: 'jade1',
+  p: 'jade1', P: 'blue0', k: 'ink3', K: 'ink2',
+  t: 'red2', T: 'red3', g: 'jade2', G: 'jade3', o: 'jade1', j: 'red2', y: 'gold2', Y: 'gold3', n: 'ink',
 };
 const draw = (rows) => sprite(rows, C);
 
-const HAT = [
-  '......TtT.......',
-  '.....Ttttt......',
-  '.....iHhhhh.....',
-  '....iHhhhhhh....',
-  '....HHhhhhhh....',
-  '....GGgggggo....',
-  '..iHHHhhhhhhhh..',
-  '..nhhhhhhhhhhn..',
+/** 꼭대기에 붉은 술을 세운 두건. 금테를 두르고 이마에 붉은 구슬을 박았다. */
+const HELM = [
+  '.......Tt.......',
+  '......TTtt......',
+  '.......tt.......',
+  '.....GGgggo.....',
+  '....GGggggggo...',
+  '...GGgggggggoo..',
+  '..GGgggjjgggoo..',
+  '..YYYyyyyyyyyy..',
 ];
 const head = {
   down: draw([
-    ...HAT,
-    '...SLsssssSS....',
-    '...LLesssseSS...',
-    '...LLesssseSS...',
-    '...gcsssssscg...',
-    '....gssssSSo....',
+    ...HELM,
+    '..gLLLssssssSo..',
+    '..gLLesssseSSo..',
+    '..hLLesssseSSh..',
+    '...hHhsssshhh...',
+    '....hHhhhhhh....',
   ]),
   up: draw([
-    ...HAT,
-    '...hhhhhhhhhh...',
-    '...HHhhhhhhhh...',
-    '...HHhhhhhhhh...',
-    '....Hhhhhhhh....',
-    '.....sssSSS.....',
+    ...HELM.slice(0, 6),
+    '..GGggggggggoo..',
+    '..YYYyyyyyyyyy..',
+    '..GGggggggggoo..',
+    '..ogogogogogoo..',
+    '..Ggogogogogoo..',
+    '...ogogogogoo...',
+    '....tttttttt....',
   ]),
   side: draw([
-    '.......TtTt.....',
-    '......Ttttttt...',
-    '.....iHhhhhtt...',
-    '....iHhhhhhhtd..',
-    '....HHhhhhhh.t..',
-    '....GGgggggo....',
-    '..iHHHhhhhhhhh..',
-    '..nhhhhhhhhhhn..',
-    '..SLsssShhhhh...',
-    '..LesssSHhhhh...',
-    '..LesssSHhhhh...',
-    '..scsssgShhh....',
-    '...sssgSS.......',
+    '........Tt......',
+    '.......TTtt.....',
+    '........tt......',
+    '.....GGgggo.....',
+    '....GGggggggo...',
+    '...GGgggggggoo..',
+    '..GGjggggggggo..',
+    '..YYYyyyyyyyyy..',
+    '..LLsssSggggoo..',
+    '..LesssSgogoo...',
+    '..LesssShgoo....',
+    '..hhhssSho......',
+    '..hHhhhSS.......',
   ]),
 };
+/** 가슴까지 내려오는 수염. */
+const beard = {
+  down: draw(['hHhhhhhh', '.Hhhhhh.', '.hHhhhh.', '..hhhh..', '...hh...']),
+  side: draw(['hHhh', 'hHhh', 'hHh.', 'hh..', 'h...']),
+};
 const body = drawAll(COAT, C);
-// 전복은 등이 허리까지 트여 있어 뒤에서는 붉은 속옷이 보인다.
-for (const pose of ['up', 'upSwing']) body[pose].line(7, 1, 7, 3, 'red1').line(8, 1, 8, 3, 'red2');
 const figure = { body, legs: legsOf(C) };
 
 const STEEL = {
@@ -105,14 +111,14 @@ export const glaiveHero = {
       ];
     }
     return [
-      inked(...torso(figure, facing, step, -1), [head[facing], -1, 1 + bob]),
+      inked(...torso(figure, facing, step, -1), [beard[facing], facing === 'side' ? 0 : 3, 14 + bob], [head[facing], -1, 1 + bob]),
       armed([glaive, 11, 1 + bob]),
       inked([fist, 11, 17 + bob]),
     ];
   }),
   attack: {
     down: strike(
-      inked(...torso(figure, 'down', 1), [head.down, 0, 2]),
+      inked(...torso(figure, 'down', 1), [beard.down, 4, 15], [head.down, 0, 2]),
       armed([swept, -11, 13]),
       inked([fist, 5, 16], [fist, 11, 14]),
     ),
@@ -121,7 +127,7 @@ export const glaiveHero = {
       inked(...torso(figure, 'up', 2), [head.up, 0, 2]),
     ),
     side: strike(
-      inked([figure.legs.lunge, 1, 21], [figure.body.sideForward, 2, 14], [head.side, 1, 1]),
+      inked([figure.legs.lunge, 1, 21], [figure.body.sideForward, 2, 14], [beard.side, 2, 14], [head.side, 1, 1]),
       armed([level, -14, 15]),
       inked([fist, 2, 16], [fist, 8, 16]),
     ),

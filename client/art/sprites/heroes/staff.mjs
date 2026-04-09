@@ -1,31 +1,65 @@
 import { sprite } from '../../lib/canvas.mjs';
-import { FACE, ROBE, SKIN } from '../bodies.mjs';
+import { ROBE, SKIN } from '../bodies.mjs';
 import { armed, bare, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
-/** 지팡이: 넓은 삿갓에 보랏빛 두루마기를 입은 술사. 구부러진 나무 끝에 불씨를 달고 다닌다. */
+/** 지팡이: 흰 머리를 틀어 올리고 흰 수염을 허리까지 기른 노인. 보랏빛 두루마기에 구부러진 지팡이를 짚는다. */
 const C = {
   ...SKIN,
-  h: 'ink2', H: 'ink3',
-  Y: 'wood5', y: 'wood4', z: 'wood3', Z: 'wood2',
+  h: 'paper2', H: 'paper3', n: 'stone3', g: 'gold2',
   P: 'plum3', p: 'plum2', q: 'plum1', Q: 'plum0', w: 'paper3', W: 'paper1',
   t: 'jade2', T: 'jade3', i: 'jade1', k: 'ink3', K: 'ink2',
 };
 const draw = (rows) => sprite(rows, C);
 
-const SATGAT = [
-  '.......Yy.......',
-  '......YYyz......',
-  '.....YYyyyz.....',
-  '....YYyzyyyz....',
-  '...YYyyyzyyzz...',
-  '..YYzyyyyyzyzz..',
-  '.YYyyzyyyyyzyzz.',
-  '.ZZZZZZZZZZZZZZ.',
+/** 비녀를 꽂은 상투와 뒤로 넘긴 흰 머리. */
+const HAIR = [
+  '................',
+  '.......Hh.......',
+  '.....gHHhng.....',
+  '.......Hh.......',
+  '....HHHhhhhn....',
+  '...HHHhhhhhhn...',
+  '..HHHhhhhhhhhn..',
 ];
 const head = {
-  down: draw([...SATGAT, '..hSsssssssSSh..', ...FACE.down.slice(1)]),
-  up: draw([...SATGAT, ...FACE.up]),
-  side: draw([...SATGAT, '..SssSShhhhhhh..', ...FACE.side.slice(1)]),
+  down: draw([
+    ...HAIR,
+    '..HHhLssssShhn..',
+    '..HhHHssssHHhn..',
+    '..hLLesssseSSn..',
+    '..hLLesssseSSn..',
+    '..hHHHcsscHHhn..',
+    '...HHhhhhhhhn...',
+  ]),
+  up: draw([
+    ...HAIR,
+    '..HHHhhhhhhhhn..',
+    '..HHhhhhhhhhhn..',
+    '..HHhhhHhhhhhn..',
+    '..HhhhhhhhHhnn..',
+    '...HhnhhhnHhn...',
+    '....Hn.sS.Hn....',
+  ]),
+  side: draw([
+    '................',
+    '........Hh......',
+    '......gHHhng....',
+    '........Hh......',
+    '....HHHhhhhn....',
+    '...HHHhhhhhhn...',
+    '..HHHhhhhhhhhn..',
+    '..LLsHHhhhhhhn..',
+    '..HHssShhhhhhn..',
+    '..LesssShhhhnn..',
+    '..LesssShhhhn...',
+    '.HHcssSShhhn....',
+    '.HHhhhSS.hn.....',
+  ]),
+};
+/** 허리까지 내려오는 흰 수염. */
+const beard = {
+  down: draw(['HHhhhhhn', 'HHhhhhhn', '.Hhhhhn.', '.HhhHhn.', '..Hhhn..', '...Hn...']),
+  side: draw(['HHhhn', 'HHhhn', 'HHhn.', 'Hhhn.', 'Hhn..', 'Hn...']),
 };
 const figure = { body: drawAll(ROBE, C) };
 
@@ -48,13 +82,15 @@ const raised = wood(['.uU.', '.uU.', '.uU.', '.uU.', '.uU.', '.uU.', '.uU.', '.u
 export const staffHero = {
   ...walk((facing, step, bob) => {
     const lift = step === 1 ? 0 : 1;
-    const body = inked(...torso(figure, facing, step), [head[facing], 0, 1 + bob]);
+    // 뒤에서는 수염이 보이지 않는다.
+    const chin = facing === 'up' ? [] : [[beard[facing], facing === 'side' ? 0 : 4, 14 + bob]];
+    const body = inked(...torso(figure, facing, step), ...chin, [head[facing], 0, 1 + bob]);
     if (facing === 'up') return [body, armed([crook.flipX(), 0, 5 + lift]), inked([fist, 1, 17 + bob])];
     return [body, armed([crook, 11, 5 + lift]), inked([fist, 12, 17 + bob])];
   }),
   attack: {
     down: strike(
-      inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
+      inked(...torso(figure, 'down', 0), [beard.down, 4, 14], [head.down, 0, 1]),
       bare([bigGlow, 3, 13]),
       armed([blaze, 5, 15]),
       inked([fist, 2, 17], [fist, 12, 17]),
@@ -66,7 +102,7 @@ export const staffHero = {
       armed([blaze, 12, 2]),
     ),
     side: strike(
-      inked(...torso(figure, 'side', 1), [head.side, 1, 2]),
+      inked(...torso(figure, 'side', 1), [beard.side, 1, 15], [head.side, 1, 2]),
       bare([bigGlow, -13, 11]),
       armed([levelPole, -6, 16]),
       armed([blaze, -11, 13]),

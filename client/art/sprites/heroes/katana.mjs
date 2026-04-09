@@ -1,17 +1,19 @@
 import { sprite } from '../../lib/canvas.mjs';
-import { COAT, FACE, SKIN } from '../bodies.mjs';
+import { COAT, SKIN } from '../bodies.mjs';
 import { armed, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
-/** 카타나: 흰 머리띠로 머리를 높이 묶고, 짙은 쪽빛 저고리에 통 넓은 흰 바지를 입은 칼잡이. */
+/** 카타나: 눈만 내놓은 짙은 쪽빛 두건과 복면, 붉은 머리띠의 긴 끈을 뒤로 날리는 닌자. */
 const C = {
   ...SKIN,
-  h: 'ink2', H: 'ink3', i: 'stone1',
-  x: 'paper3', X: 'paper1',
-  A: 'blue2', a: 'blue1', q: 'blue0', B: 'blue2', b: 'blue1', D: 'blue0', w: 'paper3', W: 'paper1',
+  h: 'blue0', H: 'blue1', i: 'blue2',
+  x: 'red2', X: 'red1', m: 'stone3',
+  A: 'blue1', a: 'blue0', q: 'ink2', B: 'blue1', b: 'blue0', D: 'ink2', w: 'stone1', W: 'ink3',
   r: 'red2', R: 'red3', d: 'red1',
-  F: 'paper2', f: 'paper1', V: 'stone3', k: 'ink3', K: 'ink2',
+  F: 'blue1', f: 'blue0', V: 'ink2', k: 'ink3', K: 'ink2',
 };
 const draw = (rows) => sprite(rows, C);
+/** 머리띠에서 뒤로 날리는 붉은 끈. 모양은 같고 색만 다르게 읽는다. */
+const band = (rows) => sprite(rows, { h: 'red2', H: 'red3', i: 'red3', x: 'red1', X: 'red0' });
 
 const head = {
   down: draw([
@@ -20,10 +22,14 @@ const head = {
     '....iiHHhhhh....',
     '...iHHhhhhhhh...',
     '..iHHhhhhhhhhh..',
-    '..HHhhhHhhhhhh..',
+    '..HHhhhhhhhhhh..',
     '..HhHhhhhhhhhh..',
-    '..xxxxxxxxxxXX..',
-    ...FACE.down,
+    '..xxxxxmmxxxXX..',
+    '..hLLLssssssSh..',
+    '..hLLesssseSSh..',
+    '..HhLesssseShh..',
+    '...HHhhhhhhhh...',
+    '....Hhhhhhhh....',
   ]),
   up: draw([
     '................',
@@ -34,7 +40,11 @@ const head = {
     '..HHhhhhhhhhhh..',
     '..HHhhhhhhhhhh..',
     '..xxxxxxxxxxXX..',
-    ...FACE.up,
+    '..HHhhhhhhhhhh..',
+    '..HHhhhhhhhhhh..',
+    '..HHhhhhhhhhhh..',
+    '...Hhhhhhhhhh...',
+    '....hhhhhhhh....',
   ]),
   side: draw([
     '................',
@@ -44,24 +54,19 @@ const head = {
     '..iHHhhhhhhhhh..',
     '..HHhHhhhhhhhh..',
     '..HhhhhHhhhhhh..',
-    '..xxxxxxxxxxXX..',
-    ...FACE.side,
+    '..mxxxxxxxxxXX..',
+    '..LLsssHhhhhhh..',
+    '..LesssHhhhhhh..',
+    '..LesssHhhhhhh..',
+    '..HHhhhhhhhhh...',
+    '...Hhhhhhh......',
   ]),
 };
-/** 높이 묶어 흔들리는 머리채. */
+/** 뒤로 길게 날리는 머리띠의 끈. 매듭은 머리띠 높이에 있다. */
 const tail = {
-  down: [
-    draw(['.iHh.', 'iHHhh', 'xHhhh', 'X.Hhh', '..Hhh', '..Hhh', '..Hhh', '..hh.', '..hh.', '..h..']),
-    draw(['.iHhh', 'iHHhh', 'xHhhh', 'X..Hh', '..Hhh', '..Hh.', '.Hhh.', '.hh..', '.h...', '.....']),
-  ],
-  up: [
-    draw(['..xX..', '.iHhh.', '.HHhh.', 'iHhhhh', 'HHhhhh', 'HhhHhh', 'HhHhhh', '.HhHh.', '.hHhh.', '..Hhh.', '..hh..', '..h...']),
-    draw(['..xX..', '.iHhh.', '.HHhh.', 'iHhhhh', 'HHhhhh', 'HhhHhh', '.hHhhh', '.HhHhh', '..Hhhh', '...Hhh', '...hh.', '....h.']),
-  ],
-  side: [
-    draw(['..iHh..', 'xiHhhh.', 'X.HHhhh', '...HHhh', '....Hhh', '....hhh', '....Hhh', '....hh.', '...hh..', '...h...']),
-    draw(['..iHhh.', 'xiHhhhh', 'X..HHhh', '....Hhh', '.....hh', '......h', '.......', '.......', '.......', '.......']),
-  ],
+  down: [band(['Hh.', 'xHh', '.xH', '..h']), band(['Hh.', 'xH.', 'xHh', '.x.'])],
+  up: [band(['.HH.', '.Hh.', 'Hh.H', 'h..h', 'x..h', '...x']), band(['.HH.', '.Hh.', '.HhH', 'Hh.h', 'h..x', 'x...'])],
+  side: [band(['Hh...', 'xHhh.', '..xHh', '....x']), band(['Hhh..', 'x.Hhh', '...xH', '.....'])],
 };
 const legs = {
   stand: draw(['...FffVVFffV....', '...FffV.FffV....']),
@@ -122,28 +127,28 @@ export const katanaHero = {
     const dx = facing === 'up' ? 0 : -1;
     const body = inked(...torso(figure, facing, step, dx), [head[facing], dx, 1 + bob]);
     if (facing === 'up') {
-      return [armed([sheathed.flipX(), 0, 15 + bob]), body, inked([tail.up[sway], step === 2 ? 4 : 5, 2 + bob])];
+      return [armed([sheathed.flipX(), 0, 15 + bob]), body, inked([tail.up[sway], 6, 8 + bob])];
     }
     if (facing === 'side') {
-      return [inked([tail.side[sway], 8, 1 + bob]), body, armed([hip, 2, 16 + bob])];
+      return [inked([tail.side[sway], 11, 7 + bob]), body, armed([hip, 2, 16 + bob])];
     }
-    return [inked([tail.down[sway], 10, 1 + bob]), body, armed([sheathed, 2, 15 + bob])];
+    return [inked([tail.down[sway], 12, 7 + bob]), body, armed([sheathed, 2, 15 + bob])];
   }),
   attack: {
     down: strike(
-      inked([tail.down[1], 11, 1]),
+      inked([tail.down[1], 13, 7]),
       inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
       armed([slashDown, -9, 14]),
       inked([fist, 5, 14]),
     ),
     up: strike(
       inked(...torso(figure, 'up', 1), [head.up, 0, 2]),
-      inked([tail.up[1], 5, 3]),
+      inked([tail.up[1], 6, 9]),
       armed([slashUp, 10, 1]),
       inked([fist, 12, 13]),
     ),
     side: strike(
-      inked([tail.side[1], 9, 2]),
+      inked([tail.side[1], 12, 8]),
       inked([legs.sideWide, 1, 21], [figure.body.sideForward, 1, 14], [head.side, 0, 2]),
       armed([slashSide, -14, 13]),
       inked([fist, 1, 16]),

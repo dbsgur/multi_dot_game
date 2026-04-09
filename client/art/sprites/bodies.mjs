@@ -1,32 +1,7 @@
-// 모든 사람이 같이 쓰는 몸 틀. 무기가 바뀌어도 같은 사람으로 보이게 얼굴과 비율은 여기서만 정한다.
+// 모든 사람이 같이 쓰는 몸 틀. 비율은 여기서만 정한다. 무기마다 다른 사람이라 머리와 얼굴은 저마다 제 파일에서 그린다.
 // 글자마다 색을 정하는 것은 그리는 쪽이다. sprite(COAT.down, 색표)처럼 쓴다.
 
 export const SKIN = { L: 'skin3', s: 'skin2', S: 'skin1', e: 'ink', c: 'rose' };
-
-/** 얼굴 다섯 줄. h, H는 머리카락. 옆모습은 왼쪽을 본다. */
-export const FACE = {
-  down: [
-    '..hLLLssssssSh..',
-    '..hLLesssseSSh..',
-    '..hLLesssseSSh..',
-    '...LcsssssscS...',
-    '....LssssSSS....',
-  ],
-  up: [
-    '..hhhhhhhhhhhh..',
-    '..HHhhhhhhhhhh..',
-    '..HHhhhhhhhhhh..',
-    '...Hhhhhhhhhh...',
-    '....hhhhhhhh....',
-  ],
-  side: [
-    '..LLsssShhhhhh..',
-    '..LesssSHhhhhh..',
-    '..LesssSHhhhhh..',
-    '..scsssSShhhh...',
-    '...sssSSS.......',
-  ],
-};
 
 /**
  * 저고리 일곱 줄. 소매 A a q, 몸판 B b D, 깃 w W, 허리띠 R r d, 허리띠 아래 자락 F f V, 손 L s S.

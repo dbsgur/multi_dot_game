@@ -2,10 +2,11 @@ import { sprite } from '../../lib/canvas.mjs';
 import { ROBE, SKIN } from '../bodies.mjs';
 import { armed, drawAll, inked, strike, torso, walk } from './figure.mjs';
 
-/** 염주: 민머리에 잿빛 승복, 주황 가사를 두르고 주먹만 한 염주를 목에 건 스님. */
+/** 염주: 풀빛 살갗에 뾰족한 귀, 아래턱에서 엄니가 솟은 오크 스님. 민머리에 잿빛 승복, 주황 가사를 두르고 염주를 목에 걸었다. */
 const C = {
   ...SKIN,
-  x: 'paper3', g: 'stone3',
+  L: 'leaf5', s: 'leaf4', S: 'leaf3', c: 'leaf3',
+  x: 'paper2', v: 'paper3', g: 'stone3',
   P: 'paper1', p: 'stone3', q: 'stone2', Q: 'stone1', w: 'paper2', W: 'paper1',
   t: 'wood2', T: 'wood3', i: 'wood1', k: 'wood3', K: 'wood2',
   O: 'red3', o: 'red2', r: 'red2', R: 'red1', G: 'gold2',
@@ -25,17 +26,17 @@ const head = {
   down: draw([
     ...DOME,
     '...LLLssssssS...',
-    '..LLLLssssssSS..',
-    '..sLLesssseSSs..',
-    '..SLLesssseSSS..',
-    '...LcsssssscS...',
-    '....LssssSSS....',
+    '..LSSSSssSSSSS..',
+    '.LsLLesssseSSsS.',
+    '..SLvessssevSS..',
+    '...LvsSSSSsvS...',
+    '....LssssssS....',
   ]),
   up: draw([
     ...DOME,
     '...LLLssssssS...',
     '..LLLLssssssSS..',
-    '..sLLssssssSSs..',
+    '.LsLLssssssSSsS.',
     '..SLLssssssSSS..',
     '...LsssssssSS...',
     '....ssSssSSS....',
@@ -49,11 +50,11 @@ const head = {
     '...LxxLLsssssS..',
     '..LLLLLssssssS..',
     '..LLLsssssssSS..',
-    '..LLsssLssssSS..',
-    '..LessLsSsssSS..',
-    '..LessSsSsssSS..',
-    '..scsssSsssSS...',
-    '...sssSSSSS.....',
+    '..SSSssssLssSS..',
+    '..LesssLLssSSS..',
+    '..LesssLsSssSS..',
+    '..vSSssSsssSS...',
+    '...vssSSSSS.....',
   ]),
 };
 const figure = { body: drawAll(ROBE, C) };
@@ -82,7 +83,7 @@ const kasaya = {
   side: draw(['..OoorR..', '.OOoorrR.', '.....orrR', '.....orrR', '.....orrR', '....oorrR', '..Ooorrr.', '.OOooorrR']),
 };
 
-const B = { h: 'jade3', b: 'jade2', d: 'jade1', s: 'skin2', L: 'skin3', S: 'skin1' };
+const B = { h: 'jade3', b: 'jade2', d: 'jade1', s: 'leaf4', L: 'leaf5', S: 'leaf3' };
 const wood = (rows) => sprite(rows, B);
 const bead = wood(['hb', 'bd']);
 /** 목에 건 굵은 염주. 한 알씩 외곽선을 둘러 1배에서도 알이 세어지고, 승복에 없는 옥빛이라 묻히지 않는다. */

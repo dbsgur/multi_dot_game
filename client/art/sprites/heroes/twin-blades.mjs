@@ -1,54 +1,66 @@
 import { sprite } from '../../lib/canvas.mjs';
-import { COAT, FACE, SKIN } from '../bodies.mjs';
+import { COAT, SKIN } from '../bodies.mjs';
 import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
 
-/** 조선쌍칼: 양쪽으로 튼 쌍상투에 붉은 댕기, 노란 저고리와 분홍 바지를 입은 칼춤꾼. */
+/** 조선쌍칼: 챙 넓은 검은 갓에 구슬 갓끈, 옥색 도포에 붉은 술띠를 맨 검객. */
 const C = {
   ...SKIN,
   h: 'ink2', H: 'ink3', i: 'stone1',
+  k: 'ink2', K: 'ink3', n: 'ink', g: 'gold2', G: 'gold3',
   r: 'red2', R: 'red3', d: 'red1',
-  A: 'gold3', a: 'gold2', q: 'gold1', B: 'gold3', b: 'gold2', D: 'gold1', w: 'red2', W: 'red1',
-  F: 'rose', f: 'rose', V: 'plum3',
-  p: 'rose', P: 'plum3', k: 'red1', K: 'red0',
+  A: 'blue5', a: 'blue4', q: 'blue3', B: 'blue5', b: 'blue4', D: 'blue3', w: 'paper3', W: 'paper1',
+  F: 'blue4', f: 'blue4', V: 'blue3',
+  p: 'paper2', P: 'paper1',
 };
 const draw = (rows) => sprite(rows, C);
+/** 신발만 갓과 다른 색으로 그린다. 같은 글자를 쓰기 때문이다. */
+const SHOES = { ...C, k: 'ink3', K: 'ink2' };
 
+/** 대우가 높고 양태가 넓은 갓. */
+const GAT = [
+  '................',
+  '.....KKkkkn.....',
+  '.....Kkkkkn.....',
+  '.....Kkkkkn.....',
+  '.....Kkkkkn.....',
+  '....nkkkkkkn....',
+  'KKKkkkkkkkkkknnn',
+  '.nnkkkkkkkkknnn.',
+];
 const head = {
   down: draw([
-    '..iHh......iHh..',
-    '.iHhhh....iHhhh.',
-    '.HhhhhiHHhhhhhh.',
-    '..Rrd.HHhhh.Rrd.',
-    '..iHHHhhhhhhhh..',
-    '..HHhhhhHhhhhh..',
-    '..HhhhhLshhhhh..',
-    '..hhhLLsssShhh..',
-    ...FACE.down,
+    ...GAT,
+    '..hHLLssssSShh..',
+    '..gLLesssseSSg..',
+    '..hLLesssseSSh..',
+    '..gLcsssssscSg..',
+    '..G.LssssSSS.g..',
   ]),
   up: draw([
-    '..iHh......iHh..',
-    '.iHhhh....iHhhh.',
-    '.HhhhhiHHhhhhhh.',
-    '..Rrd.HHhhh.Rrd.',
-    '..iHHhhShhhhhh..',
-    '..HHhhhShhhhhh..',
-    '..HhhhhShhhhhh..',
-    '..HhhhhShhhhhh..',
-    ...FACE.up,
+    ...GAT,
+    '..hHhhhhhhhhhh..',
+    '..HHhhhhhhhhhh..',
+    '..HHhhhhhhhhhh..',
+    '...Hhhhhhhhhh...',
+    '....hhhhhhhh....',
   ]),
   side: draw([
-    '.......iHh......',
-    '......iHhhh.....',
-    '......HhhhhH....',
-    '....iHHRrdhh....',
-    '...iHHhhhhhhh...',
-    '..iHHhhhhhhhhh..',
-    '..HhhhhhHhhhhh..',
-    '..hhsShhhhhhhh..',
-    ...FACE.side,
+    '................',
+    '......KKkkkn....',
+    '......Kkkkkn....',
+    '......Kkkkkn....',
+    '......Kkkkkn....',
+    '.....nkkkkkkn...',
+    'KKKkkkkkkkkkknnn',
+    '.nnkkkkkkkkknnn.',
+    '..LLsssHhhhhhh..',
+    '..LesgsSHhhhhh..',
+    '..LessgSHhhhhh..',
+    '..scssgSShhhh...',
+    '...sssGSS.......',
   ]),
 };
-const figure = { body: drawAll(COAT, C), legs: legsOf(C) };
+const figure = { body: drawAll(COAT, C), legs: legsOf(SHOES) };
 
 const S = {
   l: 'paper3', w: 'blue4', m: 'blue3', g: 'gold1', G: 'gold2', u: 'wood1', r: 'red2', s: 'skin2', L: 'skin3', S: 'skin1',
