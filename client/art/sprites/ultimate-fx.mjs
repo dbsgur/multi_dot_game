@@ -323,50 +323,152 @@ const volley = frames(5, (step) => {
   return canvas;
 });
 
-const GILT = ['gold1', 'gold1', 'gold2', 'gold2', 'gold3', 'gold3', 'paper3'];
-const HAND = [
-  [[40, 36, 5.4], [46, 21, 3.7]],
-  [[34, 34, 5.4], [38, 12, 4.2]],
-  [[28, 34, 5.4], [29, 8, 4.4]],
-  [[21, 35, 5.4], [20, 12, 4.2]],
-  [[30, 41, 13.2], [30, 46, 11.6]],
-  [[21, 48, 5.2], [8, 34, 3.8]],
+// 염주: 둘레 여덟 칸을 덮는 손바닥 하나. 범위와 같은 열일곱 칸을 한 장으로 그려 도트의 크기가 다른 그림과 같다.
+const PALM = 272;
+const GILT = ['red2', 'gold1', 'gold1', 'gold2', 'gold2', 'gold3', 'gold3', 'paper3'];
+/** 손끝이 위를 보는 손가락 다섯. 뿌리, 가운데 마디, 끝의 [x, y, 굵기]. */
+const FINGERS = [
+  [[106, 152, 21], [100, 102, 19], [96, 54, 16.5]],
+  [[137, 148, 22], [138, 90, 20], [139, 32, 17.5]],
+  [[168, 150, 21], [174, 98, 19], [180, 48, 16.5]],
+  [[196, 162, 18.5], [209, 124, 16.5], [221, 90, 14]],
+  [[100, 210, 24], [70, 180, 20], [48, 148, 16.5]],
 ];
-/** 손바닥 하나. 손끝이 위를 본다. */
-const hand = (scale, ramp, edge) => {
-  const canvas = new Canvas(56, 64);
-  const fit = ([x, y, r], grow) => [28 + (x - 28) * scale, 33 + (y - 33) * scale, r * scale + grow];
-  for (const [root, tip] of HAND) {
-    limb(canvas, fit(root, 1), fit(tip, 1), [edge]);
-    limb(canvas, fit(root, 0), fit(tip, 0), ramp);
+/** 손바닥은 낮고 넓게 깔고, 엄지와 새끼손가락 밑의 두덩만 솟는다. 끝의 수가 솟은 정도다. */
+const MOUNDS = [
+  [[[116, 166, 36], [176, 166, 36]], 0.5],
+  [[[130, 190, 52], [158, 190, 50]], 0.42],
+  [[[128, 216, 40], [162, 214, 38]], 0.5],
+  [[[110, 196, 30], [116, 222, 30]], 0.86],
+  [[[184, 184, 24], [176, 218, 28]], 0.8],
+];
+const WHEEL = { x: 144, y: 186, radius: 22 };
+/** 높이가 이만큼 안으로 비슷한 덩어리는 둥글게 이어 붙인다. 모서리가 서지 않는다. */
+const BLEND = 4;
+/** 가운데를 두고 `scale`만큼 줄인 손의 높이. 겹친 덩어리 사이가 골이 되어 손금으로 보인다. */
+const reliefOf = (scale = 1) => {
+  const near = (value) => PALM / 2 + (value - PALM / 2) * scale;
+  const parts = [...FINGERS.map((joints) => [joints, 1]), ...MOUNDS].map(([joints, lift]) => ({
+    joints: joints.map(([x, y, r]) => [near(x), near(y), r * scale]),
+    lift,
+  }));
+  return (x, y) => {
+    let top = 0;
+    for (const { joints, lift } of parts) {
+      let height = 0;
+      for (let i = 1; i < joints.length; i++) {
+        const [[x0, y0, r0], [x1, y1, r1]] = [joints[i - 1], joints[i]];
+        const [dx, dy] = [x1 - x0, y1 - y0];
+        const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)));
+        const radius = r0 + (r1 - r0) * t;
+        const off = (x - x0 - dx * t) ** 2 + (y - y0 - dy * t) ** 2;
+        if (off < radius * radius) height = Math.max(height, Math.sqrt(radius * radius - off) * lift);
+      }
+      if (height === 0) continue;
+      top = top === 0 ? height : Math.max(top, height) + Math.max(0, BLEND - Math.abs(top - height)) ** 2 / (BLEND * 4);
+    }
+    return top;
+  };
+};
+/** 손가락을 가로지르는 마디 주름. 두 픽셀 굵기다. */
+const creases = (canvas, color) => {
+  for (const [root, middle, tip] of FINGERS) {
+    for (const [[x0, y0, r0], [x1, y1, r1], t] of [[root, middle, 0.76], [middle, tip, 0.46]]) {
+      const long = Math.hypot(x1 - x0, y1 - y0);
+      const [ux, uy] = [(x1 - x0) / long, (y1 - y0) / long];
+      const half = (r0 + (r1 - r0) * t) * 0.6;
+      for (const along of [0, 0.5, 1]) {
+        const [x, y] = [x0 + ux * (long * t + along), y0 + uy * (long * t + along)];
+        canvas.line(x + uy * half, y - ux * half, x - uy * half, y + ux * half, color);
+      }
+    }
   }
   return canvas;
 };
-/** 손금 자리에 그린 바퀴. */
-const wheel = (canvas, radius, color) =>
+/** 금빛으로 빚은 손. 왼쪽 위에서 빛을 받고, `glow`만큼 더 밝다. */
+const giltHand = (glow = 0) => {
+  const relief = reliefOf();
+  const canvas = new Canvas(PALM, PALM);
   eachPixel(canvas, (x, y) => {
-    const [dx, dy] = [x - 30, y - 43];
+    if (relief(x, y) === 0) return;
+    const [sx, sy] = [relief(x + 1, y) - relief(x - 1, y), relief(x, y + 1) - relief(x, y - 1)];
+    const long = Math.hypot(sx, sy, 2);
+    canvas.set(x, y, tone(GILT, 0.2 + glow + lambert(-sx / long, -sy / long) * 0.72));
+  });
+  return creases(canvas, 'gold1').outline('red1').outline('red1');
+};
+/** 비치는 손. 테두리만 또렷하다. */
+const veilHand = (scale) => {
+  const relief = reliefOf(scale);
+  const canvas = new Canvas(PALM, PALM);
+  eachPixel(canvas, (x, y) => {
+    if (relief(x, y) > 0) canvas.set(x, y, 'goldVeil');
+  });
+  return canvas.outline('gold2').outline('gold2');
+};
+/** 손바닥 가운데의 바퀴. */
+const wheel = (canvas, rim, spoke) =>
+  eachPixel(canvas, (x, y) => {
+    const [dx, dy] = [x - WHEEL.x, y - WHEEL.y];
     const r = Math.hypot(dx, dy);
-    const spoke = r > 3 && Math.min(Math.abs(dx), Math.abs(dy), Math.abs(dx - dy) / 1.5, Math.abs(dx + dy) / 1.5) < 0.5;
-    if (r < 1.8 || Math.abs(r - radius) < 0.7 || (spoke && r < radius)) canvas.set(x, y, color);
+    const onSpoke = Math.min(Math.abs(dx), Math.abs(dy), Math.abs(dx - dy) / 1.41, Math.abs(dx + dy) / 1.41) < 1.1;
+    if (r < 5 || Math.abs(r - WHEEL.radius) < 2.2) canvas.set(x, y, rim);
+    else if (onSpoke && r < WHEEL.radius) canvas.set(x, y, spoke);
   });
-const halo = (canvas, radius, colors) =>
+/** 손이 닿은 땅으로 퍼지는 고리. `streaks`는 고리 안쪽으로 튀는 빛살의 수다. */
+const shock = (radius, outer, inner, streaks = 0) => {
+  const canvas = new Canvas(PALM, PALM);
+  const middle = PALM / 2 - 0.5;
   eachPixel(canvas, (x, y) => {
-    const r = Math.hypot((x - 27.5) / 27.5, (y - 33) / 30.5);
-    if (r <= radius && r > radius - 0.09) canvas.set(x, y, colors[r > radius - 0.045 ? 0 : 1]);
+    const r = Math.hypot(x - middle, y - middle);
+    if (r <= radius && r > radius - 5) canvas.set(x, y, r > radius - 2.5 ? outer : inner);
   });
+  const rng = random(132);
+  for (let i = 0; i < streaks; i++) {
+    const angle = ((i + rng.next() * 0.6) / streaks) * TAU;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const [near, far] = [radius - 8 - rng.int(8, 30), radius - 8];
+    // 옆으로 꼭 한 픽셀을 덧대야 비스듬한 빛살도 두 줄이 어긋나지 않는다.
+    const [sx, sy] = Math.abs(cos) > Math.abs(sin) ? [0, 1] : [1, 0];
+    canvas.line(middle + cos * (near + 4) + sx, middle + sin * (near + 4) + sy, middle + cos * far + sx, middle + sin * far + sy, 'gold2');
+    canvas.line(middle + cos * near, middle + sin * near, middle + cos * far, middle + sin * far, 'paper3');
+  }
+  return canvas;
+};
+const TWINKLE = sprite(['.g.', 'gxg', '.g.'], { g: 'gold2', x: 'paper3' });
+/** 손이 걷힌 자리에 남아 흩어지는 금가루. 손이 있던 곳은 촘촘하고, 바깥은 고리 안에 드문드문하다. */
+const dust = () => {
+  const canvas = new Canvas(PALM, PALM);
+  const relief = reliefOf();
+  const rng = random(131);
+  for (let i = 0; i < 520; i++) {
+    const [x, y] = [rng.int(6, PALM - 10), rng.int(6, PALM - 10)];
+    const keeps = relief(x, y) > 0 ? i % 3 > 0 : i % 5 === 0 && Math.hypot(x - PALM / 2, y - PALM / 2) < 132;
+    if (!keeps) continue;
+    if (i % 7 === 0) canvas.blit(FLASH, x, y);
+    else if (i % 2) canvas.blit(TWINKLE, x, y);
+    else canvas.set(x, y, 'gold3');
+  }
+  return canvas;
+};
+/** 빈 가장자리를 잘라 낸다. 가운데는 그대로라 장마다 크기가 달라도 같은 자리에 놓인다. */
+const trimmed = (canvas) => {
+  let [halfX, halfY] = [1, 1];
+  eachPixel(canvas, (x, y) => {
+    if (!canvas.get(x, y)) return;
+    halfX = Math.max(halfX, Math.abs(x - (PALM - 1) / 2) + 0.5);
+    halfY = Math.max(halfY, Math.abs(y - (PALM - 1) / 2) + 0.5);
+  });
+  return new Canvas(halfX * 2, halfY * 2).blit(canvas, halfX - PALM / 2, halfY - PALM / 2);
+};
+/** 비치는 손이 내려와, 또렷해지며 땅을 치고, 고리가 퍼진 뒤 금가루로 흩어진다. */
 const palm = [
-  hand(0.62, ['goldVeil'], 'gold2'),
-  wheel(hand(1, GILT, 'red1'), 7, 'red2'),
-  halo(new Canvas(56, 64), 1, ['gold1', 'gold3']).blit(wheel(hand(0.9, GILT, 'red1'), 6.4, 'paper3')),
-  halo(new Canvas(56, 64), 1, ['gold1', 'gold2']).blit(wheel(hand(0.9, ['goldVeil'], 'gold2'), 6.4, 'gold3')),
-  (() => {
-    const canvas = new Canvas(56, 64);
-    const rng = random(131);
-    for (let i = 0; i < 16; i++) canvas.blit(sprite(['.g.', 'gxg', '.g.'], { g: 'gold2', x: 'paper3' }), rng.int(2, 50), rng.int(2, 58));
-    return canvas;
-  })(),
-];
+  veilHand(0.82),
+  wheel(giltHand(), 'red2', 'red1'),
+  shock(124, 'gold1', 'gold3', 30).blit(wheel(giltHand(0.1), 'paper3', 'paper3')),
+  shock(135, 'gold1', 'gold2').blit(wheel(veilHand(1), 'gold3', 'gold2')),
+  dust(),
+].map(trimmed);
 
 /** 오브: 사방으로 이어지는 빗줄기 무늬. 왼쪽으로 한 칸 갈 때 아래로 세 칸 내린다. */
 const downpour = (seed, [columns, rows], [short, long], [dark, body, tip], thick) => {

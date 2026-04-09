@@ -1,3 +1,4 @@
+import { FX } from './fx';
 import { noise } from './noise';
 import type { Show, Stage } from './skill-show';
 
@@ -210,29 +211,18 @@ const bow: Show = {
   lands: (_, dx, dy) => nearestDelay(VOLLEYS, dx, dy) + VOLLEY.sticksMs,
 };
 
-// 염주: 빛나는 손이 안에서 밖으로 두 겹 펼쳐진다.
-const PALMS = [
-  { far: 3.25, count: 6, delay: 0, tilt: 0 },
-  { far: 7, count: 12, delay: 190, tilt: 0.26 },
-];
-const PALM = { gapMs: 22, strikesMs: 110 };
+// 염주: 둘레 여덟 칸을 덮는 손바닥 하나가 내려찍는다.
+/** 비치던 손이 또렷해지며 땅에 닿는 때. 둘째 장이 시작하는 때다. */
+const PALM_STRIKES_MS = FX.palm.ms / FX.palm.frames;
 
 const beads: Show = {
   struck: 'fist',
   cast(stage) {
-    const { from, faint } = stage;
-    stage.stir(900, 2, PALM.strikesMs);
-    for (const { far, count, delay, tilt } of faint ? PALMS.slice(0, 1) : PALMS) {
-      for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2 + tilt;
-        // 손끝이 바깥을 본다.
-        stage.place('palm', delay + i * PALM.gapMs, {
-          x: from.x + Math.cos(angle) * far, y: from.y + Math.sin(angle) * far, turn: angle + Math.PI / 2,
-        });
-      }
-    }
+    const { x, y } = stage.from;
+    stage.stir(900, 3, PALM_STRIKES_MS);
+    stage.place('palm', 0, { x, y });
   },
-  lands: (_, dx, dy) => (Math.hypot(dx, dy) <= 5 ? 0 : PALMS[1]!.delay) + PALM.strikesMs,
+  lands: () => PALM_STRIKES_MS,
 };
 
 /** 필살기 아홉의 그림. 독의 비가 내리는 모습은 상태를 보고 `render/rain-layer.ts`가 그린다. */

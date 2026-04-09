@@ -81,6 +81,6 @@
     {"id": 78, "key": "staff_ultimate", "name": "천벌", "weapon": 6, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 5, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 벼락을 쏟는다"},
     {"id": 79, "key": "bow_ultimate", "name": "만천화우", "weapon": 7, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 6, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 화살을 쏟아붓는다"},
     {"id": 80, "key": "orb_ultimate", "name": "독의 비", "weapon": 8, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 2, "effects": [], "lasts_ms": 10000, "desc": "10초 동안 나를 따라다니며 보이는 모든 적에게 독의 비를 내린다"},
-    {"id": 81, "key": "beads_ultimate", "name": "천수관음", "weapon": 9, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "self", "range": 0, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "천 개의 손으로 둘레 여덟 칸을 친다"}
+    {"id": 81, "key": "beads_ultimate", "name": "천수관음", "weapon": 9, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "self", "range": 0, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "하늘을 덮는 손바닥 하나로 둘레 여덟 칸을 내려친다"}
   ]
 }

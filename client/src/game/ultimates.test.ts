@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Dir } from '../net/protocol';
 import { SKILLS, WEAPONS, isUltimate } from './data';
 import { type Effect, Effects } from './effects';
+import { FX, frameAt } from './fx';
 import type { Pose } from './motion';
 import { SHOWS, Stage } from './skill-show';
 import { ULTIMATES } from './ultimates';
@@ -107,6 +108,18 @@ describe('필살기의 그림', () => {
         }
       }
     }
+  });
+
+  it('천수관음은 내 자리에 손바닥 하나만 놓고, 그 손이 땅을 치는 장에 화면을 흔들며 맞힌다', () => {
+    for (const faint of [false, true]) {
+      const { list } = show('beads_ultimate', { faint }).effects;
+      expect(list).toMatchObject([{ kind: 'palm', x: from.x, y: from.y, turn: 0, start: NOW, faint }]);
+    }
+    const { effects, stage } = show('beads_ultimate');
+    const strikes = FX.palm.ms / FX.palm.frames;
+    expect(frameAt('palm', strikes, FX.palm.ms)).toBe(1);
+    expect(effects.stirs[0]!.shakeAt).toBe(NOW + strikes);
+    expect(ULTIMATES.beads_ultimate!.lands!(stage, 8, -8)).toBe(strikes);
   });
 
   it('언월도의 검기와 기마병은 가까운 몬스터에 먼저 닿는다', () => {

@@ -55,7 +55,7 @@ export const FX = art({
   levelup: { frames: 4, ms: 900, stands: true },
   revive: { frames: 5, ms: 900, stands: true },
 
-  // 필살기. 작은 그림을 옮기거나 이어 붙여 화면을 채운다.
+  // 필살기. 작은 그림을 옮기거나 이어 붙여 화면을 채운다. 범위가 정해진 염주의 손바닥만 한 장이다.
   crescent: { frames: 4, ms: 700 },
   cut: { frames: 4, ms: 640, floor: true },
   cut_tip: { frames: 4, ms: 640, floor: true },
@@ -66,7 +66,7 @@ export const FX = art({
   pillar: { frames: 5, ms: 420 },
   pillar_top: { frames: 5, ms: 420 },
   volley: { frames: 5, ms: 600 },
-  palm: { frames: 5, ms: 560 },
+  palm: { frames: 5, ms: 700 },
   venom_splash: { frames: 4, ms: 260, floor: true },
 });
 
