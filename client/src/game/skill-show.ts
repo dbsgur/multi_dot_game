@@ -160,6 +160,8 @@ const spinning = (kind: FxKind, times: number, spread: number) => (stage: Stage<
   }
 };
 const DIAGONALS = [[-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
+/** 독안개가 번지는 다섯 칸. 가운데부터 퍼진다. */
+const MIASMA_SPOTS = [[0, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
 /** 범위 7×7칸에 고르게 흩어진 여섯 칸. */
 const STORM_SPOTS = [[0, 0], [-2, -1], [2, 1], [-1, 2], [1, -2], [3, -1]] as const;
 
@@ -275,7 +277,12 @@ export const SHOWS: Readonly<Record<string, Show>> = {
       return stage.fly('arrow');
     },
   },
-  bow_pierce: { cast: (stage) => stage.pierce('arrow', stage.skill.size) },
+  bow_barrage: {
+    cast(stage) {
+      for (let i = 1; i < 8; i++) stage.fly('arrow', i * COMBO_GAP_MS);
+      return stage.fly('arrow');
+    },
+  },
   bow_pin: { cast: (stage) => stage.fly('arrow') },
   bow_rain: { cast: (stage) => stage.place('rain') },
   bow_poison: { cast: (stage) => stage.fly('arrow'), foe: 'poison' },
@@ -294,7 +301,14 @@ export const SHOWS: Readonly<Record<string, Show>> = {
   orb_rift: { cast: (stage) => stage.fly('bolt_orb'), foe: 'debuff' },
   orb_tempo: { ally: ['buff'] },
   orb_flow: { ally: ['mana'] },
-  orb_gaze: { cast: (stage) => stage.fly('bolt_orb'), foe: 'debuff' },
+  orb_miasma: {
+    cast(stage) {
+      const landsIn = stage.fly('bolt_orb');
+      stage.scatter('venom_splash', MIASMA_SPOTS, 30, landsIn);
+      return landsIn;
+    },
+    foe: 'poison',
+  },
   orb_nebula: { ally: ['buff', 'heal'] },
 
   beads_touch: { cast: (stage) => stage.place('heal') },

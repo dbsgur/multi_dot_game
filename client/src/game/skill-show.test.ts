@@ -59,7 +59,7 @@ describe('스킬의 그림', () => {
     expect(drawn('staff_meteor')).toEqual(['meteor']);
     expect(drawn('staff_fireball')).toEqual(['fire']);
     expect(drawn('glaive_whirl')).toEqual([]);
-    expect(drawn('bow_pierce')).toEqual([]);
+    expect(drawn('glaive_moon')).toEqual([]);
   });
 
   it('어느 쪽을 봐도 스킬 81개를 모두 그릴 수 있다', () => {

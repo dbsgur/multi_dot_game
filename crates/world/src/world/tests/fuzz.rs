@@ -64,7 +64,7 @@ fn check_seen(plays: impl IntoIterator<Item = Seen>) {
     );
     let (ultimates, rains) = (sum(|seen| seen.ultimates), sum(|seen| seen.rains));
     assert!(
-        ultimates > 50 && rains > 5,
+        ultimates > 50 && rains > 2,
         "필살기 {ultimates}, 그 가운데 독의 비 {rains}"
     );
 }

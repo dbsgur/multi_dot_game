@@ -17,7 +17,7 @@ const ICEBOLT: u8 = 42;
 const INSPIRE: u8 = 57;
 const WEAKEN: u8 = 58;
 const FLOW: u8 = 62;
-const GAZE: u8 = 63;
+const RIFT: u8 = 60;
 const TOUCH: u8 = 65;
 
 /// 표시가 남는 틱 수. 효과가 이보다 짧을 때의 것이다.
@@ -78,7 +78,7 @@ fn a_hit_that_dealt_nothing_is_not_a_fight() {
 #[test]
 fn a_mark_lasts_ten_seconds_or_as_long_as_the_effect() {
     // 쇠약 8초는 10초로 늘고, 고양 15초는 그대로다.
-    for (skill, ticks) in [(WEAKEN, MARK), (GAZE, MARK), (INSPIRE, 150)] {
+    for (skill, ticks) in [(WEAKEN, MARK), (RIFT, MARK), (INSPIRE, 150)] {
         let (mut sim, ids, target) = party(&[ORB, KATANA]);
         sim.cast(ids[0], skill, target);
         sim.world.monsters.all[0].blame(ids[1], 1);

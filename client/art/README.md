@@ -192,8 +192,8 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 | 큰 방패 | `bash` hit → stun · `taunt` taunt · `wall` guard · `quake` quake → debuff · `ward` 아군마다 guard · `fist` fist · `counter` guard, 되돌려준 적에게 hit · `unbroken` shield |
 | 칼과 방패 | `slash` slash · `bash` hit → stun · `taunt` taunt · `charge` dash → stun · `resolve` buff와 guard · `stabs` thrust×3 · `riposte` guard, 되돌려준 적에게 hit · `crush` slash → debuff |
 | 지팡이 | `fireball` bolt_fire → fire · `icebolt` bolt_ice → debuff · `thunder` thunder → stun · `frost_field` ice · `meteor` meteor · `stone` stone → debuff · `sea_of_fire` fire 4개를 대각선 한 칸 옆마다(5×5칸이 찬다) · `storm` thunder를 범위 안 대여섯 칸에 두 번 |
-| 활 | `aimed` arrow · `rapid` arrow×3 · `pierce` arrow가 여섯 칸 끝까지 · `pin` arrow → `status/root` · `rain` rain · `poison` arrow → poison · `hawkeye` buff · `heaven` line을 끌고 가는 arrow |
-| 오브 | `inspire`, `tempo` 아군마다 buff · `weaken`, `rift`, `gaze` bolt_orb → 걸린 적마다 debuff · `barrier` 아군마다 shield · `flow` 아군마다 mana · `nebula` 아군마다 buff와 heal |
+| 활 | `aimed` arrow · `rapid` arrow×3 · `barrage` arrow×8 · `pin` arrow → `status/root` · `rain` rain · `poison` arrow → poison · `hawkeye` buff · `heaven` line을 끌고 가는 arrow |
+| 오브 | `inspire`, `tempo` 아군마다 buff · `weaken`, `rift` bolt_orb → 걸린 적마다 debuff · `miasma` bolt_orb → 닿은 자리와 네 귀퉁이에 venom_splash, 걸린 적마다 poison · `barrier` 아군마다 shield · `flow` 아군마다 mana · `nebula` 아군마다 buff와 heal |
 | 염주 | `touch`, `chant`, `circle` 회복된 사람마다 heal · `diamond_fist` fist · `mercy` 나에게 revive, 회복된 사람마다 heal · `combo` fist×3 · `diamond_body` guard · `hundred_eight` whirl과 fist, 나에게 heal |
 
 ### 아이콘 16×16

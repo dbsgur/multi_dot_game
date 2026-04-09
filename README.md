@@ -137,7 +137,7 @@
 </tr>
 <tr>
 <td align="center" width="33%"><img src="docs/images/weapons/bow.png" width="64" alt="활"><br><b>활</b> · 원거리<br><sub>가장 먼 곳에서 한 마리를 노린다</sub></td>
-<td align="center" width="33%"><img src="docs/images/weapons/orb.png" width="64" alt="오브"><br><b>오브</b> · 원거리<br><sub>아군을 강하게, 적을 약하게 한다. 공격 스킬이 없다</sub></td>
+<td align="center" width="33%"><img src="docs/images/weapons/orb.png" width="64" alt="오브"><br><b>오브</b> · 원거리<br><sub>아군을 강하게, 적을 약하게 한다. 피해는 독으로만 준다</sub></td>
 <td align="center" width="33%"><img src="docs/images/weapons/beads.png" width="64" alt="염주"><br><b>염주</b> · 원거리<br><sub>붙어서 주먹으로 싸우며 치유한다</sub></td>
 </tr>
 </table>

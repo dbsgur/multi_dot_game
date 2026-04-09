@@ -30,7 +30,6 @@ const INSPIRE: u8 = 57;
 const WEAKEN: u8 = 58;
 const BARRIER: u8 = 59;
 const RIFT: u8 = 60;
-const GAZE: u8 = 63;
 const TOUCH: u8 = 65;
 
 /// 보스의 공격력, 방어력, 내려치기.
@@ -93,12 +92,13 @@ fn shrugs_off_control_and_half_of_the_slow() {
     sim.cast(id, ICEBOLT, imugi);
     let slowed = (imugi, status::SLOW, 20, 3000, id);
     assert_eq!(effects(sim.last(id)), [slowed]);
-    // 상한까지 센 느려짐도 절반이다.
+    // 상한까지 센 느려짐도 절반이다. 전념 여섯이면 40%가 76%가 되어 75%에서 멈춘다.
     let mut sim = arena();
-    let id = master(&mut sim, "가", ORB, 4);
+    let id = sim.join(veteran("가", STAFF, 6, ALTAR.x - 4, ALTAR.y));
+    sim.advance();
     let imugi = boss(&sim).id;
-    sim.cast(id, GAZE, imugi);
-    let slowed = (imugi, status::SLOW, 38, 5000, id);
+    sim.cast(id, ICEBOLT, imugi);
+    let slowed = (imugi, status::SLOW, 38, 3000, id);
     assert_eq!(effects(sim.last(id)), [slowed]);
 }
 
@@ -395,12 +395,7 @@ fn help_marks_make_helpers_fighters() {
 
 #[test]
 fn weakening_or_taunting_it_is_fighting() {
-    for (weapon, skill) in [
-        (ORB, WEAKEN),
-        (ORB, RIFT),
-        (ORB, GAZE),
-        (GREAT_SHIELD, TAUNT),
-    ] {
+    for (weapon, skill) in [(ORB, WEAKEN), (ORB, RIFT), (GREAT_SHIELD, TAUNT)] {
         let mut sim = arena();
         let id = master(&mut sim, "가", weapon, 4);
         let imugi = boss(&sim).id;

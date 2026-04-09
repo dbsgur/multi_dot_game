@@ -204,6 +204,7 @@ fn every_skill_reaches_exactly_whom_it_should() {
         };
         let mut dealt = 0;
         let mut helped_against = 0;
+        let mut afflicted = 0;
         for slot in 0..stage.sim.world.monsters.all.len() {
             let monster = stage.sim.monster(slot);
             let (ahead, aside) = HERE.seen_from(dir, monster.pos);
@@ -218,10 +219,16 @@ fn every_skill_reaches_exactly_whom_it_should() {
                 expected_worn(effects, me),
                 "{place}"
             );
-            let helped = !effects.is_empty() && skill.power == 0.0;
+            // 독처럼 스스로 피해를 주는 효과는 도움이 아니라 싸움이다.
+            let weakens = |&(kind, ..): &(EffectKind, f64, u32)| {
+                use EffectKind::*;
+                matches!(kind, Taunt | AtkDown | DefDown | Slow)
+            };
+            let helped = skill.power == 0.0 && effects.iter().any(weakens);
             let helpers = stage.sim.world.helpers_of(slot as u16, &[]);
             assert_eq!(helpers, vec![me; usize::from(helped)], "{place}");
             helped_against += u32::from(helped);
+            afflicted += u32::from(!effects.is_empty());
         }
 
         // 사람: 나와, 범위 안에서 살아 있는 사람만 강해지거나 낫는다.
@@ -286,7 +293,10 @@ fn every_skill_reaches_exactly_whom_it_should() {
             assert_eq!(pos, HERE);
         }
         // 아무 일도 하지 않는 스킬은 없다.
-        assert!(dealt + helped_against + blessed > 0, "스킬 {id}");
+        assert!(
+            dealt + helped_against + afflicted + blessed > 0,
+            "스킬 {id}"
+        );
         check_screen(&mut stage);
     }
 }

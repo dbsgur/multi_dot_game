@@ -367,10 +367,10 @@ mod tests {
         assert_eq!(puts(25, 1.0, status::STUN, 0, 1000), (true, false));
         assert_eq!(puts(25, 1.0, status::STUN, 0, 2000), (false, false));
         assert_eq!(puts(25, 1.0, status::ROOT, 0, 1000), (false, false));
-        assert_eq!(puts(63, 1.0, status::SLOW, 60, 5000), (true, false));
-        assert_eq!(puts(63, 1.0, status::SLOW, 30, 5000), (false, true));
+        assert_eq!(puts(6, 1.0, status::SLOW, 40, 3000), (true, false));
+        assert_eq!(puts(6, 1.0, status::SLOW, 20, 3000), (false, true));
         assert_eq!(
-            puts(63, 2.0, status::SLOW, 75, 5000),
+            puts(6, 2.0, status::SLOW, 75, 3000),
             (true, false),
             "75%까지만"
         );
