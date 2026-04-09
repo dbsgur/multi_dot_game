@@ -113,20 +113,34 @@ const T = {
   g: 'gold2', G: 'gold3', o: 'gold1', x: 'paper3', X: 'paper1', e: 'ink',
 };
 const iron = (rows) => sprite(rows, T);
-/** 치우 얼굴을 그린 장방패. */
+/** 치우 얼굴을 그린 장방패. 턱 밑에서 발끝까지 몸을 다 가린다. */
 const shield = iron([
-  '.MMMMMMMM.',
-  'MGRrrrrGdN',
-  'MrGGrrGGdN',
-  'MrxerrexdN',
-  'MRrrGgrrdN',
-  'MxrgggorxN',
-  'MxxXxxXxxN',
-  'MdXddddXDN',
-  'nddddddDDN',
-  '.nNNNNNNN.',
+  '.MMMMMMMMMM.',
+  'MGGRrrrrGGdN',
+  'MrrGGrrGGrdN',
+  'MrxxerrexxdN',
+  'MRrrrGgrrrdN',
+  'MrxrggggorxN',
+  'MxxxXxxXxxxN',
+  'MdxXddddXxDN',
+  'MddddddddDDN',
+  'nddddddddDDN',
+  '.nNNNNNNNNN.',
 ]);
-/** 옆에서 본 방패. 등이 굽은 판이라 가장자리만 보인다. */
+/** 옆으로 설 때 비스듬히 보이는 방패. 폭이 줄어도 얼굴 그림은 알아볼 수 있다. */
+const shieldSide = iron([
+  '.MMMMMM.',
+  'MGRrrGdN',
+  'MrGGrrdN',
+  'MxerrxdN',
+  'MRrGgrdN',
+  'MxggorxN',
+  'MxxXxxxN',
+  'MdXdddDN',
+  'nddddDDN',
+  '.nNNNNN.',
+]);
+/** 등 뒤에서 본 방패. 굽은 판의 가장자리가 어깨 위로 솟는다. */
 const shieldEdge = iron([
   '..MM.',
   '.MRdn',
@@ -134,8 +148,12 @@ const shieldEdge = iron([
   'MGrdN',
   'MxrdN',
   'MgrdN',
+  'MGrdN',
   'MxxdN',
   'MxrdN',
+  'MgrdN',
+  'MrrdN',
+  'MrddN',
   '.nddN',
   '..nN.',
 ]);
@@ -150,13 +168,13 @@ export const greatShieldHero = {
     const body = inked(...torso(figure, facing, step), [head[facing], 0, 1 + nod]);
     if (facing === 'up') {
       return [
-        armed([shieldEdge, 0, 12 + bob]),
+        armed([shieldEdge, 0, 9 + bob]),
         inked(...torso(figure, 'up', step, 1), [head.up, 1, 1 + bob]),
         armed([gauntlet, 11, 18 + bob]),
       ];
     }
-    if (facing === 'side') return [body, armed([shieldEdge, 0, 13])];
-    return [body, armed([gauntlet, 1, [18, 17, 19][step]]), armed([shield, [5, 5, 4][step], 13])];
+    if (facing === 'side') return [body, armed([shieldSide, 0, 14])];
+    return [body, armed([gauntlet, 1, [18, 17, 19][step]]), armed([shield, [3, 3, 2][step], 13])];
   }),
   attack: {
     down: strike(
@@ -167,7 +185,7 @@ export const greatShieldHero = {
     up: strike(
       armed([punchFront.flipY(), 8, 1]),
       inked(...torso(figure, 'up', 1), [head.up, -2, 2]),
-      armed([shieldEdge, -3, 12]),
+      armed([shieldEdge, -3, 9]),
     ),
     side: strike(
       armed([shield, 8, 11]),
