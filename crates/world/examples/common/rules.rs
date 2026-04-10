@@ -173,7 +173,7 @@ pub struct Entry {
 
 #[derive(Deserialize)]
 pub struct Enhance {
-    pub max: u8,
+    pub max: u16,
     pub cost_base: Vec<u32>,
 }
 
