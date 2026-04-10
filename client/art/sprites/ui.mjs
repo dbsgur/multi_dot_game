@@ -1,7 +1,7 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 
-/** 몸의 폭에 맞춰 고르는 그림자. 앞의 것이 사람과 작은 몬스터의 것이다. */
-const shadows = [[16, 8], [22, 10], [28, 10], [34, 12]].map(([width, height]) => {
+/** 몸의 폭에 맞춰 고르는 그림자. 앞의 것이 사람과 작은 몬스터의 것이고, 뒤의 둘은 우주의 큰 몬스터의 것이다. */
+const shadows = [[16, 8], [22, 10], [28, 10], [34, 12], [44, 14], [56, 16]].map(([width, height]) => {
   const [rx, ry] = [(width - 1) / 2, (height - 1) / 2];
   return new Canvas(width, height).ellipse(rx, ry, rx, ry, 'shadow');
 });

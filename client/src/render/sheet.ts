@@ -50,6 +50,7 @@ const FACING: Readonly<Record<number, string>> = {
 
 /** 그림자의 이름과 폭. 넓은 것부터. */
 const SHADOWS = [
+  ['ui/shadow#5', 56], ['ui/shadow#4', 44],
   ['ui/shadow#3', 34], ['ui/shadow#2', 28], ['ui/shadow#1', 22], ['ui/shadow', 16],
 ] as const;
 export const TARGET = 'ui/target';

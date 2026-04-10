@@ -23,7 +23,7 @@ const EFFECT_COUNTS = {
   crescent: 4, cut: 4, cut_tip: 4, rend: 4, fracture: 4, fracture_tip: 4, cavalry: 4,
   pillar: 5, pillar_top: 5, volley: 5, palm: 5, venom: 2, venom_splash: 4,
 };
-const UI_NAMES = ['shadow', 'shadow#1', 'shadow#2', 'shadow#3', 'target', 'chat_tail', 'bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'];
+const UI_NAMES = ['shadow', 'shadow#1', 'shadow#2', 'shadow#3', 'shadow#4', 'shadow#5', 'target', 'chat_tail', 'bag', 'swap', 'shop', 'anvil', 'report', 'lock', 'focus'];
 
 const numbered = (base, count) => Array.from({ length: count }, (_, i) => `${base}/${i}`);
 const playerNames = (key) => [

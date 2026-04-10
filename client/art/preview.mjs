@@ -20,7 +20,8 @@ const SECTIONS = [
   ['ui', 'leaf3', 'ink'],
 ];
 
-const scaleOf = (canvas) => (canvas.width > 64 ? 2 : 4);
+/** 넓은 이펙트만 줄여 놓는다. 몬스터는 가장 큰 것(76)도 나머지와 같은 배율로 견주게 둔다. */
+const scaleOf = (canvas) => (canvas.width > 76 ? 2 : 4);
 
 /** 모든 그림을 묶음별로 늘어놓은 검토용 한 장. */
 export function drawPreview(frames) {

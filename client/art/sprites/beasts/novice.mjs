@@ -292,17 +292,6 @@ const cloudSoldier = bases.storm_warrior.map((frame, i) =>
   ]),
 );
 
-/** 별 사이를 떠도는 방울. 먹 대신 어두운 보라, 눈은 노랗다. 어두운 땅에 묻히지 않게 가장자리 한 줄을 밝힌다. */
-const voidDrop = bases.ink_drop.map((frame) => {
-  const rim = (dx, dy) => (x, y) => frame.get(x + dx, y + dy) === colorIndex('ink') && !frame.get(x + dx * 2, y + dy * 2);
-  const [left, top, right] = [rim(-1, 0), rim(0, -1), rim(1, 0)];
-  return recolor(frame, [
-    [(x, y) => left(x, y) || top(x, y), { blue0: 'plum2', blue1: 'plum3', blue2: 'plum3' }],
-    [right, { blue0: 'plum2', ink2: 'plum1', blue1: 'plum2' }],
-    [everywhere, { blue0: 'plum0', blue1: 'plum2', blue2: 'plum3', blue4: 'blue5', paper3: 'gold3', red1: 'gold1' }],
-  ]);
-});
-
 export const beasts = {
   ink_rabbit: inkRabbit,
   acorn_squirrel: acornSquirrel,
@@ -312,5 +301,4 @@ export const beasts = {
   road_goblin: roadGoblin,
   jade_pagoda: jadePagoda,
   cloud_soldier: cloudSoldier,
-  void_drop: voidDrop,
 };

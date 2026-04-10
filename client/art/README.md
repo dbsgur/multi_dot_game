@@ -105,6 +105,16 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 
 `monster/<key>/<0|1>`, `boss/ashen_imugi/<0|1>`. 두 장을 번갈아 보여준다. 모두 왼쪽을 본다.
 
+크기는 종마다 다르고 `frames`에 있다. 뒤 구역일수록 크다. 마지막 사냥터인 우주의 것이 가장 커서, 맨 끝의 것은 보스(64×64)보다 크다.
+
+| 구역 | 몬스터와 크기 |
+|---|---|
+| 별가루 벌판 | `void_drop` 32×28, `alien_scout` 36×44, `void_stalker` 52×40 |
+| 일그러진 땅 | `strange_color` 48×48, `mi_go` 52×48, `rahu` 68×56 |
+| 잠든 도시 | `nameless_wing` 60×48, `rope_horror` 64×56, `rlyeh_sleeper` 76×76 |
+
+큰 그림도 작은 그림과 도트의 크기가 같다. 늘려서 만들지 않고 그 크기로 그린다.
+
 ### 이펙트
 
 기준점은 가운데. `levelup`, `thunder`, `stone`, `revive`만 아래 가운데다(필살기는 아래에 따로 적는다). 실제 범위와 크기가 맞으니 늘리지 않고 그대로 쓴다.
@@ -224,7 +234,7 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 
 ### 그 밖
 
-- `ui/shadow` 16×8, `ui/shadow#1` 22×10, `#2` 28×10, `#3` 34×12: 발밑 그림자. 몸의 폭에 맞춰 고른다. 기준점은 가운데이고 칸 아래 가운데에서 2픽셀 위에 놓는다.
+- `ui/shadow` 16×8, `ui/shadow#1` 22×10, `#2` 28×10, `#3` 34×12, `#4` 44×14, `#5` 56×16: 발밑 그림자. 몸의 폭에 맞춰 고른다. 기준점은 가운데이고 칸 아래 가운데에서 2픽셀 위에 놓는다.
 - `ui/target` 20×12: 대상 표시. 발밑 그림자와 같은 자리에 깐다.
 - `ui/chat_tail` 7×5: 말풍선 꼬리. 기준점은 위 가운데. 바탕 `#fbf5e3`, 테두리 `#1d1a26`이니 말풍선도 같은 색으로 한다.
 
@@ -233,6 +243,7 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 색은 `palette.mjs`에만 있다(오라의 색만 `aura.mjs`에 있다). 그림은 `sprites/`에 글자 그림이나 작은 그리기 함수로 들어 있고, `sprites/index.mjs`가 이름을 붙인다.
 
 - 바깥 땅: `sprites/realms/`의 바닥 `grounds.mjs`, 선 것과 상인의 옷 `stands.mjs`, 건물 `buildings.mjs`, 술 `fringe.mjs`.
+- 몬스터: `sprites/monsters.mjs`와 `sprites/beasts/<구역>.mjs`. 우주의 것은 `beasts/space.mjs`에 있다.
 - 사람: `sprites/heroes/<무기>.mjs`. 얼굴과 몸 틀은 `sprites/bodies.mjs`에 있어 여기를 고치면 아홉 명이 같이 바뀐다.
 - 셋째 단계까지의 무기 아이콘은 `weapon-icons.mjs`, 그 위 단계의 무기와 갑옷과 장신구는 `gear/`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
 - 필살기는 아이콘이 `ultimate-icons.mjs`, 이펙트가 `ultimate-fx.mjs`.
