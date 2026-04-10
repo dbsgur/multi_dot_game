@@ -506,7 +506,7 @@ fn bad_monsters_are_refused_at_start() {
             r#""min_damage_ratio": 2}"#,
             "min_damage_ratio",
         ),
-        (r#""count": 70"#, r#""count": 99999"#, "more than"),
+        (r#""count": 105"#, r#""count": 99999"#, "more than"),
         (r#""monsters": ["#, r#""monsters": [{},"#, "missing field"),
         (r#"{"id": 2,"#, r#"{"id": 1,"#, "twice"),
         (r#"{"id": 9,"#, r#"{"id": 10,"#, "twice"),

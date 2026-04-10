@@ -178,22 +178,22 @@ mod tests {
         let data = GameData::load();
         // 몬스터마다 (번호, 마리 수, 마을 한가운데에서 가장 가까운 자리와 가장 먼 자리).
         let rings = [
-            (1, 70, 24, 34),
-            (2, 60, 35, 44),
-            (3, 60, 45, 54),
-            (4, 70, 55, 67),
-            (5, 70, 68, 79),
-            (6, 70, 80, 91),
-            (7, 80, 92, 103),
-            (8, 80, 104, 115),
-            (9, 80, 116, 127),
+            (1, 105, 24, 34),
+            (2, 90, 35, 44),
+            (3, 90, 45, 54),
+            (4, 140, 55, 67),
+            (5, 140, 68, 79),
+            (6, 140, 80, 91),
+            (7, 160, 92, 103),
+            (8, 160, 104, 115),
+            (9, 160, 116, 127),
         ];
         for seed in 0..3 {
             let homes = placed(&real_map(), data, seed);
             let middle = homes
                 .iter()
                 .filter(|home| zone_at(home.pos).outer().is_none());
-            assert_eq!(middle.count(), 640);
+            assert_eq!(middle.count(), 1185);
             for (id, count, nearest, farthest) in rings {
                 let kind = data.monsters.iter().position(|kind| kind.id == id);
                 let own = || homes.iter().filter(|home| Some(home.kind) == kind);

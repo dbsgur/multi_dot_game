@@ -6,8 +6,8 @@ use crate::map::Pos;
 use crate::monster::LEASH;
 use crate::zone::{Zone, zone_at};
 
-/// 몬스터는 플레이어와 번호를 나눠 쓴다.
-const MAX_MONSTERS: usize = 10_000;
+/// 몬스터는 플레이어와 번호를 나눠 쓴다. 번호는 65,535개이고 사람은 5,000명까지 들어온다.
+const MAX_MONSTERS: usize = 20_000;
 
 /// 몬스터 종류.
 #[derive(Clone, Deserialize)]
