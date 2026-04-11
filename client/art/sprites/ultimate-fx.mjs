@@ -11,6 +11,9 @@ const noise = (seed, count) => {
   return Array.from({ length: count }, () => rng.next());
 };
 const wrap = (value, size) => ((value % size) + size) % size;
+// 여러 필살기가 같이 쓰는 반짝임.
+const FLASH = sprite(['..g..', '..x..', 'gxxxg', '..x..', '..g..'], { g: 'gold2', x: 'paper3' });
+const TWINKLE = sprite(['.g.', 'gxg', '.g.'], { g: 'gold2', x: 'paper3' });
 
 /** 검기 뒤로 찢기는 불꽃 혀. 줄마다의 길이이고, 폭이 제각각인 혀가 끝으로 갈수록 뾰족하다. */
 const LICKS = (() => {
@@ -157,62 +160,197 @@ const fractureOf = (tapers) =>
     return canvas;
   });
 
-// 넋으로 이루어진 말과 장수. 풀밭에서도 뜨게 몸은 희고 그늘만 옥빛이다.
-const SPIRIT = ['jade1', 'jade2', 'jade3', 'blue5', 'paper3'];
-const SHADE = ['jade1', 'jade1', 'jade2', 'jade3'];
-/** 두 점을 잇는 둥근 막대. 왼쪽 위에서 빛을 받는다. */
-function limb(canvas, [x0, y0, r0], [x1, y1, r1], ramp) {
-  const [dx, dy] = [x1 - x0, y1 - y0];
-  const length = dx * dx + dy * dy || 1;
+// 칼과 방패: 빛의 십자. 가운데 문장에서 네 갈래로 뻗는 광선을 네 칸짜리 토막으로 잇는다.
+const RAY = { long: 64, tall: 48 };
+const RAY_FRAMES = 7;
+/**
+ * 장마다의 광선 단면. 가운데 줄에서 흰 심, 밝은 금, 짙은 금, 비치는 번짐이 끝나는 거리다.
+ * 가는 줄 두 장으로 예고하고, 셋째 장에 터져, 일렁이며 가늘어진다. 마지막 장은 금가루만 남는다.
+ * sway는 가장자리가 일렁이는 폭, flare는 가장자리에서 솟는 빛살의 길이, seam은 심 안에 긋는 금빛 실선의 자리다.
+ */
+const RAY_STEPS = [
+  { core: 0, glow: 1, rim: 1, veil: 2 },
+  { core: 1, glow: 2, rim: 3, veil: 5 },
+  { core: 10, glow: 12.5, rim: 14.5, veil: 17, sway: 1.2, flare: 8, seam: 7 },
+  { core: 7, glow: 9.5, rim: 11.5, veil: 14.5, sway: 1.5, streaks: true },
+  { core: 4, glow: 7, rim: 9, veil: 12, sway: 2.2, streaks: true },
+  { core: 1, glow: 2.5, rim: 4.5, veil: 7, sway: 1.5, frays: true },
+  null,
+];
+/** 터지는 장의 가장자리에서 솟는 빛살. 두 픽셀마다 하나다. */
+const FLARES = noise(151, 32).map((value) => value ** 3);
+const BRIGHTNESS = ['goldVeil', 'gold2', 'gold3', 'paper3'];
+const brighter = (a, b) => (BRIGHTNESS.indexOf(a) > BRIGHTNESS.indexOf(b) ? a : b);
+/**
+ * 광선의 한 점. `along`은 토막의 안쪽 끝에서 잰 길이, `off`는 가운데 줄에서 벗어난 거리, `width`는 굵기의 비율이다.
+ * 일렁임은 토막의 양 끝에서 0이라 위아래를 뒤집어 이어도 가장자리가 맞는다.
+ */
+function rayColor(step, along, off, width = 1) {
+  const look = RAY_STEPS[step];
+  if (!look) return null;
+  const { core, glow, rim, veil, sway = 0, flare = 0, streaks, frays, seam } = look;
+  const side = off > 0 ? 1 : 0;
+  const at = wrap(along, RAY.long);
+  const turn = (at / RAY.long) * TAU;
+  const ripple = sway * (Math.sin(turn * (2 + side + step)) * 0.6 + Math.sin(turn * (5 - side + step)) * 0.4);
+  const far = Math.abs(off);
+  const within = (edge, sways) => edge > 0 && far < edge * width + ripple * sways * Math.min(1, width * 2);
+  if (within(core, 0.3)) {
+    if (frays && wrap(at, 16) >= 9) return 'gold3';
+    if (Math.floor(far / width) === seam) return 'gold3';
+    // 심 안을 바깥으로 흐르는 금빛 결. 장마다 밀려 흐르는 것으로 보인다.
+    const lane = Math.floor(far);
+    const flows = streaks && lane % 3 === 2 && wrap(at - step * 22 + lane * 13 + side * 29, 32) < 12;
+    return flows ? 'gold3' : 'paper3';
+  }
+  if (within(glow, 0.6)) return 'gold3';
+  if (within(rim, 1)) return frays && wrap(at + side * 8, 16) >= 11 ? 'goldVeil' : 'gold2';
+  const spike = flare * FLARES[((at >> 1) + side * 16) % 32];
+  return within(veil + spike, 1.3) ? 'goldVeil' : null;
+}
+/** 흩날리는 금가루 한 알. 드문드문 반짝임이 섞인다. */
+function mote(canvas, x, y, i) {
+  if (i % 9 === 0) canvas.blit(FLASH, x - 2, y - 2);
+  else if (i % 3 === 0) canvas.blit(TWINKLE, x - 1, y - 1);
+  else canvas.set(x, y, i % 2 ? 'gold3' : 'paper3');
+  return canvas;
+}
+/** 장마다 광선 곁에 뜨는 금가루의 [수, 가운데 줄에서 가장 가까운 거리, 가장 먼 거리]. */
+const RAY_MOTES = [[0, 0, 0], [5, 4, 10], [8, 17, 23], [7, 15, 22], [8, 12, 21], [12, 4, 17], [30, 0, 19]];
+/** 오른쪽으로 뻗는 토막. `tapers`면 끝이 창끝처럼 좁아진다. */
+const rayOf = (tapers) =>
+  frames(RAY_FRAMES, (step) => {
+    const canvas = new Canvas(RAY.long, RAY.tall);
+    const middle = (RAY.tall - 1) / 2;
+    const widthAt = (x) => (tapers ? Math.max(0, 1 - (Math.max(0, x - 4) / 58) ** 2) : 1);
+    eachPixel(canvas, (x, y) => {
+      const color = rayColor(step, x, y - middle, widthAt(x));
+      if (color) canvas.set(x, y, color);
+    });
+    const [count, near, away] = RAY_MOTES[step];
+    const rng = random(160 + step);
+    for (let i = 0; i < count; i++) {
+      const [x, off, up] = [rng.int(2, RAY.long - 3), near + rng.next() * (away - near), rng.next() < 0.5];
+      if (off <= 4 + 19 * widthAt(x)) mote(canvas, x, Math.round(middle + (up ? -off : off)), i + step);
+    }
+    return canvas;
+  });
+
+/** 가운데의 방패 문장. 위가 반듯하고 아래가 뾰족하다. 가운데에서의 거리로 테두리인지, 십자 무늬인지, 바탕인지를 가린다. */
+const EMBLEM = { half: 10, top: -13, bottom: 14, waist: 0.4, lift: 3 };
+function emblemPart(x, y) {
+  const { half, top, bottom, waist } = EMBLEM;
+  const inside = (px, py) => {
+    const t = (py - top) / (bottom - top);
+    if (t < 0 || t > 1) return false;
+    return Math.abs(px) < half * (t < waist ? 1 : 1 - ((t - waist) / (1 - waist)) ** 2);
+  };
+  if (!inside(x, y)) return null;
+  const rimmed = [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, 1.5], [1.5, -1.5], [-1.5, -1.5]];
+  if (rimmed.some(([dx, dy]) => !inside(x + dx, y + dy))) return 'rim';
+  return Math.abs(x) < 1.5 || Math.abs(y + 4) < 1.5 ? 'device' : 'field';
+}
+const CREST = 96;
+/**
+ * 장마다의 가운데. flare는 흰 빛 덩이의 반지름, spike는 빗금으로 뻗는 빛살의 길이, bulge는 광선이 만나는 곳이 부푸는 비율,
+ * pinch는 문장 둘레에서 광선이 가늘어지는 비율, ring은 퍼져 나가는 고리의 [반지름, 굵기, 안쪽 색, 바깥 색],
+ * emblem은 문장의 [테두리, 바탕, 십자 무늬] 색이다.
+ */
+const CREST_STEPS = [
+  { ring: [8, 1, 'gold2'] },
+  { ring: [13, 1, 'gold3'], emblem: ['gold2', 'goldVeil', 'gold3'] },
+  { flare: 20, spike: 47, bulge: 0.9, ring: [30, 2, 'paper3', 'gold2'], emblem: ['gold1', 'paper3', 'gold2'] },
+  { flare: 12, spike: 33, bulge: 0.45, ring: [37, 2, 'paper3', 'gold2'], emblem: ['gold1', 'gold3', 'paper3'] },
+  { pinch: 0.3, ring: [42, 1.5, 'gold3', 'gold2'], emblem: ['gold2', 'goldVeil', 'paper3'] },
+  { pinch: 0.2, ring: [45, 1, 'gold2'], broken: true, emblem: ['gold2', null, 'goldVeil'] },
+  {},
+];
+/** 광선 넷이 만나는 여섯 칸. 네 가장자리에 토막의 안쪽 끝을 대면 무늬가 이어진다. */
+const crest = frames(RAY_FRAMES, (step) => {
+  const canvas = new Canvas(CREST, CREST);
+  const middle = (CREST - 1) / 2;
+  const { flare = 0, spike = 0, bulge = 0, pinch = 1, ring, broken, emblem } = CREST_STEPS[step];
+  eachPixel(canvas, (x, y) => {
+    const [dx, dy] = [x - middle, y - middle];
+    const r = Math.hypot(dx, dy);
+    let color = null;
+    for (const [along, off] of [[dx, dy], [dy, -dx], [-dx, -dy], [-dy, dx]]) {
+      if (along < 0) continue;
+      const width = Math.min(1, pinch + (1 - pinch) * (along / 44) ** 2) + bulge * Math.max(0, 1 - along / 38) ** 2;
+      const ray = rayColor(step, along - CREST / 2, off, width);
+      if (ray) color = color ? brighter(color, ray) : ray;
+    }
+    const layer = (next) => {
+      color = color ? brighter(color, next) : next;
+    };
+    if (flare) {
+      if (r < flare) layer('paper3');
+      else if (r < flare + 2.5) layer('gold3');
+      else if (r < flare + 4) layer('gold2');
+      else if (r < flare + 8) layer('goldVeil');
+    }
+    if (r < spike) {
+      // 가로세로의 사이, 빗금 넷으로도 짧은 빛살이 뻗는다.
+      const aside = Math.abs(Math.abs(dx) - Math.abs(dy)) / Math.SQRT2;
+      const half = 4.6 * (1 - r / spike);
+      if (aside < half * 0.45) layer('paper3');
+      else if (aside < half) layer('gold3');
+      else if (aside < half + 1) layer('gold2');
+    }
+    if (ring) {
+      const [radius, thick, line, edge = line] = ring;
+      const gap = Math.abs(r - radius);
+      const skips = broken && wrap(Math.floor((Math.atan2(dy, dx) / TAU) * 48), 3) === 0;
+      if (gap < thick && !skips) color = gap < thick / 2 ? line : edge;
+    }
+    const part = emblem && emblemPart(dx, dy + EMBLEM.lift);
+    if (part) color = emblem[['rim', 'field', 'device'].indexOf(part)] ?? color;
+    if (color) canvas.set(x, y, color);
+  });
+  const rng = random(170 + step);
+  const motes = [0, 10, 14, 12, 12, 16, 46][step];
+  for (let i = 0; i < motes; i++) {
+    const [angle, far] = [rng.next() * TAU, step === 1 ? rng.int(15, 26) : step === 6 ? rng.int(4, 45) : rng.int(24, 45)];
+    const [x, y] = [Math.round(middle + Math.cos(angle) * far), Math.round(middle + Math.sin(angle) * far)];
+    if (!canvas.get(x, y) || step === 6) mote(canvas, x, y, i + step);
+  }
+  return canvas;
+});
+
+/** 팔이 반듯하다가 끝만 뾰족한 십자. `up`, `down`, `wide`가 위, 아래, 양옆 팔의 길이다. */
+function cross(canvas, cx, cy, [up, down, wide], thick, [core, edge]) {
   return eachPixel(canvas, (x, y) => {
-    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / length));
-    const radius = r0 + (r1 - r0) * t;
-    const [nx, ny] = [(x - x0 - dx * t) / radius, (y - y0 - dy * t) / radius];
-    if (nx * nx + ny * ny <= 1) canvas.set(x, y, tone(ramp, 0.55 + lambert(nx, ny) * 0.5));
+    const [dx, dy] = [Math.abs(x - cx), Math.abs(y - cy)];
+    const tall = y < cy ? up : down;
+    const arm = (along, length, aside) => (along < length ? thick * Math.min(1, (1 - along / length) * 2.4) - aside : -1);
+    const depth = Math.max(arm(dy, tall, dx), arm(dx, wide, dy));
+    if (depth > 0) canvas.set(x, y, depth > thick / 2 ? core : edge);
   });
 }
-const path = (canvas, points, ramp) => {
-  for (let i = 1; i < points.length; i++) limb(canvas, points[i - 1], points[i], ramp);
+const GLINT = { wide: 32, tall: 44, x: 15.5, y: 18.5 };
+const SLANTS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** 맞은 적마다 꽂히는 작은 빛의 십자. 위에서 내리꽂혀 첫 장은 위쪽 팔이 길다. 몸에 맞도록 칸의 가운데보다 조금 위에 그린다. */
+const glint = frames(4, (step) => {
+  const canvas = new Canvas(GLINT.wide, GLINT.tall);
+  const { x, y } = GLINT;
+  if (step === 0) {
+    cross(canvas, x, y, [18, 11, 11], 2, ['paper3', 'gold3']).outline('gold2');
+    for (const [sx, sy] of SLANTS) canvas.line(x + sx * 4.5, y + sy * 4.5, x + sx * 7.5, y + sy * 7.5, 'gold3');
+  }
+  if (step === 1) {
+    cross(canvas, x, y, [15, 15, 13], 2, ['paper3', 'gold3']);
+    for (const [sx, sy] of SLANTS) canvas.set(Math.round(x + sx * 7.5), Math.round(y + sy * 7.5), 'gold3');
+  }
+  if (step === 2) {
+    cross(canvas, x, y, [13, 13, 11], 1, ['gold3', 'gold3']).rect(15, 18, 2, 2, 'paper3');
+    for (const [sx, sy] of SLANTS) canvas.set(Math.round(x + sx * 9.5), Math.round(y + sy * 9.5 - 1), 'gold2');
+  }
+  if (step === 3) {
+    const rng = random(181);
+    canvas.blit(TWINKLE, 14, 17);
+    for (let i = 1; i < 9; i++) mote(canvas, rng.int(4, 27), rng.int(3, 33), i);
+  }
   return canvas;
-};
-const GALLOP = [
-  { rise: -2, front: [[46, 40], [54, 45]], frontFar: [[48, 37], [57, 40]], back: [[11, 41], [4, 46]], backFar: [[14, 42], [8, 49]] },
-  { rise: 0, front: [[43, 42], [45, 52]], frontFar: [[46, 40], [52, 47]], back: [[12, 41], [9, 49]], backFar: [[18, 43], [12, 48]] },
-  { rise: 1, front: [[37, 43], [31, 47]], frontFar: [[41, 43], [36, 49]], back: [[24, 42], [27, 50]], backFar: [[27, 41], [32, 48]] },
-  { rise: -1, front: [[45, 38], [44, 46]], frontFar: [[43, 42], [38, 47]], back: [[20, 44], [16, 52]], backFar: [[24, 44], [22, 52]] },
-];
-/** 칼과 방패: 오른쪽으로 내달리는 기마병의 넋. 네 장을 되풀이한다. */
-const cavalry = GALLOP.map(({ rise, front, frontFar, back, backFar }, step) => {
-  const body = new Canvas(64, 56);
-  const leg = (hip, [knee, hoof], ramp) => path(body, [[...hip, 3.4], [...knee, 2.1], [...hoof, 1.5]], ramp);
-  const y = rise;
-  leg([38, 34 + y], frontFar, SHADE);
-  leg([20, 34 + y], backFar, SHADE);
-  path(body, [[14, 27 + y, 2.6], [7, 25 + y + (step % 2), 2.6], [1, 28 + y - (step % 2) * 2, 1.4]], SPIRIT);
-  path(body, [[20, 30 + y, 7.4], [30, 31 + y, 6.4], [38, 30 + y, 7]], SPIRIT);
-  path(body, [[40, 27 + y, 5.4], [48, 17 + y, 3.6]], SPIRIT);
-  path(body, [[48, 16 + y, 3.6], [56, 21 + y, 2.2]], SPIRIT);
-  body.line(47, 13 + y, 48, 9 + y, 'paper3').line(48, 13 + y, 49, 10 + y, 'jade3');
-  leg([37, 34 + y], front, SPIRIT);
-  leg([19, 33 + y], back, SPIRIT);
-  body.outline('leaf0');
-  // 갈기와 고삐, 눈.
-  for (let i = 0; i < 6; i++) body.line(46 - i * 1.5, 12 + y + i * 2.4, 40 - i * 1.4, 13 + y + i * 2.4 + (step % 2), i % 2 ? 'gold1' : 'gold2');
-  body.line(53, 20 + y, 36, 24 + y, 'red1').set(51, 16 + y, 'ink');
-  body.line(24, 25 + y, 36, 25 + y, 'gold2').line(24, 26 + y, 35, 26 + y, 'red2').line(25, 27 + y, 34, 27 + y, 'red1');
-
-  const rider = new Canvas(64, 56);
-  path(rider, [[25, 13 + y, 3], [17, 14 + y + (step % 2), 3.4], [9, 17 + y - (step % 2), 2]], ['red0', 'red1', 'red2', 'red3']);
-  path(rider, [[29, 24 + y, 4.4], [30, 14 + y, 4.2]], SPIRIT);
-  path(rider, [[30, 25 + y, 2.6], [36, 31 + y, 2.2], [35, 36 + y, 1.6]], SPIRIT);
-  path(rider, [[32, 7 + y, 3.6], [32, 6 + y, 3.4]], SPIRIT);
-  rider.line(28, 5 + y, 35, 5 + y, 'gold2').line(31, 0, 31, 3 + y, 'gold2').rect(33, 7 + y, 3, 1, 'ink');
-  rider.outline('leaf0');
-  rider.line(12, 23 + y, 58, 14 + y, 'wood0').line(12, 22 + y, 58, 13 + y, 'wood4');
-  rider.map(['xx...', '.xxx.', 'mxxxx', '.mmm.', 'mm...'], { x: 'paper3', m: 'blue3' }, 57, 10 + y);
-  rider.map(['ggggg', 'rrrr.', 'rrr..', 'rr...'], { g: 'gold2', r: 'red2' }, 49, 17 + y);
-  puffs(rider, [[27, 19 + y, 5.4]], [[1.12, 'ink'], [0.95, 'wood4'], [0.76, 'red2', 0.2], [0.34, 'gold2', 0.4], [0.16, 'gold3', 0.6]]);
-  return body.blit(rider);
 });
 
 /** 지팡이: 하늘에서 내리꽂는 벼락 기둥. bolt가 굵기, veins가 곁을 타는 번개의 색이다. */
@@ -291,7 +429,6 @@ const pillar = frames(5, (step) => {
 });
 
 const TUFT = sprite(['.xt', 'xtt', 'Rt.'], { x: 'paper3', t: 'rose', R: 'red3' });
-const FLASH = sprite(['..g..', '..x..', 'gxxxg', '..x..', '..g..'], { g: 'gold2', x: 'paper3' });
 /** 활: 세 칸 네모에 꽂히는 화살 한 무더기. 아래 48줄이 땅이고 위는 떨어질 하늘이다. */
 const SHAFTS = [
   [6, 41, 0], [15, 37, 1], [38, 43, 0], [28, 48, 2], [12, 54, 1], [41, 57, 1], [30, 60, 0], [5, 68, 2], [16, 74, 0], [33, 71, 2], [42, 75, 1],
@@ -435,7 +572,6 @@ const shock = (radius, outer, inner, streaks = 0) => {
   }
   return canvas;
 };
-const TWINKLE = sprite(['.g.', 'gxg', '.g.'], { g: 'gold2', x: 'paper3' });
 /** 손이 걷힌 자리에 남아 흩어지는 금가루. 손이 있던 곳은 촘촘하고, 바깥은 고리 안에 드문드문하다. */
 const dust = () => {
   const canvas = new Canvas(PALM, PALM);
@@ -505,7 +641,6 @@ const venomSplash = [
 
 /** 가운데나 발밑이 아닌 곳을 기준으로 놓는 것. */
 export const ANCHORS = {
-  cavalry: { x: 0.5, y: 1 },
   // 바닥 고리의 가운데가 맞는 칸의 가운데에 온다.
   pillar: { x: 0.5, y: FLOOR / (FLOOR + 10) },
   // 떨어질 하늘을 뺀 아래 세 칸의 가운데.
@@ -521,7 +656,10 @@ export const ultimateEffects = {
   rend,
   fracture: fractureOf(false),
   fracture_tip: fractureOf(true),
-  cavalry,
+  beam: rayOf(false),
+  beam_tip: rayOf(true),
+  crest,
+  glint,
   pillar,
   pillar_top: pillarTop,
   volley,

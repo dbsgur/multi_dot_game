@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HitKind, type ServerMsg, StatusKind } from '../net/protocol';
-import { SKILLS } from './data';
+import { SKILLS, WEAPONS } from './data';
+import { FX } from './fx';
 import { MAX_RAINERS, dropDelay, rainersNear } from './rain';
 import { FIELD, ME, Weapon, inkRabbit, monsterOf, receive, visitor, worldWith } from './testing';
 import type { World } from './world';
 
 const { Glaive, Katana, Orb } = Weapon;
+const SwordShield = WEAPONS.find(({ key }) => key === 'sword_shield')!.id;
 const { x, y } = FIELD;
 
 const skillId = (key: string) => [...SKILLS.values()].find((skill) => skill.key === key)!.id;
@@ -64,6 +66,23 @@ describe('필살기로 한꺼번에 쓰러뜨리기', () => {
     expect(world.fallen.every(({ monster, at }) => monster.hurtAt === at)).toBe(true);
     expect(new Set(starts).size).toBeGreaterThan(5);
     expect(Math.max(...starts)).toBeLessThan(3000);
+  });
+
+  it('칼과 방패는 광선이 터진 뒤에 맞은 몬스터마다 빛의 십자를 꽂는다', () => {
+    const world = worldWith(SwordShield, ...flock(12));
+    const ids = [...world.entities.keys()];
+    receive(world, 2000, cast(ME, 'guard_ultimate'), ...ids.map((id) => blow(ME, id)));
+    const bursts = 2000 + (FX.beam.ms * 2) / FX.beam.frames;
+    const glints = drawn(world, 'glint');
+    expect(glints).toHaveLength(12);
+    expect(drawn(world, 'hit')).toEqual([]);
+    for (const { start, faint } of glints) {
+      expect(faint).toBe(false);
+      expect(start).toBeGreaterThanOrEqual(bursts);
+      expect(start).toBeLessThan(bursts + 100);
+    }
+    // 피해 숫자도 십자가 꽂히는 때에 뜬다.
+    expect(texts(world, 'swept').map(({ start }) => start).sort()).toEqual(glints.map(({ start }) => start).sort());
   });
 
   it('카타나는 숨을 고른 뒤 모두 함께 쓰러뜨린다', () => {

@@ -140,24 +140,38 @@ function crackMs(dx: number, dy: number): number {
   return (Math.hypot(dx, dy) / CRACK.step) * CRACK.gapMs;
 }
 
-// 칼과 방패: 기마병의 넋이 화면을 가로질러 달린다.
-const RIDE = { ms: 950, everyRow: 1.5, stagger: 6 };
-const rideOf = ({ reach }: Cast) => ({ start: -reach.x - 3, tiles: reach.x * 2 + 6 + RIDE.stagger });
+// 칼과 방패: 나를 가운데 두고 빛의 십자가 가로와 세로로 뻗고, 맞은 적마다 작은 십자가 꽂힌다.
+/** 가운데 문장이 덮는 세 칸 밖부터 네 칸짜리 토막을 잇는다. 빛은 토막 하나를 `gapMs`에 지나며 번진다. */
+const CROSS = { first: 3, step: 4, gapMs: 14 };
+/** 움직임을 줄여 달라고 했으면 번지지 않고 한꺼번에 터진다. */
+const crossGapMs = ({ calm }: Cast) => (calm ? 0 : CROSS.gapMs);
+/** 가는 줄로 예고하다가 굵은 광선으로 터지는 때. 셋째 장이 시작하는 때다. */
+const CROSS_BURSTS_MS = (FX.beam.ms * 2) / FX.beam.frames;
+/** 오른쪽, 아래, 왼쪽, 위. 오른쪽을 보는 토막을 이 순서로 90도씩 돌린다. */
+const ARMS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 
 const guard: Show = {
+  struck: 'glint',
   cast(stage) {
-    const { from, reach } = stage;
-    const { start, tiles } = rideOf(stage);
-    stage.stir(1150, 2, 180);
-    // 위에 있는 것부터 그려야 앞뒤가 맞는다.
-    for (let row = 0, dy = -reach.y; dy <= reach.y + 1; row++, dy += RIDE.everyRow) {
-      const x = from.x + start - ((row * 0.38) % 1) * RIDE.stagger;
-      stage.place('cavalry', 0, { x, y: from.y + dy, dx: tiles }, RIDE.ms);
-    }
+    const { from, reach, faint } = stage;
+    stage.stir(1000, 3, CROSS_BURSTS_MS);
+    ARMS.forEach(([dx, dy], quarter) => {
+      const half = dx ? reach.x : reach.y;
+      // 내 것은 화면 밖까지 이어 끝이 보이지 않고, 남의 것은 뾰족한 끝 토막으로 맺는다.
+      const count = Math.max(1, Math.ceil((half + (faint ? 0 : 1) - CROSS.first) / CROSS.step));
+      for (let i = 0; i < count; i++) {
+        const far = CROSS.first + CROSS.step * (i + 0.5);
+        const spot = { x: from.x + dx * far, y: from.y + dy * far };
+        const look = { ...spot, turn: (quarter * Math.PI) / 2, flipY: i % 2 === 1 };
+        stage.place(faint && i === count - 1 ? 'beam_tip' : 'beam', i * crossGapMs(stage), look);
+      }
+    });
+    stage.place('crest', 0, { x: from.x, y: from.y });
   },
-  lands: (stage, dx) => {
-    const { start, tiles } = rideOf(stage);
-    return Math.max(0, ((dx - start + RIDE.stagger / 2) / tiles) * RIDE.ms);
+  // 가운데에서 터진 빛이 그 적이 선 데까지 번진 때.
+  lands(stage, dx, dy) {
+    const past = Math.max(0, Math.hypot(dx, dy) - CROSS.first) / CROSS.step;
+    return CROSS_BURSTS_MS + past * crossGapMs(stage);
   },
 };
 

@@ -53,8 +53,8 @@ describe('필살기의 그림', () => {
       const { list } = show(key, { view }).effects;
       const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => [x! * view.x, y! * view.y]);
       const painted = corners.filter(([dx, dy]) => isPainted(list, dx!, dy!));
-      // 한 줄로 베는 카타나와 갈래로 갈라지는 큰 방패는 화면의 끝에서 끝까지 이어지기만 한다.
-      if (key === 'katana_ultimate' || key === 'great_ultimate') {
+      // 한 줄로 베는 카타나와 갈래로 갈라지는 큰 방패, 십자로 뻗는 칼과 방패는 화면의 끝에서 끝까지 이어지기만 한다.
+      if (key === 'katana_ultimate' || key === 'great_ultimate' || key === 'guard_ultimate') {
         const spans = list.map(({ x, y }) => Math.max(Math.abs(x - from.x) / view.x, Math.abs(y - from.y) / view.y));
         expect(Math.max(...spans), key).toBeGreaterThanOrEqual(1);
       } else expect(painted, key).toHaveLength(4);
@@ -122,11 +122,89 @@ describe('필살기의 그림', () => {
     expect(ULTIMATES.beads_ultimate!.lands!(stage, 8, -8)).toBe(strikes);
   });
 
-  it('언월도의 검기와 기마병은 가까운 몬스터에 먼저 닿는다', () => {
-    const at = (key: string, dx: number) => ULTIMATES[key]!.lands!(show(key).stage, dx, 0);
+  it('언월도의 검기와 빛의 십자는 가까운 몬스터에 먼저 닿는다', () => {
+    const at = (key: string, dx: number, dy = 0) => ULTIMATES[key]!.lands!(show(key).stage, dx, dy);
     expect(at('glaive_ultimate', 3)).toBeLessThan(at('glaive_ultimate', 20));
     expect(at('glaive_ultimate', -20)).toBe(at('glaive_ultimate', 20));
-    // 기마병은 왼쪽에서 오른쪽으로 달린다.
-    expect(at('guard_ultimate', -20)).toBeLessThan(at('guard_ultimate', 20));
+    // 빛은 가운데에서 사방으로 고르게 번진다.
+    expect(at('guard_ultimate', 6)).toBeLessThan(at('guard_ultimate', 20));
+    expect(at('guard_ultimate', -20)).toBe(at('guard_ultimate', 20));
+    expect(at('guard_ultimate', 0, 20)).toBe(at('guard_ultimate', 20));
+  });
+});
+
+describe('칼과 방패의 빛의 십자', () => {
+  /** 가운데 문장이 덮는 칸과 토막 하나의 길이. `client/art/README.md`의 크기와 같다. */
+  const CREST_TILES = 3;
+  const BEAM_TILES = 4;
+  const BURSTS = (FX.beam.ms * 2) / FX.beam.frames;
+  const ARMS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+  /** 가운데에서 (`dx`, `dy`) 쪽으로 뻗은 토막들. 가까운 것부터. */
+  const armOf = (list: readonly Effect<string>[], [dx, dy]: readonly [number, number]) =>
+    list
+      .filter(({ kind, x, y }) => kind !== 'crest' && Math.sign(x - from.x) === dx && Math.sign(y - from.y) === dy)
+      .map((effect) => ({ ...effect, far: Math.abs(effect.x - from.x) + Math.abs(effect.y - from.y) }))
+      .sort((a, b) => a.far - b.far);
+
+  it.each([['넓은 화면', WIDE], ['전화기', PHONE]])('%s: 문장에서 가로와 세로로 화면 끝까지 틈 없이 잇는다', (_, view) => {
+    const { list } = show('guard_ultimate', { view }).effects;
+    expect(list.filter(({ kind }) => kind === 'crest')).toMatchObject([{ x: from.x, y: from.y, turn: 0, start: NOW }]);
+    expect(list.every(({ kind }) => kind === 'crest' || kind === 'beam')).toBe(true);
+    ARMS.forEach((way, quarter) => {
+      const arm = armOf(list, way);
+      // 문장의 가장자리에서 시작해 토막의 길이만큼씩 떨어져 있어야 이음새가 맞는다.
+      expect(arm.map(({ far }) => far)).toEqual(arm.map((_, i) => CREST_TILES + BEAM_TILES * (i + 0.5)));
+      expect(arm.at(-1)!.far + BEAM_TILES / 2).toBeGreaterThanOrEqual(way[0] ? view.x : view.y);
+      // 화면 밖으로 토막 하나를 넘겨 쌓지 않는다.
+      expect(arm.at(-1)!.far - BEAM_TILES / 2).toBeLessThanOrEqual((way[0] ? view.x : view.y) + 1);
+      for (const { turn, dx, dy } of arm) expect([turn, dx, dy]).toEqual([(quarter * Math.PI) / 2, 0, 0]);
+    });
+  });
+
+  it('토막과 문장은 장수와 시간이 같아 함께 터진다', () => {
+    for (const kind of ['beam_tip', 'crest'] as const) expect(FX[kind]).toEqual(FX.beam);
+    expect(frameAt('beam', BURSTS - 1, FX.beam.ms)).toBe(1);
+    expect(frameAt('beam', BURSTS, FX.beam.ms)).toBe(2);
+  });
+
+  it('광선이 터지는 장에 화면을 흔들고, 피해 숫자는 빛이 그곳까지 번진 때에 뜬다', () => {
+    const { effects, stage } = show('guard_ultimate');
+    const lands = (dx: number, dy: number) => ULTIMATES.guard_ultimate!.lands!(stage, dx, dy);
+    expect(ULTIMATES.guard_ultimate!.struck).toBe('glint');
+    expect(effects.stirs[0]!.shakeAt).toBe(NOW + BURSTS);
+    // 문장 안에 선 것은 문장이 터질 때 맞는다.
+    expect(lands(0, 0)).toBe(BURSTS);
+    expect(lands(2, -2)).toBe(BURSTS);
+    for (const way of ARMS) {
+      for (const { start, far } of armOf(effects.list, way)) {
+        // 토막의 안쪽 끝에 선 것은 그 토막이 터지는 바로 그때 맞는다.
+        const near = far - BEAM_TILES / 2;
+        expect(lands(way[0] * near, way[1] * near)).toBeCloseTo(start - NOW + BURSTS);
+      }
+    }
+    // 광선에서 벗어난 구석도 같은 거리의 토막과 함께 맞는다.
+    expect(lands(12, 16)).toBeCloseTo(lands(20, 0));
+  });
+
+  it('움직임을 줄여 달라고 했으면 빛이 번지지 않고 한꺼번에 터진다', () => {
+    const spread = (calm: boolean) => {
+      const { effects, stage } = show('guard_ultimate', { calm });
+      const starts = effects.list.map(({ start }) => start - NOW);
+      return { last: Math.max(...starts), lands: ULTIMATES.guard_ultimate!.lands!(stage, 30, 0) };
+    };
+    expect(spread(false).last).toBeGreaterThan(0);
+    expect(spread(false).lands).toBeGreaterThan(BURSTS);
+    expect(spread(true)).toEqual({ last: 0, lands: BURSTS });
+  });
+
+  it('남이 쓴 것은 그 사람 둘레에 문장과 뾰족한 끝 토막 넷으로만 좁게 놓는다', () => {
+    const mine = show('guard_ultimate').effects.list;
+    const { list } = show('guard_ultimate', { faint: true }).effects;
+    expect(list.map(({ kind }) => kind).sort()).toEqual(['beam_tip', 'beam_tip', 'beam_tip', 'beam_tip', 'crest']);
+    expect(list.length).toBeLessThan(mine.length / 4);
+    ARMS.forEach((way, quarter) => {
+      const far = CREST_TILES + BEAM_TILES / 2;
+      expect(armOf(list, way)).toMatchObject([{ far, turn: (quarter * Math.PI) / 2, start: NOW, faint: true }]);
+    });
   });
 });
