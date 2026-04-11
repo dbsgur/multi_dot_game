@@ -122,7 +122,7 @@ fn others_use_the_skills_of_the_weapon_in_their_hand() {
     assert_eq!(cast(monster(2), 1), [Violation::WrongSkill]);
     assert_eq!(cast(mage(2), 79), [Violation::WrongSkill], "활의 필살기");
     let unknown = [Violation::UnknownKind, Violation::BadHit];
-    assert_eq!(cast(mage(2), 82), unknown);
+    assert_eq!(cast(mage(2), 91), unknown);
 }
 
 #[test]

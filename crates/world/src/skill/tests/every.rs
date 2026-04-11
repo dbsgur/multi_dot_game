@@ -78,6 +78,8 @@ impl Stage {
             monster.attack_at = u32::MAX;
         }
         let me = sim.join(master("나", skill.weapon, HERE.x, HERE.y));
+        // 이동 스킬은 보던 쪽으로 간다. 나머지는 대상을 보거나 방향과 상관이 없다.
+        sim.player(me).dir = dir;
         let friends: Vec<_> = FRIENDS
             .iter()
             .enumerate()
@@ -128,6 +130,7 @@ impl Stage {
             Shape::Circle(size) => far(at, self.center) <= size.into(),
             // 깔아 둔 몬스터는 모두 화면 안이다. 나오지 않은 보스만 멀리 있다.
             Shape::Screen => far(at, (0, 0)) <= FIELD,
+            Shape::Step(_) | Shape::Backstep(_) => false,
         }
     }
 
@@ -283,20 +286,27 @@ fn every_skill_reaches_exactly_whom_it_should() {
             assert_eq!(helpers, vec![me; usize::from(helped)], "{place}");
         }
 
-        // 자리는 뛰어드는 스킬만 바꾼다.
+        // 자리는 뛰어드는 스킬과 이동 스킬만 바꾼다. 이동 스킬은 보던 쪽을 그대로 본다.
         let pos = stage.sim.player(me).pos;
-        if skill.shape == Shape::Dash {
-            let target = spot(dir, stage.center);
-            assert_eq!(pos.distance(target), 1, "스킬 {id}");
-            assert!(stage.sim.world.monsters.is_open(&stage.sim.world.map, pos));
-        } else {
-            assert_eq!(pos, HERE);
+        match skill.shape {
+            Shape::Dash => {
+                let target = spot(dir, stage.center);
+                assert_eq!(pos.distance(target), 1, "스킬 {id}");
+                assert!(stage.sim.world.monsters.is_open(&stage.sim.world.map, pos));
+            }
+            Shape::Step(size) | Shape::Backstep(size) => {
+                let ahead = match skill.shape {
+                    Shape::Step(_) => i16::from(size),
+                    _ => -i16::from(size),
+                };
+                assert_eq!(pos, spot(dir, (ahead, 0)), "스킬 {id}");
+                assert_eq!(stage.sim.player(me).dir, dir, "스킬 {id}");
+            }
+            _ => assert_eq!(pos, HERE),
         }
-        // 아무 일도 하지 않는 스킬은 없다.
-        assert!(
-            dealt + helped_against + afflicted + blessed > 0,
-            "스킬 {id}"
-        );
+        // 아무 일도 하지 않는 스킬은 없다. 이동 스킬은 옮겨 가는 것이 하는 일이다.
+        let did = dealt + helped_against + afflicted + blessed;
+        assert_eq!(did == 0, skill.shape.moves(), "스킬 {id}");
         check_screen(&mut stage);
     }
 }

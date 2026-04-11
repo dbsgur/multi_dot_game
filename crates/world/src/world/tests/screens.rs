@@ -8,7 +8,7 @@ use self::compare::{
     check_effects, check_monster_view_rule, check_self, check_view_rule, screen, truth,
     without_place,
 };
-use super::super::testing::{Client, random_skill};
+use super::super::testing::{Client, is_ultimate, random_skill};
 use super::fuzz::{random_boons, random_request};
 use super::*;
 use crate::focus::Focus;
@@ -199,7 +199,9 @@ fn random_play(seed: u64, people: usize, field: Field) -> Rare {
                 *seen_msgs.entry(std::mem::discriminant(msg)).or_default() += 1;
                 match *msg {
                     ServerMsg::Death { id: who } => rare.deaths += usize::from(who == id),
-                    ServerMsg::SkillFx { skill, .. } => ultimates += usize::from(skill > 72),
+                    ServerMsg::SkillFx { skill, .. } => {
+                        ultimates += usize::from(is_ultimate(skill))
+                    }
                     ServerMsg::Status {
                         status: status::RAIN,
                         ..

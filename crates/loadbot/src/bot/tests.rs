@@ -264,6 +264,55 @@ fn only_my_own_ultimates_are_counted() {
     assert_eq!(shared.stats.hunting.ultimates.load(Relaxed), 1);
 }
 
+/// 벽이 x 100에 선 맵에서, (97, 50)에 서서 네 칸을 가는 이동 스킬을 썼을 때 나온 위반.
+fn strode_to(to: Pos) -> Vec<(Violation, u64)> {
+    let shared = shared();
+    shared.stats.measuring.store(true, Relaxed);
+    let mut bot = walking(&shared);
+    let mut greeting = greeting(&shared);
+    if let ServerMsg::Welcome { x, .. } = &mut greeting[0] {
+        *x = 97;
+    }
+    let mut spent = greeting[1].clone();
+    if let ServerMsg::Stats { mp, .. } = &mut spent {
+        *mp -= 6;
+    }
+    bot.receive(frame(1, &greeting)).unwrap();
+    let cast = [
+        ServerMsg::Cooldown {
+            skill: 82,
+            ms: 8000,
+        },
+        ServerMsg::SkillFx {
+            src: 0,
+            skill: 82,
+            x: 97,
+            y: 50,
+        },
+        ServerMsg::Teleport {
+            id: 0,
+            x: to.0,
+            y: to.1,
+        },
+        spent,
+    ];
+    bot.receive(frame(2, &cast)).unwrap();
+    assert_eq!(shared.stats.hunting.strides.load(Relaxed), 1);
+    assert_eq!((bot.at, bot.confirmed), (to, to));
+    shared.stats.violations()
+}
+
+#[test]
+fn a_move_stops_only_right_before_a_wall_and_never_jumps_over_it() {
+    assert_eq!(strode_to((99, 50)), [], "벽 앞까지 두 칸");
+    assert_eq!(strode_to((93, 50)), [], "반대쪽은 네 칸을 다 간다");
+    assert_eq!(strode_to((97, 54)), []);
+    let wrong = [(Violation::BadLeap, 1)];
+    assert_eq!(strode_to((98, 50)), wrong, "까닭 없이 덜 갔다");
+    assert_eq!(strode_to((94, 50)), wrong);
+    assert_eq!(strode_to((101, 50)), wrong, "벽을 건너뛰었다");
+}
+
 /// 방금 접속해 (50, 50)에 선 사람에게 오는 것.
 fn greeting(shared: &Shared) -> Vec<ServerMsg> {
     vec![

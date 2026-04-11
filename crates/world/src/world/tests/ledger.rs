@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use protocol::ItemStack;
 
-use super::super::testing::{check_gear, random_skill};
+use super::super::testing::{check_gear, is_ultimate, random_skill};
 use super::*;
 use crate::Boons;
 use crate::data::shop::Goods;
@@ -316,7 +316,9 @@ fn gear_and_gold_change_only_as_announced() {
                 let what = match msg {
                     ServerMsg::Death { id: own } if *own == id => "죽음",
                     ServerMsg::Death { id: other } if !ids.contains(other) => "사냥",
-                    ServerMsg::SkillFx { src, skill, .. } if *src == id && *skill > 72 => "필살기",
+                    ServerMsg::SkillFx { src, skill, .. } if *src == id && is_ultimate(*skill) => {
+                        "필살기"
+                    }
                     _ => continue,
                 };
                 *seen.entry(what).or_default() += 1;

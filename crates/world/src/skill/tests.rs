@@ -23,8 +23,8 @@ fn skill_of(id: u8) -> &'static Skill {
     GameData::load().skill(id).unwrap()
 }
 
-/// 필살기는 73번부터 무기마다 하나씩이다.
-const SKILLS: std::ops::RangeInclusive<u8> = 1..=WEAPON_KINDS * 9;
+/// 필살기는 73번부터, 이동 스킬은 82번부터 무기마다 하나씩이다.
+const SKILLS: std::ops::RangeInclusive<u8> = 1..=WEAPON_KINDS * 10;
 
 /// 필살기까지 모든 스킬이 열린 사람. 전념이 여섯이라 스킬이 90% 세다.
 fn master(name: &str, weapon: u8, x: i16, y: i16) -> CharacterSave {

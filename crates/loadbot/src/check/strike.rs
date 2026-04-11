@@ -23,6 +23,17 @@ impl Cast {
         let skill = rules.skill(self.skill);
         self.src == id && skill.is_some_and(|skill| skill.shape == Shape::Dash)
     }
+
+    /// `id`가 쓴 이동 스킬인지.
+    pub fn moves(&self, id: u16, rules: &Rules) -> bool {
+        self.src == id && rules.skill(self.skill).is_some_and(Skill::moves)
+    }
+
+    /// `id`가 이동 스킬로 `to`까지 간 것인지. 쓴 자리에서 곧게, 스킬이 정한 칸 수 안이다.
+    pub fn strides(&self, id: u16, to: Pos, rules: &Rules) -> bool {
+        let skill = rules.skill(self.skill);
+        self.src == id && skill.is_some_and(|skill| skill.strides(self.on, to))
+    }
 }
 
 /// 프레임 하나에서 누가 누구를 때렸는지. 온 순서와 상관없이 미리 센다.

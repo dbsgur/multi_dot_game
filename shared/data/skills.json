@@ -1,5 +1,5 @@
 {
-  "key_order": [0, 1, 2, 5, 3, 6, 4, 7, 8],
+  "key_order": [0, 1, 2, 5, 3, 6, 4, 7, 8, 9],
   "skills": [
     {"id": 1, "key": "glaive_sweep", "name": "베어넘기기", "weapon": 1, "order": 0, "unlock": "base", "mp": 5, "cooldown_ms": 4000, "target": "enemy", "range": 2, "shape": "arc", "size": 2, "hits": 1, "power": 1.4, "effects": [], "desc": "앞쪽 두 칸을 넓게 벤다"},
     {"id": 2, "key": "glaive_thrust", "name": "찌르기", "weapon": 1, "order": 1, "unlock": "base", "mp": 6, "cooldown_ms": 5000, "target": "enemy", "range": 3, "shape": "line", "size": 3, "hits": 1, "power": 1.8, "effects": [], "desc": "앞으로 세 칸을 꿰뚫는다"},
@@ -81,6 +81,15 @@
     {"id": 78, "key": "staff_ultimate", "name": "천벌", "weapon": 6, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 5, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 벼락을 쏟는다"},
     {"id": 79, "key": "bow_ultimate", "name": "만천화우", "weapon": 7, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "enemy", "range": 6, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "대상 둘레 여덟 칸에 화살을 쏟아붓는다"},
     {"id": 80, "key": "orb_ultimate", "name": "독의 비", "weapon": 8, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 180000, "target": "self", "range": 0, "shape": "screen", "size": 0, "hits": 1, "power": 2, "effects": [], "lasts_ms": 10000, "desc": "10초 동안 나를 따라다니며 보이는 모든 적에게 독의 비를 내린다"},
-    {"id": 81, "key": "beads_ultimate", "name": "천수관음", "weapon": 9, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "self", "range": 0, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "하늘을 덮는 손바닥 하나로 둘레 여덟 칸을 내려친다"}
+    {"id": 81, "key": "beads_ultimate", "name": "천수관음", "weapon": 9, "order": 8, "unlock": "focus6", "mp": 30, "cooldown_ms": 120000, "target": "self", "range": 0, "shape": "circle", "size": 8, "hits": 1, "power": 4, "effects": [], "desc": "하늘을 덮는 손바닥 하나로 둘레 여덟 칸을 내려친다"},
+    {"id": 82, "key": "glaive_stride", "name": "질풍보", "weapon": 1, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 8000, "target": "self", "range": 0, "shape": "step", "size": 4, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 네 칸을 내달린다"},
+    {"id": 83, "key": "katana_glide", "name": "축지", "weapon": 2, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 7000, "target": "self", "range": 0, "shape": "step", "size": 5, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 다섯 칸을 순식간에 간다"},
+    {"id": 84, "key": "twin_roll", "name": "제비넘기", "weapon": 3, "order": 9, "unlock": "base", "mp": 4, "cooldown_ms": 4000, "target": "self", "range": 0, "shape": "step", "size": 3, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 세 칸을 구른다"},
+    {"id": 85, "key": "great_march", "name": "진격", "weapon": 4, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 9000, "target": "self", "range": 0, "shape": "step", "size": 3, "hits": 0, "power": 0, "effects": [], "desc": "방패를 앞세워 세 칸을 밀고 나간다"},
+    {"id": 86, "key": "guard_advance", "name": "전진", "weapon": 5, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 8000, "target": "self", "range": 0, "shape": "step", "size": 4, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 네 칸을 달려 나간다"},
+    {"id": 87, "key": "staff_blink", "name": "점멸", "weapon": 6, "order": 9, "unlock": "base", "mp": 10, "cooldown_ms": 10000, "target": "self", "range": 0, "shape": "step", "size": 6, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 여섯 칸을 건너뛴다"},
+    {"id": 88, "key": "bow_backstep", "name": "물러서기", "weapon": 7, "order": 9, "unlock": "base", "mp": 5, "cooldown_ms": 6000, "target": "self", "range": 0, "shape": "backstep", "size": 4, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽을 본 채 뒤로 네 칸 물러난다"},
+    {"id": 89, "key": "orb_miststep", "name": "안개 걸음", "weapon": 8, "order": 9, "unlock": "base", "mp": 8, "cooldown_ms": 9000, "target": "self", "range": 0, "shape": "step", "size": 5, "hits": 0, "power": 0, "effects": [], "desc": "안개처럼 흩어져 바라보는 쪽으로 다섯 칸을 스며든다"},
+    {"id": 90, "key": "beads_cloudstep", "name": "구름 걸음", "weapon": 9, "order": 9, "unlock": "base", "mp": 8, "cooldown_ms": 9000, "target": "self", "range": 0, "shape": "step", "size": 5, "hits": 0, "power": 0, "effects": [], "desc": "바라보는 쪽으로 다섯 칸을 딛고 간다"}
   ]
 }

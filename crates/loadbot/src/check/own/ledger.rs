@@ -80,7 +80,9 @@ impl Own<'_> {
         });
 
         self.check_rewards(tick, &notes, before.level..=now.level, out);
-        let fought = notes.struck || !notes.accepted.is_empty();
+        // 자리만 옮기는 스킬은 싸운 것이 아니다.
+        let fights = |id: &u8| rules.skill(*id).is_some_and(|skill| !skill.moves());
+        let fought = notes.struck || notes.accepted.iter().any(fights);
         let practice = Practice {
             fought: self.weapon().filter(|_| fought).map(|weapon| weapon.id),
             levels: (before.level, now.level),

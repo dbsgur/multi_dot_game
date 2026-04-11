@@ -393,7 +393,9 @@ impl Own<'_> {
                 notes.accepted.push(id);
                 notes.causes.spent += skill.mp;
                 notes.causes.hp_left = notes.causes.hp_left.or(skill.hp_left);
-                self.fought = Some(tick);
+                if !skill.moves() {
+                    self.fought = Some(tick);
+                }
                 if skill.lasts_ms.is_some() {
                     self.rain = self.power_of(tick, skill, notes);
                 }
@@ -426,6 +428,12 @@ impl Own<'_> {
                 "tick {tick}, 받아들여진 스킬 {:?}, 보인 스킬 {shown:?}",
                 notes.accepted
             )
+        });
+        // 이동 스킬은 한 칸도 못 가면 거절되므로, 받아들여졌으면 반드시 옮겨진다.
+        let mut casts = notes.casts.iter();
+        let moved = casts.any(|cast| cast.moves(self.self_id, self.rules));
+        out.check(!moved || notes.leapt.is_some(), Violation::BadLeap, || {
+            format!("tick {tick}, {:?}에서 이동 스킬을 썼는데 그대로", self.at)
         });
         let level = notes.now.or(self.stats).map_or(0, |stats| stats.level);
         let counts = match &notes.focus {

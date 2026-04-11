@@ -5,9 +5,11 @@ use super::weapon::{FocusRules, LONGEST_REACH};
 use super::{Check, ensure, read};
 use crate::player::WEAPON_KINDS;
 
-/// 필살기를 뺀, 무기마다 가진 스킬 수. 필살기의 `order`이기도 하다.
+/// 필살기와 이동 스킬을 뺀, 무기마다 가진 스킬 수. 필살기의 `order`이기도 하다.
 const PER_WEAPON: u8 = 8;
-/// 필살기는 있던 번호가 바뀌지 않게 이 번호 뒤에 무기마다 하나씩 덧붙였다.
+/// 이동 스킬의 `order`.
+const MOVE_ORDER: u8 = PER_WEAPON + 1;
+/// 필살기와 이동 스킬은 있던 번호가 바뀌지 않게 이 번호 뒤에 무기마다 하나씩 차례로 덧붙였다.
 const COMMON: u8 = WEAPON_KINDS * PER_WEAPON;
 /// 줄이거나 막는 비율과, 공격력과 보호막은 아무리 세져도 이만큼까지다. 공격력 은혜에 끝이 없어
 /// 묶지 않으면 보호막이 최대 체력을 넘는다.
@@ -69,6 +71,17 @@ pub(crate) enum Shape {
     Dash,
     /// 쓴 사람의 화면 전체.
     Screen,
+    /// 바라보는 쪽으로 이만큼 간다. 걸을 수 없는 칸 앞에서 멈춘다.
+    Step(u8),
+    /// 바라보는 쪽을 본 채 뒤로 이만큼 물러난다.
+    Backstep(u8),
+}
+
+impl Shape {
+    /// 때리거나 돕지 않고 쓴 사람을 옮기기만 하는 모양인지.
+    pub fn moves(self) -> bool {
+        matches!(self, Self::Step(_) | Self::Backstep(_))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -179,7 +192,7 @@ impl EffectKind {
 
 #[derive(Deserialize)]
 struct File {
-    /// 숫자 키 1~9에 놓을 `order`. 브라우저만 쓴다.
+    /// 숫자 키 1~9와 `Z`에 차례로 놓을 `order`. 브라우저만 쓴다.
     key_order: Vec<u8>,
     skills: Vec<Row>,
 }
@@ -212,6 +225,8 @@ enum ShapeName {
     Circle,
     Dash,
     Screen,
+    Step,
+    Backstep,
 }
 
 pub(super) fn parse(text: &str, focus: &FocusRules) -> Result<Vec<Skill>, String> {
@@ -219,12 +234,12 @@ pub(super) fn parse(text: &str, focus: &FocusRules) -> Result<Vec<Skill>, String
     let mut keys = file.key_order;
     keys.sort_unstable();
     ensure(
-        keys.into_iter().eq(0..=PER_WEAPON),
+        keys.into_iter().eq(0..=MOVE_ORDER),
         "skills: key_order must name every order once",
     )?;
     ensure(
-        file.skills.len() == usize::from(COMMON + WEAPON_KINDS),
-        "skills: every weapon needs eight skills and an ultimate",
+        file.skills.len() == usize::from(COMMON + 2 * WEAPON_KINDS),
+        "skills: every weapon needs eight skills, an ultimate and a move",
     )?;
     let rows = file.skills.into_iter().zip(0..);
     rows.map(|(row, index)| row.check(index, focus)).collect()
@@ -238,15 +253,16 @@ impl Row {
         };
         let (weapon, order) = match index.checked_sub(COMMON) {
             None => (index / PER_WEAPON + 1, index % PER_WEAPON),
-            Some(ultimate) => (ultimate + 1, PER_WEAPON),
+            Some(added) => (added % WEAPON_KINDS + 1, PER_WEAPON + added / WEAPON_KINDS),
         };
         check.ensure(
             (self.id, self.weapon, self.order) == (index + 1, weapon, order),
             "id, weapon and order must count up together",
         )?;
         // 열리는 때는 순서로 정해져 있다: 처음 둘, 레벨 셋, 전념 셋, 전념을 다 채우면 필살기.
+        // 이동 스킬은 처음부터 열려 있다.
         let (name, unlock) = match self.order {
-            0 | 1 => ("base".to_owned(), Unlock::Base),
+            0 | 1 | MOVE_ORDER => ("base".to_owned(), Unlock::Base),
             n @ 2..=4 => (
                 format!("level{}", n - 1),
                 Unlock::Level((n - 1) * focus.levels_per_band),
@@ -271,10 +287,20 @@ impl Row {
             ShapeName::Circle => Shape::Circle(self.size),
             ShapeName::Dash => Shape::Dash,
             ShapeName::Screen => Shape::Screen,
+            ShapeName::Step => Shape::Step(self.size),
+            ShapeName::Backstep => Shape::Backstep(self.size),
         };
         check.ensure(
             (self.size > 0) != matches!(shape, Shape::Single | Shape::Dash | Shape::Screen),
             "size does not fit the shape",
+        )?;
+        check.ensure(
+            shape.moves() == (self.order == MOVE_ORDER),
+            "only the move skill steps",
+        )?;
+        check.ensure(
+            !shape.moves() || (self.target == Target::Me && self.power == 0.0),
+            "a step moves the caster and hurts nobody",
         )?;
         check.ensure(
             self.target == Target::Enemy
@@ -290,8 +316,8 @@ impl Row {
             "hits and power go together",
         )?;
         check.ensure(
-            self.power > 0.0 || !self.effects.is_empty(),
-            "needs power or effects",
+            self.power > 0.0 || !self.effects.is_empty() || shape.moves(),
+            "needs power, effects or a step",
         )?;
         check.ensure(
             self.power == 0.0 || self.target != Target::Ally,

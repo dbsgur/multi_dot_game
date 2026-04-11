@@ -11,7 +11,7 @@ use tokio::time::Instant;
 
 use crate::behavior::Scene;
 use crate::map::Pos;
-use crate::rules::{Aim, EffectKind, HP_POTION, MP_POTION, SWAP, Skill, TICK_MS, distance};
+use crate::rules::{Aim, EffectKind, HP_POTION, MP_POTION, SWAP, Shape, Skill, TICK_MS, distance};
 
 /// 치유 스킬을 쓰는 체력(%).
 const HEAL_BELOW: u8 = 70;
@@ -214,6 +214,14 @@ fn aim(skill: &Skill, scene: Scene<'_>, target: Option<(u16, Pos)>, reach: u8) -
         return (scene.own.stats()?.mp_pct() < REFILL_BELOW).then_some(0);
     }
     let (target, at) = target?;
+    if skill.moves() {
+        // 걸어온 쪽을 보고 있으므로, 아직 먼 상대에게는 다가가고 붙은 상대에게서는 물러난다.
+        let wanted = match skill.shape {
+            Shape::Backstep => within(scene, at, 1),
+            _ => !within(scene, at, reach.saturating_add(skill.size)),
+        };
+        return wanted.then_some(0);
+    }
     let useful = match skill.aim {
         Aim::Enemy => return within(scene, at, skill.range).then_some(target),
         // 걷는 중이면 서버가 아는 자리에서도 닿아야 한다.
@@ -258,6 +266,7 @@ mod tests {
     const GLAIVE: u8 = 1;
     const GREAT_SHIELD: u8 = 4;
     const STAFF: u8 = 6;
+    const BOW: u8 = 7;
     const ORB: u8 = 8;
     const BEADS: u8 = 9;
     const WOODEN_KATANA: u8 = 7;
@@ -475,8 +484,28 @@ mod tests {
                 me.act(Some((9, at)))
             };
             assert_eq!(cast(near), skill(ultimate, 0));
-            assert_eq!(cast(far), None);
+            // 화면 밖이면 필살기는 아끼고, 이동 스킬로 다가간다.
+            assert_eq!(cast(far), skill(81 + weapon, 0));
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_move_closes_in_on_a_far_foe_and_a_bow_backs_away_from_a_near_one() {
+        // 언월도는 두 칸까지 닿고 질풍보는 네 칸을 간다. 여섯 칸 안이면 걸어간다.
+        let glaive = |at| Fighter::new(GLAIVE, 1).act(Some((9, at)));
+        assert_eq!(glaive((97, 60)), skill(82, 0));
+        assert_eq!(glaive((96, 60)), None, "걸어가면 된다");
+        assert_eq!(glaive((92, 60)), skill(1, 9), "닿으면 싸운다");
+        let mut me = Fighter::new(GLAIVE, 1);
+        assert_eq!(me.skills(3, Some((9, (99, 60)))).await, [(82, 0)]);
+        assert_eq!(me.skills(3, None).await, [], "상대가 없으면 쓰지 않는다");
+
+        // 활은 붙은 상대에게서 물러난다. 먼저 쓸 수 있는 것부터 쓰므로 조준 사격 다음이다.
+        let mut bow = Fighter::new(BOW, 1);
+        assert_eq!(bow.skills(3, FOE).await, [(49, 9), (50, 9), (88, 0)]);
+        let mut bow = Fighter::new(BOW, 1);
+        let apart = Some((9, (93, 60)));
+        assert_eq!(bow.skills(3, apart).await, [(49, 9), (50, 9)]);
     }
 
     #[tokio::test(start_paused = true)]

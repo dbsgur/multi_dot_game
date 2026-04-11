@@ -122,6 +122,8 @@ struct Bot<'a> {
     resync: bool,
     /// 걷지 않고 옮겨져 줄 서 있던 걸음이 버려졌다. 그 거절은 서버 탓이 아니다.
     leapt: bool,
+    /// 이 프레임에 내가 쓴 이동 스킬의 떠난 자리와 가려던 칸 수. 옮겨진 자리와 맞춰 본다.
+    strode: Option<(Pos, u8)>,
     ping: Option<Ping>,
     started: Instant,
 }
@@ -154,6 +156,7 @@ impl<'a> Bot<'a> {
             next_seq: 1,
             resync: false,
             leapt: false,
+            strode: None,
             ping: None,
             started: now,
         }
@@ -313,6 +316,7 @@ impl<'a> Bot<'a> {
 
         let kills = self.view.publish(tick, &self.shared.sightings);
         self.count(&self.shared.stats.hunting.kills, kills);
+        self.strode = None;
         for msg in msgs {
             self.handle(msg)?;
         }
@@ -345,6 +349,14 @@ impl<'a> Bot<'a> {
             ServerMsg::StepAck { seq, x, y, ok } => self.on_ack(seq, (x, y), ok),
             ServerMsg::Teleport { id, x, y } if self.view.is_self(id) => {
                 self.leapt = !self.pending.is_empty();
+                // 이동 스킬은 걸을 수 없는 칸 앞에서만 일찍 멈추고, 그 너머로 건너뛰지 않는다.
+                if let Some((from, far)) = self.strode.take()
+                    && !self.shared.map.stops_at(from, (x, y), far)
+                {
+                    let wrong =
+                        format!("{from:?}에서 {far}칸을 가는 이동 스킬로 {:?}에 섬", (x, y));
+                    self.violation(Violation::BadLeap, wrong);
+                }
                 // 뛰어든 것이 아니면 멀리 있던 사람들 사이에 갑자기 나타난다.
                 if self.was_dead || in_town((x, y)) {
                     self.died_at = None;
@@ -378,10 +390,13 @@ impl<'a> Bot<'a> {
                     self.count(&stats.boss.rewards, 1);
                 }
             }
-            ServerMsg::SkillFx { src, skill, .. } if self.view.is_self(src) => {
+            ServerMsg::SkillFx { src, skill, x, y } if self.view.is_self(src) => {
                 let skill = self.shared.rules.skill(skill);
                 let ultimate = skill.is_some_and(|skill| skill.is_ultimate());
                 self.count(&stats.hunting.ultimates, ultimate.into());
+                let moving = skill.filter(|skill| skill.moves());
+                self.count(&stats.hunting.strides, moving.is_some().into());
+                self.strode = moving.map(|skill| ((x, y), skill.size));
             }
             ServerMsg::Reborn { id, .. } if self.view.is_self(id) => {
                 stats.rebirths[self.id].fetch_add(1, Relaxed);

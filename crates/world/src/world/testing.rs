@@ -19,12 +19,18 @@ use crate::status::Lasting;
 pub const KATANA: u8 = 2;
 pub const STAFF: u8 = 6;
 
-/// `weapon`의 스킬 아홉 가운데 아무거나. 필살기는 다른 스킬과 번호가 떨어져 있다.
+/// `weapon`의 스킬 열 가운데 아무거나. 필살기와 이동 스킬은 다른 스킬과 번호가 떨어져 있다.
 pub fn random_skill(rng: &mut Rng, weapon: u8) -> u8 {
-    match rng.below(9) as u8 {
+    match rng.below(10) as u8 {
         8 => 72 + weapon,
+        9 => 81 + weapon,
         order => (weapon - 1) * 8 + order + 1,
     }
+}
+
+/// 필살기의 번호인지. 73번부터 무기마다 하나씩이고, 그 뒤는 이동 스킬이다.
+pub fn is_ultimate(skill: u8) -> bool {
+    (73..=81).contains(&skill)
 }
 
 /// 풀밭만 있는 맵과 WebSocket 클라이언트들.

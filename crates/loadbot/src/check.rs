@@ -70,7 +70,7 @@ violations! {
     WrongDamage => "피해량이 공격력에서 방어력을 뺀 것과 다름",
     UnknownDeath => "보이지 않거나 이미 죽은 캐릭터의 Death",
     DeathMismatch => "체력을 0으로 만든 Hit과 Death가 짝이 맞지 않음",
-    BadLeap => "부활, 이동, 환생, 뛰어들기가 아닌데 옮겨지거나 엉뚱한 자리에 나타남",
+    BadLeap => "부활, 이동, 환생, 뛰어들기, 이동 스킬이 아닌데 옮겨지거나 엉뚱한 자리에 나타남",
     WrongSkill => "손에 든 무기의 스킬이 아니거나 아직 열리지 않은 스킬",
     TooSoon => "공격 간격이나 재사용 대기가 끝나기 전의 공격",
     BadStatus => "스킬로 설명되지 않는 상태 효과",

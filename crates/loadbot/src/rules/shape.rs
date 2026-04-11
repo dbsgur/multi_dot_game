@@ -1,7 +1,7 @@
 //! 스킬이 닿는 곳.
 
 use super::{Aim, Shape, Skill, apart, distance};
-use crate::map::{Pos, offset};
+use crate::map::{Pos, between, offset};
 
 /// 화면 전체. 쓴 사람에게서 가로와 세로로 이만큼이다.
 const SCREEN: (u8, u8) = (32, 16);
@@ -24,6 +24,7 @@ impl Skill {
         let within = |center, size: u8| distance(center, at) <= size + slack;
         match self.shape {
             Shape::Single | Shape::Dash => within(on, 0),
+            Shape::Step | Shape::Backstep => false,
             Shape::Circle => within(on, self.size),
             Shape::Screen => is_on_screen(from, at, slack),
             // 고른 대상은 비스듬히 있거나 한 칸 벗어났어도 맞는다.
@@ -35,6 +36,15 @@ impl Skill {
                 within(on, 0) || within(from, self.size) && is_ahead(from, on, at, aside, slack)
             }
         }
+    }
+}
+
+impl Skill {
+    /// 이동 스킬로 `from`에서 `to`로 옮겨 갈 수 있는지. 네 방향 가운데 하나로 곧게 한 칸에서
+    /// `size`칸까지다. 어느 쪽을 보고 있었는지와 무엇이 길을 막는지는 여기서 모른다.
+    pub fn strides(&self, from: Pos, to: Pos) -> bool {
+        let steps = between(from, to).count();
+        self.moves() && (1..=usize::from(self.size)).contains(&steps)
     }
 }
 
@@ -98,6 +108,31 @@ mod tests {
             assert!(!hits(id, ME, (133, 60), 0) && !hits(id, ME, (100, 77), 0));
         }
         assert!(!hits(81, ME, (109, 60), 0), "천수관음은 둘레 여덟 칸");
+    }
+
+    #[test]
+    fn a_move_goes_straight_up_to_its_size_and_strikes_nobody() {
+        // 질풍보는 네 칸, 점멸은 여섯 칸, 물러서기는 네 칸.
+        let strides = |id: u8, to| RULES.skill(id).unwrap().strides(ME, to);
+        for id in [82, 88] {
+            assert!(strides(id, (101, 60)) && strides(id, (104, 60)) && strides(id, (96, 60)));
+            assert!(strides(id, (100, 56)) && strides(id, (100, 64)));
+            assert!(!strides(id, ME), "제자리");
+            assert!(
+                !strides(id, (105, 60)) && !strides(id, (100, 65)),
+                "다섯 칸"
+            );
+            assert!(
+                !strides(id, (101, 61)) && !strides(id, (103, 59)),
+                "비스듬히"
+            );
+            assert!(!hits(id, ME, ME, 0) && !hits(id, ME, (101, 60), 3));
+        }
+        assert!(strides(87, (106, 60)) && !strides(87, (107, 60)));
+        assert!(
+            !strides(1, (101, 60)) && !strides(4, (101, 60)),
+            "이동 스킬만"
+        );
     }
 
     #[test]

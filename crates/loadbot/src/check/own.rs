@@ -21,7 +21,7 @@ use super::strike::{Cast, Strikes};
 use super::view::View;
 use super::vitals::{Causes, OwnStats};
 use super::{Findings, Violation};
-use crate::map::Pos;
+use crate::map::{Pos, between};
 use crate::rules::{
     Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Visited, Weapon,
     distance, home_of, in_town, ticks,
@@ -406,16 +406,23 @@ impl<'a> Own<'a> {
                 let from = std::mem::replace(&mut self.at, (x, y));
                 notes.leapt = Some(from);
                 notes.causes.revived = std::mem::take(&mut self.dead);
-                let leaps = notes.casts.iter().any(|cast| cast.leaps(me, self.rules));
+                let mut casts = notes.casts.iter();
+                let leaps = casts.any(|cast| cast.leaps(me, self.rules));
+                // 이동 스킬은 쓴 자리에서 곧게 가고, 지나는 칸을 걸어서 디딘 것으로 친다.
+                let mut casts = notes.casts.iter();
+                let strides = casts.any(|cast| cast.strides(me, self.at, self.rules));
+                let carried = !notes.causes.revived && (leaps || strides);
                 if notes.causes.revived {
                     out.check(home_of(from).wakes(self.at), Violation::BadLeap, || {
                         format!("tick {tick}, {from:?}에서 쓰러져 {:?}에서 부활", self.at)
                     });
                 }
-                if notes.causes.revived || !leaps {
+                if !carried {
                     notes.trod.push(self.at);
+                } else if strides {
+                    notes.trod.extend(between(from, self.at));
                 }
-                if !notes.causes.revived && !leaps {
+                if !notes.causes.revived && !carried {
                     notes.landed = Some(self.at);
                 }
             }

@@ -33,7 +33,7 @@ fn rounding_ignores_float_noise() {
 #[test]
 fn the_real_tables_say_what_the_rules_say() {
     let data = GameData::load();
-    assert_eq!((data.skills.len(), data.items.len()), (81, 176));
+    assert_eq!((data.skills.len(), data.items.len()), (90, 176));
     let ranges = (1..=9).map(|kind| data.weapons.kind(kind).range);
     assert_eq!(ranges.collect::<Vec<_>>(), [2, 1, 1, 1, 1, 5, 6, 4, 1]);
     let supporters = (1..=9).filter(|&kind| data.weapons.kind(kind).supports);
@@ -77,6 +77,28 @@ fn the_real_tables_say_what_the_rules_say() {
         assert_eq!((skill.hp_left, skill.lasts_ms), (hp_left, lasts_ms));
     }
     assert_eq!((ultimate(6).range, ultimate(7).range), (5, 6));
+
+    // 이동 스킬은 82번부터 무기마다 하나씩이고, 활만 뒤로 물러난다.
+    let steps = (1..=9).map(|weapon| {
+        let skill = data.skill(81 + weapon).unwrap();
+        assert_eq!((skill.weapon, skill.unlock), (weapon, Unlock::Base));
+        assert_eq!((skill.target, skill.range), (Target::Me, 0));
+        assert_eq!((skill.power, skill.hits), (0.0, 0));
+        assert!(skill.effects.is_empty() && skill.hp_left.is_none() && skill.lasts_ms.is_none());
+        (skill.shape, skill.cooldown_ms / 1000, skill.mp)
+    });
+    let expected = [
+        (Shape::Step(4), 8, 6),
+        (Shape::Step(5), 7, 6),
+        (Shape::Step(3), 4, 4),
+        (Shape::Step(3), 9, 6),
+        (Shape::Step(4), 8, 6),
+        (Shape::Step(6), 10, 10),
+        (Shape::Backstep(4), 6, 5),
+        (Shape::Step(5), 9, 8),
+        (Shape::Step(5), 9, 8),
+    ];
+    assert_eq!(steps.collect::<Vec<_>>(), expected);
 
     let boss = data.monsters.last().unwrap();
     assert!(boss.is_boss() && boss.id == 10 && boss.count == 0);
@@ -269,7 +291,7 @@ fn the_monsters_placed_in_each_land_are_harder_than_those_before() {
 #[test]
 fn numbers_outside_the_tables_find_nothing() {
     let data = GameData::load();
-    for id in [0, 82, 255] {
+    for id in [0, 91, 255] {
         assert!(data.skill(id).is_none());
     }
     for id in [0, 177, 255] {
@@ -360,11 +382,11 @@ fn bad_skills_are_refused_at_start() {
             "wrong side",
         ),
         (
+            "[0, 1, 2, 5, 3, 6, 4, 7, 8, 9]",
             "[0, 1, 2, 5, 3, 6, 4, 7, 8]",
-            "[0, 1, 2, 5, 3, 6, 4, 7]",
             "key_order",
         ),
-        ("4, 7, 8]", "4, 7, 7]", "key_order"),
+        ("4, 7, 8, 9]", "4, 7, 7, 9]", "key_order"),
     ] {
         let skills = &broken(FILES.skills, from, to);
         refuses(Files { skills, ..FILES }, why);
@@ -432,6 +454,55 @@ fn bad_ultimates_are_refused_at_start() {
     // 여섯째 전념에 필살기가 열리므로, 한쪽만 바꾸면 안 된다.
     let weapons = &broken(FILES.weapons, r#""max": 6"#, r#""max": 5"#);
     refuses(Files { weapons, ..FILES }, "skill 73: unlock");
+}
+
+#[test]
+fn bad_moves_are_refused_at_start() {
+    let last = r#""weapon": 9, "order": 9"#;
+    let step = r#""shape": "step", "size": 4"#;
+    for (from, to, why) in [
+        (
+            last,
+            r#""weapon": 8, "order": 9"#,
+            "skill 90: id, weapon and order",
+        ),
+        (
+            last,
+            r#""weapon": 9, "order": 8"#,
+            "skill 90: id, weapon and order",
+        ),
+        (
+            r#""order": 9, "unlock": "base""#,
+            r#""order": 9, "unlock": "level1""#,
+            "skill 82: unlock",
+        ),
+        (step, r#""shape": "step", "size": 0"#, "size"),
+        (step, r#""shape": "step", "size": 40"#, "within sight"),
+        (step, r#""shape": "hop", "size": 4"#, "unknown variant"),
+        // 이동 스킬만 옮겨 가고, 이동 스킬은 옮겨 가기만 한다.
+        (
+            step,
+            r#""shape": "circle", "size": 4"#,
+            "only the move skill steps",
+        ),
+        (
+            r#""shape": "arc", "size": 2"#,
+            r#""shape": "backstep", "size": 2"#,
+            "only the move skill steps",
+        ),
+        (
+            r#""key": "glaive_stride", "name": "질풍보", "weapon": 1, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 8000, "target": "self", "range": 0"#,
+            r#""key": "glaive_stride", "name": "질풍보", "weapon": 1, "order": 9, "unlock": "base", "mp": 6, "cooldown_ms": 8000, "target": "enemy", "range": 4"#,
+            "hurts nobody",
+        ),
+    ] {
+        let skills = &broken(FILES.skills, from, to);
+        refuses(Files { skills, ..FILES }, why);
+    }
+    // 무기 하나의 이동 스킬이 빠지면 수가 맞지 않는다.
+    let cut = FILES.skills.rfind(",\n    {\"id\": 90").unwrap();
+    let skills = &format!("{}\n  ]\n}}", &FILES.skills[..cut]);
+    refuses(Files { skills, ..FILES }, "an ultimate and a move");
 }
 
 #[test]

@@ -41,8 +41,9 @@ struct Hunt {
     deaths_per_bot_hour: f64,
     attacks: u64,
     skills: u64,
-    /// 서버가 받아들인 필살기.
+    /// 서버가 받아들인 필살기와 이동 스킬.
     ultimates: u64,
+    strides: u64,
     /// 끝날 때 레벨마다 봇 수.
     levels: BTreeMap<u8, usize>,
 }
@@ -204,6 +205,7 @@ impl Hunt {
             attacks: hunting.attacks.load(Relaxed),
             skills: hunting.skills.load(Relaxed),
             ultimates: hunting.ultimates.load(Relaxed),
+            strides: hunting.strides.load(Relaxed),
             levels: tally(levels),
         }
     }
@@ -221,8 +223,8 @@ impl Hunt {
             self.exp_per_bot_hour, self.deaths_per_bot_hour
         );
         println!(
-            "  공격 요청      기본 공격 {}번, 스킬 {}번 (쓴 필살기 {}번)",
-            self.attacks, self.skills, self.ultimates
+            "  공격 요청      기본 공격 {}번, 스킬 {}번 (쓴 필살기 {}번, 이동 스킬 {}번)",
+            self.attacks, self.skills, self.ultimates, self.strides
         );
         let levels: Vec<_> = self
             .levels

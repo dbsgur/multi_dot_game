@@ -205,7 +205,7 @@ fn skills_of(weapon: u8) -> Vec<&'static Skill> {
     GameData::load().skills_of(weapon).collect()
 }
 
-/// `times`번 고른 `weapon`의 스킬마다 재사용(ms). 필살기는 맨 뒤다.
+/// `times`번 고른 `weapon`의 스킬마다 재사용(ms). 필살기와 이동 스킬이 맨 뒤다.
 fn cooldowns(weapon: u8, times: u8) -> Vec<u32> {
     let boons = chosen(weapon, times, 0);
     let skills = skills_of(weapon);
@@ -218,13 +218,13 @@ fn cooldowns(weapon: u8, times: u8) -> Vec<u32> {
 #[test]
 fn cooldowns_shrink_a_second_at_a_time_down_to_nothing() {
     for (times, seconds) in [
-        (0, [4, 6, 8, 11, 22, 16, 11, 28, 180]),
-        (1, [3, 5, 7, 10, 21, 15, 10, 27, 179]),
-        (4, [0, 2, 4, 7, 18, 12, 7, 24, 176]),
-        (14, [0, 0, 0, 0, 8, 2, 0, 14, 166]),
-        (28, [0, 0, 0, 0, 0, 0, 0, 0, 152]),
-        (180, [0; 9]),
-        (255, [0; 9]),
+        (0, [4, 6, 8, 11, 22, 16, 11, 28, 180, 7]),
+        (1, [3, 5, 7, 10, 21, 15, 10, 27, 179, 6]),
+        (4, [0, 2, 4, 7, 18, 12, 7, 24, 176, 3]),
+        (14, [0, 0, 0, 0, 8, 2, 0, 14, 166, 0]),
+        (28, [0, 0, 0, 0, 0, 0, 0, 0, 152, 0]),
+        (180, [0; 10]),
+        (255, [0; 10]),
     ] {
         let ms = seconds.map(|second: u32| second * 1000);
         assert_eq!(cooldowns(KATANA, times), ms, "{times}번");

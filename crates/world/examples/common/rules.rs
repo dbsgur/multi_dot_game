@@ -57,6 +57,8 @@ pub enum Shape {
     Circle,
     Dash,
     Screen,
+    Step,
+    Backstep,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -264,10 +266,11 @@ impl Rules {
         found.expect("server sends known items")
     }
 
-    /// `weapon`으로 쓸 수 있는 스킬들.
+    /// `weapon`으로 싸울 때 쓸 수 있는 스킬들. 자리만 옮기는 이동 스킬은 뺀다.
     pub fn open_skills(&self, weapon: u8, level: u8, focus: u8) -> impl Iterator<Item = &Skill> {
         let own = self.skills.iter().filter(move |s| s.weapon == weapon);
-        own.filter(move |skill| skill.is_open(level, focus))
+        let fighting = own.filter(|skill| !matches!(skill.shape, Shape::Step | Shape::Backstep));
+        fighting.filter(move |skill| skill.is_open(level, focus))
     }
 }
 

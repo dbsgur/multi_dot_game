@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use protocol::ItemStack;
 
-use super::super::testing::{check_gear, random_skill, veteran};
+use super::super::testing::{check_gear, is_ultimate, random_skill, veteran};
 use super::*;
 use crate::focus::Focus;
 use crate::growth::{self, MAX_LEVEL, exp_need};
@@ -64,7 +64,7 @@ fn check_seen(plays: impl IntoIterator<Item = Seen>) {
     );
     let (ultimates, rains) = (sum(|seen| seen.ultimates), sum(|seen| seen.rains));
     assert!(
-        ultimates > 50 && rains > 0,
+        ultimates > 30 && rains > 0,
         "필살기 {ultimates}, 그 가운데 독의 비 {rains}"
     );
 }
@@ -129,7 +129,7 @@ fn fuzz(mut world: World, seed: u64, churn: bool, rounds: usize) -> Seen {
                     }
                     ServerMsg::Death { id: dead } if dead == id => seen.deaths += 1,
                     ServerMsg::Reborn { id: reborn, .. } if reborn == id => seen.rebirths += 1,
-                    ServerMsg::SkillFx { src, skill, .. } if src == id && skill > 72 => {
+                    ServerMsg::SkillFx { src, skill, .. } if src == id && is_ultimate(skill) => {
                         seen.ultimates += 1;
                         seen.rains += usize::from(skill == 80);
                     }
@@ -375,7 +375,7 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
         },
         5..11 => ClientMsg::Attack { target },
         11..15 => ClientMsg::Skill {
-            skill: 1 + rng.below(81) as u8,
+            skill: 1 + rng.below(90) as u8,
             target,
         },
         15 => ClientMsg::Skill {

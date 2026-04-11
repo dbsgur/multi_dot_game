@@ -11,6 +11,7 @@ use crate::zone::zone_at;
 
 mod dash;
 mod rain;
+mod stride;
 
 impl World {
     /// 스킬을 받아들일 수 있는지 보고, 받아들였으면 값을 치르고 효과를 낸다.
@@ -35,6 +36,10 @@ impl World {
         let center = self.pos_of(on);
         let landing = match skill.shape {
             Shape::Dash => Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?),
+            // 막혀서 한 칸도 못 가면 마력과 재사용을 버리지 않게 한다.
+            shape if shape.moves() => {
+                Some(self.stride_end(slot, shape).ok_or(reject::OUT_OF_RANGE)?)
+            }
             _ => None,
         };
         // 헛되이 체력을 버리고 몇 분을 기다리지 않게 한다.
@@ -67,10 +72,15 @@ impl World {
         if let Some(left) = skill.hp_left {
             self.pay_with_health(slot, left);
         }
-        if let Some(to) = landing {
-            self.leap(slot, to, center);
+        match landing {
+            Some(to) if skill.shape.moves() => self.stride_to(slot, skill.shape, to),
+            Some(to) => self.leap(slot, to, Some(center)),
+            None => {}
         }
-        self.fought(slot);
+        // 자리만 옮기는 것은 싸운 것이 아니다. 전념을 정하지도, 장비를 묶어 두지도 않는다.
+        if !skill.shape.moves() {
+            self.fought(slot);
+        }
         self.apply_skill(slot, skill, on);
         Ok(())
     }
@@ -187,7 +197,7 @@ impl World {
             return Vec::new();
         }
         let mut foes = match skill.shape {
-            Shape::Single | Shape::Dash => Vec::new(),
+            Shape::Single | Shape::Dash | Shape::Step(_) | Shape::Backstep(_) => Vec::new(),
             Shape::Circle(size) => self.monsters.hittable(self.pos_of(on), size),
             Shape::Screen => self.monsters.hittable_on_screen(here),
             Shape::Arc(size) | Shape::Line(size) => {

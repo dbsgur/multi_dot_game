@@ -71,6 +71,30 @@ impl Map {
     pub fn is_walkable(&self, at: Pos) -> bool {
         index(at).is_some_and(|index| self.walkable[index])
     }
+
+    /// 이동 스킬로 `from`에서 곧게 `far`칸까지 가려던 사람이 `to`에 서는 것이 맞는지.
+    /// 지나온 칸은 모두 걸을 수 있고, 다 가지 못했으면 바로 다음 칸이 막혀 있어야 한다.
+    pub fn stops_at(&self, from: Pos, to: Pos, far: u8) -> bool {
+        let path: Vec<Pos> = between(from, to).collect();
+        let (dx, dy) = offset(from, to);
+        let beyond = shifted(to, dx.signum(), dy.signum());
+        let blocked = beyond.is_none_or(|at| !self.is_walkable(at));
+        let gone = path.len();
+        (1..=usize::from(far)).contains(&gone)
+            && path.iter().all(|&at| self.is_walkable(at))
+            && (gone == usize::from(far) || blocked)
+    }
+}
+
+/// `from`에서 `to`까지 곧게 갈 때 디디는 칸들. `from`은 빼고 `to`까지다. 가로나 세로로
+/// 나란하지 않거나 같은 칸이면 비어 있다.
+pub fn between(from: Pos, to: Pos) -> impl Iterator<Item = Pos> {
+    let (dx, dy) = offset(from, to);
+    let steps = match (dx, dy) {
+        (0, far) | (far, 0) => far.abs(),
+        _ => 0,
+    };
+    (1..=steps).filter_map(move |n| shifted(from, dx.signum() * n, dy.signum() * n))
 }
 
 /// 배열에서의 번호. 맵 밖이면 `None`.
@@ -161,5 +185,35 @@ pub mod tests {
         let map = split_map();
         assert_eq!(around(&map, first, 1).count(), 4);
         assert_eq!(around(&map, (100, 200), 1).count(), 7);
+    }
+
+    #[test]
+    fn a_straight_way_is_trodden_tile_by_tile() {
+        let trod = |from, to| between(from, to).collect::<Vec<_>>();
+        assert_eq!(trod((5, 5), (8, 5)), [(6, 5), (7, 5), (8, 5)]);
+        assert_eq!(trod((5, 5), (5, 3)), [(5, 4), (5, 3)]);
+        assert_eq!(trod((5, 5), (5, 5)), []);
+        assert_eq!(trod((5, 5), (6, 6)), [], "비스듬히는 가지 않는다");
+    }
+
+    #[test]
+    fn a_stride_ends_at_its_length_or_right_before_a_wall() {
+        // 벽은 x 100이고 (100, 200)만 뚫려 있다.
+        let map = split_map();
+        assert!(
+            map.stops_at((90, 50), (94, 50), 4),
+            "막힌 것이 없으면 끝까지"
+        );
+        assert!(!map.stops_at((90, 50), (93, 50), 4), "까닭 없이 덜 갔다");
+        assert!(!map.stops_at((90, 50), (95, 50), 4), "더 갔다");
+        assert!(!map.stops_at((90, 50), (90, 50), 4), "제자리");
+        assert!(!map.stops_at((90, 50), (92, 52), 4), "비스듬히");
+        assert!(map.stops_at((97, 50), (99, 50), 4), "벽 앞에서 멈춘다");
+        assert!(!map.stops_at((97, 50), (98, 50), 4));
+        assert!(!map.stops_at((97, 50), (101, 50), 4), "벽을 건너뛰었다");
+        assert!(map.stops_at((98, 200), (102, 200), 4), "틈으로는 지나간다");
+        assert!(map.stops_at((103, 50), (101, 50), 6), "뒤로 가도 같다");
+        let first = tiles().next().unwrap();
+        assert!(map.stops_at((first.0 + 2, first.1), first, 5), "맵의 끝");
     }
 }

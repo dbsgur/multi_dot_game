@@ -5,7 +5,7 @@ use protocol::{ItemStack, boon, slot};
 use super::*;
 use crate::player::{CharacterSave, WEAPON_KINDS};
 use crate::rng::Rng;
-use crate::world::testing::random_skill;
+use crate::world::testing::{is_ultimate, random_skill};
 
 /// 아무나 들어오고, 나가고, 싸우고, 도와도 보스에 대해 언제나 맞아야 하는 것들.
 #[test]
@@ -129,7 +129,7 @@ fn fight(seed: u64) -> (usize, usize) {
                         state: boss_state::WAITING,
                         ..
                     } => drop(shown.remove(&id)),
-                    ServerMsg::SkillFx { src, skill, .. } if src == id && skill > 72 => {
+                    ServerMsg::SkillFx { src, skill, .. } if src == id && is_ultimate(skill) => {
                         ultimates += 1;
                     }
                     _ => {}

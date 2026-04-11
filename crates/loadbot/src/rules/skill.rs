@@ -59,6 +59,10 @@ pub enum Shape {
     Circle,
     Dash,
     Screen,
+    /// 바라보는 쪽으로 `size`칸까지 간다.
+    Step,
+    /// 바라보는 쪽을 본 채 뒤로 `size`칸까지 물러난다.
+    Backstep,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -152,12 +156,17 @@ impl Skill {
         self.unlock == Unlock::Focus6
     }
 
+    /// 때리거나 돕지 않고 쓴 사람을 옮기기만 하는 이동 스킬인지.
+    pub fn moves(&self) -> bool {
+        matches!(self.shape, Shape::Step | Shape::Backstep)
+    }
+
     /// 몬스터에게 쓰는 것인지. 마을에서는 쓸 수 없거나 아무 일도 없다.
     pub fn is_hostile(&self) -> bool {
         let on_target = |effect: &Effect| effect.to == To::Target;
         self.power > 0.0
             || self.aim == Aim::Enemy
-            || self.aim == Aim::Myself && self.effects.iter().all(on_target)
+            || self.aim == Aim::Myself && !self.moves() && self.effects.iter().all(on_target)
     }
 
     /// 받아들여졌으면 적어도 하나는 맞는지. 고른 대상이 있거나, 맞을 것이 없으면 거절되는 스킬이다.
@@ -330,24 +339,41 @@ mod tests {
     #[test]
     fn skills_open_by_level_for_all_and_by_focus_for_one_weapon() {
         let mut counts = [0; 9];
-        assert_eq!(open(1, 9, counts), [1, 2]);
-        assert_eq!(open(1, 10, counts), [1, 2, 3]);
-        assert_eq!(open(1, 30, counts), [1, 2, 3, 4, 5]);
+        // 이동 스킬은 82번부터 무기마다 하나씩이고 처음부터 열려 있다.
+        assert_eq!(open(1, 9, counts), [1, 2, 82]);
+        assert_eq!(open(1, 10, counts), [1, 2, 3, 82]);
+        assert_eq!(open(1, 30, counts), [1, 2, 3, 4, 5, 82]);
         counts[1] = 2;
-        assert_eq!(open(2, 20, counts), [9, 10, 11, 12, 14, 15]);
-        assert_eq!(open(1, 20, counts), [1, 2, 3, 4]);
+        assert_eq!(open(2, 20, counts), [9, 10, 11, 12, 14, 15, 83]);
+        assert_eq!(open(1, 20, counts), [1, 2, 3, 4, 82]);
         // 넷째와 다섯째 전념은 스킬을 열지 않고, 여섯째는 필살기를 연다.
         for (count, last) in [(3, 8), (5, 8), (6, 73)] {
             counts[0] = count;
-            assert_eq!(open(1, 1, counts).last(), Some(&last), "전념 {count}");
+            let fighting: Vec<_> = open(1, 1, counts);
+            let mut fighting = fighting.iter().filter(|&&id| id < 82);
+            assert_eq!(fighting.next_back(), Some(&last), "전념 {count}");
         }
+    }
+
+    #[test]
+    fn every_weapon_moves_with_its_own_skill_and_only_the_bow_backs_away() {
+        for weapon in 1..=9 {
+            let skill = RULES.skill(81 + weapon).unwrap();
+            assert!(skill.moves() && !skill.is_hostile() && !skill.always_strikes());
+            assert!(!skill.strikes_around() && !skill.is_ultimate());
+            assert_eq!((skill.weapon, skill.aim), (weapon, Aim::Myself));
+            assert_eq!(skill.shape == Shape::Backstep, weapon == 7);
+        }
+        let sizes = (82..=90).map(|id| RULES.skill(id).unwrap().size);
+        assert_eq!(sizes.collect::<Vec<_>>(), [4, 5, 3, 3, 4, 6, 4, 5, 5]);
+        assert!(!(1..=81).any(|id| RULES.skill(id).unwrap().moves()));
     }
 
     #[test]
     fn taunts_and_blows_are_for_monsters_and_blessings_are_not() {
         let hostile = |id| RULES.skill(id).unwrap().is_hostile();
         assert!([1, 3, 26, 58, 66, 72].into_iter().all(hostile));
-        assert!(![7, 29, 57, 62, 65, 67].into_iter().any(hostile));
+        assert!(![7, 29, 57, 62, 65, 67, 82, 88].into_iter().any(hostile));
     }
 
     #[test]

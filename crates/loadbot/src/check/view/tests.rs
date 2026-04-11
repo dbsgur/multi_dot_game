@@ -317,6 +317,24 @@ fn the_living_leap_only_with_a_dash() {
 }
 
 #[test]
+fn the_living_stride_only_straight_and_as_far_as_the_move_goes() {
+    // 82는 언월도의 이동 스킬. (1, 1)에서 네 칸까지 곧게 간다.
+    let stride = |skill, to: Pos| {
+        let mut s = Session::new();
+        s.stream(2, &[at_level(2, 30)]);
+        s.stream(3, &[skill_fx(2, skill), teleport(2, to)]);
+        s.stream(4, &[move_to(2, to.0, to.1, 3)]);
+        s.kinds()
+    };
+    assert_eq!(stride(82, (5, 1)), []);
+    assert_eq!(stride(82, (1, 3)), []);
+    let wrong = [Violation::BadLeap];
+    assert_eq!(stride(82, (6, 1)), wrong, "다섯 칸");
+    assert_eq!(stride(82, (3, 3)), wrong, "비스듬히");
+    assert_eq!(stride(3, (5, 1)), wrong, "옮기지 않는 스킬");
+}
+
+#[test]
 fn a_step_after_revival_may_overtake_the_teleport() {
     let mut s = Session::lossy();
     s.stream(2, &[enter(2), enter(3)]);

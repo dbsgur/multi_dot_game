@@ -107,8 +107,9 @@ pub struct Hunting {
     pub deaths: AtomicU64,
     pub attacks: AtomicU64,
     pub skills: AtomicU64,
-    /// 서버가 받아들인 필살기.
+    /// 서버가 받아들인 필살기와 이동 스킬.
     pub ultimates: AtomicU64,
+    pub strides: AtomicU64,
 }
 
 /// 모든 봇이 보낸, 싸움이 아닌 요청.

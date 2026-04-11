@@ -35,8 +35,8 @@ impl World {
         None
     }
 
-    /// `to`로 옮겨 가 `target`을 본다. 줄 서 있던 걸음은 버린다.
-    pub(super) fn leap(&mut self, slot: u16, to: Pos, target: Pos) {
+    /// `to`로 옮겨 간다. `target`이 있으면 그쪽을 본다. 줄 서 있던 걸음은 버린다.
+    pub(super) fn leap(&mut self, slot: u16, to: Pos, target: Option<Pos>) {
         let now = self.tick;
         let player = self.player_mut(slot);
         if player.pos == to {
@@ -44,7 +44,9 @@ impl World {
         }
         player.refuse_steps();
         let from = std::mem::replace(&mut player.pos, to);
-        player.dir = to.toward(target).unwrap_or(player.dir);
+        if let Some(dir) = target.and_then(|target| to.toward(target)) {
+            player.dir = dir;
+        }
         player.moved_at = Some(now);
         player.settle_at = Some(now + SETTLE_TICKS);
         let msg = ServerMsg::Teleport {

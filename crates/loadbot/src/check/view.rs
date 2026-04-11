@@ -269,7 +269,10 @@ impl<'a> View<'a> {
             &ServerMsg::StepAck { x, y, .. } => self.me = (x, y),
             &ServerMsg::Teleport { id, x, y } if self.is_self(id) => self.me = (x, y),
             &ServerMsg::Teleport { id, x, y } => {
-                let leaps = fight.casts.iter().any(|cast| cast.leaps(id, self.rules));
+                let carries = |cast: &Cast| {
+                    cast.leaps(id, self.rules) || cast.strides(id, (x, y), self.rules)
+                };
+                let leaps = fight.casts.iter().any(carries);
                 self.teleport(tick, id, (x, y), leaps, out);
             }
             ServerMsg::Leave { ids } => {
@@ -445,7 +448,7 @@ impl<'a> View<'a> {
         out.add(kind, format!("tick {tick}, id {id}"));
     }
 
-    /// 부활했거나, 스킬로 뛰어들었거나(`leaps`), 다른 안전지대로 건너갔다.
+    /// 부활했거나, 스킬로 뛰어들거나 옮겨 갔거나(`leaps`), 다른 안전지대로 건너갔다.
     fn teleport(&mut self, tick: u32, id: u16, at: Pos, leaps: bool, out: &mut Findings) {
         let Some(seen) = self.seen.get_mut(&id) else {
             return;
