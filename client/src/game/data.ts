@@ -122,6 +122,11 @@ export function kindOf(item: number): number {
   return ITEMS.get(item)?.weapon ?? 1;
 }
 
+/** 적을 노리는 스킬을 바라보는 쪽으로 쓰는 무기인지. 활을 뺀 원거리 무기만 대상을 저절로 고른다. */
+export function aimsAhead({ role, key }: Weapon): boolean {
+  return role !== 'ranged' || key === 'bow';
+}
+
 /** 숫자 키 1~9의 순서대로. 아홉째가 필살기다. */
 export function skillsOf(kind: number): readonly Skill[] {
   return SKILLS_BY_WEAPON.get(weaponOf(kind).id)!;

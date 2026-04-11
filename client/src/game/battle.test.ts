@@ -113,6 +113,13 @@ describe('싸움을 화면 상태로 옮기기', () => {
     expect(kinds(world)).toContain('dash');
   });
 
+  it('비스듬히 뛰어들면 서버처럼 선 자리에서 대상을 본다', () => {
+    const world = worldWith(Katana, inkRabbit(20, 1, 3));
+    const leap: ServerMsg = { type: 'SkillFx', src: ME, skill: skillId('katana_step'), x: x + 1, y: y + 3 };
+    receive(world, 2000, leap, { type: 'Teleport', id: ME, x, y: y + 2 });
+    expect(world.me.dir).toBe(Dir.Right);
+  });
+
   it('무기를 바꾸거나 강화하면 겉모습이 바로 바뀐다', () => {
     const world = worldWith(Katana, visitor(8));
     receive(

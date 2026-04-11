@@ -291,6 +291,9 @@ test('도움말에 모든 키가 있다', async ({ browser, server }) => {
   await expect(help).toContainText(
     '5~10, 10~20, 20~30레벨을 한 종류 무기로만 싸우면 그 무기의 스킬이 하나 더 열리고 모두 15% 강해집니다.',
   );
+  await expect(help).toContainText(
+    '지팡이, 오브, 염주의 스킬은 닿는 몬스터를 저절로 골라 씁니다. 다른 무기의 스킬은 바라보는 쪽에 있는 몬스터에게만 나갑니다.',
+  );
   // 아래의 설명은 밀어서 읽더라도 키는 열자마자 모두 보인다.
   await page.setViewportSize({ width: 1024, height: 640 });
   for (const keys of await help.locator('.keys').all()) await expect(keys).toBeInViewport({ ratio: 1 });

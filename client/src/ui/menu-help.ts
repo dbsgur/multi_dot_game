@@ -1,4 +1,4 @@
-import { FOCUS, HELP_REACH, MAX_LEVEL, REBIRTH } from '../game/data';
+import { FOCUS, HELP_REACH, MAX_LEVEL, REBIRTH, WEAPONS, aimsAhead } from '../game/data';
 import { DEADLY_BLOWS, RISKY_BLOWS } from '../game/foes';
 import { HOME_TOWN } from '../game/zones';
 import { h } from './dom';
@@ -33,6 +33,12 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
     ],
   ],
 ];
+
+const SELF_AIMING = WEAPONS.filter((weapon) => !aimsAhead(weapon)).map(({ name }) => name);
+const AIM_HELP =
+  `${SELF_AIMING.join(', ')}의 스킬은 닿는 몬스터를 저절로 골라 씁니다. ` +
+  '다른 무기의 스킬은 바라보는 쪽에 있는 몬스터에게만 나갑니다. ' +
+  '기본 공격은 어느 무기든 저절로 돌아서서 때리므로, 한 대 치면 그쪽으로 스킬을 쓸 수 있습니다.';
 
 const { first_level, levels_per_band, bands, power_per_band } = FOCUS;
 const BANDS = Array.from({ length: bands }, (_, i) => {
@@ -76,6 +82,8 @@ export class HelpWindow extends GameWindow {
           ]),
         ),
       ]),
+      h('h3', {}, '스킬의 대상'),
+      h('p', {}, AIM_HELP),
       h('h3', {}, '전념'),
       ...FOCUS_HELP.map((text) => h('p', {}, text)),
       h('h3', {}, '환생'),

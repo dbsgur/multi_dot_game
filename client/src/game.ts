@@ -42,7 +42,7 @@ const REACH_MS = 1200;
 /** `Digit1`이나 `Numpad1`부터 아홉까지. 스킬 칸의 순서와 같다. */
 const SKILL_CODE = /^(?:Digit|Numpad)([1-9])$/;
 const TOO_FAR: ReadonlySet<number> = new Set([
-  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
+  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.NothingAhead, Refusal.OutOfRange,
 ]);
 
 /** 운영자의 공지에 서버가 적는 이름. 보스 소식에는 이름이 없다. */

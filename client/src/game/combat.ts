@@ -1,5 +1,7 @@
 import { type ClientMsg, CooldownKey, HitKind, RejectCode, type ServerMsg } from '../net/protocol';
-import { SKILLS, SKILL_REST_MS, type Skill, isUnlocked, kindOf, skillsOf, weaponOf } from './data';
+import {
+  SKILLS, SKILL_REST_MS, type Skill, aimsAhead, isUnlocked, kindOf, skillsOf, weaponOf,
+} from './data';
 import { focusOf, wouldBreak } from './focus';
 import { TICK_MS, facing } from './motion';
 import { distance, isOnScreenOf, nearest, nextNearest } from './targeting';
@@ -31,7 +33,9 @@ const EVADE_MS = 3000;
 const LOSE_TILES = 10;
 
 /** 보내 봐야 거절될 요청을 막은 이유. 서버의 거절 코드에 화면에서만 아는 것을 더했다. */
-export const Refusal = { ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102 } as const;
+export const Refusal = {
+  ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102, NothingAhead: 103,
+} as const;
 export type Refusal = (typeof Refusal)[keyof typeof Refusal];
 
 export type Order =
@@ -40,17 +44,18 @@ export type Order =
 
 const refused = (reason: Refusal): Order => ({ type: 'Refused', reason });
 
-/** 한두 걸음이면 풀릴 이유. */
-const isTooFar = (order: Order) =>
-  order.type === 'Refused' &&
-  (order.reason === Refusal.NoTarget || order.reason === Refusal.TargetFar || order.reason === Refusal.AllyFar);
+/** 한두 걸음 걷거나 돌아서면 풀릴 이유. */
+const PASSING: ReadonlySet<Refusal> = new Set([
+  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.NothingAhead,
+]);
+const isPassing = (order: Order) => order.type === 'Refused' && PASSING.has(order.reason);
 
 /** 쓸 수 있게 되기를 기다리는 스킬. */
 interface Queued {
   skill: Skill;
-  /** 닿기를 이때까지만 기다린다. */
+  /** 맞힐 것이 생기기를 이때까지만 기다린다. */
   until: number;
-  /** 닿지 않는다고 이미 알렸는지. */
+  /** 맞힐 것이 없다고 이미 알렸는지. */
   told: boolean;
 }
 
@@ -211,11 +216,15 @@ export class Combat {
     return this.use(key, { type: 'UsePotion', kind }, now);
   }
 
-  /** 고른 몬스터가 이 스킬이 닿지 않는 곳에 있고, 대신 때릴 것도 없는지. */
-  isFar({ target: aims, range }: Skill, now: number): boolean {
+  /**
+   * 몬스터를 골라 두었는데 이 스킬로 맞힐 것이 없는지. 바라보는 쪽으로 쓰는 무기는 앞에 닿는 것이 없을 때,
+   * 나머지는 고른 것이 닿지 않고 대신 때릴 것도 없을 때다.
+   */
+  isFar(skill: Skill, now: number): boolean {
     const { target } = this;
-    if (aims !== 'enemy' || target === null || this.reaches(target, range, now)) return false;
-    return this.striker(range, now) === null;
+    if (skill.target !== 'enemy' || target === null) return false;
+    if (aimsAhead(weaponOf(skill.weapon))) return this.ahead(skill.range, now) === null;
+    return !this.reaches(target, skill.range, now) && this.striker(skill.range, now) === null;
   }
 
   /** 기다리던 스킬을 버린다. */
@@ -319,11 +328,11 @@ export class Combat {
     return (power > 0 || target === 'enemy') && isInTown(me.x, me.y);
   }
 
-  /** 닿지 않으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿으면 `flush`가 내보낸다. */
+  /** 맞힐 것이 없으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿거나 돌아서면 `flush`가 내보낸다. */
   private castOrWait(queued: Queued, now: number): Order {
     const order = this.cast(queued.skill, now);
     // 화면 전체를 때리는 스킬은 값이 비싸다. 안 된다고 알린 뒤에 저절로 나가지 않게 한다.
-    const waits = isTooFar(order) && !this.isWary && queued.skill.shape !== 'screen';
+    const waits = isPassing(order) && !this.isWary && queued.skill.shape !== 'screen';
     if (waits) this.queued = { ...queued, told: true };
     return order;
   }
@@ -343,7 +352,9 @@ export class Combat {
   }
 
   private aimSkill(skill: Skill, now: number): Character | Refusal | null {
-    if (skill.target === 'enemy') return this.aim(skill.range, now);
+    if (skill.target === 'enemy') {
+      return aimsAhead(weaponOf(skill.weapon)) ? this.aimAhead(skill.range, now) : this.aim(skill.range, now);
+    }
     if (skill.shape === 'screen' && !this.hasFoeOnScreen(now)) return Refusal.NoTarget;
     const { ally } = this;
     // 고른 사람이 없으면 서버가 가장 다친 사람을 고른다.
@@ -374,6 +385,21 @@ export class Combat {
     // 이 스킬만 닿지 않는 것일 수 있으므로, 닿는 몬스터가 없으면 고른 것을 그대로 둔다.
     if (found) this.pick(found, false);
     return found ?? Refusal.NoTarget;
+  }
+
+  /** 바라보는 쪽의 몬스터만 맞는다. 직접 고른 것이 앞에 없으면 그대로 둔 채 앞의 것을 때린다. */
+  private aimAhead(range: number, now: number): Monster | Refusal {
+    const found = this.ahead(range, now);
+    if (found && !(this.target && this.chosen)) this.pick(found, false);
+    return found ?? Refusal.NothingAhead;
+  }
+
+  /** 바라보는 쪽에서 닿는 몬스터. 고른 것이 거기 있으면 그것, 아니면 가장 가까운 것. */
+  private ahead(range: number, now: number): Monster | null {
+    const { target, world } = this;
+    const hits = (monster: Monster) =>
+      now >= monster.evadingUntil && this.isAhead(monster) && this.reaches(monster, range, now);
+    return target && hits(target) ? target : nearest(world.entities.values(), world.me, hits);
   }
 
   /** 조금 전에 나를 때렸고 닿는 곳에 있는 가장 가까운 몬스터. */
@@ -409,6 +435,13 @@ export class Combat {
     // 서버는 아직 답하지 않은 걸음을 모를 수 있으므로 양쪽 자리에서 모두 닿아야 한다.
     const confirmed = { x: me.confirmedX, y: me.confirmedY };
     return distance(me, motion) <= reach && distance(confirmed, motion) <= reach;
+  }
+
+  /** 서버가 이 몬스터를 보려고 나를 돌리지 않는지. `reaches`처럼 양쪽 자리에서 모두 그래야 한다. */
+  private isAhead({ motion }: Monster): boolean {
+    const { me } = this.world;
+    const faces = (x: number, y: number) => facing(motion.x - x, motion.y - y, me.dir) === me.dir;
+    return faces(me.x, me.y) && faces(me.confirmedX, me.confirmedY);
   }
 
   private face(target: Character, now: number): void {

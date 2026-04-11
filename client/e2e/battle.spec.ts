@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { BOSS, ITEMS, WEAPONS, skillsOf } from '../src/game/data';
+import { BOSS, ITEMS, WEAPONS, aimsAhead, skillsOf } from '../src/game/data';
 import { bandOf } from '../src/game/focus';
 import { BossState, FocusBand, type ServerMsg, Slot } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
@@ -28,14 +28,18 @@ test.beforeEach(({ server }) => {
   Object.assign(server.spawn, FIELD);
 });
 
-for (const { id, name, range } of WEAPONS) {
+for (const weapon of WEAPONS) {
+  const { id, name, range } = weapon;
   test(`${name}: 스킬 여덟 개가 숫자 키 순서대로 나가고, 아홉째 필살기는 잠겨 있다`, async ({ browser, server }) => {
     server.newcomer.level = 30;
     server.newcomer.focus = { counts: WEAPONS.map(() => 3), band: FocusBand.None };
     const page = await open(browser, server);
     const errors: Error[] = [];
     page.on('pageerror', (error) => errors.push(error));
-    const foe = server.addMonster(GOBLIN, FIELD.x + Math.min(range, 3), FIELD.y);
+    // 바라보는 쪽으로 스킬을 쓰는 무기는 보고 서는 아래쪽에, 대상을 저절로 고르는 무기는 옆에 둔다.
+    const away = Math.min(range, 3);
+    const [dx, dy] = aimsAhead(weapon) ? [0, away] : [away, 0];
+    const foe = server.addMonster(GOBLIN, FIELD.x + dx, FIELD.y + dy);
     server.foes.get(foe)!.hp = 1e6;
     await start(page, '나그네', name);
     const skills = skillsOf(id).slice(0, 8);
@@ -60,7 +64,8 @@ for (const { id, name, range } of WEAPONS) {
 
 test('Q로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고 재사용 대기는 이어진다', async ({ browser, server }) => {
   const [mine, theirs] = [await open(browser, server), await open(browser, server)];
-  const foe = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  // 카타나의 스킬은 바라보는 쪽으로 나간다. 접속하면 아래를 보고 선다.
+  const foe = server.addMonster(GOBLIN, FIELD.x, FIELD.y + 1);
   server.afflict(foe, 'stun', 1, 60_000);
   await start(mine, '나그네');
   await start(theirs, '달빛', '활');

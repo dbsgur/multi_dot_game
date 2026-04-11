@@ -5,6 +5,7 @@ import {
   SHOP,
   SWAP_COOLDOWN_MS,
   type Weapon,
+  aimsAhead,
   isUltimate,
   kindOf,
   powerOf,
@@ -102,6 +103,7 @@ export class SkillBar {
     const goal = focusState(focus, stats.level, kind);
     const held = world.worn(GearSlot.Main);
     const heldItem = held && ITEMS.get(held.item);
+    const farText = aimsAhead(weapon) ? ', 바라보는 쪽에 대상 없음' : ', 대상이 멀리 있음';
     const caster = {
       atk: stats.atk,
       focus: focusOf(focus, kind),
@@ -117,7 +119,7 @@ export class SkillBar {
       const sentence = lock && lockSentence(skill, lock, next ? goal!.text : null, focus);
       const cost = costText(skill);
       const poor = stats.mp < skill.mp;
-      const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? ', 대상이 멀리 있음' : '';
+      const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? farText : '';
       const { key, name, desc, mp } = skill;
       slot.show(
         {

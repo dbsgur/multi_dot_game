@@ -40,7 +40,8 @@ for (const { id, name, range } of WEAPONS) {
     const errors: string[] = [];
     page.on('pageerror', ({ message }) => errors.push(message));
     page.on('console', (line) => ['warning', 'error'].includes(line.type()) && errors.push(line.text()));
-    const foes = [sturdy(server, Math.min(range, 2)), sturdy(server, -3, 1), sturdy(server, 4, -2)];
+    // 활의 필살기는 바라보는 쪽의 대상을 노린다. 접속하면 아래를 보고 선다.
+    const foes = [sturdy(server, 0, Math.min(range, 2)), sturdy(server, -3, 1), sturdy(server, 4, -2)];
     for (const foe of foes) server.afflict(foe, 'stun', 1, 60_000);
     await start(page, NAME, name);
     const { max_hp, atk } = await stats(page);

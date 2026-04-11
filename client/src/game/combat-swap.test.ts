@@ -10,6 +10,8 @@ import type { World } from './world';
 
 const { Glaive, Katana, Bow } = Weapon;
 const FOE = 20;
+/** 접속하면 보고 서는 아래쪽의 바로 앞 칸에 있다. 카타나와 활은 바라보는 쪽으로 스킬을 쓴다. */
+const foe = () => inkRabbit(FOE, 0, 1);
 
 const refused = (reason: number) => ({ type: 'Refused', reason });
 const cast = (kind: number, slot: number) => ({
@@ -30,7 +32,7 @@ const armed = (now: number) =>
   });
 
 beforeEach(() => {
-  world = worldWith(Katana, inkRabbit(FOE, 1), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
+  world = worldWith(Katana, foe(), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
   combat = new Combat(world);
   combat.swap(Slot.Spare, 2000);
 });
@@ -55,7 +57,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
 
   it('잠김, 마력, 재사용 대기는 새 무기의 것으로 그때 따진다', () => {
     const pressed = (slot: number, ...before: ServerMsg[]) => {
-      world = worldWith(Katana, inkRabbit(FOE, 1), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
+      world = worldWith(Katana, foe(), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
       combat = new Combat(world);
       hear(1900, ...before);
       combat.swap(Slot.Spare, 2000);
@@ -77,7 +79,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
   });
 
   it('바꾸기 전부터 기다리던 스킬은 버린다', () => {
-    world = worldWith(Katana, inkRabbit(FOE, 1), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
+    world = worldWith(Katana, foe(), stats({ level: 10, mp: 99 }), holding(Katana, spare(Bow)));
     combat = new Combat(world);
     expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0));
     expect(combat.skill(1, 2200)).toBeNull();
@@ -144,7 +146,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
 
     combat.swap(Slot.Spare, 4000);
     combat.skill(0, 4080);
-    hear(4100, welcome(), stats({ mp: 99 }), holding(Katana), inkRabbit(FOE, 1));
+    hear(4100, welcome(), stats({ mp: 99 }), holding(Katana), foe());
     expect(combat.flush(4110)).toBeNull();
     expect(combat.skill(0, 4120)).toEqual(cast(Katana, 0));
   });
@@ -152,7 +154,7 @@ describe('무기를 바꾸는 동안 누른 스킬', () => {
 
 describe('오래 기다린 스킬', () => {
   beforeEach(() => {
-    world = worldWith(Glaive, inkRabbit(FOE, 1), stats({ level: 10, mp: 99 }));
+    world = worldWith(Glaive, foe(), stats({ level: 10, mp: 99 }));
     combat = new Combat(world);
     combat.skill(0, 2000);
     expect(combat.skill(1, 2200)).toBeNull();

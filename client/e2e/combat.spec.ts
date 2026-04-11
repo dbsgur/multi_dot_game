@@ -1,6 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 import monsterData from '../../shared/data/monsters.json' with { type: 'json' };
 import { skillsOf } from '../src/game/data';
+import { Dir } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
 import { open, start, test } from './support/mock-page';
 import { self } from './support/player';
@@ -82,7 +83,8 @@ test('Tab, 마우스, Esc로 대상을 고르고 푼다', async ({ browser, serv
 
 test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은 것을 보여 준다', async ({ browser, server }) => {
   const page = await open(browser, server);
-  const id = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  // 카타나의 스킬은 바라보는 쪽으로 나간다. 접속하면 아래를 보고 선다.
+  const id = server.addMonster(GOBLIN, FIELD.x, FIELD.y + 1);
   server.afflict(id, 'stun', 1, 60_000);
   await start(page, '나그네');
   const [draw] = skillsOf(KATANA);
@@ -106,6 +108,36 @@ test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은
   await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}`, { timeout: 6000 });
   await page.keyboard.press('Digit1');
   await expect.poll(() => sent(server, 'Skill').length).toBe(2);
+});
+
+test('카타나의 스킬은 바라보는 쪽의 몬스터에게만 나가고, 돌아서면 나간다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  const id = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
+  server.afflict(id, 'stun', 1, 60_000);
+  await start(page, '나그네');
+  const [draw] = skillsOf(KATANA);
+  const slot = page.getByRole('button', { name: /^발도/ });
+  expect((await self(page)).dir).toBe(Dir.Down);
+
+  // 옆에 있는 몬스터는 골라 두어도 맞지 않는다.
+  await page.keyboard.press('Tab');
+  await expect.poll(() => target(page)).toBe(id);
+  await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}, 바라보는 쪽에 대상 없음`);
+  await page.keyboard.press('Digit1');
+  await expect(page.getByText('바라보는 쪽에 닿는 몬스터가 없습니다.')).toBeVisible();
+  // 누른 스킬을 기다려 주는 시간이 지나도 나가지 않는다.
+  await page.waitForTimeout(800);
+  expect(sent(server, 'Skill')).toEqual([]);
+  expect((await self(page)).dir).toBe(Dir.Down);
+
+  // 기본 공격은 지금처럼 저절로 돌아서서 때린다.
+  await page.keyboard.press('Space');
+  await expect.poll(() => sent(server, 'Attack')).toEqual([{ type: 'Attack', target: id }]);
+  expect((await self(page)).dir).toBe(Dir.Right);
+  await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}`);
+  await page.keyboard.press('Digit1');
+  await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: id }]);
+  expect((await self(page)).dir).toBe(Dir.Right);
 });
 
 test('대화 중에는 싸우는 키가 새지 않는다', async ({ browser, server }) => {

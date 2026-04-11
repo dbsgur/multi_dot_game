@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FOCUS, ITEMS, SKILLS, WEAPONS, isUnlocked, kindOf, powerOf, skillsOf, unlockOf } from './data';
+import {
+  FOCUS, ITEMS, SKILLS, WEAPONS, aimsAhead, isUnlocked, kindOf, powerOf, skillsOf, unlockOf,
+} from './data';
 import { SHOWS } from './skill-show';
 
 const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === key)!;
@@ -28,6 +30,11 @@ describe('무기와 스킬', () => {
 
   it('무기 item의 번호로 종류를 안다', () => {
     expect([kindOf(1), kindOf(54), kindOf(0)]).toEqual([1, 9, 1]);
+  });
+
+  it('활을 뺀 원거리 무기만 스킬의 대상을 저절로 고르고, 나머지는 바라보는 쪽으로 쓴다', () => {
+    const itself = WEAPONS.filter((weapon) => !aimsAhead(weapon)).map(({ key }) => key);
+    expect(itself).toEqual(['staff', 'orb', 'beads']);
   });
 
   it('스킬마다 그림이 있고, 없는 스킬의 그림은 없다', () => {

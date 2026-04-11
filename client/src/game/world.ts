@@ -372,13 +372,16 @@ export class World {
   private teleport(tick: number, { id, x, y }: ServerMsgOf<'Teleport'>, now: number): void {
     const character = this.find(id);
     if (!character) return;
-    const slideMs = character.dead ? null : this.show.dash(character, { x, y }, now);
+    const dash = character.dead ? null : this.show.dash(character, { x, y }, now);
     if (character.kind === 'self') {
-      if (slideMs === null) this.me.teleport(x, y);
-      else this.me.slide(x, y, slideMs, now);
+      if (dash) {
+        this.me.slide(x, y, dash.ms, now);
+        // 서버는 뛰어든 자리에서 대상을 보는데, 내 방향은 따로 알려 주지 않는다.
+        this.me.dir = dash.dir;
+      } else this.me.teleport(x, y);
       this.death = null;
-    } else if (slideMs === null) character.motion.teleport(tick, x, y);
-    else character.motion.slide(tick, x, y, slideMs, now);
+    } else if (dash) character.motion.slide(tick, x, y, dash.ms, now);
+    else character.motion.teleport(tick, x, y);
     if (!character.dead) return;
     character.dead = false;
     character.hpPct = 100;

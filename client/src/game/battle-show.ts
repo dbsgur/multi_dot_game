@@ -121,10 +121,11 @@ export class BattleShow {
     }
   }
 
-  /** 뛰어드는 스킬로 옮겨 갔으면 자취를 그리고 미끄러지는 시간을 돌려준다. */
-  dash(character: Character, to: { x: number; y: number }, now: number): number | null {
-    if (this.casts.get(character)?.skill.shape !== 'dash') return null;
-    const { x, y } = this.world.poseOf(character, now);
+  /** 뛰어드는 스킬로 옮겨 갔으면 자취를 그리고, 미끄러지는 시간과 선 자리에서 대상을 보는 쪽을 돌려준다. */
+  dash(character: Character, to: { x: number; y: number }, now: number): { ms: number; dir: number } | null {
+    const cast = this.casts.get(character);
+    if (cast?.skill.shape !== 'dash') return null;
+    const { x, y, dir } = this.world.poseOf(character, now);
     const [dx, dy] = [to.x - x, to.y - y];
     const length = Math.hypot(dx, dy);
     if (length === 0) return null;
@@ -133,7 +134,8 @@ export class BattleShow {
     this.world.effects.add('dash', now + DASH_MS / 2, {
       ...back, ...turnFromRight(-dx, -dy), faint: character.kind !== 'self',
     });
-    return DASH_MS;
+    const { at } = cast.stage;
+    return { ms: DASH_MS, dir: facing(at.x - to.x, at.y - to.y, dir) };
   }
 
   write(over: Character, text: string, tone: NumberTone, now: number, by: string | null = null): void {
