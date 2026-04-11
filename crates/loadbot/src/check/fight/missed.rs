@@ -2,7 +2,7 @@
 
 use protocol::{ServerMsg, status};
 
-use super::{Fight, STEP};
+use super::Fight;
 use crate::check::seen::Body;
 use crate::check::{Findings, View, Violation};
 use crate::map::Pos;
@@ -35,7 +35,8 @@ impl View<'_> {
                 continue;
             }
             let [before, now] = seen.effects.rained(self.tick, tick);
-            let foes = || self.sure_foes(|at| is_surely_on_screen(seen.at, at, STEP));
+            let foes =
+                || self.sure_foes(|at| is_surely_on_screen(seen.at, at, seen.body.strides()));
             if before {
                 fight.strikes.miss(id, foes());
             }

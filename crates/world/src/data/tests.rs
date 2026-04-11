@@ -90,8 +90,8 @@ fn the_real_tables_say_what_the_rules_say() {
     assert_eq!(data.starter(8).id, 43);
 
     let rebirth = &data.rebirth;
-    assert_eq!((rebirth.max_slots, rebirth.max_speed()), (7, 2));
-    assert_eq!(rebirth.step_ms, [300, 200, 150]);
+    assert_eq!((rebirth.max_slots, rebirth.max_speed()), (7, 4));
+    assert_eq!(rebirth.step_ms, [300, 200, 150, 100, 75]);
     assert_eq!(rebirth.cooldown_step_ms, 1000);
     assert_eq!(rebirth.atk_percent, 10);
     assert_eq!((rebirth.mp_percent, rebirth.mp_max_percent), (2, 100));
@@ -562,10 +562,14 @@ fn a_bad_rebirth_table_is_refused_at_start() {
             r#""cooldown_step_ms": 950"#,
             "whole ticks",
         ),
-        ("[300, 200, 150]", "[]", "usual step"),
-        ("[300, 200, 150]", "[200, 150]", "usual step"),
-        ("[300, 200, 150]", "[300, 200, 200]", "shorter"),
-        ("[300, 200, 150]", "[300, 200, 99]", "than a tick"),
+        ("[300, 200, 150, 100, 75]", "[]", "usual step"),
+        ("[300, 200, 150, 100, 75]", "[200, 150]", "usual step"),
+        ("[300, 200, 150, 100, 75]", "[300, 200, 200]", "shorter"),
+        (
+            "[300, 200, 150, 100, 75]",
+            "[300, 200, 49]",
+            "than half a tick",
+        ),
         (r#""step_ms""#, r#""steps""#, "missing field"),
     ] {
         let rebirth = &broken(FILES.rebirth, from, to);

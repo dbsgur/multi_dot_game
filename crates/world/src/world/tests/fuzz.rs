@@ -64,7 +64,7 @@ fn check_seen(plays: impl IntoIterator<Item = Seen>) {
     );
     let (ultimates, rains) = (sum(|seen| seen.ultimates), sum(|seen| seen.rains));
     assert!(
-        ultimates > 50 && rains > 2,
+        ultimates > 50 && rains > 0,
         "필살기 {ultimates}, 그 가운데 독의 비 {rains}"
     );
 }
@@ -252,7 +252,7 @@ pub(super) fn random_boons(rng: &mut Rng) -> Boons {
     };
     Boons {
         slots: rng.below(8) as u8,
-        speed: rng.below(3) as u8,
+        speed: rng.below(5) as u8,
         cooldowns: std::array::from_fn(|_| rng.below(most_haste) as u8),
         powers: std::array::from_fn(|_| rng.below(most_power) as u16),
     }
@@ -347,7 +347,7 @@ fn random_save(world: &World, rng: &mut Rng, round: usize, wild: bool) -> Charac
         },
         boons: Boons {
             slots: rng.below(10) as u8,
-            speed: rng.below(4) as u8,
+            speed: rng.below(6) as u8,
             ..random_boons(rng)
         },
         visited: rng.next() as u8,

@@ -149,8 +149,8 @@ impl Config {
             guests_per_day: vars.parse("GUESTS_PER_IP_DAY", 30)?,
             login_failures_per_id: vars.parse("LOGIN_FAILURES_PER_ID", 10)?,
             login_failures_per_ip: vars.parse("LOGIN_FAILURES_PER_IP", 30)?,
-            messages_per_sec: vars.parse("MESSAGES_PER_SEC", 20)?,
-            messages_burst: vars.parse("MESSAGES_BURST", 40)?,
+            messages_per_sec: vars.parse("MESSAGES_PER_SEC", 30)?,
+            messages_burst: vars.parse("MESSAGES_BURST", 60)?,
             boss_first_seconds: match vars.text("BOSS_FIRST_SECONDS") {
                 Some(_) => Some(vars.parse("BOSS_FIRST_SECONDS", 0)?),
                 None => None,

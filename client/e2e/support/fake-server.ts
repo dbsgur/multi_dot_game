@@ -377,20 +377,26 @@ export class FakeServer implements Room {
         member.steps.push({ seq: 0, dir: turn ? Math.floor(Math.random() * 4) : member.dir });
       }
       const now = this.tick * TICK_MS;
-      if (now < member.readyAt) continue;
-      const step = member.steps.shift();
-      if (!step) continue;
-      member.dir = step.dir;
-      const [dx, dy] = DELTA[step.dir]!;
-      const ok = map.isWalkable(member.x + dx, member.y + dy);
-      if (ok) {
-        member.x += dx;
-        member.y += dy;
-        member.readyAt = Math.max(member.readyAt, now - STEP_GRACE_MS) + stepMsOf(member.boons);
-        visit(member);
-      } else if (member.wanders) member.dir = Math.floor(Math.random() * 4);
-      member.outbox.push({ type: 'StepAck', seq: step.seq, x: member.x, y: member.y, ok });
-      moved.push(member);
+      const stepMs = stepMsOf(member.boons);
+      let stepped = false;
+      // 한 칸이 한 틱보다 짧은 사람만 한 틱에 두 칸까지 걷는다.
+      for (let left = stepMs < TICK_MS ? 2 : 1; left > 0 && now >= member.readyAt; left--) {
+        const step = member.steps.shift();
+        if (!step) break;
+        stepped = true;
+        member.dir = step.dir;
+        const [dx, dy] = DELTA[step.dir]!;
+        const ok = map.isWalkable(member.x + dx, member.y + dy);
+        if (ok) {
+          member.x += dx;
+          member.y += dy;
+          member.readyAt = Math.max(member.readyAt, now - STEP_GRACE_MS) + stepMs;
+          visit(member);
+        } else if (member.wanders) member.dir = Math.floor(Math.random() * 4);
+        member.outbox.push({ type: 'StepAck', seq: step.seq, x: member.x, y: member.y, ok });
+        if (!ok) break;
+      }
+      if (stepped) moved.push(member);
     }
     return moved;
   }

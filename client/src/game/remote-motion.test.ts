@@ -67,9 +67,36 @@ describe('RemoteMotion', () => {
   });
 
   it('틱으로 나누어떨어지지 않는 걸음은 여유를 반 틱 더 둔다', () => {
-    expect([300, 200, 150].map(walkingGait)).toEqual([
-      { stepMs: 300, slackMs: 100 }, { stepMs: 200, slackMs: 100 }, { stepMs: 150, slackMs: 150 },
+    expect([300, 200, 150, 100, 75].map(walkingGait)).toEqual([
+      { stepMs: 300, slackMs: 100, strides: 1 }, { stepMs: 200, slackMs: 100, strides: 1 },
+      { stepMs: 150, slackMs: 150, strides: 1 }, { stepMs: 100, slackMs: 100, strides: 1 },
+      { stepMs: 75, slackMs: 150, strides: 2 },
     ]);
+  });
+
+  it('한 틱에 두 칸을 온 빠른 걸음은 두 칸 걷는 시간에 걸쳐 간다', () => {
+    const motion = new RemoteMotion(0, 0, 0, Dir.Right, { stepMs: 75, slackMs: 0, strides: 2 });
+    motion.push(3, 2, 0, Dir.Right, at(3), at(3));
+    expect(motion.sample(at(3) + 75).x).toBeCloseTo(1);
+    expect(motion.sample(at(3) + 150)).toMatchObject({ x: 2, y: 0, walking: false });
+  });
+
+  it('한 틱에 모퉁이를 돌았으면 꺾이는 칸을 거쳐 간다', () => {
+    const motion = new RemoteMotion(0, 0, 0, Dir.Right, { stepMs: 75, slackMs: 0, strides: 2 });
+    motion.push(3, 1, 1, Dir.Down, at(3), at(3));
+    expect(motion.sample(at(3) + 37)).toMatchObject({ y: 0, dir: Dir.Right });
+    const turn = motion.sample(at(3) + 75);
+    expect([turn.x, turn.y]).toEqual([1, 0]);
+    const down = motion.sample(at(3) + 112);
+    expect([down.x, down.dir]).toEqual([1, Dir.Down]);
+    expect(down.y).toBeGreaterThan(0.4);
+    expect(motion.sample(at(3) + 150)).toMatchObject({ x: 1, y: 1 });
+  });
+
+  it('한 틱에 한 칸만 가는 것은 멀리 밀려도 한 칸 시간에 간다', () => {
+    const motion = new RemoteMotion(0, 0, 0, Dir.Right, EXACT);
+    motion.push(3, 3, 0, Dir.Right, at(3), at(3));
+    expect(motion.sample(at(3) + STEP).x).toBe(3);
   });
 
   describe('걷는 속도가 일정하다', () => {
@@ -80,14 +107,18 @@ describe('RemoteMotion', () => {
       ['둘이 겹칠 때', 300, [4, 2, 3, 4, 2, 3, 3], JITTER],
       ['한 칸이 200ms일 때', 200, [2], JITTER],
       ['한 칸이 150ms라 한 틱과 두 틱을 번갈아 올 때', 150, [1, 2], JITTER],
-    ])('%s', (_, stepMs, gaps, jitter) => {
+      ['한 칸이 100ms라 틱마다 올 때', 100, [1], JITTER],
+      ['한 칸이 75ms라 세 틱에 한 번은 두 칸을 올 때', 75, [1], JITTER, [1, 1, 2]],
+    ] as [string, number, number[], number[], number[]?][])('%s', (_, stepMs, gaps, jitter, tiles = [1]) => {
       const clock = new TickClock();
       const motion = new RemoteMotion(0, 0, 0, Dir.Right, walkingGait(stepMs));
-      let tick = 0;
-      const arrivals = Array.from({ length: 40 }, (__, i) => {
+      let [tick, walked] = [0, 0];
+      const arrivals: { tick: number; x: number; now: number }[] = [];
+      for (let i = 0; walked < 40; i++) {
         tick += gaps[i % gaps.length]!;
-        return { tick, x: i + 1, now: 5000 + at(tick) + jitter[i % jitter.length]! };
-      });
+        walked += tiles[i % tiles.length]!;
+        arrivals.push({ tick, x: walked, now: 5000 + at(tick) + jitter[i % jitter.length]! });
+      }
       clock.observe(0, 5000);
       const speeds: number[] = [];
       let previous = 0;

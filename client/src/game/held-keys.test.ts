@@ -41,12 +41,12 @@ describe('HeldKeys', () => {
     expect(keys.dir(1010)).toBeNull();
   });
 
-  it.each([300, 200, 150])('한 칸이 %ims여도 한 번 짧게 누르면 한 칸만 간다', (stepMs) => {
+  it.each([300, 200, 150, 100, 75])('한 칸이 %ims여도 한 번 짧게 누르면 한 칸만 간다', (stepMs) => {
     for (const downMs of [0, 60, 120, 170]) expect(tilesFor(stepMs, downMs), `${downMs}ms`).toBe(1);
   });
 
   it('누르고 있으면 빨라진 만큼 더 간다', () => {
-    expect([300, 200, 150].map((stepMs) => tilesFor(stepMs, 600))).toEqual([2, 3, 4]);
+    expect([300, 200, 150, 100, 75].map((stepMs) => tilesFor(stepMs, 600))).toEqual([2, 3, 4, 6, 7]);
   });
 
   it('두 번 짧게 누르면 두 칸을 간다', () => {

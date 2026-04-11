@@ -15,7 +15,7 @@ use crate::path::PathFinder;
 use crate::player::Player;
 use crate::rng::Rng;
 use crate::spawn::{self, Home};
-use crate::view::{VIEW_CAP, VIEW_PERIOD, Views};
+use crate::view::{VIEW_CAP, Views, view_period};
 use crate::words::WordFilter;
 use crate::zone::Zone;
 
@@ -166,7 +166,7 @@ impl World {
         self.announce();
         // 이동 뒤에 계산해야 `Enter*`의 좌표가 이 프레임의 틱과 맞는다.
         for slot in 0..self.players.len() as u16 {
-            if (self.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
+            if self.views_again(slot) {
                 self.refresh_view(slot);
             }
         }
@@ -249,6 +249,16 @@ impl World {
     }
 
     /// 보이는 목록을 다시 계산하고 달라진 것을 본인에게 알린다. 빈자리면 아무 일도 없다.
+    /// 이번 틱이 `slot`의 보이는 목록을 다시 계산할 차례인지. 사람마다 틱을 엇갈려 한꺼번에 몰리지 않는다.
+    pub(crate) fn views_again(&self, slot: u16) -> bool {
+        self.players[usize::from(slot)]
+            .as_ref()
+            .is_some_and(|player| {
+                let period = view_period(player.boons.step_ms());
+                (self.tick + u32::from(slot)).is_multiple_of(period)
+            })
+    }
+
     fn refresh_view(&mut self, slot: u16) {
         let Some(player) = &self.players[usize::from(slot)] else {
             return;

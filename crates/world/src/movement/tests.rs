@@ -193,7 +193,7 @@ fn refused_with_jitter(speed: u8, jitter: usize, seed: u64) -> usize {
 #[test]
 fn an_honest_walker_is_never_refused_because_of_jitter() {
     for seed in 0..5 {
-        for (speed, jitter) in [0, 1, 2]
+        for (speed, jitter) in [0, 1, 2, 3, 4]
             .into_iter()
             .flat_map(|speed| [0, 50, 150, 300].map(|jitter| (speed, jitter)))
             .chain([(0, 600)])
@@ -205,7 +205,7 @@ fn an_honest_walker_is_never_refused_because_of_jitter() {
 }
 
 /// 이동 은혜의 횟수마다 600틱 동안 걷는 칸 수.
-const IN_A_MINUTE: [usize; 3] = [200, 300, 400];
+const IN_A_MINUTE: [usize; 5] = [200, 300, 400, 600, 800];
 
 /// `ticks`틱 동안 쉬지 않고 걸음을 쏟아부어 간 칸 수. `rejoin`이면 틱마다 나갔다 들어온다.
 fn walked(speed: u8, ticks: usize, rejoin: bool) -> usize {
@@ -232,7 +232,8 @@ fn flooding_or_reconnecting_does_not_make_anyone_faster() {
         for rejoin in [false, true] {
             let walked = walked(speed, 600, rejoin);
             assert!(
-                (tiles..=tiles + 3).contains(&walked),
+                // 늦게 온 걸음을 봐주는 300ms만큼은 더 갈 수 있다. 가장 빠르면 네 칸이다.
+                (tiles..=tiles + 4).contains(&walked),
                 "이동 {speed}번, 재접속 {rejoin}: {walked}칸"
             );
         }
@@ -255,6 +256,41 @@ fn a_faster_step_never_covers_two_tiles_in_one_tick() {
     let gaps: Vec<u32> = walked_at.windows(2).map(|w| w[1] - w[0]).collect();
     let steady = &gaps[6..];
     assert!(steady.windows(2).all(|w| w[0] + w[1] == 3), "{gaps:?}");
+}
+
+#[test]
+fn the_fastest_step_covers_two_tiles_in_a_tick_and_never_three() {
+    // 한 칸에 100ms면 한 틱에 한 칸이다.
+    let (mut sim, id) = walker(3);
+    for _ in 0..60 {
+        for seq in 0..3 {
+            sim.step(id, seq, RIGHT);
+        }
+        assert_eq!(acks(&mut sim, id).iter().filter(|a| a.3).count(), 1);
+    }
+    // 한 칸에 75ms면 세 틱에 네 칸이다.
+    let (mut sim, id) = walker(4);
+    let mut walked = Vec::new();
+    for _ in 0..60 {
+        for seq in 0..3 {
+            sim.step(id, seq, RIGHT);
+        }
+        let now = acks(&mut sim, id);
+        let steps: Vec<_> = now.iter().filter(|a| a.3).collect();
+        assert!((1..=2).contains(&steps.len()), "{steps:?}");
+        // 걸음마다 그때의 자리를 알린다.
+        assert!(steps.windows(2).all(|w| w[1].1 == w[0].1 + 1), "{steps:?}");
+        walked.push(steps.len());
+    }
+    let steady = &walked[9..];
+    let (threes, _) = steady.as_chunks::<3>();
+    assert!(
+        threes.iter().all(|three| three.iter().sum::<usize>() == 4),
+        "{walked:?}"
+    );
+    // 둘레에는 틱마다 마지막 자리만 알린다.
+    let x = sim.player(id).pos.x;
+    assert_eq!(x, 20 + walked.iter().sum::<usize>() as i16);
 }
 
 #[test]

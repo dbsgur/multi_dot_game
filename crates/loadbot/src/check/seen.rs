@@ -52,6 +52,14 @@ impl Body<'_> {
         }
     }
 
+    /// 한 틱에 걷는 칸 수의 끝. 한 칸이 한 틱보다 짧은 사람만 두 칸을 간다.
+    pub fn strides(&self) -> u8 {
+        match self {
+            Self::Player(person) if u32::from(person.step_ms) < TICK_MS => 2,
+            _ => 1,
+        }
+    }
+
     /// 데이터그램으로 받은 자리가 실제와 이만큼(칸)까지 다를 수 있다.
     pub fn drift(&self) -> u8 {
         match self {
@@ -122,8 +130,8 @@ impl<'a> Seen<'a> {
             let after_last = self.earliest + steps * pace;
             let after_seen = ms(self.moved + 1) + (steps - 1) * pace;
             self.earliest = after_last.max(after_seen);
-            // 아무리 몰아 와도 한 틱에는 한 칸까지다.
-            let passed = i64::from(tick - self.moved).max(1);
+            // 아무리 몰아 와도 한 틱에 걷는 칸 수는 정해져 있다.
+            let passed = i64::from(tick - self.moved).max(1) * i64::from(self.body.strides());
             self.earliest > ms(tick) + slack || steps > passed
         };
         let is_held = |at: u32| match self.fallen {

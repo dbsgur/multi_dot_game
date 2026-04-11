@@ -82,14 +82,14 @@ fn boons_beyond_their_end_are_cut_when_joining() {
     let mut save = CharacterSave::new_guest("가".into(), 1);
     save.boons = Boons {
         slots: 8,
-        speed: 3,
+        speed: 9,
         cooldowns: [255; 9],
         powers: [65_535; 9],
     };
     let id = sim.join(save.clone());
     let cut = Boons {
         slots: 7,
-        speed: 2,
+        speed: 4,
         ..save.boons
     };
     assert_eq!(sim.world.save(id).unwrap().boons, cut);

@@ -7,6 +7,17 @@ pub const VIEW_CAP: usize = 50;
 pub const MONSTER_VIEW_CAP: usize = 64;
 /// 보이는 목록을 다시 계산하는 간격(틱).
 pub(crate) const VIEW_PERIOD: u32 = 5;
+/// 한 칸을 한 틱 안에 걷는 사람의 간격. 그사이에 화면 가장자리 너머까지 가지 않게 짧다.
+const QUICK_VIEW_PERIOD: u32 = 3;
+
+/// 한 칸에 `step_ms`가 걸리는 사람의 목록을 다시 계산하는 간격(틱).
+pub(crate) fn view_period(step_ms: u16) -> u32 {
+    if u64::from(step_ms) <= crate::TICK_MS {
+        QUICK_VIEW_PERIOD
+    } else {
+        VIEW_PERIOD
+    }
+}
 /// 이미 보이던 대상은 이만큼 가까운 것으로 쳐서 경계에서 깜빡이지 않게 한다.
 const KEEP_BONUS: u32 = 2;
 
@@ -200,6 +211,11 @@ mod tests {
     fn sorted(mut v: Vec<u16>) -> Vec<u16> {
         v.sort_unstable();
         v
+    }
+
+    #[test]
+    fn the_quick_have_their_view_refreshed_more_often() {
+        assert_eq!([300, 200, 150, 100, 75].map(view_period), [5, 5, 5, 3, 3]);
     }
 
     #[test]

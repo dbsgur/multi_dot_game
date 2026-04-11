@@ -69,7 +69,7 @@ const ROWS: readonly Row[] = [
     boon: Boon.Speed,
     name: '이동 속도',
     text: (boons) => {
-      const step = (of: Boons) => `${(stepMsOf(of) / 1000).toFixed(2)}초`;
+      const step = (of: Boons) => `${stepMsOf(of) / 1000}초`;
       const left = REBIRTH.step_ms.length - 1 - boons.speed;
       const after = withBoon(boons, Boon.Speed, 0);
       return `한 칸 ${step(boons)} → ${step(after)}. 앞으로 ${left}번 고를 수 있습니다.`;

@@ -57,17 +57,17 @@ impl Rebirth {
             this.step_ms.is_sorted_by(|slow, fast| slow > fast),
             "rebirth: step_ms must keep getting shorter",
         )?;
-        // 한 틱에 한 칸까지만 걷는다.
+        // 한 틱에 두 칸까지만 걷는다.
         ensure(
-            this.step_ms.iter().all(|&ms| u64::from(ms) >= TICK_MS),
-            "rebirth: step_ms must not be shorter than a tick",
+            this.step_ms.iter().all(|&ms| u64::from(ms) * 2 >= TICK_MS),
+            "rebirth: step_ms must not be shorter than half a tick",
         )?;
         Ok(this)
     }
 
     /// 이동 속도를 고를 수 있는 횟수.
     pub fn max_speed(&self) -> u8 {
-        // 1ms씩 줄어도 300에서 100까지라 u8에 들어간다.
+        // 1ms씩 줄어도 300에서 50까지라 u8에 들어간다.
         (self.step_ms.len() - 1) as u8
     }
 }

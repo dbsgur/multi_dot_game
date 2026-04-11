@@ -1,7 +1,16 @@
 import { DELTA, type Pose, STEP_MS, Tween } from './motion';
 
-/** 서버가 한 사람에게 줄 세워 주는 이동 요청 수와 같다. */
+/** 서버가 한 사람에게 줄 세워 주는 이동 요청 수와 같다. 걸음이 빠르면 다섯까지 길어진다. */
 const MAX_UNACKED = 3;
+const MOST_UNACKED = 5;
+/** 서버가 늦게 온 걸음을 봐주는 시간. */
+const STEP_SLACK_MS = 300;
+
+/** 한 칸에 `stepMs`가 걸리는 사람이 답을 기다리며 보내 둘 수 있는 걸음 수. */
+export function unackedRoom(stepMs: number): number {
+  const late = Math.ceil(STEP_SLACK_MS / stepMs) + 1;
+  return Math.min(Math.max(late, MAX_UNACKED), MOST_UNACKED);
+}
 /** 프레임 경계 때문에 생긴 이 정도 틈은 이어 걷는 것으로 보고 메운다. */
 const CONTINUOUS_GAP_MS = 50;
 const CORRECTION_MS = 100;
@@ -70,7 +79,8 @@ export class Predictor {
 
   /** 지금 `dir`로 걸을 수 있으면 화면에서 먼저 움직이고, 서버에 보낼 요청을 돌려준다. */
   step(dir: number, now: number): StepRequest | null {
-    const busy = this.settling || this.unacked.length >= MAX_UNACKED || now < this.tween.end;
+    const room = unackedRoom(this.stepMs);
+    const busy = this.settling || this.unacked.length >= room || now < this.tween.end;
     // 방향 바꾸기가 거절되면 뒤따라간 걸음까지 거절되므로 답을 받고 나서 걷는다.
     if (busy || this.unacked.at(-1)?.turn) return null;
     const [dx, dy] = DELTA[dir]!;

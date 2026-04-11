@@ -276,20 +276,20 @@ fn the_other_boons_end_where_the_table_says() {
         }
         times
     };
-    assert_eq!((count(boon::SLOT, 0), count(boon::SPEED, 0)), (7, 2));
+    assert_eq!((count(boon::SLOT, 0), count(boon::SPEED, 0)), (7, 4));
     assert_eq!(count(boon::POWER, KATANA), 1000, "공격력은 끝이 없다");
     let full = chosen(KATANA, 0, u16::MAX);
     assert_eq!(full.with_one_more(boon::POWER, KATANA), Ok(full));
     let more = full.with_one_more(boon::POWER, GLAIVE).unwrap();
     assert_eq!(more.rebirths(), u16::MAX, "횟수는 넘치지 않는다");
-    let steps = [0, 1, 2].map(|speed| {
+    let steps = [0, 1, 2, 3, 4].map(|speed| {
         let boons = Boons {
             speed,
             ..Boons::default()
         };
         boons.step_ms()
     });
-    assert_eq!(steps, [300, 200, 150]);
+    assert_eq!(steps, [300, 200, 150, 100, 75]);
 }
 
 #[test]

@@ -139,6 +139,38 @@ test('바깥의 안전 구역에서 환생하면 초보자 마을로 돌아간�
   await expect(dialog(page).locator('dl')).not.toContainText('돌아가는 곳');
 });
 
+test('이동 은혜를 네 번 고르면 네 배로 걷고, 걸음이 거절되어 뒤로 튀지 않는다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, NAME);
+  /** 오른쪽을 0.9초 누르고 있는 동안 간 칸 수. */
+  const walk = async () => {
+    const from = (await self(page)).x;
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('ArrowRight');
+    const member = server.members.get(server.idOf(NAME))!;
+    // 떼기 직전에 보낸 걸음까지 서버가 처리하기를 기다린다.
+    await page.waitForTimeout(400);
+    await expect.poll(async () => (await self(page)).x - member.x).toBe(0);
+    return member.x - from;
+  };
+  const slow = await walk();
+  expect(slow).toBeGreaterThanOrEqual(3);
+  expect(slow).toBeLessThanOrEqual(4);
+
+  server.setMember(NAME, { boons: { speed: REBIRTH.step_ms.length - 1 } });
+  await page.keyboard.press('KeyO');
+  await expect(choice(page, '이동 속도')).toContainText('더 빨라질 수 없습니다.');
+  await page.keyboard.press('Escape');
+  const before = sent(server, 'Step').length;
+  const fast = await walk();
+  // 처음 한 칸 뒤에는 0.18초를 기다렸다가 0.075초마다 간다.
+  expect(fast).toBeGreaterThanOrEqual(8);
+  expect(fast).toBeLessThanOrEqual(13);
+  // 보낸 걸음이 모두 받아들여졌다.
+  expect(sent(server, 'Step').length - before).toBe(fast);
+});
+
 test('단추를 거듭 눌러도 확인하기 전에는 환생하지 않고, 한 번만 보낸다', async ({ browser, server }) => {
   server.newcomer.level = 30;
   const page = await open(browser, server);

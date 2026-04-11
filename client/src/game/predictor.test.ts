@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Dir } from '../net/protocol';
-import { Predictor } from './predictor';
+import { Predictor, unackedRoom } from './predictor';
 
-/** y가 0이고 x가 20 미만인 한 줄짜리 길. */
-const corridor = (x: number, y: number) => y === 0 && x >= 0 && x < 20;
+/** y가 0이고 x가 40 미만인 한 줄짜리 길. */
+const corridor = (x: number, y: number) => y === 0 && x >= 0 && x < 40;
 
 describe('Predictor', () => {
   let me: Predictor;
@@ -32,7 +32,7 @@ describe('Predictor', () => {
     expect(me.pose(4000).x).toBeCloseTo(15);
   });
 
-  it.each([200, 150])('한 칸이 %ims여도 늦은 답에 뒤로 튀지 않고 그 속도로 걷는다', (stepMs) => {
+  it.each([200, 150, 100, 75])('한 칸이 %ims여도 늦은 답에 뒤로 튀지 않고 그 속도로 걷는다', (stepMs) => {
     me.stepMs = stepMs;
     const answers: { seq: number; x: number; at: number }[] = [];
     let [previous, sent] = [5, 0];
@@ -78,6 +78,13 @@ describe('Predictor', () => {
     expect(me.step(Dir.Right, 1900)).toBeNull();
     me.ack(1, 6, 0, true, 1950);
     expect(me.step(Dir.Right, 1950)).toEqual({ seq: 4, dir: Dir.Right });
+  });
+
+  it('걸음이 빠르면 서버의 줄이 길어진 만큼 더 보낸다', () => {
+    expect([300, 200, 150, 100, 75].map(unackedRoom)).toEqual([3, 3, 3, 4, 5]);
+    me.stepMs = 75;
+    for (let i = 0; i < 5; i++) expect(me.step(Dir.Right, 1000 + i * 75)).not.toBeNull();
+    expect(me.step(Dir.Right, 1375)).toBeNull();
   });
 
   it('거절되면 서버 좌표로 돌아가고 남은 예측을 버린다', () => {

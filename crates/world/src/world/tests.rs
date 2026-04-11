@@ -9,6 +9,7 @@ use super::testing::{Sim, refusals};
 use super::*;
 use crate::map::TILES;
 use crate::player::{CharacterSave, WEAPON_KINDS};
+use crate::view::VIEW_PERIOD;
 use crate::zone::{Zone, zone_at};
 
 #[test]

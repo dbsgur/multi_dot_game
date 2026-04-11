@@ -23,7 +23,7 @@ pub struct Rebirth {
     /// 환생 한 번에 최대 마력에 더하는 비율(%)과 그 끝.
     pub mp_percent: u32,
     pub mp_max_percent: u32,
-    /// 이동 은혜를 0, 1, 2번 골랐을 때 한 칸 가는 시간.
+    /// 이동 은혜를 0번부터 차례로 골랐을 때 한 칸 가는 시간.
     step_ms: Vec<u16>,
 }
 
@@ -355,18 +355,18 @@ mod tests {
             .map(|kind| most(boon::COOLDOWN, kind))
             .collect();
         assert_eq!(cooldowns, [180, 180, 180, 180, 180, 120, 120, 180, 120]);
-        assert_eq!((most(boon::SLOT, 0), most(boon::SPEED, 0)), (7, 2));
+        assert_eq!((most(boon::SLOT, 0), most(boon::SPEED, 0)), (7, 4));
         assert_eq!(most(boon::POWER, ORB), 1000, "끝이 없다");
         assert!(!RULES.boons_fit(&many(boon::SLOT, 0, 8)));
-        assert!(!RULES.boons_fit(&many(boon::SPEED, 0, 3)));
+        assert!(!RULES.boons_fit(&many(boon::SPEED, 0, 5)));
         assert!(!RULES.boons_fit(&many(boon::COOLDOWN, KATANA, 181)));
     }
 
     #[test]
-    fn steps_get_quicker_twice() {
+    fn steps_get_quicker_four_times() {
         assert_eq!(
-            [0, 1, 2, 3].map(|speed| RULES.step_ms(speed)),
-            [Some(300), Some(200), Some(150), None]
+            [0, 1, 2, 3, 4, 5].map(|speed| RULES.step_ms(speed)),
+            [Some(300), Some(200), Some(150), Some(100), Some(75), None]
         );
         assert_eq!((RULES.speed_of(150), RULES.speed_of(250)), (Some(2), None));
     }
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn the_first_reason_against_a_rebirth_wins() {
         let katana = bag(&[(7, 0, slot::MAIN)]);
-        let fast = many(boon::SPEED, 0, 2);
+        let fast = many(boon::SPEED, 0, 4);
         let answer = |level, in_town, wish| {
             let life = Life {
                 level,
@@ -392,7 +392,7 @@ mod tests {
             assert_eq!(bad, Err(reject::NOT_FOUND));
         }
         assert_eq!(answer(30, true, wish(4, 0)), Err(reject::MAX_BOON));
-        assert_eq!(answer(30, true, wish(3, 9)), Ok(3));
+        assert_eq!(answer(30, true, wish(3, 9)), Ok(5));
     }
 
     /// 손 먹구름 카타나+6, 예비 서리 오브, 추가 5번 나무 쌍칼, 3단계 갑옷과 장신구, 가방 12개.

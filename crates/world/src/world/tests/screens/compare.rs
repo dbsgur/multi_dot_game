@@ -158,7 +158,7 @@ pub(super) fn truth(world: &World, id: u16) -> Vec<Shown> {
 /// 이번 틱에 다시 계산한 사람의 목록이 규칙과 맞는지, 구역 표를 쓰지 않고 확인한다.
 pub(super) fn check_view_rule(world: &World, id: u16) {
     let slot = world.slot(id).unwrap();
-    if !(world.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
+    if !world.views_again(slot) {
         return;
     }
     let me = world.players[usize::from(slot)].as_ref().unwrap();
@@ -189,7 +189,7 @@ pub(super) fn check_view_rule(world: &World, id: u16) {
 /// 몬스터는 플레이어와 따로 64마리까지 보인다.
 pub(super) fn check_monster_view_rule(world: &World, id: u16) {
     let slot = world.slot(id).unwrap();
-    if !(world.tick + u32::from(slot)).is_multiple_of(VIEW_PERIOD) {
+    if !world.views_again(slot) {
         return;
     }
     let at = world.players[usize::from(slot)].as_ref().unwrap().pos;

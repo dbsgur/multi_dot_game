@@ -354,12 +354,12 @@ fn nobody_is_reborn_or_given_boons_unasked() {
         Me::at(TOWN, truth).kinds()
     };
     assert_eq!(
-        (greeted(boon::SLOT, 7), greeted(boon::SPEED, 2)),
+        (greeted(boon::SLOT, 7), greeted(boon::SPEED, 4)),
         (vec![], vec![])
     );
     let wrong = [Violation::BadBoons];
     assert_eq!(greeted(boon::SLOT, 8), wrong);
-    assert_eq!(greeted(boon::SPEED, 3), wrong);
+    assert_eq!(greeted(boon::SPEED, 5), wrong);
 }
 
 #[tokio::test(start_paused = true)]

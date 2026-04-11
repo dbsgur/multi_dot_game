@@ -139,11 +139,11 @@ describe('은혜의 세기', () => {
     expect(canPick(counted('cooldowns', Bow, 120), Boon.Cooldown, Katana)).toBe(true);
   });
 
-  it('무기 칸은 일곱 번, 이동은 두 번까지고 공격력은 끝이 없다', () => {
+  it('무기 칸은 일곱 번, 이동은 네 번까지고 공격력은 끝이 없다', () => {
     expect([6, 7].map((slots) => canPick({ ...NO_BOONS, slots }, Boon.Slot, 0))).toEqual([true, false]);
-    expect([1, 2].map((speed) => canPick({ ...NO_BOONS, speed }, Boon.Speed, 0))).toEqual([true, false]);
+    expect([3, 4].map((speed) => canPick({ ...NO_BOONS, speed }, Boon.Speed, 0))).toEqual([true, false]);
     expect(canPick(counted('powers', Katana, 65_535), Boon.Power, Katana)).toBe(true);
-    expect([0, 1, 2].map((speed) => stepMsOf({ ...NO_BOONS, speed }))).toEqual([300, 200, 150]);
+    expect([0, 1, 2, 3, 4].map((speed) => stepMsOf({ ...NO_BOONS, speed }))).toEqual([300, 200, 150, 100, 75]);
     const wide = { ...NO_BOONS, slots: 7 };
     expect(openSlots(wide)).toEqual([1, 2, 5, 6, 7, 8, 9, 10, 11]);
     expect([mostFocused(NO_BOONS), mostFocused(wide)]).toEqual([1, 8]);
@@ -177,6 +177,7 @@ describe('은혜를 적는 말', () => {
     ]);
     expect(said(Boon.Speed, 0)).toEqual(['이동 속도 +0% → +50%', '이동 속도 +50%']);
     expect(said(Boon.Speed, 0, { ...NO_BOONS, speed: 1 })).toEqual(['이동 속도 +50% → +100%', '이동 속도 +100%']);
+    expect(said(Boon.Speed, 0, { ...NO_BOONS, speed: 3 })).toEqual(['이동 속도 +200% → +300%', '이동 속도 +300%']);
   });
 
   it('처음 고르는 재사용은 앞의 값을 적지 않는다', () => {

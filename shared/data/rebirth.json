@@ -5,5 +5,5 @@
   "body_percent": 10,
   "mp_percent": 2,
   "mp_max_percent": 100,
-  "step_ms": [300, 200, 150]
+  "step_ms": [300, 200, 150, 100, 75]
 }

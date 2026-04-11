@@ -16,8 +16,6 @@ use crate::rules::ticks;
 /// 체력이 떨어지는 스킬을 쓰기 전에 이만큼(%)은 있었으면 반드시 떨어진다. 장비를 갈아입으며
 /// 버린 소수점까지 셈해 넉넉히 잡았다.
 const SURELY_FALLS: u8 = 12;
-/// 걸은 것은 그 틱의 싸움보다 먼저이지만 프레임의 끝에 온다. 한 틱에 이만큼까지 걷는다.
-const STEP: u8 = 1;
 /// 그 스킬을 쓰고 남는 체력(%).
 const LEFT_OVER: u8 = 10;
 
@@ -159,7 +157,8 @@ impl View<'_> {
             Violation::TooSoon,
             || format!("tick {tick}, {cast:?}"),
         );
-        let near = skill.aims_at(seen.at, cast.on, slack + STEP);
+        // 걸은 것은 그 틱의 싸움보다 먼저이지만 프레임의 끝에 온다.
+        let near = skill.aims_at(seen.at, cast.on, slack + seen.body.strides());
         out.check(seen.fallen.is_none() && near, Violation::BadHit, || {
             let dead = seen.fallen.is_some();
             format!("tick {tick}, {:?}에서, 죽음 {dead}, {cast:?}", seen.at)
@@ -271,7 +270,8 @@ impl View<'_> {
             detail,
         );
         let (at, slack) = (struck.map(|seen| seen.at), self.slack(dst));
-        let stepped = STEP + self.slack(src);
+        let strides = self.seen.get(&src).map_or(1, |seen| seen.body.strides());
+        let stepped = strides + self.slack(src);
         let Some(seen) = self.seen.get_mut(&src) else {
             return;
         };
