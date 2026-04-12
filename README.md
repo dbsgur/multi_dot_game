@@ -9,7 +9,7 @@
 ![WebTransport](https://img.shields.io/badge/net-WebTransport%20%2F%20WebSocket-5b4b8a)
 ![PostgreSQL](https://img.shields.io/badge/db-PostgreSQL-4169e1?logo=postgresql&logoColor=white)
 
-<img src="docs/images/boss.gif" width="800" alt="여덟 명이 함께 잿빛 이무기와 싸우는 화면">
+<img src="docs/images/boss.gif" width="800" alt="아홉 명이 함께 잿빛 이무기와 싸우는 화면">
 
 광고와 결제가 없는 비영리 게임이다. 설치도 가입도 없이 닉네임과 무기만 고르면 시작한다.
 
@@ -45,11 +45,11 @@
 |:---:|:---:|
 | <img src="docs/images/title.png" width="420" alt="닉네임과 무기를 고르는 처음 화면"> | <img src="docs/images/town.png" width="420" alt="마을 광장에 모여 이야기하는 사람들"> |
 | **사냥터** | **대장간** |
-| <img src="docs/images/hunt.png" width="420" alt="초급 사냥터에서 함께 사냥하는 네 사람"> | <img src="docs/images/smith.png" width="420" alt="카타나를 +9로 강화하는 대장간 창"> |
+| <img src="docs/images/hunt.png" width="420" alt="초급 사냥터에서 솔방울 두꺼비를 사냥하는 두 사람"> | <img src="docs/images/smith.png" width="420" alt="카타나를 +9로 강화하는 대장간 창"> |
 | **동양 사신의 산** | **동양지옥 황천길** |
-| <img src="docs/images/guardians.png" width="420" alt="네 사람이 청룡, 백호, 주작, 현무와 싸우는 화면"> | <img src="docs/images/underworld.png" width="420" alt="무지개와 금빛 오라를 두른 네 사람이 구미호, 저승사자와 싸우는 화면"> |
+| <img src="docs/images/guardians.png" width="420" alt="네 사람이 주작, 백호, 현무와 싸우는 화면"> | <img src="docs/images/underworld.png" width="420" alt="무지개 오라를 두른 조선쌍칼이 저승사자 무리를 베는 화면"> |
 | **천국 구름 들판** | **우주 끝 잠든 도시** |
-| <img src="docs/images/heaven.png" width="420" alt="네 사람이 바퀴 천사, 페가수스, 파수 천사와 싸우는 화면"> | <img src="docs/images/space.png" width="420" alt="환생 1,000번의 검은 오라를 두른 조선쌍칼이 필살기로 화면의 몬스터를 모두 베는 화면"> |
+| <img src="docs/images/heaven.png" width="420" alt="오라를 두른 지팡이와 큰 방패가 나팔 천사 무리에 불을 터뜨리는 화면"> | <img src="docs/images/space.png" width="420" alt="환생 1,000번의 칼과 방패가 필살기 천광십자로 화면의 몬스터를 모두 가르는 화면"> |
 
 ## 땅
 
