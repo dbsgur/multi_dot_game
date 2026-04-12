@@ -1,9 +1,10 @@
 import { type ClientMsg, CooldownKey, HitKind, RejectCode, type ServerMsg } from '../net/protocol';
 import {
-  SKILLS, SKILL_REST_MS, type Skill, aimsAhead, isUnlocked, kindOf, skillsOf, weaponOf,
+  SKILLS, SKILL_REST_MS, type Skill, aimsAhead, isMove, isUnlocked, kindOf, skillsOf, weaponOf,
 } from './data';
 import { focusOf, wouldBreak } from './focus';
 import { TICK_MS, facing } from './motion';
+import { strideEnd } from './stride';
 import { distance, isOnScreenOf, nearest, nextNearest } from './targeting';
 import type { Character, Cooldown, Monster, Person, World } from './world';
 import { isInTown } from './zones';
@@ -34,7 +35,7 @@ const LOSE_TILES = 10;
 
 /** 보내 봐야 거절될 요청을 막은 이유. 서버의 거절 코드에 화면에서만 아는 것을 더했다. */
 export const Refusal = {
-  ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102, NothingAhead: 103,
+  ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102, NothingAhead: 103, Blocked: 104,
 } as const;
 export type Refusal = (typeof Refusal)[keyof typeof Refusal];
 
@@ -88,7 +89,7 @@ export class Combat {
   private readonly struckAt = new WeakMap<Monster, number>();
   /** 답을 기다리는 요청. 열쇠는 스킬 id나 `CooldownKey`, 값은 포기할 때. */
   private readonly awaiting = new Map<number, number>();
-  private last: { type: 'Attack' | 'Skill' | 'Other'; target: Monster | null } | null = null;
+  private last: { type: 'Attack' | 'Skill' | 'Other'; target: Monster | null; skill?: Skill } | null = null;
 
   constructor(private readonly world: World) {}
 
@@ -141,7 +142,7 @@ export class Combat {
     return { type: 'Attack', target: target.id };
   }
 
-  /** `slot`은 숫자 키의 순서(0~8). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
+  /** `slot`은 스킬 칸의 순서(0~9). 곧 쓸 수 있으면 기다렸다 내보내고 지금은 null. */
   skill(slot: number, now: number): Order | null {
     const { self, stats, focus } = this.world;
     const { swapping } = this;
@@ -227,6 +228,12 @@ export class Combat {
     return !this.reaches(target, skill.range, now) && this.striker(skill.range, now) === null;
   }
 
+  /** 이동 스킬로 가려는 쪽이 막혀 한 칸도 갈 수 없는지. */
+  isBlocked(skill: Skill): boolean {
+    const { me, map } = this.world;
+    return isMove(skill) && strideEnd(skill, me, me.dir, (x, y) => map.isWalkable(x, y)) === null;
+  }
+
   /** 기다리던 스킬을 버린다. */
   halt(): void {
     this.queued = null;
@@ -261,6 +268,13 @@ export class Combat {
       this.skillReadyAt = Math.max(this.skillReadyAt, readyAt);
       this.attackReadyAt = Math.max(this.attackReadyAt, readyAt);
     }
+  }
+
+  /** 서버의 거절을 화면에서 아는 이유로 바꾼다. 이동 스킬이 닿지 않는다는 것은 길이 막혔다는 뜻이다. */
+  reasonOf(code: number): number {
+    const { last } = this;
+    const moved = last?.type === 'Skill' && last.skill !== undefined && isMove(last.skill);
+    return moved && code === RejectCode.OutOfRange ? Refusal.Blocked : code;
   }
 
   /** 서버가 거절했다. 유저에게 알릴 일이면 true, 누르고 있으면 저절로 풀릴 일이면 false. */
@@ -342,12 +356,13 @@ export class Combat {
     const target = this.aimSkill(skill, now);
     if (typeof target === 'number') return refused(target);
     if (target && target !== self) this.face(target, now);
-    else this.world.swing(self!, me.dir, now);
+    // 자리만 옮기는 스킬은 때리는 자세를 하지 않는다.
+    else if (!isMove(skill)) this.world.swing(self!, me.dir, now);
     this.awaiting.set(skill.id, now + ANSWER_MS);
     this.skillReadyAt = now + SKILL_REST_MS - REST_EARLY_MS;
     this.attackReadyAt = Math.max(this.attackReadyAt, now + SKILL_REST_MS);
     this.rest = { start: now, ms: SKILL_REST_MS };
-    this.last = { type: 'Skill', target: target?.kind === 'monster' ? target : null };
+    this.last = { type: 'Skill', target: target?.kind === 'monster' ? target : null, skill };
     return { type: 'Skill', skill: skill.id, target: target?.id ?? 0 };
   }
 
@@ -356,6 +371,7 @@ export class Combat {
       return aimsAhead(weaponOf(skill.weapon)) ? this.aimAhead(skill.range, now) : this.aim(skill.range, now);
     }
     if (skill.shape === 'screen' && !this.hasFoeOnScreen(now)) return Refusal.NoTarget;
+    if (this.isBlocked(skill)) return Refusal.Blocked;
     const { ally } = this;
     // 고른 사람이 없으면 서버가 가장 다친 사람을 고른다.
     if (skill.target !== 'ally' || !ally || ally.dead) return null;

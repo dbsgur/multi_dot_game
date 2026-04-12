@@ -362,7 +362,7 @@ test('어느 화면에서도 걸이가 대화창, 알림과 겹치지 않고 환
     boons: { slots: REBIRTH.max_slots },
     focus: { counts: WEAPONS.map(({ id }) => (id === KATANA ? 3 : 0)), band: 0 },
   });
-  const sizes = [[960, 600], [1130, 700], [1131, 700], [801, 600], [700, 800], [360, 740]] as const;
+  const sizes = [[960, 600], [1174, 700], [1175, 700], [845, 600], [700, 800], [360, 740]] as const;
   for (const [width, height] of sizes) {
     const [page, name] = [await open(browser, server, { viewport: { width, height } }), `폭${width}`];
     await start(page, name);

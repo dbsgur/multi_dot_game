@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { WEAPONS } from '../src/game/data';
+import { WEAPONS, isMove, skillsOf } from '../src/game/data';
+import { strideEnd } from '../src/game/stride';
 import { distance } from '../src/game/targeting';
 import { isInTown } from '../src/game/zones';
-import { join } from './support/player';
-import { walk } from './support/walker';
+import { join, self } from './support/player';
+import { map, walk } from './support/walker';
 
 /** 새 캐릭터가 혼자 잡을 수 있는 몬스터. */
 const PREY = '먹물 토끼';
@@ -42,3 +43,37 @@ for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'st
     await page.context().close();
   });
 }
+
+test('Z를 누르면 이동 스킬로 옮겨 가고, 이어서 걸어도 자리가 어긋나지 않는다', async ({ browser }) => {
+  const staff = WEAPONS.find(({ key }) => key === 'staff')!;
+  const skill = skillsOf(staff.id).find(isMove)!;
+  const page = await join(browser, `이${Date.now().toString(36).slice(-5)}`, '', staff.name);
+  const from = await self(page);
+  const to = strideEnd(skill, from, from.dir, (x, y) => map.isWalkable(x, y))!;
+  expect(distance(from, to)).toBe(skill.size);
+
+  // 마을 안에서도 나간다.
+  expect(isInTown(from.x, from.y)).toBe(true);
+  await page.keyboard.press('KeyZ');
+  await expect.poll(() => self(page)).toMatchObject({ ...to, dir: from.dir });
+  await expect.poll(async () => (await self(page)).shownY).toBe(to.y);
+  const left = await page.evaluate((id) => window.__game!.cooldowns[id], skill.id);
+  expect(left).toBeGreaterThan(skill.cooldown_ms - 2000);
+
+  // 옮겨 간 자리에서 서버와 어긋나지 않고 이어 걷는다. 어긋났으면 걸음이 거절되어 되돌아온다.
+  await page.keyboard.down('KeyD');
+  await expect.poll(async () => (await self(page)).x).toBeGreaterThan(to.x + 1);
+  await page.keyboard.up('KeyD');
+  await page.waitForTimeout(600);
+  const stopped = await self(page);
+  expect(stopped).toMatchObject({ y: to.y });
+  expect(stopped.x).toBeGreaterThan(to.x + 1);
+  await page.waitForTimeout(400);
+  expect(await self(page)).toMatchObject({ x: stopped.x, y: stopped.y });
+
+  // 재사용을 기다리는 동안에는 다시 나가지 않는다.
+  await page.keyboard.press('KeyZ');
+  await expect(page.getByText('아직 쓸 수 없습니다.')).toBeVisible();
+  expect(await self(page)).toMatchObject({ x: stopped.x, y: stopped.y });
+  await page.context().close();
+});

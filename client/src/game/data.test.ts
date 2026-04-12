@@ -1,18 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FOCUS, ITEMS, SKILLS, WEAPONS, aimsAhead, isUnlocked, kindOf, powerOf, skillsOf, unlockOf,
+  FOCUS, ITEMS, SKILLS, SKILL_KEYS, WEAPONS, aimsAhead, isMove, isUltimate, isUnlocked, kindOf, powerOf, skillsOf,
+  unlockOf,
 } from './data';
 import { SHOWS } from './skill-show';
 
 const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === key)!;
 
 describe('무기와 스킬', () => {
-  it('무기마다 스킬 여덟 개와 필살기가 있고, 숫자 키 순서가 열리는 순서와 같다', () => {
+  it('무기마다 스킬 여덟 개와 필살기, 이동 스킬이 있고, 숫자 키 순서가 열리는 순서와 같다', () => {
     for (const { id } of WEAPONS) {
       expect(skillsOf(id).map(({ unlock }) => unlock)).toEqual([
-        'base', 'base', 'level1', 'focus1', 'level2', 'focus2', 'level3', 'focus3', 'focus6',
+        'base', 'base', 'level1', 'focus1', 'level2', 'focus2', 'level3', 'focus3', 'focus6', 'base',
       ]);
     }
+  });
+
+  it('아홉째 칸이 필살기, Z를 누르는 열째 칸이 이동 스킬이다', () => {
+    expect(SKILL_KEYS).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Z']);
+    for (const { id } of WEAPONS) {
+      const skills = skillsOf(id);
+      expect(skills).toHaveLength(SKILL_KEYS.length);
+      expect(skills.map(isUltimate).indexOf(true)).toBe(8);
+      expect(skills.map(isMove)).toEqual([...Array(9).fill(false), true]);
+      expect(skills[9]).toMatchObject({ id: 81 + id, target: 'self', power: 0, hits: 0, effects: [] });
+    }
+    // 활만 뒤로 물러난다.
+    const backs = WEAPONS.filter(({ id }) => skillsOf(id)[9]!.shape === 'backstep');
+    expect(backs.map(({ key }) => key)).toEqual(['bow']);
   });
 
   it('레벨로 여는 스킬은 10, 20, 30레벨에, 전념으로 여는 스킬은 쌓인 수만큼 열린다', () => {
@@ -22,9 +37,10 @@ describe('무기와 스킬', () => {
     ]);
     const open = (level: number, focus: number) =>
       skills.filter((skill) => isUnlocked(skill, level, focus)).length;
-    expect([open(1, 0), open(9, 0), open(10, 1), open(20, 1), open(30, 3)]).toEqual([2, 2, 4, 5, 8]);
+    // 이동 스킬은 처음부터 열려 있다.
+    expect([open(1, 0), open(9, 0), open(10, 1), open(20, 1), open(30, 3)]).toEqual([3, 3, 5, 6, 9]);
     // 넷째와 다섯째 전념은 스킬을 열지 않고, 여섯째는 필살기를 연다.
-    expect([open(1, 3), open(1, 5), open(1, 6)]).toEqual([5, 5, 6]);
+    expect([open(1, 3), open(1, 5), open(1, 6)]).toEqual([6, 6, 7]);
     expect(isUnlocked(skills[8]!, 30, FOCUS.max - 1)).toBe(false);
   });
 

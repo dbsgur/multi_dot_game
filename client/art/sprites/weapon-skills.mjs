@@ -1,6 +1,6 @@
 import { Canvas, sprite } from '../lib/canvas.mjs';
 
-/** 스킬 아이콘 72개. 바탕색은 무기마다 하나씩이고, 안쪽 14×14에 기술의 모양을 그린다. */
+/** 스킬 아이콘 72개. 바탕색은 무기마다 하나씩이고, 안쪽 14×14에 기술의 모양을 그린다. 이동 스킬도 같은 바탕을 쓴다. */
 export const INNER = 14;
 
 const INK = {
@@ -14,7 +14,7 @@ const INK = {
   z: 'skin3', s: 'skin2', S: 'skin1',
   A: 'paper1', a: 'stone3', b: 'stone2', c: 'stone1', e: 'ink3', E: 'ink2', I: 'ink',
 };
-const PLATES = {
+export const PLATES = {
   glaive: ['red2', 'red1', 'red0'],
   katana: ['blue2', 'blue1', 'blue0'],
   twin: ['gold2', 'gold1', 'wood2'],
@@ -26,7 +26,7 @@ const PLATES = {
   beads: ['wood3', 'wood2', 'wood1'],
 };
 
-function plate([light, face, dark], drawing) {
+export function plate([light, face, dark], drawing) {
   const canvas = new Canvas(16, 16, 'ink').rect(1, 1, 14, 14, face).rect(1, 1, 14, 1, light).rect(1, 1, 1, 13, light);
   canvas.rect(2, 14, 13, 1, dark).rect(14, 2, 1, 13, dark);
   for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) canvas.set(x, y, 0);

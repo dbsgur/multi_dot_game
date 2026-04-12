@@ -5,11 +5,14 @@ import {
   SKILLS,
   SKILL_REST_MS,
   type Skill,
+  isMove,
   isUnlocked,
   weaponOf,
 } from '../../src/game/data';
 import { bandOf, kindsIn } from '../../src/game/focus';
+import { DELTA } from '../../src/game/motion';
 import { cooldownOf, mostFocused } from '../../src/game/rebirth';
+import { strideDir, strideEnd } from '../../src/game/stride';
 import { distance, isOnScreenOf } from '../../src/game/targeting';
 import { isInTown } from '../../src/game/zones';
 import { FocusBand, HitKind, RejectCode, StatusKind } from '../../src/net/protocol';
@@ -25,6 +28,8 @@ import {
   strengthOf,
   weaponKind,
 } from './fake-state';
+import { visit } from './fake-travel';
+import { map } from './walker';
 
 const TICK_MS = 100;
 const REVIVE_TICKS = 30;
@@ -67,6 +72,9 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
   if (skill.shape === 'screen' && reached(room, member, skill, center).length === 0) {
     return reject(RejectCode.OutOfRange);
   }
+  // 막혀서 한 칸도 못 가면 마력과 재사용을 쓰지 않는다.
+  const landing = isMove(skill) ? strideEnd(skill, member, member.dir, (x, y) => map.isWalkable(x, y)) : null;
+  if (isMove(skill) && !landing) return reject(RejectCode.OutOfRange);
   member.mp -= skill.mp;
   const ms = cooldownOf(skill, member.boons.cooldowns[kind - 1]!);
   member.cooldowns.set(id, room.tick + ms / TICK_MS);
@@ -93,6 +101,7 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
     Object.assign(member, beside(member, center));
     room.broadcast({ type: 'Teleport', id: member.id, x: member.x, y: member.y });
   }
+  if (landing) stride(room, member, skill, landing);
   for (const { kind: name, to, value, ms } of skill.effects) {
     if (to === 'allies' || to === 'self' || skill.target === 'ally') {
       const near = [...room.members.values()].filter(
@@ -269,6 +278,18 @@ function reached(room: Room, member: Member, skill: Skill, center: Member | Foe)
     if (ahead > size || Math.abs(aside) > size) return false;
     return shape === 'arc' ? ahead >= 0 : ahead > 0 && aside === 0;
   });
+}
+
+/** 이동 스킬로 `to`까지 간다. 지나는 칸을 모두 밟은 것으로 치고, 보던 쪽은 그대로 본다. */
+function stride(room: Room, member: Member, skill: Skill, to: { x: number; y: number }): void {
+  const [dx, dy] = DELTA[strideDir(skill, member.dir)]!;
+  member.steps = [];
+  while (member.x !== to.x || member.y !== to.y) {
+    member.x += dx;
+    member.y += dy;
+    visit(member);
+  }
+  room.broadcast({ type: 'Teleport', id: member.id, x: member.x, y: member.y });
 }
 
 function beside(from: Member, to: { x: number; y: number }): { x: number; y: number } {

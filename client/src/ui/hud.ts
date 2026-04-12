@@ -1,5 +1,5 @@
 import type { Combat } from '../game/combat';
-import { BOSS, isUltimate, isUnlocked, kindOf, skillsOf } from '../game/data';
+import { BOSS, SKILL_KEYS, isUltimate, isUnlocked, kindOf, skillsOf } from '../game/data';
 import { directionTo } from '../game/direction';
 import { type Focus, earnedLines, focusOf } from '../game/focus';
 import type { WorldMap } from '../game/map';
@@ -132,7 +132,7 @@ export class Hud {
       if (isUltimate(skill)) return [];
       const was = isUnlocked(skill, before.level, focusOf(before.focus, kind));
       const is = isUnlocked(skill, stats.level, focusOf(focus, kind));
-      return is && !was ? [`${skill.name} (${i + 1}번)`] : [];
+      return is && !was ? [`${skill.name} (${SKILL_KEYS[i]}번)`] : [];
     });
     const earned = earnedLines(before.focus, focus);
     this.banner.show(

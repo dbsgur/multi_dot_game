@@ -20,8 +20,8 @@ function casterOf(weapon: number, focus: number): Caster {
 }
 
 describe('지금 내 값', () => {
-  it('필살기를 뺀 스킬 72개를 전념 0~3으로 쓴 피해와 효과가 서버와 똑같다', () => {
-    expect(SKILL_NUMBERS).toHaveLength(SKILLS.size - WEAPONS.length);
+  it('필살기와 이동 스킬을 뺀 스킬 72개를 전념 0~3으로 쓴 피해와 효과가 서버와 똑같다', () => {
+    expect(SKILL_NUMBERS).toHaveLength(SKILLS.size - 2 * WEAPONS.length);
     for (const [index, rows] of SKILL_NUMBERS.entries()) {
       const skill = SKILLS.get(index + 1)!;
       for (const [focus, [damage, ...effects]] of rows.entries()) {
@@ -62,6 +62,12 @@ describe('지금 내 값', () => {
     expect(values('흡혈 베기', 3)).toEqual(['피해 304 (방어력을 빼기 전)', '체력 흡수 72.5%']);
     expect(values('염불')).toEqual(['1초마다 체력 회복 3.6%']);
     expect(values('도발')).toEqual([]);
+  });
+
+  it('이동 스킬의 카드는 피해 없이 몇 칸을 가는지 적는다', () => {
+    expect(factsOf(skillOf('점멸'), 0)).toBe('마력 10 · 재사용 10초 · 6칸 이동');
+    expect(factsOf(skillOf('물러서기'), 2)).toBe('마력 5 · 재사용 4초 (원래 6초) · 뒤로 4칸 이동');
+    expect(powerOfSkill(skillOf('점멸'), { atk: 100, focus: 3, weaponAtk: 20, boon: 2 })).toEqual([]);
   });
 
   it('필살기의 카드는 전념 여섯의 배율 1.9로 셈한 피해와 화면 전체라는 범위, 치르는 체력을 적는다', () => {

@@ -326,6 +326,17 @@ export const SHOWS: Readonly<Record<string, Show>> = {
     ally: ['heal'],
   },
 
+  // 이동 스킬. 자취는 옮겨 간 것을 안 때에 그린다.
+  glaive_stride: dash,
+  katana_glide: dash,
+  twin_roll: dash,
+  great_march: dash,
+  guard_advance: dash,
+  staff_blink: dash,
+  bow_backstep: dash,
+  orb_miststep: dash,
+  beads_cloudstep: dash,
+
   ...ULTIMATES,
 };
 

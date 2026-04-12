@@ -111,34 +111,52 @@ test('잠긴 필살기 칸에는 조건과 지금 쌓인 수를 적고, 눌러�
   await expect.poll(() => cast(server).length).toBe(1);
 });
 
+/** 칸과 떠 있는 카드 가운데 화면을 넘거나, 글이 삐져나오거나, 서로 겹친 것의 수. */
+function layoutProblems(page: Page) {
+  return page.evaluate(() => {
+    const box = (element: Element) => element.getBoundingClientRect();
+    const slots = [...document.querySelectorAll('.skill-bar .slot')];
+    const parts = [...slots, document.querySelector('.skill-card')!];
+    const out = parts.filter((part) => {
+      const { left, right, top, bottom } = box(part);
+      return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight;
+    });
+    // 글이 카드 밖으로 삐져나와도 카드의 크기는 그대로다.
+    const edge = box(document.querySelector('.skill-card')!);
+    const spilled = [...document.querySelectorAll('.skill-card *')].filter((line) => box(line).right > edge.right);
+    const covered = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => {
+      const [one, two] = [box(a), box(b)];
+      return one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom;
+    }));
+    // 좁은 화면에서도 칸의 그림이 통째로 보여야 한다.
+    const clipped = [...document.querySelectorAll('.slots.skills .slot')].filter((one) => {
+      const [inner, icon] = [box(one), box(one.querySelector('.slot-icon canvas')!)];
+      return icon.left < inner.left || icon.right > inner.right || icon.top < inner.top || icon.bottom > inner.bottom;
+    });
+    return {
+      slots: slots.length, out: out.length, spilled: spilled.length, covered: covered.length, clipped: clipped.length,
+    };
+  });
+}
+
 for (const [width, height] of [[960, 600], [700, 800], [360, 740]] as const) {
-  test(`${width}x${height}: 아홉 칸과 필살기 카드가 넘치거나 겹치지 않는다`, async ({ browser, server }) => {
+  test(`${width}x${height}: 열 칸과 필살기, 이동 스킬의 카드가 넘치거나 겹치지 않는다`, async ({ browser, server }) => {
     const page = await open(browser, server, { viewport: { width, height } });
     await start(page, NAME, '오브');
+    const fine = { slots: 14, out: 0, spilled: 0, covered: 0, clipped: 0 };
     for (const focus of [TWO, SIX]) {
       server.setMember(NAME, { focus });
       await expect(slot(page)).toHaveClass(focus === SIX ? /ultimate/ : /locked/);
       await slot(page).hover();
       await expect(card(page)).toBeVisible();
-      const problems = await page.evaluate(() => {
-        const box = (element: Element) => element.getBoundingClientRect();
-        const slots = [...document.querySelectorAll('.skill-bar .slot')];
-        const parts = [...slots, document.querySelector('.skill-card')!];
-        const out = parts.filter((part) => {
-          const { left, right, top, bottom } = box(part);
-          return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight;
-        });
-        // 글이 카드 밖으로 삐져나와도 카드의 크기는 그대로다.
-        const edge = box(document.querySelector('.skill-card')!);
-        const spilled = [...document.querySelectorAll('.skill-card *')].filter((line) => box(line).right > edge.right);
-        const covered = parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => {
-          const [one, two] = [box(a), box(b)];
-          return one.left < two.right && two.left < one.right && one.top < two.bottom && two.top < one.bottom;
-        }));
-        return { slots: slots.length, out: out.length, spilled: spilled.length, covered: covered.length };
-      });
-      expect(problems).toEqual({ slots: 13, out: 0, spilled: 0, covered: 0 });
+      expect(await layoutProblems(page)).toEqual(fine);
     }
+    // 맨 끝의 이동 스킬 칸. 카드가 오른쪽으로 넘치기 쉽다.
+    const move = page.locator('.slots.skills .slot').nth(9);
+    await expect(move.locator('.slot-key')).toHaveText('Z');
+    await move.hover();
+    await expect(card(page).locator('kbd')).toHaveText('Z');
+    expect(await layoutProblems(page)).toEqual(fine);
   });
 }
 

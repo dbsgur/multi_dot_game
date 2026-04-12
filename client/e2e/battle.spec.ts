@@ -382,7 +382,7 @@ for (const [width, height] of [[1024, 640], [1280, 720]] as const) {
 
 test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 넘지 않는다', async ({ browser, server }) => {
   server.newcomer.level = 30;
-  for (const width of [360, 390, 700, 801, 960, 1131, 1280, 1920]) {
+  for (const width of [360, 390, 700, 844, 845, 960, 1174, 1175, 1280, 1920]) {
     const page = await open(browser, server, { viewport: { width, height: width < 700 ? 844 : 720 } });
     await start(page, `폭${width}`, '오브');
     const boxes = await page.evaluate(() =>
@@ -409,7 +409,7 @@ test('어느 너비에서도 싸우는 칸들이 서로 겹치거나 화면을 �
         return { left, right, top, bottom };
       }),
     );
-    expect(slots).toHaveLength(13);
+    expect(slots).toHaveLength(14);
     const [bar] = boxes.filter(({ name }) => name === '.skill-bar');
     for (const [i, a] of slots.entries()) {
       expect(a.left, `${width} ${i}번째 칸`).toBeGreaterThanOrEqual(bar!.left);

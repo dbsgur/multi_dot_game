@@ -1,6 +1,7 @@
 import { Dir, FocusBand, PROTOCOL_VERSION, type ServerMsg, type ServerMsgOf, Slot } from '../net/protocol';
 import { ITEMS, type Item, WEAPONS } from './data';
-import { MAP, WorldMap } from './map';
+import { MAP, WorldMap, cellOf } from './map';
+import { TILES } from './tiles';
 import { STEP_MS } from './motion';
 import { type Boons, NO_BOONS } from './rebirth';
 import { type ItemStack, type Monster, World } from './world';
@@ -87,6 +88,11 @@ export function worldWith(kind: number, ...msgs: ServerMsg[]): World {
   const world = new World(new WorldMap(new Uint8Array(MAP.width * MAP.height)));
   receive(world, 1000, welcome(), stats(), holding(kind), focus(), ...msgs);
   return world;
+}
+
+/** 그 칸을 걸을 수 없는 벽으로 바꾼다. */
+export function wall(world: World, x: number, y: number): void {
+  world.map.cells[cellOf(x, y)] = TILES.find((tile) => !tile.walkable)!.id;
 }
 
 export function monsterOf(world: World, id: number): Monster {

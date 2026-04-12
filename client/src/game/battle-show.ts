@@ -1,5 +1,5 @@
 import { HitKind, type ServerMsg, type ServerMsgOf } from '../net/protocol';
-import { BOSS, SKILLS, type Skill, kindOf, weaponOf } from './data';
+import { BOSS, SKILLS, type Skill, isMove, kindOf, weaponOf } from './data';
 import type { NumberTone } from './effects';
 import type { FxKind } from './fx';
 import { type Pose, facing, turnFromRight } from './motion';
@@ -59,7 +59,8 @@ export class BattleShow {
       ? world.poseOf(caster, now)
       : { x, y, dir: 0, frame: 0, walking: false };
     const stage = new Stage(world.effects, skill, caster, from, { x, y }, now, caster?.kind !== 'self');
-    if (caster && caster.kind !== 'self') world.swing(caster, stage.dir, now);
+    // 자리만 옮기는 스킬은 때리는 자세를 하지 않는다.
+    if (caster && caster.kind !== 'self' && !isMove(skill)) world.swing(caster, stage.dir, now);
     const show = SHOWS[skill.key] ?? {};
     const landsAt = now + (show.cast?.(stage) ?? 0);
     if (!caster) return;
@@ -121,10 +122,17 @@ export class BattleShow {
     }
   }
 
-  /** 뛰어드는 스킬로 옮겨 갔으면 자취를 그리고, 미끄러지는 시간과 선 자리에서 대상을 보는 쪽을 돌려준다. */
-  dash(character: Character, to: { x: number; y: number }, now: number): { ms: number; dir: number } | null {
+  /**
+   * 뛰어드는 스킬이나 이동 스킬로 옮겨 갔으면 자취를 그리고, 미끄러지는 시간과 선 자리에서 대상을 보는 쪽을 돌려준다.
+   * 이동 스킬은 보던 쪽을 그대로 보므로 `dir`이 null이다.
+   */
+  dash(
+    character: Character,
+    to: { x: number; y: number },
+    now: number,
+  ): { ms: number; dir: number | null } | null {
     const cast = this.casts.get(character);
-    if (cast?.skill.shape !== 'dash') return null;
+    if (!cast || (cast.skill.shape !== 'dash' && !isMove(cast.skill))) return null;
     const { x, y, dir } = this.world.poseOf(character, now);
     const [dx, dy] = [to.x - x, to.y - y];
     const length = Math.hypot(dx, dy);
@@ -135,7 +143,7 @@ export class BattleShow {
       ...back, ...turnFromRight(-dx, -dy), faint: character.kind !== 'self',
     });
     const { at } = cast.stage;
-    return { ms: DASH_MS, dir: facing(at.x - to.x, at.y - to.y, dir) };
+    return { ms: DASH_MS, dir: isMove(cast.skill) ? null : facing(at.x - to.x, at.y - to.y, dir) };
   }
 
   write(over: Character, text: string, tone: NumberTone, now: number, by: string | null = null): void {

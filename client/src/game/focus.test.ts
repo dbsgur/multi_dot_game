@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FocusBand } from '../net/protocol';
-import { SKILLS, WEAPONS, skillsOf } from './data';
+import { SKILLS, WEAPONS, isUltimate, skillsOf } from './data';
 import {
   NEXT_LIFE_TEXT, bandAt, bandOf, bandStartText, breakText, brokenText, earnedLines, focusState, isOutOfReach,
   kindsIn, lockText, lossesOf, skillAt, ultimateProgress, wouldBreak,
@@ -96,15 +96,15 @@ describe('열 수 없는 칸', () => {
     const locks = (level: number, state: ReturnType<typeof focus>) =>
       skillsOf(Orb).map((skill) => lockText(skill, state, level));
     expect(locks(1, focus())).toEqual([
-      null, null, '10레벨', '전념 1번', '20레벨', '전념 2번', '30레벨', '전념 3번', '전념 6번',
+      null, null, '10레벨', '전념 1번', '20레벨', '전념 2번', '30레벨', '전념 3번', '전념 6번', null,
     ]);
     expect(locks(20, focus(FocusBand.None, { [Orb]: 1 }))).toEqual([
-      null, null, null, null, null, '전념 2번', '30레벨', NEXT_LIFE_TEXT, '전념 6번',
+      null, null, null, null, null, '전념 2번', '30레벨', NEXT_LIFE_TEXT, '전념 6번', null,
     ]);
   });
 
   it('필살기는 언제나 여섯 번이라고 적고 지금 쌓인 수를 말하며, 다 채우면 1레벨에서도 열린다', () => {
-    const ultimate = skillsOf(Orb).at(-1)!;
+    const ultimate = skillsOf(Orb).find(isUltimate)!;
     expect(lockText(ultimate, focus(FocusBand.None, { [Orb]: 5 }), 30)).toBe('전념 6번');
     expect(ultimateProgress(focus(FocusBand.None, { [Orb]: 2 }), Orb)).toBe('지금 2번. 환생하며 이어 쌓습니다');
     expect(lockText(ultimate, focus(FocusBand.None, { [Orb]: 6 }), 1)).toBeNull();

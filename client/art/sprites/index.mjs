@@ -25,6 +25,7 @@ import { statusIcons } from './status.mjs';
 import { tiles } from './tiles.mjs';
 import { ui } from './ui.mjs';
 import { ANCHORS, ultimateEffects } from './ultimate-fx.mjs';
+import { moveIcons } from './move-icons.mjs';
 import { ultimateIcons } from './ultimate-icons.mjs';
 import { weaponIcons } from './weapon-icons.mjs';
 import { weaponSkillIcons } from './weapon-skills.mjs';
@@ -80,7 +81,7 @@ export function collectFrames(items, lands) {
   }
   for (const [key, canvas] of Object.entries({ ...weaponIcons, ...gearIcons })) add(`item/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(consumables)) add(`item/${key}`, canvas, TOP_LEFT);
-  for (const [key, canvas] of Object.entries({ ...weaponSkillIcons, ...ultimateIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
+  for (const [key, canvas] of Object.entries({ ...weaponSkillIcons, ...ultimateIcons, ...moveIcons })) add(`skill/${key}`, canvas, TOP_LEFT);
   for (const [key, canvas] of Object.entries(statusIcons)) add(`status/${key}`, canvas, TOP_LEFT);
 
   for (const [key, list] of Object.entries({ ...effects, ...skillEffects })) {

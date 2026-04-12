@@ -24,4 +24,5 @@ export const REJECT_TEXT: Readonly<Record<number, string>> = {
   [Refusal.TargetFar]: '고른 몬스터가 멀리 있습니다. Esc를 누르면 선택을 풉니다.',
   [Refusal.AllyFar]: '고른 사람이 멀리 있습니다. Esc를 누르면 선택을 풉니다.',
   [Refusal.NothingAhead]: '바라보는 쪽에 닿는 몬스터가 없습니다.',
+  [Refusal.Blocked]: '막혀 있어 갈 수 없습니다.',
 };

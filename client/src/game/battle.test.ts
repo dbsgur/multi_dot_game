@@ -7,7 +7,7 @@ import {
 } from './testing';
 import type { World } from './world';
 
-const { Katana, Staff, Beads, Orb } = Weapon;
+const { Katana, Staff, Beads, Orb, Bow } = Weapon;
 const { x, y } = FIELD;
 const BOSS_ID = 50;
 
@@ -111,6 +111,37 @@ describe('싸움을 화면 상태로 옮기기', () => {
     expect(halfway).toBeLessThan(x + 3);
     expect(world.me.pose(2200).x).toBe(x + 3);
     expect(kinds(world)).toContain('dash');
+  });
+
+  it('이동 스킬도 미끄러져 가고, 보던 쪽을 그대로 본다', () => {
+    const world = worldWith(Katana);
+    world.me.dir = Dir.Up;
+    receive(world, 2000, cast(ME, 'katana_glide'), { type: 'Teleport', id: ME, x, y: y - 5 });
+    const halfway = world.me.pose(2060).y;
+    expect(halfway).toBeLessThan(y);
+    expect(halfway).toBeGreaterThan(y - 5);
+    expect(world.me.pose(2200)).toMatchObject({ x, y: y - 5, dir: Dir.Up });
+    expect(kinds(world)).toEqual(['dash']);
+  });
+
+  it('뒤로 물러서도 돌아서지 않는다', () => {
+    const world = worldWith(Bow);
+    world.me.dir = Dir.Right;
+    receive(world, 2000, cast(ME, 'bow_backstep'), { type: 'Teleport', id: ME, x: x - 4, y });
+    expect(world.me.pose(2200)).toMatchObject({ x: x - 4, y, dir: Dir.Right });
+  });
+
+  it('남이 이동 스킬을 써도 미끄러져 가고 때리는 자세는 하지 않는다', () => {
+    const world = worldWith(Katana, visitor(8, -1, Staff));
+    const blink: ServerMsg = { type: 'SkillFx', src: 8, skill: skillId('staff_blink'), x: x - 1, y };
+    receive(world, 2000, blink, { type: 'Teleport', id: 8, x: x - 1, y: y + 6 });
+    const guest = world.entities.get(8)!;
+    expect(guest.attackAt).not.toBe(2000);
+    const halfway = world.poseOf(guest, 2060).y;
+    expect(halfway).toBeGreaterThan(y);
+    expect(halfway).toBeLessThan(y + 6);
+    expect(world.poseOf(guest, 2300)).toMatchObject({ x: x - 1, y: y + 6, dir: Dir.Down });
+    expect(world.effects.list.map(({ kind, faint }) => [kind, faint])).toEqual([['dash', true]]);
   });
 
   it('비스듬히 뛰어들면 서버처럼 선 자리에서 대상을 본다', () => {

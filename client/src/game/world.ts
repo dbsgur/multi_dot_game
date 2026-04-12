@@ -140,7 +140,7 @@ export class World {
   /** 이번 프레임에 쓰러진 몬스터 가운데 마지막 것이 쓰러져 보이는 때. */
   private fellAt = 0;
 
-  constructor(map: WorldMap) {
+  constructor(readonly map: WorldMap) {
     this.me = new Predictor((x, y) => map.isWalkable(x, y));
   }
 
@@ -376,8 +376,8 @@ export class World {
     if (character.kind === 'self') {
       if (dash) {
         this.me.slide(x, y, dash.ms, now);
-        // 서버는 뛰어든 자리에서 대상을 보는데, 내 방향은 따로 알려 주지 않는다.
-        this.me.dir = dash.dir;
+        // 서버는 뛰어든 자리에서 대상을 보는데, 내 방향은 따로 알려 주지 않는다. 이동 스킬은 보던 쪽 그대로다.
+        if (dash.dir !== null) this.me.dir = dash.dir;
       } else this.me.teleport(x, y);
       this.death = null;
     } else if (dash) character.motion.slide(tick, x, y, dash.ms, now);

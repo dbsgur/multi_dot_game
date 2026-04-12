@@ -167,8 +167,8 @@
   background: var(--ember);
 }
 
-@media (max-width: 800px) {
+@media (max-width: 844px) {
   .weapon-rack {
-    margin-left: max(0px, 50% - 196px);
+    margin-left: max(0px, 50% - 218px);
   }
 }

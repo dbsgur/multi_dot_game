@@ -285,7 +285,7 @@ test('도움말에 모든 키가 있다', async ({ browser, server }) => {
   await start(page, NAME);
   await page.keyboard.press('h');
   const help = page.getByRole('dialog', { name: '도움말' });
-  for (const key of ['Space', 'Q', 'E', 'R', 'Tab', 'Esc', 'Enter', 'I', 'F', 'P', 'O', 'H']) {
+  for (const key of ['Space', 'Z', 'Q', 'E', 'R', 'Tab', 'Esc', 'Enter', 'I', 'F', 'P', 'O', 'H']) {
     await expect(help.getByText(key, { exact: true }).first()).toBeVisible();
   }
   await expect(help).toContainText(

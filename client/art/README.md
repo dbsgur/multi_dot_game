@@ -207,12 +207,14 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 | 활 | `aimed` arrow · `rapid` arrow×3 · `barrage` arrow×8 · `pin` arrow → `status/root` · `rain` rain · `poison` arrow → poison · `hawkeye` buff · `heaven` line을 끌고 가는 arrow |
 | 오브 | `inspire`, `tempo` 아군마다 buff · `weaken`, `rift` bolt_orb → 걸린 적마다 debuff · `miasma` bolt_orb → 닿은 자리와 네 귀퉁이에 venom_splash, 걸린 적마다 poison · `barrier` 아군마다 shield · `flow` 아군마다 mana · `nebula` 아군마다 buff와 heal |
 | 염주 | `touch`, `chant`, `circle` 회복된 사람마다 heal · `diamond_fist` fist · `mercy` 나에게 revive, 회복된 사람마다 heal · `combo` fist×3 · `diamond_body` guard · `hundred_eight` whirl과 fist, 나에게 heal |
+| 이동 스킬 | 아홉 무기 모두 dash. 옮겨 간 자리의 등 뒤, 지나온 쪽으로 뻗는다 |
 
 ### 아이콘 16×16
 
 - `item/<key>`, `item/hp_potion`, `item/mp_potion`, `item/gold`. 고급은 옥빛 테두리, 희귀는 금빛 테두리와 반짝임이 있다.
 - 무기 54개는 모양이 무기를, 색이 재료를 뜻한다. 1단계 나무·무쇠, 2단계 청동·강철(술과 장식이 붙는다), 3단계 서리·먹구름(서릿발과 번개가 붙는다).
 - `skill/<key>`. 바탕색이 무기마다 하나다. 언월도 빨강, 카타나 쪽빛, 쌍칼 주황, 큰 방패 잿빛, 칼과 방패 풀빛, 지팡이 보라, 활 옥빛, 오브 먹빛, 염주 나무색.
+- 이동 스킬은 무기의 바탕색 위에 발과 자취를 그려 자리를 옮기는 것임이 읽히게 한다. 가는 쪽은 오른쪽이다. 언월도 `glaive_stride` 바람 줄기를 끄는 신발, 카타나 `katana_glide` 뒤로 흐려지는 잔상 둘, 쌍칼 `twin_roll` 한 바퀴 도는 화살표, 큰 방패 `great_march` 금빛 꺾쇠가 미는 방패, 칼과 방패 `guard_advance` 엇갈린 발자국 둘, 지팡이 `staff_blink` 사라진 자리의 점선 고리와 나타난 자리의 별빛, 활 `bow_backstep` 신발 위로 뒤쪽을 향해 넘어가는 화살표, 오브 `orb_miststep` 연기를 끄는 보랏빛 그림자, 염주 `beads_cloudstep` 구름을 디딘 발.
 - 필살기 `skill/<무기>_ultimate`는 금테를 두르고 뒤에서 빛살이 뻗는다. 크기는 나머지와 같다. 언월도 금빛 검기를 두른 날, 카타나 두 동강 난 달, 쌍칼 부챗살처럼 펼친 칼, 큰 방패 갈라진 산, 칼과 방패 금테 방패를 뚫고 뻗는 빛의 십자, 지팡이 구름에서 내리꽂는 기둥, 활 쏟아지는 화살, 오브 먹구름과 독비, 염주 손끝에 둘러싸인 금빛 손바닥.
 - `ui/bag`, `ui/swap`, `ui/shop`, `ui/anvil`, `ui/report`, `ui/lock`, `ui/focus`(전념 표시).
 
@@ -249,5 +251,6 @@ await Assets.load({ src: '/art/atlas.json', data: { textureOptions: { scaleMode:
 - 사람: `sprites/heroes/<무기>.mjs`. 얼굴과 몸 틀은 `sprites/bodies.mjs`에 있어 여기를 고치면 아홉 명이 같이 바뀐다.
 - 셋째 단계까지의 무기 아이콘은 `weapon-icons.mjs`, 그 위 단계의 무기와 갑옷과 장신구는 `gear/`, 스킬 아이콘은 `weapon-skills.mjs`, 상태는 `status.mjs`, 스킬 이펙트는 `skill-fx.mjs`.
 - 필살기는 아이콘이 `ultimate-icons.mjs`, 이펙트가 `ultimate-fx.mjs`.
+- 이동 스킬은 아이콘이 `move-icons.mjs`이고, 이펙트는 돌진과 같은 `fx/dash`를 쓴다.
 - 오라는 `aura.mjs`의 식으로 그린다. 이름이나 크기를 바꾸면 `src/game/aura.ts`의 단계와 맞춘다.
 - 이펙트의 장수를 바꾸면 `build.mjs`의 `EFFECT_COUNTS`도 바꾼다.

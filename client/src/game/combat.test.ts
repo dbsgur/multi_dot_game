@@ -6,7 +6,7 @@ import { Combat, Refusal } from './combat';
 import { skillsOf } from './data';
 import { bandOf } from './focus';
 import {
-  FIELD, ME, TOWN, Weapon, focus, holding, inkRabbit, monsterOf, receive, spare, stats, visitor, weaponItem,
+  FIELD, ME, TOWN, Weapon, focus, holding, inkRabbit, monsterOf, receive, spare, stats, visitor, wall, weaponItem,
   welcome, worldWith,
 } from './testing';
 import type { World } from './world';
@@ -285,7 +285,7 @@ describe('스킬', () => {
     expect(combat.skill(3, 2000)).toEqual(cast(Staff, 3, 20));
     expect(skillsOf(Staff)[3]!.unlock).toBe('focus1');
     expect(combat.skill(8, 3000)).toEqual(refused(Refusal.SkillLocked));
-    expect(combat.skill(9, 3000)).toBeNull();
+    expect(combat.skill(10, 3000)).toBeNull();
   });
 
   it('쓰고 나면 0.7초 동안 다른 스킬과 기본 공격을 모두 쉰다', () => {
@@ -591,6 +591,77 @@ describe('무기 교체와 물약', () => {
     combat.drink(0, 2000);
     expect(combat.rejected(RejectCode.Cooldown, 2050)).toBe(true);
     expect(combat.attack(2060)).toEqual(attack(20));
+  });
+});
+
+describe('이동 스킬', () => {
+  /** Z를 누르는 열째 칸. */
+  const MOVE = 9;
+  beforeEach(() => enterAs(Katana));
+
+  it('대상 없이 나가고, 때리는 자세를 하지 않으며 보던 쪽을 그대로 본다', () => {
+    look(Dir.Left);
+    expect(combat.skill(MOVE, 2000)).toEqual(cast(Katana, MOVE, 0));
+    expect(world.me.dir).toBe(Dir.Left);
+    expect(world.self!.attackAt).not.toBe(2000);
+    expect(combat.rest).toEqual({ start: 2000, ms: 700 });
+  });
+
+  it('처음부터 열려 있고 마을 안에서도 쓴다', () => {
+    world.me.teleport(TOWN.x, TOWN.y);
+    for (const kind of [Glaive, Katana, Staff, Bow, Orb, Beads]) {
+      enterAs(kind);
+      world.me.teleport(TOWN.x, TOWN.y);
+      expect(combat.skill(MOVE, 2000)).toEqual(cast(kind, MOVE, 0));
+    }
+  });
+
+  it('마력이 모자라거나 재사용을 기다리는 중이면 다른 스킬처럼 막는다', () => {
+    receive(world, 1500, stats({ mp: 5 }));
+    expect(combat.skill(MOVE, 2000)).toEqual(refused(Refusal.NotEnoughMp));
+    receive(world, 2100, stats({ mp: 99 }));
+    expect(combat.skill(MOVE, 2100)).toEqual(cast(Katana, MOVE, 0));
+    accept(Katana, MOVE, 2200);
+    expect(combat.skill(MOVE, 4000)).toEqual(refused(Refusal.Cooldown));
+  });
+
+  it('바로 앞이 막혀 있으면 보내지 않고, 한 칸이라도 갈 수 있으면 보낸다', () => {
+    look(Dir.Right);
+    wall(world, x + 1, y);
+    expect(combat.isBlocked(skillsOf(Katana)[MOVE]!)).toBe(true);
+    expect(combat.skill(MOVE, 2000)).toEqual(refused(Refusal.Blocked));
+    expect(combat.rest).toBeNull();
+    look(Dir.Up);
+    wall(world, x, y - 2);
+    expect(combat.isBlocked(skillsOf(Katana)[MOVE]!)).toBe(false);
+    expect(combat.skill(MOVE, 2100)).toEqual(cast(Katana, MOVE, 0));
+  });
+
+  it('활은 뒤로 가므로 등 뒤가 막혔을 때 막힌다', () => {
+    enterAs(Bow);
+    look(Dir.Right);
+    wall(world, x + 1, y);
+    expect(combat.skill(MOVE, 2000)).toEqual(cast(Bow, MOVE, 0));
+    enterAs(Bow);
+    look(Dir.Right);
+    wall(world, x - 1, y);
+    expect(combat.skill(MOVE, 2000)).toEqual(refused(Refusal.Blocked));
+  });
+
+  it('때리는 스킬은 막혔다고 하지 않는다', () => {
+    look(Dir.Right);
+    wall(world, x + 1, y);
+    expect(skillsOf(Katana).filter((skill) => combat.isBlocked(skill)).map(({ id }) => id)).toEqual([83]);
+  });
+
+  it('서버가 닿지 않는다고 거절하면 길이 막혔다는 뜻이다', () => {
+    combat.skill(MOVE, 2000);
+    expect(combat.reasonOf(RejectCode.OutOfRange)).toBe(Refusal.Blocked);
+    expect(combat.reasonOf(RejectCode.Cooldown)).toBe(RejectCode.Cooldown);
+    expect(combat.rejected(RejectCode.OutOfRange, 2100)).toBe(true);
+    enterAs(Staff, inkRabbit(20, 4));
+    combat.skill(0, 2000);
+    expect(combat.reasonOf(RejectCode.OutOfRange)).toBe(RejectCode.OutOfRange);
   });
 });
 

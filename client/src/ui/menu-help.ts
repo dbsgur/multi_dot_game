@@ -11,7 +11,7 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
     [
       [['W', 'A', 'S', 'D'], '걷기. 방향키로도 됩니다'],
       [['Space'], '누르고 있으면 공격'],
-      [['1', '~', '9'], '스킬'],
+      [['1', '~', '9', 'Z'], '스킬. Z는 이동 스킬'],
       [['Q'], '다음 무기로 바꾸기'],
       [['Shift', '1', '~', '9'], '무기걸이의 무기 들기(환생해서 무기 칸을 늘렸을 때)'],
       [['E', 'R'], '체력 물약, 마력 물약'],
@@ -39,6 +39,10 @@ const AIM_HELP =
   `${SELF_AIMING.join(', ')}의 스킬은 닿는 몬스터를 저절로 골라 씁니다. ` +
   '다른 무기의 스킬은 바라보는 쪽에 있는 몬스터에게만 나갑니다. ' +
   '기본 공격은 어느 무기든 저절로 돌아서서 때리므로, 한 대 치면 그쪽으로 스킬을 쓸 수 있습니다.';
+
+const MOVE_HELP =
+  '무기마다 이동 스킬이 하나 있고 Z로 씁니다. 바라보는 쪽으로 몇 칸을 한 번에 가고 벽 앞에서 멈춥니다. ' +
+  '활만 보던 쪽을 본 채 뒤로 물러납니다. 안전 구역에서도 쓸 수 있습니다.';
 
 const { first_level, levels_per_band, bands, power_per_band } = FOCUS;
 const BANDS = Array.from({ length: bands }, (_, i) => {
@@ -84,6 +88,8 @@ export class HelpWindow extends GameWindow {
       ]),
       h('h3', {}, '스킬의 대상'),
       h('p', {}, AIM_HELP),
+      h('h3', {}, '이동 스킬'),
+      h('p', {}, MOVE_HELP),
       h('h3', {}, '전념'),
       ...FOCUS_HELP.map((text) => h('p', {}, text)),
       h('h3', {}, '환생'),

@@ -3,9 +3,11 @@ import {
   FOCUS,
   ITEMS,
   SHOP,
+  SKILL_KEYS,
   SWAP_COOLDOWN_MS,
   type Weapon,
   aimsAhead,
+  isMove,
   isUltimate,
   kindOf,
   powerOf,
@@ -22,14 +24,13 @@ import { drawIcon } from './icon';
 import { type CardText, SkillCard, costText, factsOf, lockSentence, powerOfSkill } from './skill-card';
 import { Slot } from './slot';
 
-const SKILL_SLOTS = 9;
 /** 40픽셀 칸에 들어가게 줄인 말. 카드와 이름에는 다 적는다. */
 const NEXT_LIFE_SHORT = '환생 뒤에';
 
 export interface SkillBarActions {
   /** 공격 단추를 누르고 있는 동안. */
   holdAttack(held: boolean): void;
-  /** `slot`은 숫자 키의 순서(0~8). */
+  /** `slot`은 스킬 칸의 순서(0~9). */
   skill(slot: number): void;
   swap(): void;
   /** 무기걸이의 `place`번째(0부터) 무기를 든다. */
@@ -62,7 +63,7 @@ export class SkillBar {
   constructor(sheet: Sheet, actions: SkillBarActions) {
     this.attack = new Slot(sheet, 'Space', 'Space');
     this.next = new Slot(sheet, 'Q', 'Q');
-    this.skills = Array.from({ length: SKILL_SLOTS }, (_, i) => new Slot(sheet, `${i + 1}`, `${i + 1}`));
+    this.skills = SKILL_KEYS.map((key) => new Slot(sheet, key, key));
     this.potions = [new Slot(sheet, 'E', 'E'), new Slot(sheet, 'R', 'R')];
     holdable(this.attack.element, actions.holdAttack);
     this.next.element.onclick = () => actions.swap();
@@ -119,7 +120,8 @@ export class SkillBar {
       const sentence = lock && lockSentence(skill, lock, next ? goal!.text : null, focus);
       const cost = costText(skill);
       const poor = stats.mp < skill.mp;
-      const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? farText : '';
+      const blocked = combat.isBlocked(skill) ? ', 막혀 있음' : '';
+      const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? farText : blocked;
       const { key, name, desc, mp } = skill;
       slot.show(
         {
@@ -141,14 +143,14 @@ export class SkillBar {
       this.described.set(slot.element, {
         card: {
           title: name,
-          key: `${i + 1}`,
+          key: SKILL_KEYS[i]!,
           desc,
           power: lock ? [] : powerOfSkill(skill, caster),
           facts: factsOf(skill, boons.cooldowns[kind - 1] ?? 0),
           warning: cost,
           lock: sentence,
         },
-        reach: skill.range || skill.size,
+        reach: isMove(skill) ? 0 : skill.range || skill.size,
       });
     });
     this.showPotions(stats, world, now);

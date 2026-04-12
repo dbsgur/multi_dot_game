@@ -62,7 +62,7 @@ describe('스킬의 그림', () => {
     expect(drawn('glaive_moon')).toEqual([]);
   });
 
-  it('어느 쪽을 봐도 스킬 81개를 모두 그릴 수 있다', () => {
+  it('어느 쪽을 봐도 스킬 90개를 모두 그릴 수 있다', () => {
     const around = [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]] as const;
     for (const { key, size, range } of SKILLS.values()) {
       for (const [dx, dy] of around) {

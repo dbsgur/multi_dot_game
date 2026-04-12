@@ -104,7 +104,7 @@ export const MONSTERS = new Map(
 export const ITEMS = new Map(itemData.items.map((item): [number, Item] => [item.id, item]));
 export const SKILLS = new Map(skillData.skills.map((skill): [number, Skill] => [skill.id, skill]));
 
-/** 숫자 키의 순서대로 늘어놓은 무기마다의 스킬. */
+/** 스킬 칸의 순서대로 늘어놓은 무기마다의 스킬. */
 const SKILLS_BY_WEAPON = new Map(
   WEAPONS.map(({ id }) => {
     const mine = [...SKILLS.values()].filter(({ weapon }) => weapon === id);
@@ -127,9 +127,17 @@ export function aimsAhead({ role, key }: Weapon): boolean {
   return role !== 'ranged' || key === 'bow';
 }
 
-/** 숫자 키 1~9의 순서대로. 아홉째가 필살기다. */
+/** 스킬 칸마다 누르는 키에 적힌 글자. 아홉째가 필살기, 열째가 이동 스킬이다. */
+export const SKILL_KEYS: readonly string[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Z'];
+
+/** 스킬 칸의 순서대로. `SKILL_KEYS`와 짝을 이룬다. */
 export function skillsOf(kind: number): readonly Skill[] {
   return SKILLS_BY_WEAPON.get(weaponOf(kind).id)!;
+}
+
+/** 아무도 때리지 않고 쓴 사람의 자리만 옮기는 스킬인지. */
+export function isMove({ shape }: Pick<Skill, 'shape'>): boolean {
+  return shape === 'step' || shape === 'backstep';
 }
 
 export function unlockOf({ unlock }: Skill): Unlock {

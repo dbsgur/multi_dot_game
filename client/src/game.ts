@@ -41,6 +41,9 @@ const REACH_MS = 1200;
 
 /** `Digit1`이나 `Numpad1`부터 아홉까지. 스킬 칸의 순서와 같다. */
 const SKILL_CODE = /^(?:Digit|Numpad)([1-9])$/;
+/** 이동 스킬의 키. 숫자 키의 칸들 바로 뒤의 칸이다. */
+const MOVE_CODE = 'KeyZ';
+const MOVE_SLOT = 9;
 const TOO_FAR: ReadonlySet<number> = new Set([
   Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.NothingAhead, Refusal.OutOfRange,
 ]);
@@ -294,7 +297,7 @@ export class Game {
   }
 
   private showReject(code: number, now: number): void {
-    const text = REJECT_TEXT[code] ?? '요청이 거절되었습니다.';
+    const text = REJECT_TEXT[this.combat.reasonOf(code)] ?? '요청이 거절되었습니다.';
     if (code === RejectCode.ChatLimit || code === RejectCode.Muted) {
       // 채금은 서버가 남은 시간을 먼저 알렸다.
       if (code === RejectCode.ChatLimit) this.hud.chat.add('system', text);
@@ -389,6 +392,8 @@ export class Game {
       // 무기걸이가 없으면 Shift를 누른 채여도 스킬이다.
       if (shiftKey && this.world.boons.slots > 0) this.takeArm(place);
       else this.useSkill(place);
+    } else if (code === MOVE_CODE) {
+      if (!repeat) this.useSkill(MOVE_SLOT);
     } else if (code === 'Space') {
       if (!repeat) this.pressAttack(code);
     } else if (code === 'KeyQ') {

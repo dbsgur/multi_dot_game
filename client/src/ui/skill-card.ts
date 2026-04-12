@@ -1,4 +1,4 @@
-import { type Skill, type SkillEffect, isUltimate, unlockOf } from '../game/data';
+import { type Skill, type SkillEffect, isMove, isUltimate, unlockOf } from '../game/data';
 import { type Focus, ultimateProgress } from '../game/focus';
 import { percentOf, percentText } from '../game/gear';
 import { cooldownOf } from '../game/rebirth';
@@ -93,14 +93,16 @@ function effectText(skill: Skill, effect: SkillEffect, caster: Caster): string {
   return kind === 'regen' ? `1초마다 ${strength}` : strength;
 }
 
-/** "마력 5 · 재사용 3초 (원래 4초) · 사거리 2칸". `boon`은 이 스킬의 무기로 고른 재사용 은혜의 횟수. */
+/** "마력 5 · 재사용 3초 (원래 4초) · 사거리 2칸". 이동 스킬은 끝이 "4칸 이동"이다. `boon`은 이 스킬의 무기로 고른 재사용 은혜의 횟수. */
 export function factsOf(skill: Skill, boon: number): string {
   const { mp, cooldown_ms, target, range, shape, size } = skill;
   const cooldown = cooldownOf(skill, boon);
   const usual = cooldown < cooldown_ms ? ` (원래 ${cooldown_ms / 1000}초)` : '';
   const mine = shape === 'screen' ? '화면 전체' : size > 0 ? `내 둘레 ${size}칸` : '나에게';
   const reach =
-    target === 'self'
+    isMove(skill)
+      ? `${shape === 'backstep' ? '뒤로 ' : ''}${size}칸 이동`
+      : target === 'self'
       ? mine
       : `사거리 ${range}칸${shape === 'circle' && size > 0 ? `, 대상 둘레 ${size}칸` : ''}`;
   return [`마력 ${mp}`, `재사용 ${cooldown / 1000}초${usual}`, reach].join(' · ');

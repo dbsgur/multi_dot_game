@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Boon, Slot } from '../net/protocol';
-import { ITEMS, SKILLS, WEAPONS, powerOf, skillsOf } from './data';
+import { ITEMS, SKILLS, WEAPONS, isUltimate, powerOf, skillsOf } from './data';
 import { percentText, supportOf, titleOf } from './gear';
 import {
   type Boons, NO_BOONS, bagCount, bodyGainText, boonText, boostedAtk, boostedBody, boostedMp, canPick, canShorten, cooldownOf, gainText, gearAfter,
@@ -129,9 +129,9 @@ describe('은혜의 세기', () => {
       return count;
     };
     const plainMost = (kind: number) =>
-      Math.max(...skillsOf(kind).slice(0, -1).map(({ cooldown_ms }) => cooldown_ms / 1000));
+      Math.max(...skillsOf(kind).filter((skill) => !isUltimate(skill)).map(({ cooldown_ms }) => cooldown_ms / 1000));
     expect(WEAPONS.map(({ id }) => plainMost(id))).toEqual([28, 28, 28, 30, 28, 28, 28, 32, 30]);
-    const ultimates = WEAPONS.map(({ id }) => skillsOf(id).at(-1)!.cooldown_ms / 1000);
+    const ultimates = WEAPONS.map(({ id }) => skillsOf(id).find(isUltimate)!.cooldown_ms / 1000);
     expect(WEAPONS.map(({ id }) => most(id))).toEqual(ultimates);
     expect(ultimates).toEqual([180, 180, 180, 180, 180, 120, 120, 180, 120]);
     expect(canPick(counted('cooldowns', Bow, 119), Boon.Cooldown, Bow)).toBe(true);
