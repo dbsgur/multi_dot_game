@@ -256,26 +256,23 @@ fn only_an_empty_slot_may_be_refused_for_a_swap() {
 }
 
 #[test]
-fn a_rebirth_leaves_what_the_rules_say_and_one_new_weapon() {
-    let reborn = |given: ItemStack| {
+fn a_rebirth_leaves_every_piece_where_it_was() {
+    let reborn = |change: fn(&mut Ledger)| {
         let mut me = armed();
-        let expected = vec![
-            stack(2, IRON_GLAIVE, slot::BAG),
-            stack(NOT_YET, GLAIVE, slot::MAIN),
-        ];
-        me.items = vec![stack(2, IRON_GLAIVE, slot::BAG), given];
-        me.gear.reborn(slots(2), expected, &me.items);
+        me.gear.reborn(slots(2));
+        change(&mut me);
         let trade = Trade {
             inventory: Some(me.items.clone()),
             ..nothing()
         };
         me.settle(trade, 1_000)
     };
-    assert_eq!(reborn(stack(4, GLAIVE, slot::MAIN)), []);
+    assert_eq!(reborn(|_| {}), []);
     let wrong = [Violation::WrongGear];
-    assert_eq!(reborn(stack(4, IRON_GLAIVE, slot::MAIN)), wrong);
-    // 있던 번호를 다시 쓴다.
-    assert!(reborn(stack(1, GLAIVE, slot::MAIN)).contains(&Violation::WrongGear));
+    // 끼던 것을 벗기거나 새 무기를 주면 안 된다.
+    assert_eq!(reborn(|me| me.slot(2, slot::BAG)), wrong);
+    let given = |me: &mut Ledger| me.items.push(stack(9, GLAIVE, slot::BAG));
+    assert_eq!(reborn(given), wrong);
 }
 
 #[test]

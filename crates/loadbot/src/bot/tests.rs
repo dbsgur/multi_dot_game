@@ -179,13 +179,11 @@ impl Veteran {
             };
             let life = Life {
                 level: self.level,
-                in_town: true,
                 boons: &self.boons,
-                items: &self.items,
             };
             match rules.reborn(Wish { boon, weapon }, &life) {
-                Ok((boons, items)) => {
-                    (self.level, self.boons, self.items) = (1, boons, items);
+                Ok(boons) => {
+                    (self.level, self.boons) = (1, boons);
                     told = vec![
                         ServerMsg::Reborn {
                             id: 0,

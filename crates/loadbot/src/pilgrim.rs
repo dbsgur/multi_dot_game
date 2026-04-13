@@ -9,7 +9,7 @@ use rand::seq::IteratorRandom;
 use tokio::time::Instant;
 
 use crate::behavior::Scene;
-use crate::rules::{Life, MAX_LEVEL, WEAPON_KINDS, Wish, in_town};
+use crate::rules::{Life, MAX_LEVEL, WEAPON_KINDS, Wish};
 
 const BOONS: [u8; 4] = [boon::SLOT, boon::COOLDOWN, boon::POWER, boon::SPEED];
 /// 없는 은혜, 무기를 고르지 않았거나 없는 무기, 무기가 필요 없는데 고른 것.
@@ -22,8 +22,6 @@ const NONSENSE: [(u8, u8); 5] = [
 ];
 /// 될 수 없는 환생을 다시 청하기까지(초).
 const DARE_EVERY: std::ops::Range<u64> = 15..45;
-/// 가방이 넘쳐 거절당했으면 이만큼 정리하고 다시 청한다.
-const AFTER_REFUSAL: Duration = Duration::from_secs(10);
 
 pub struct Pilgrim {
     /// 봇의 절반은 30레벨로 남는다. 높은 레벨의 사냥도 이어져야 한다.
@@ -45,7 +43,7 @@ impl Pilgrim {
         }
     }
 
-    /// 환생하러 마을에 가야 하는지.
+    /// 환생할 때가 됐는지. 어디서나 청할 수 있지만 새 삶은 마을에서 시작하니 돌아갈 채비를 한다.
     pub fn is_due(&self, scene: Scene<'_>) -> bool {
         let level = scene.own.stats().map(|me| me.level);
         self.willing && level == Some(MAX_LEVEL) && Instant::now() >= self.ask_at
@@ -64,14 +62,12 @@ impl Pilgrim {
         }
         let life = Life {
             level: scene.own.stats()?.level,
-            in_town: in_town(scene.confirmed),
             boons: scene.own.boons(),
-            items: scene.own.gear().items(),
         };
         self.ask_at = now + Duration::from_secs(rng.random_range(DARE_EVERY));
         let wish = wish(scene, rng)?;
-        // 마을 밖이거나 레벨이 낮으면 멀쩡한 소원도 거절당한다.
-        if life.level < MAX_LEVEL || !life.in_town {
+        // 레벨이 낮으면 멀쩡한 소원도 거절당한다.
+        if life.level < MAX_LEVEL {
             self.dared = false;
             return Some(ask(wish));
         }
@@ -79,9 +75,8 @@ impl Pilgrim {
             self.ask_at = now;
             return Some(ask(impossible(scene, rng)?));
         }
-        match scene.rules.reborn(wish, &life) {
-            Ok(_) => self.again = rng.random::<bool>().then_some(wish),
-            Err(_) => self.ask_at = now + AFTER_REFUSAL,
+        if scene.rules.reborn(wish, &life).is_ok() {
+            self.again = rng.random::<bool>().then_some(wish);
         }
         Some(ask(wish))
     }
@@ -108,7 +103,7 @@ fn wish(scene: Scene<'_>, rng: &mut SmallRng) -> Option<Wish> {
         .choose(rng)
 }
 
-/// 30레벨이 마을에서 청해도 안 되는 것. 끝에 닿은 은혜가 있으면 그것도 고른다.
+/// 30레벨이 청해도 안 되는 것. 끝에 닿은 은혜가 있으면 그것도 고른다.
 fn impossible(scene: Scene<'_>, rng: &mut SmallRng) -> Option<Wish> {
     let wish = |(boon, weapon)| Wish { boon, weapon };
     let boons = scene.own.boons();
@@ -153,9 +148,7 @@ mod tests {
             let wish = Wish { boon, weapon };
             let life = Life {
                 level: fake.level,
-                in_town: in_town(fake.at),
                 boons: fake.own.boons(),
-                items: &fake.items,
             };
             (wish, fake.scene().rules.reborn(wish, &life).map(|_| ()))
         };
@@ -179,13 +172,15 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_low_and_the_far_ask_in_vain() {
+    async fn the_low_ask_in_vain_but_the_far_do_not() {
         let young = Fake::new(GLAIVE, 20, PLAZA);
+        let asked = answers(&young, 5, 1);
+        let low = Err(reject::LEVEL_TOO_LOW);
+        assert!(asked.iter().all(|(_, answer)| *answer == low));
+        // 사냥터에서도 마을에서와 똑같이 청한다.
         let far = Fake::new(GLAIVE, 30, FIELD);
-        for (fake, code) in [(young, reject::LEVEL_TOO_LOW), (far, reject::OUT_OF_RANGE)] {
-            let asked = answers(&fake, 5, 1);
-            assert!(asked.iter().all(|(_, answer)| *answer == Err(code)));
-        }
+        let asked = answers(&far, 2, 1);
+        assert_eq!((asked[0].1, asked[1].1), (Err(reject::NOT_FOUND), Ok(())));
     }
 
     #[tokio::test(start_paused = true)]
@@ -204,14 +199,14 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn half_of_the_bots_never_ask_and_an_overfull_bag_is_emptied_first() {
+    async fn half_of_the_bots_never_ask_and_a_full_bag_stops_nobody() {
         let mut fake = Fake::new(GLAIVE, 30, PLAZA);
         let mut rng = SmallRng::seed_from_u64(1);
         let mut settled = Pilgrim::new(false);
         assert!(!settled.is_due(fake.scene()));
         assert_eq!(settled.next(fake.scene(), &mut rng), None);
 
-        // 낀 것이 모두 3단계라 가방으로 가야 하는데 자리가 없다.
+        // 3단계 무기를 들고 가방이 가득 차 있어도 아무것도 벗지 않으니 그대로 청한다.
         fake.items = vec![stack(1, first_weapon(GLAIVE) + 4, slot::MAIN)];
         fake.items
             .extend((2..32).map(|uid| stack(uid, 57, slot::BAG)));
@@ -220,9 +215,6 @@ mod tests {
         assert!(pilgrim.is_due(fake.scene()));
         pilgrim.next(fake.scene(), &mut rng);
         assert!(pilgrim.next(fake.scene(), &mut rng).is_some());
-        assert!(!pilgrim.is_due(fake.scene()), "비우고 나서 다시 청한다");
-        assert_eq!(pilgrim.next(fake.scene(), &mut rng), None);
-        tokio::time::advance(AFTER_REFUSAL).await;
-        assert!(pilgrim.is_due(fake.scene()));
+        assert!(!pilgrim.is_due(fake.scene()), "다음에 청할 때까지 쉰다");
     }
 }

@@ -20,7 +20,7 @@ pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
 use monster::Share;
 pub use monster::{Boss, Grown, MonsterKind, Prize, damage};
 use rebirth::Rebirth;
-pub use rebirth::{Boons, Life, NOT_YET, Wish};
+pub use rebirth::{Boons, Life, Wish};
 pub use shape::{is_on_screen, is_surely_on_screen};
 pub use skill::{Aim, EffectKind, MAX_PERCENT, Put, RAIN_TICKS, Shape, Skill, is_capped, wounds};
 pub use travel::{Traveller, Visited};

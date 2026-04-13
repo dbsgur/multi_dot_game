@@ -13,7 +13,7 @@ use super::seen::{Beast, Body, Person, Seen};
 use super::strike::Cast;
 use super::{Finding, Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MonsterKind, Rules, home_of, in_town, zones};
+use crate::rules::{MonsterKind, Rules, first_town, home_of, in_town, zones};
 
 pub const PLAYER_CAP: usize = 50;
 pub const MONSTER_CAP: usize = 64;
@@ -448,17 +448,21 @@ impl<'a> View<'a> {
         out.add(kind, format!("tick {tick}, id {id}"));
     }
 
-    /// 부활했거나, 스킬로 뛰어들거나 옮겨 갔거나(`leaps`), 다른 안전지대로 건너갔다.
+    /// 부활했거나, 스킬로 뛰어들거나 옮겨 갔거나(`leaps`), 다른 안전지대로 건너갔거나,
+    /// 이 틱에 환생해 처음 마을로 돌아갔다. 환생은 어디에 서 있었든 된다.
     fn teleport(&mut self, tick: u32, id: u16, at: Pos, leaps: bool, out: &mut Findings) {
         let Some(seen) = self.seen.get_mut(&id) else {
             return;
         };
         let (from, lossy) = (seen.at, self.lossy);
+        let reborn = seen.reborn == tick && first_town().wakes(at);
         let revived = seen.appear(tick, at);
         let mut towns = zones().iter().filter(|zone| zone.safe);
         let ok = match revived {
             true => home_of(from).wakes(at),
-            false => leaps || (lossy || in_town(from)) && towns.any(|town| town.wakes(at)),
+            false => {
+                leaps || reborn || (lossy || in_town(from)) && towns.any(|town| town.wakes(at))
+            }
         };
         out.check(ok, Violation::BadLeap, || {
             format!("tick {tick}, id {id}, {from:?} → {at:?}, 부활 {revived}")

@@ -6,10 +6,6 @@ use serde::Deserialize;
 use super::{MAX_LEVEL, Rules, Skill, WEAPON_KINDS};
 
 const KINDS: usize = WEAPON_KINDS as usize;
-/// 새로 받은 무기의 번호는 목록이 와야 안다. 그때까지 쓰는 번호이고, 장비의 번호는 1부터다.
-pub const NOT_YET: u32 = 0;
-/// 환생하면서 새로 받는 무기의 단계와 등급.
-const FIRST: (u8, u8) = (1, 0);
 
 #[derive(Deserialize)]
 pub struct Rebirth {
@@ -47,9 +43,7 @@ pub struct Wish {
 #[derive(Debug, Clone, Copy)]
 pub struct Life<'a> {
     pub level: u8,
-    pub in_town: bool,
     pub boons: &'a Boons,
-    pub items: &'a [ItemStack],
 }
 
 impl Boons {
@@ -80,6 +74,12 @@ impl Boons {
             cooldowns: self.cooldowns.to_vec(),
             powers: self.powers.to_vec(),
         }
+    }
+
+    /// 레벨 제한이 `gear_level`인 장비를 `level`인 사람이 낄 수 있는지.
+    /// 환생한 적이 있으면 제한을 받지 않는다.
+    pub fn lets_wear(&self, level: u8, gear_level: u8) -> bool {
+        gear_level <= level || self.total() > 0
     }
 
     /// 환생한 횟수.
@@ -179,11 +179,9 @@ impl Rules {
         mine.any(|skill| self.cooldown_ms(skill, times + 1) < self.cooldown_ms(skill, times))
     }
 
-    /// 환생한 뒤의 은혜와 장비. 할 수 없으면 처음 걸리는 까닭 하나를 거절 번호로 돌려준다.
-    pub fn reborn(&self, wish: Wish, life: &Life<'_>) -> Result<(Boons, Vec<ItemStack>), u8> {
-        if !life.in_town {
-            return Err(reject::OUT_OF_RANGE);
-        }
+    /// 환생한 뒤의 은혜. 장비는 그대로다. 할 수 없으면 처음 걸리는 까닭 하나를 거절 번호로 돌려준다.
+    pub fn reborn(&self, wish: Wish, life: &Life<'_>) -> Result<Boons, u8> {
+        // 어디에 서 있든 된다.
         if life.level < MAX_LEVEL {
             return Err(reject::LEVEL_TOO_LOW);
         }
@@ -193,50 +191,7 @@ impl Rules {
         if !self.is_left(wish, life.boons) {
             return Err(reject::MAX_BOON);
         }
-        let items = self.first_gear(life.items);
-        let loose = items.iter().filter(|stack| stack.slot == slot::BAG);
-        if loose.count() > self.bag_size {
-            return Err(reject::INVENTORY_FULL);
-        }
-        Ok((life.boons.with(wish), items))
-    }
-
-    /// 1레벨이 되었을 때의 장비. 못 끼는 것은 가방으로 가고, 손에는 하던 종류의 1레벨 무기 가운데
-    /// 가장 센 것을 든다. 하나도 없으면 새로 받는다([`NOT_YET`]).
-    fn first_gear(&self, items: &[ItemStack]) -> Vec<ItemStack> {
-        let mut items = items.to_vec();
-        let for_all = |stack: &ItemStack| self.item(stack.item).is_some_and(|gear| gear.level <= 1);
-        let kind = |stack: &ItemStack| self.item(stack.item)?.weapon;
-        let Some(mine) = items
-            .iter()
-            .find(|stack| stack.slot == slot::MAIN)
-            .and_then(kind)
-        else {
-            return items;
-        };
-        for stack in &mut items {
-            if stack.slot == slot::MAIN || !for_all(stack) {
-                stack.slot = slot::BAG;
-            }
-        }
-        let atk = |stack: &ItemStack| self.gear(stack.item, stack.plus).map(|gear| gear.atk);
-        let same = items
-            .iter_mut()
-            .filter(|stack| for_all(stack) && kind(stack) == Some(mine));
-        let best = same.max_by_key(|stack| (atk(stack), std::cmp::Reverse(stack.uid)));
-        if let Some(best) = best {
-            best.slot = slot::MAIN;
-        } else {
-            let first =
-                |item: &&super::Item| item.weapon == Some(mine) && (item.tier, item.grade) == FIRST;
-            items.extend(self.items.iter().find(first).map(|item| ItemStack {
-                uid: NOT_YET,
-                item: item.id,
-                plus: 0,
-                slot: slot::MAIN,
-            }));
-        }
-        items
+        Ok(life.boons.with(wish))
     }
 
     /// 무기 바꾸기. `to` 칸의 무기가 손에 오도록 찬 무기 칸들을 차례를 지켜 돌린다.
@@ -286,27 +241,6 @@ mod tests {
             slot,
         };
         items.iter().zip(1..).map(stack).collect()
-    }
-
-    fn try_with(items: &[ItemStack]) -> Result<Vec<ItemStack>, u8> {
-        let life = Life {
-            level: MAX_LEVEL,
-            in_town: true,
-            boons: &Boons::default(),
-            items,
-        };
-        let (boons, items) = RULES.reborn(wish(boon::SLOT, 0), &life)?;
-        assert_eq!((boons.slots, boons.total()), (1, 1));
-        Ok(items)
-    }
-
-    fn in_slot(items: &[ItemStack], slot: u8) -> Option<(u32, u8, u16)> {
-        let found = items.iter().find(|stack| stack.slot == slot)?;
-        Some((found.uid, found.item, found.plus))
-    }
-
-    fn loose(items: &[ItemStack]) -> usize {
-        items.iter().filter(|stack| stack.slot == slot::BAG).count()
     }
 
     #[test]
@@ -376,79 +310,30 @@ mod tests {
 
     #[test]
     fn the_first_reason_against_a_rebirth_wins() {
-        let katana = bag(&[(7, 0, slot::MAIN)]);
         let fast = many(boon::SPEED, 0, 4);
-        let answer = |level, in_town, wish| {
+        let answer = |level, wish| {
             let life = Life {
                 level,
-                in_town,
                 boons: &fast,
-                items: &katana,
             };
-            RULES.reborn(wish, &life).map(|(boons, _)| boons.total())
+            RULES.reborn(wish, &life).map(|boons| boons.total())
         };
         let nothing = wish(9, 0);
-        assert_eq!(answer(29, false, nothing), Err(reject::OUT_OF_RANGE));
-        assert_eq!(answer(29, true, nothing), Err(reject::LEVEL_TOO_LOW));
+        assert_eq!(answer(29, nothing), Err(reject::LEVEL_TOO_LOW));
         for bad in [(0, 0), (5, 0), (2, 0), (2, 10), (3, 0), (1, 1), (4, 2)] {
-            let bad = answer(30, true, wish(bad.0, bad.1));
+            let bad = answer(30, wish(bad.0, bad.1));
             assert_eq!(bad, Err(reject::NOT_FOUND));
         }
-        assert_eq!(answer(30, true, wish(4, 0)), Err(reject::MAX_BOON));
-        assert_eq!(answer(30, true, wish(3, 9)), Ok(5));
-    }
-
-    /// 손 먹구름 카타나+6, 예비 서리 오브, 추가 5번 나무 쌍칼, 3단계 갑옷과 장신구, 가방 12개.
-    fn rich(loose: [(u8, u8); 2]) -> Vec<ItemStack> {
-        let mut items = vec![
-            (12, 6, slot::MAIN),
-            (47, 0, slot::SPARE),
-            (13, 0, slot::EXTRA),
-            (60, 0, slot::ARMOR),
-            (65, 0, slot::ACCESSORY),
-        ];
-        items.extend(loose.map(|(item, plus)| (item, plus, slot::BAG)));
-        items.extend([(57, 0, slot::BAG); 10]);
-        bag(&items)
+        assert_eq!(answer(30, wish(4, 0)), Err(reject::MAX_BOON));
+        assert_eq!(answer(30, wish(3, 9)), Ok(5));
     }
 
     #[test]
-    fn a_newborn_holds_the_best_first_weapon_of_the_same_kind() {
-        // 무쇠 카타나+3(공격력 10)보다 나무 카타나+10(14)이 세다.
-        let items = try_with(&rich([(8, 3), (7, 10)])).unwrap();
-        assert_eq!(in_slot(&items, slot::MAIN), Some((7, 7, 10)));
-        assert_eq!(in_slot(&items, slot::EXTRA), Some((3, 13, 0)));
-        for slot in [slot::SPARE, slot::ARMOR, slot::ACCESSORY] {
-            assert_eq!(in_slot(&items, slot), None);
-        }
-        assert_eq!(loose(&items), 15);
-        // 가방에 1레벨 카타나가 없으면 나무 카타나를 새로 받는다.
-        let items = try_with(&rich([(9, 0), (55, 0)])).unwrap();
-        assert_eq!(in_slot(&items, slot::MAIN), Some((NOT_YET, 7, 0)));
-        assert_eq!(loose(&items), 16);
-    }
-
-    #[test]
-    fn a_weaker_first_weapon_is_pushed_out_into_the_bag() {
-        let with_loose = |loose| {
-            let mut items = vec![(7, 2, slot::MAIN), (7, 10, slot::SPARE)];
-            items.extend(vec![(57, 0, slot::BAG); loose]);
-            try_with(&bag(&items))
-        };
-        assert_eq!(with_loose(30), Err(reject::INVENTORY_FULL));
-        let items = with_loose(29).unwrap();
-        assert_eq!(in_slot(&items, slot::MAIN), Some((2, 7, 10)));
-        assert_eq!(in_slot(&items, slot::SPARE), None);
-        assert_eq!(loose(&items), 30);
-        // 공격력이 같으면 번호가 작은 것.
-        let same = [
-            (12, 0, slot::MAIN),
-            (7, 0, slot::EXTRA),
-            (7, 0, slot::SPARE),
-        ];
-        let items = try_with(&bag(&same)).unwrap();
-        assert_eq!(in_slot(&items, slot::MAIN), Some((2, 7, 0)));
-        assert_eq!(in_slot(&items, slot::SPARE), Some((3, 7, 0)));
+    fn only_the_reborn_wear_gear_above_their_level() {
+        let first = Boons::default();
+        assert!(first.lets_wear(21, 21) && !first.lets_wear(20, 21));
+        let once = many(boon::SPEED, 0, 1);
+        assert!(once.lets_wear(1, 21) && once.lets_wear(1, 30));
     }
 
     #[test]

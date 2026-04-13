@@ -5,7 +5,7 @@ use tokio::time::Instant;
 
 use super::vitals::OwnStats;
 use super::{Findings, Violation};
-use crate::rules::{Boons, Goods, Grown, NOT_YET, Rules};
+use crate::rules::{Boons, Goods, Grown, Rules};
 
 /// 답을 기다리는 거래 하나. 한 번에 하나만 하므로 무엇이 바뀌었는지 정확히 셀 수 있다.
 #[derive(Debug, Clone)]
@@ -108,21 +108,9 @@ impl Gear {
         self.boons = boons;
     }
 
-    /// 환생해서 `items`가 남아야 한다. 새로 받은 무기의 번호는 온 목록에서 찾는다.
-    pub fn reborn(&mut self, boons: Boons, items: Vec<ItemStack>, listed: &[ItemStack]) {
-        self.items = items;
+    /// 환생했다. 은혜만 늘고 장비는 그대로여야 한다.
+    pub fn reborn(&mut self, boons: Boons) {
         self.boons = boons;
-        let new = self.items.iter_mut().find(|stack| stack.uid == NOT_YET);
-        if let Some(new) = new
-            && let Some(given) = listed
-                .iter()
-                .find(|stack| (stack.item, stack.slot) == (new.item, new.slot))
-                .filter(|given| given.uid > self.newest)
-        {
-            new.uid = given.uid;
-            self.newest = given.uid;
-        }
-        self.items.sort_by_key(|stack| stack.uid);
     }
 
     /// 프레임 하나를 장부에 적는다. 능력치에 들어가는 장비가 바뀌었으면 `true`.
@@ -255,7 +243,8 @@ impl Gear {
             gear.is_some_and(|gear| {
                 stack.plus <= rules.shop.enhance.max
                     && (stack.slot == slot::BAG
-                        || gear.fits(stack.slot, &self.boons) && gear.level <= level)
+                        || gear.fits(stack.slot, &self.boons)
+                            && self.boons.lets_wear(level, gear.level))
             })
         });
         let held = |slot| self.items.iter().filter(|stack| stack.slot == slot).count();

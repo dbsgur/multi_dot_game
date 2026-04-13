@@ -6,7 +6,8 @@ use super::fight::Fight;
 use super::seen::{Body, Person, Seen};
 use super::view::View;
 use super::{Findings, Violation};
-use crate::rules::{MAX_LEVEL, first_town, home_of, in_town};
+use crate::map::Pos;
+use crate::rules::{MAX_LEVEL, first_town, zone_at};
 
 impl<'a> View<'a> {
     /// 보이는 사람. 나이거나 보이지 않으면 `None`이고, 보이지 않는 사람의 소식은 위반이다.
@@ -93,7 +94,7 @@ impl<'a> View<'a> {
         }
     }
 
-    /// 30레벨이던 사람이 안전지대에서 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다.
+    /// 30레벨이던 사람이 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다. 어디에 서 있었든 된다.
     pub(super) fn reborn(
         &mut self,
         tick: u32,
@@ -109,7 +110,7 @@ impl<'a> View<'a> {
         else {
             return;
         };
-        let (rules, lossy) = (self.rules, self.lossy);
+        let rules = self.rules;
         let Some(seen) = self.person(tick, id, || format!("{msg:?}"), out) else {
             return;
         };
@@ -122,10 +123,8 @@ impl<'a> View<'a> {
             (Some(before), Some(now)) => (before..=before + 1).contains(&now),
             _ => false,
         };
-        let ok = person.level == MAX_LEVEL
-            && rebirths == person.rebirths.saturating_add(1)
-            && quicker
-            && (lossy || in_town(at));
+        let ok =
+            person.level == MAX_LEVEL && rebirths == person.rebirths.saturating_add(1) && quicker;
         out.check(ok, Violation::BadRebirth, || {
             let before = (person.level, person.rebirths, person.step_ms);
             format!("tick {tick}, {at:?}, (레벨, 환생, 걸음) {before:?} 다음에 {msg:?}")
@@ -135,14 +134,15 @@ impl<'a> View<'a> {
         fight.reborn.push(id);
     }
 
-    /// 손에는 레벨에 맞는 무기만, 강화할 수 있는 데까지만 올려 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
+    /// 손에는 레벨에 맞는 무기만(환생한 사람은 무엇이든), 강화할 수 있는 데까지만 올려 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
     pub(super) fn settle_people(&self, tick: u32, fight: &Fight, out: &mut Findings) {
         for id in &fight.armed {
             let Some(Body::Player(person)) = self.seen.get(id).map(|seen| &seen.body) else {
                 continue;
             };
             let gear = self.rules.item(person.item);
-            let fits = gear.is_some_and(|gear| gear.weapon.is_some() && gear.level <= person.level);
+            let strong = |level: u8| level <= person.level || person.rebirths > 0;
+            let fits = gear.is_some_and(|gear| gear.weapon.is_some() && strong(gear.level));
             let ok = fits && person.plus <= self.rules.shop.enhance.max;
             out.check(ok, Violation::UnknownKind, || {
                 let (level, item, plus) = (person.level, person.item, person.plus);
@@ -153,14 +153,23 @@ impl<'a> View<'a> {
             let Some(seen) = self.seen.get(id) else {
                 continue;
             };
-            // 이 틱에 마을 밖으로 한 칸 걸었을 수 있다.
-            let is_back = self.lossy || home_of(seen.at).id == first_town().id;
+            let is_back = self.lossy || by_first_town(seen.at);
             out.check(seen.hp_pct == 100 && is_back, Violation::BadRebirth, || {
                 let (at, hp_pct) = (seen.at, seen.hp_pct);
                 format!("tick {tick}, id {id}, 환생했는데 {at:?}에 체력 {hp_pct}%")
             });
         }
     }
+}
+
+/// 처음 마을 안이거나, 거기서 이 틱에 걸어 나올 수 있는 데(가장 빠른 사람은 두 칸)인지.
+fn by_first_town(at: Pos) -> bool {
+    let home = first_town().id;
+    let near =
+        |(dx, dy): (i16, i16)| zone_at((at.0 + dx, at.1 + dy)).is_some_and(|zone| zone.id == home);
+    let reach = |dx: i16| (-2..=2).map(move |dy: i16| (dx, dy));
+    let mut steps = (-2..=2).flat_map(reach);
+    steps.any(|(dx, dy)| dx.abs() + dy.abs() <= 2 && near((dx, dy)))
 }
 
 #[cfg(test)]

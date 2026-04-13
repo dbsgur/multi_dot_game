@@ -75,7 +75,7 @@ impl Hunter {
         }
     }
 
-    /// 환생했다. 첫 장비로 갈아입고 다시 나간다.
+    /// 환생했다. 마을에 들렀다가 다시 나간다.
     pub fn reborn(&mut self) {
         self.go_home();
     }

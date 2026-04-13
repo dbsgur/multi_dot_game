@@ -63,8 +63,6 @@ pub enum Part {
 pub struct Item {
     pub id: u8,
     pub tier: u8,
-    /// 0은 일반, 1은 고급, 2는 희귀.
-    pub grade: u8,
     #[serde(rename = "slot")]
     pub part: Part,
     /// 무기면 그 종류.

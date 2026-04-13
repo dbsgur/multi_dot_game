@@ -4,7 +4,7 @@ use protocol::{ItemStack, ServerMsg, slot};
 use super::*;
 use crate::data::GameData;
 use crate::player::CharacterSave;
-use crate::world::testing::{Sim, hits, refusals};
+use crate::world::testing::{Sim, check_gear, hits, refusals};
 use crate::{Pos, TICKS_PER_SEC};
 
 const FOX: u8 = 7;
@@ -179,12 +179,11 @@ fn open_extra_slots_hold_any_weapon_but_add_no_strength() {
         (ROBE, slot::BAG),
     ]);
     let stats = sim.player(id).stats;
-    // 닫힌 칸, 없는 칸, 무기가 아닌 것, 아직 못 드는 것.
+    // 닫힌 칸, 없는 칸, 무기가 아닌 것.
     for (msg, code) in [
         (equip(2, next + 1), reject::NOT_FOUND),
         (equip(2, 12), reject::NOT_FOUND),
         (equip(5, extra), reject::NOT_FOUND),
-        (equip(4, extra), reject::LEVEL_TOO_LOW),
     ] {
         assert_eq!(refusals(&sim.ask(id, msg.clone())), [code], "{msg:?}");
     }
@@ -205,6 +204,21 @@ fn open_extra_slots_hold_any_weapon_but_add_no_strength() {
         refusals(&sim.ask(id, Unequip { uid: 3 })),
         [reject::INVENTORY_FULL]
     );
+}
+
+#[test]
+fn the_reborn_wear_gear_above_their_level() {
+    let (mut sim, id) = with_extra_slots(&[(GLAIVE, slot::MAIN), (BRONZE_KATANA, slot::BAG)]);
+    let needed = GameData::load().item(BRONZE_KATANA).unwrap().level;
+    assert!(sim.player(id).level < needed);
+    assert!(refusals(&sim.ask(id, equip(2, slot::MAIN))).is_empty());
+    let worn = [(1, slot::BAG), (2, slot::MAIN)];
+    assert_eq!(places(&mut sim, id), worn);
+    check_gear(sim.player(id));
+    // 나갔다 들어와도 벗겨지지 않는다.
+    let save = sim.leave(id);
+    let id = sim.join(save);
+    assert_eq!(places(&mut sim, id), worn);
 }
 
 #[test]

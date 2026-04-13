@@ -75,22 +75,6 @@ fn a_new_life_starts_at_one_and_keeps_everything_else() {
             hp: stats.max_hp,
             mp: stats.max_mp,
             hp_potion: 11,
-            items: vec![
-                ItemStack {
-                    slot: slot::BAG,
-                    ..before.items[0].clone()
-                },
-                ItemStack {
-                    slot: slot::BAG,
-                    ..before.items[1].clone()
-                },
-                before.items[2].clone(),
-                ItemStack {
-                    slot: slot::MAIN,
-                    ..before.items[3].clone()
-                },
-                before.items[4].clone(),
-            ],
             boons,
             ..before
         }
@@ -115,18 +99,16 @@ fn a_new_life_starts_at_one_and_keeps_everything_else() {
         kind: hit_kind::HEAL,
         hp_pct: 100,
     };
-    let weapon = ServerMsg::Weapon {
-        id,
-        item: 7,
-        plus: 9,
-    };
+    // 손에 든 것이 그대로라 겉모습은 다시 알리지 않는다.
+    let weapon = |msg: &ServerMsg| matches!(msg, ServerMsg::Weapon { .. });
     let potion = hits(&msgs)[0].4;
     assert!(potion < 100, "물약을 마신 것이 먼저다");
-    assert_eq!((&msgs[1], &msgs[2]), (&reborn, &weapon), "{msgs:?}");
-    assert_eq!(msgs[4], healed);
+    assert_eq!(msgs[1], reborn, "{msgs:?}");
+    assert!(!msgs.iter().any(weapon), "{msgs:?}");
+    assert_eq!(msgs[3], healed);
     assert!(
         matches!(
-            &msgs[5..],
+            &msgs[4..],
             [
                 ServerMsg::Inventory { items },
                 ServerMsg::Focus { counts, band: 0 },
@@ -137,7 +119,8 @@ fn a_new_life_starts_at_one_and_keeps_everything_else() {
         "{msgs:?}"
     );
     let seen = sim.last(watcher);
-    assert_eq!((&seen[0], &seen[1]), (&reborn, &weapon));
+    assert_eq!(seen[0], reborn);
+    assert!(!seen.iter().any(weapon), "{seen:?}");
     assert_eq!(seen.last(), Some(&healed), "은혜는 본인에게만 알린다");
 }
 
@@ -182,8 +165,8 @@ fn only_what_changed_is_told_but_the_bag_focus_and_boons_always_are() {
         "{msgs:?}"
     );
 
-    // 같은 무기라도 강화 수치가 다르면 겉모습이 달라진다.
-    let gear = [(7, 2, slot::MAIN), (7, 10, slot::BAG)];
+    // 1레벨이 못 끼던 무기를 들고 있어도 손은 그대로라 겉모습을 다시 알리지 않는다.
+    let gear = [(12, 6, slot::MAIN), (7, 10, slot::BAG)];
     let id = sim.join(CharacterSave {
         name: "나".into(),
         ..elder(&gear, Boons::default())
@@ -191,13 +174,9 @@ fn only_what_changed_is_told_but_the_bag_focus_and_boons_always_are() {
     sim.advance();
     sim.rebirth(id, boon::SLOT, 0);
     let msgs = sim.tick(id);
-    assert_eq!(sim.player(id).bag.hand().uid, 2);
-    let weapon = ServerMsg::Weapon {
-        id,
-        item: 7,
-        plus: 10,
-    };
-    assert!(msgs.contains(&weapon), "{msgs:?}");
+    assert_eq!(sim.player(id).bag.hand().uid, 1);
+    let weapon = |msg: &ServerMsg| matches!(msg, ServerMsg::Weapon { .. });
+    assert!(!msgs.iter().any(weapon), "{msgs:?}");
 }
 
 #[test]
@@ -235,7 +214,7 @@ fn refuses(save: CharacterSave, (boon, weapon): (u8, u8), code: u8) {
     assert_eq!(sim.tick(id), [ServerMsg::Reject { code }]);
 }
 
-/// 가방에 갑옷이 `count`개 든, 환생해도 아무것도 벗지 않는 사람.
+/// 가방에 갑옷이 `count`개 든 사람.
 fn stuffed(count: usize, boons: Boons) -> CharacterSave {
     let mut gear = vec![(55, 0, slot::BAG); count];
     gear.push((7, 0, slot::MAIN));
@@ -264,14 +243,13 @@ fn each_refusal_comes_in_its_turn_and_changes_nothing() {
     // 표의 아래쪽 이유까지 모두 겹쳐 두고 위에서부터 하나씩 없앤다.
     let outside = Some(Pos::new(103, 128));
     let crowded = stuffed(31, full);
-    for (request, code) in [(good, 1), (bad[0], 1)] {
-        let save = CharacterSave {
-            level: 29,
-            pos: outside,
-            ..crowded.clone()
-        };
-        refuses(save, request, code);
-    }
+    // 마을 밖이라는 것은 거절할 까닭이 아니다.
+    let save = CharacterSave {
+        level: 29,
+        pos: outside,
+        ..crowded.clone()
+    };
+    refuses(save, good, reject::LEVEL_TOO_LOW);
     let young = CharacterSave {
         level: 29,
         ..crowded.clone()
@@ -283,7 +261,6 @@ fn each_refusal_comes_in_its_turn_and_changes_nothing() {
     for request in [(boon::SLOT, 0), good, (boon::COOLDOWN, KATANA)] {
         refuses(crowded.clone(), request, reject::MAX_BOON);
     }
-    refuses(crowded, (boon::POWER, KATANA), reject::INVENTORY_FULL);
     let low = CharacterSave {
         level: 29,
         ..elder(&[(7, 0, slot::MAIN)], Boons::default())
@@ -305,18 +282,17 @@ fn the_dead_get_no_answer() {
 }
 
 #[test]
-fn a_bag_of_exactly_thirty_is_enough() {
-    refuses(
-        stuffed(31, Boons::default()),
-        (boon::SPEED, 0),
-        reject::INVENTORY_FULL,
-    );
-    let mut sim = Sim::new();
-    let id = sim.join(stuffed(30, Boons::default()));
-    sim.advance();
-    sim.rebirth(id, boon::SPEED, 0);
-    assert!(refusals(&sim.tick(id)).is_empty());
-    assert_eq!(sim.player(id).level, 1);
+fn a_full_bag_does_not_stand_in_the_way() {
+    // 아무것도 벗지 않으니 가방이 얼마나 찼는지는 묻지 않는다.
+    for loose in [30, 31] {
+        let mut sim = Sim::new();
+        let id = sim.join(stuffed(loose, Boons::default()));
+        sim.advance();
+        sim.rebirth(id, boon::SPEED, 0);
+        assert!(refusals(&sim.tick(id)).is_empty());
+        assert_eq!(sim.player(id).level, 1);
+        assert_eq!(sim.player(id).bag.loose().count(), loose);
+    }
 }
 
 #[test]

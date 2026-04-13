@@ -59,9 +59,10 @@ fn others_are_reborn_once_from_level_30_and_quicken_by_one_step_at_most() {
     let twice = [reborn(2, 3, 200), reborn(2, 4, 200)];
     assert_eq!(after(elder(), &twice), wrong, "한 틱에 두 번");
     let quick = after(with_past(2, 30, 0, 300), &[reborn(2, 1, 150)]);
-    assert_eq!(quick, wrong, "한 번에 두 단계, 게다가 마을 밖");
+    let both = [wrong[0], wrong[0]];
+    assert_eq!(quick, both, "한 번에 두 단계, 게다가 사냥터에 그대로 남음");
 
-    // 30레벨이 아니거나 마을 밖이거나 몬스터이거나 보이지 않는다.
+    // 30레벨이 아니거나, 사냥터에서 환생했는데 그 자리에 남았거나, 몬스터이거나 보이지 않는다.
     let mut young = elder();
     if let ServerMsg::EnterPlayer { level, .. } = &mut young {
         *level = 29;
@@ -80,11 +81,14 @@ fn the_reborn_are_back_in_the_first_town() {
         (*x, *y) = (336, 119);
     }
     let reborn = reborn(2, 3, 200);
-    let after = |msgs: &[ServerMsg]| after(there.clone(), msgs);
-    assert_eq!(after(&[reborn.clone(), teleport(2, PLAZA)]), []);
+    let from_east = |msgs: &[ServerMsg]| after(there.clone(), msgs);
+    assert_eq!(from_east(&[reborn.clone(), teleport(2, PLAZA)]), []);
     let wrong = [Violation::BadRebirth];
-    assert_eq!(after(std::slice::from_ref(&reborn)), wrong, "그 자리에");
-    assert_eq!(after(&[reborn, teleport(2, (-80, 119))]), wrong);
+    assert_eq!(from_east(std::slice::from_ref(&reborn)), wrong, "그 자리에");
+    assert_eq!(from_east(&[reborn.clone(), teleport(2, (-80, 119))]), wrong);
+    // 사냥터에서 환생한 사람도 처음 마을로 옮겨진다.
+    let field = with_past(2, 30, 2, 200);
+    assert_eq!(after(field, &[reborn, teleport(2, PLAZA)]), []);
 }
 
 #[test]
@@ -100,13 +104,17 @@ fn the_reborn_start_over_at_level_one() {
 }
 
 #[test]
-fn the_reborn_hold_what_a_beginner_can_and_are_healed() {
+fn the_reborn_hold_whatever_they_held_and_are_healed() {
     let to = |item| held(item, 0);
     let armed = |msgs: &[ServerMsg]| after(elder(2, HEAVY, 100), msgs);
+    // 21레벨부터 드는 것을 든 채 1레벨이 되고, 무엇으로 바꿔 들어도 된다.
+    assert_eq!(armed(&[reborn(2, 3, 200)]), []);
     assert_eq!(armed(&[reborn(2, 3, 200), to(GLAIVE)]), []);
-    assert_eq!(armed(&[reborn(2, 3, 200)]), [Violation::UnknownKind]);
-    let bronze = [reborn(2, 3, 200), to(3)];
-    assert_eq!(armed(&bronze), [Violation::UnknownKind], "11레벨 무기");
+    assert_eq!(armed(&[reborn(2, 3, 200), to(3)]), [], "11레벨 무기");
+    // 환생한 적이 없는 사람은 레벨에 맞는 것만 든다.
+    let first = |item| after(with_past(2, 5, 0, 300), &[to(item)]);
+    assert_eq!(first(GLAIVE), []);
+    assert_eq!(first(3), [Violation::UnknownKind], "11레벨 무기");
     let most = RULES.shop.enhance.max;
     let honed = |plus| after(elder(2, HEAVY, 100), &[held(HEAVY, plus)]);
     assert_eq!(honed(most), []);

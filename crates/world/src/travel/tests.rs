@@ -290,6 +290,29 @@ fn everything_at_once_ends_in_one_place() {
     assert_eq!(sim.clients[&friend].others[&id].pos, at);
 }
 
+/// 사냥터에서 싸우다 환생해도 처음 마을로 옮겨져 가득 찬 채 시작하고, 몬스터는 더 쫓지 않는다.
+#[test]
+fn rebirth_in_the_field_brings_one_home() {
+    let mut sim = Sim::with_monsters(&[(1, 99, 128)]);
+    let id = sim.join(traveller(100, 128, 1));
+    sim.advance_by(2);
+    let target = sim.monster(0).id;
+    sim.attack(id, target);
+    sim.advance_by(3);
+    sim.rebirth(id, boon::SPEED, 0);
+    let msgs = sim.tick(id);
+    assert!(refusals(&msgs).is_empty(), "{msgs:?}");
+    let at = sim.player(id).pos;
+    assert!(is_spawn(&sim, Zone::HOME, at));
+    assert_eq!(landings(&msgs), [(id, at)]);
+    let player = sim.player(id);
+    assert_eq!((player.level, player.hp), (1, player.stats.max_hp));
+    sim.advance_by(50);
+    let player = sim.player(id);
+    assert_eq!((player.pos, player.hp), (at, player.stats.max_hp));
+    assert_eq!(sim.clients[&id].pos, Some(at));
+}
+
 #[test]
 fn rebirth_in_the_first_town_does_not_move_anyone() {
     let mut sim = Sim::new();

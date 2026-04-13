@@ -77,7 +77,11 @@ impl Errands {
     fn improves(&self, scene: Scene<'_>, stack: &ItemStack) -> Option<u8> {
         let rules = scene.rules;
         let item = rules.item(stack.item)?;
-        if item.level > scene.own.stats()?.level {
+        if !scene
+            .own
+            .boons()
+            .lets_wear(scene.own.stats()?.level, item.level)
+        {
             return None;
         }
         let to = match item.part {
@@ -133,10 +137,11 @@ impl Errands {
 fn is_saved(scene: Scene<'_>, stack: &ItemStack) -> bool {
     let rules = scene.rules;
     let level = scene.own.stats().map_or(0, |me| me.level);
+    let boons = scene.own.boons();
     let waits = |stack: &ItemStack| {
         rules
             .item(stack.item)
-            .is_some_and(|item| item.level > level)
+            .is_some_and(|item| !boons.lets_wear(level, item.level))
     };
     let rank = |stack: &ItemStack| (worth(rules, stack), stack.uid);
     let loose = scene.own.gear().loose();
@@ -291,7 +296,7 @@ impl Townie {
                 let wearable = |stack: &&ItemStack| {
                     rules
                         .item(stack.item)
-                        .is_some_and(|item| item.level <= me.level)
+                        .is_some_and(|item| gear.boons().lets_wear(me.level, item.level))
                 };
                 let stack = gear.loose().filter(wearable).choose(rng)?;
                 let item = rules.item(stack.item)?;

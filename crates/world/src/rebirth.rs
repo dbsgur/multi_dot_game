@@ -45,6 +45,12 @@ impl Boons {
         all.min(u16::MAX.into()) as u16
     }
 
+    /// 레벨 제한이 `gear_level`인 장비를 `level`인 사람이 낄 수 있는지.
+    /// 환생한 적이 있으면 제한을 받지 않아, 1레벨로 돌아가도 끼던 것을 그대로 낀다.
+    pub(crate) fn lets_wear(&self, level: u8, gear_level: u8) -> bool {
+        gear_level <= level || self.rebirths() > 0
+    }
+
     /// `boon`을 하나 더 골랐을 때. `weapon`은 무기마다 고르는 은혜가 아니면 0이어야 한다.
     fn with_one_more(self, boon: u8, weapon: u8) -> Result<Self, Refusal> {
         let data = GameData::load();
@@ -125,26 +131,22 @@ impl Boons {
 }
 
 impl World {
-    /// 1레벨로 돌아가고 은혜를 하나 얻는다. 거절할 때는 아무것도 바꾸지 않는다.
+    /// 1레벨로 돌아가고 은혜를 하나 얻는다. 어디에 서 있든 된다. 거절할 때는 아무것도 바꾸지 않는다.
     pub(crate) fn rebirth(&mut self, slot: u16, boon: u8, weapon: u8) -> Result<(), Refusal> {
-        self.check_in_town(slot)?;
         let player = self.player(slot);
         if player.level != MAX_LEVEL {
             return Err(reject::LEVEL_TOO_LOW);
         }
         let boons = player.boons.with_one_more(boon, weapon)?;
-        let bag = player.bag.reborn();
-        if bag.loose().count() > self.data.bag_size {
-            return Err(reject::INVENTORY_FULL);
-        }
 
         let player = self.player_mut(slot);
         let before = (player.hp, player.hp_pct());
         // 가득 채워 두면 능력치가 바뀌어도 비율을 지키느라 새 최대치로 가득하다.
         player.fill();
         (player.level, player.exp) = (1, 0);
+        // 장비는 끼고 있던 그대로다. 가방은 달라진 것이 없어도 다시 알린다.
         player.boons = boons;
-        player.bag = bag;
+        player.bag.tell_again();
         player.focus.start_over();
         player.cooldowns.cancel();
         let msg = ServerMsg::Reborn {
@@ -157,7 +159,7 @@ impl World {
         self.gear_changed(slot);
         self.show_recovery(slot, slot, before);
         self.boss_forgets_weight(slot);
-        // 1레벨이 살 수 있는 곳은 처음 마을 둘레뿐이다.
+        // 새 삶은 처음 마을에서 시작한다. 사냥터나 다른 땅에서 환생했으면 그리로 옮긴다.
         if zone_at(self.player(slot).pos) != Zone::HOME {
             self.send_to(slot, Zone::HOME, self.tick + 1);
         }

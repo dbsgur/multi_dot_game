@@ -261,7 +261,8 @@ pub fn check_gear(player: &Player) {
     for (i, stack) in items.iter().enumerate() {
         let item = GameData::load().item(stack.item).unwrap();
         let fits = item.fits(stack.slot) && player.boons.opens(stack.slot);
-        assert!(stack.slot == slot::BAG || (fits && item.level <= player.level));
+        let strong = player.boons.lets_wear(player.level, item.level);
+        assert!(stack.slot == slot::BAG || (fits && strong));
         assert!(stack.uid < player.bag.next_uid());
         for other in &items[..i] {
             assert_ne!(other.uid, stack.uid, "번호가 겹침");

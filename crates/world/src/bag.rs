@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use protocol::{ItemStack, ServerMsg, slot};
 
 use crate::data::GameData;
-use crate::data::item::{ItemKind, holds_weapon};
+use crate::data::item::holds_weapon;
 use crate::data::weapon::Weapon;
 use crate::rebirth::Boons;
 
@@ -35,7 +35,7 @@ impl Bag {
         }
         bag.fix_uids();
         bag.fix_slots(level, boons);
-        bag.fill_hand(level);
+        bag.fill_hand(level, boons);
         while bag.items.len() > MOST_ITEMS {
             let spare = bag.items.iter().rposition(|s| s.slot == slot::BAG);
             bag.items.remove(spare.expect("only a few are worn"));
@@ -62,13 +62,18 @@ impl Bag {
     }
 
     /// 맞지 않거나 열리지 않은 칸, 이미 찬 칸, 아직 낄 수 없는 레벨이면 가방으로 옮긴다.
+    /// 환생한 적이 있으면 레벨은 묻지 않는다.
     fn fix_slots(&mut self, level: u8, boons: &Boons) {
         let data = GameData::load();
         for i in 0..self.items.len() {
             let ItemStack { item, slot, .. } = self.items[i];
             let gear = data.item(item).expect("unknown items were dropped");
             let taken = self.items[..i].iter().any(|stack| stack.slot == slot);
-            if !gear.fits(slot) || !boons.opens(slot) || taken || level < gear.level {
+            if !gear.fits(slot)
+                || !boons.opens(slot)
+                || taken
+                || !boons.lets_wear(level, gear.level)
+            {
                 self.items[i].slot = slot::BAG;
             }
         }
@@ -76,7 +81,7 @@ impl Bag {
 
     /// 손이 비었으면 칸 번호가 가장 작은 낀 무기, 그다음 가방의 가장 센 무기를 들고,
     /// 하나도 없으면 새로 얻는다.
-    fn fill_hand(&mut self, level: u8) {
+    fn fill_hand(&mut self, level: u8, boons: &Boons) {
         if self.in_slot(slot::MAIN).is_some() {
             return;
         }
@@ -84,7 +89,9 @@ impl Bag {
         let strength = |stack: &ItemStack| {
             let gear = data.item(stack.item).filter(|gear| gear.fits(slot::MAIN))?;
             let worn = (stack.slot != slot::BAG).then_some(Reverse(stack.slot));
-            (gear.level <= level).then(|| (worn, gear.stats(stack.plus).atk))
+            boons
+                .lets_wear(level, gear.level)
+                .then(|| (worn, gear.stats(stack.plus).atk))
         };
         let usable = self.items.iter_mut().filter(|s| strength(s).is_some());
         match usable.max_by_key(|stack| strength(stack)) {
@@ -203,32 +210,9 @@ impl Bag {
         self.changed = true;
     }
 
-    /// 환생해서 1레벨이 된 뒤의 장비. 낄 수 없게 된 것은 가방으로 가고, 손에는 들고 있던 종류의
-    /// 1레벨 무기 가운데 가장 센 것을 든다. 하나도 없으면 새로 얻는다.
-    pub fn reborn(&self) -> Self {
-        let data = GameData::load();
-        let kind = self.weapon().id;
-        let mut bag = self.clone();
-        for stack in &mut bag.items {
-            if data.item(stack.item).is_none_or(|gear| gear.level > 1) {
-                stack.slot = slot::BAG;
-            }
-        }
-        let usable = bag.items.iter().filter_map(|stack| {
-            let gear = data.item(stack.item)?;
-            let fits = gear.kind == ItemKind::Weapon(kind) && gear.level == 1;
-            fits.then(|| (gear.stats(stack.plus).atk, Reverse(stack.uid)))
-        });
-        match usable.max() {
-            Some((_, Reverse(uid))) => bag.put(uid, slot::MAIN),
-            None => {
-                let uid = bag.new_uid();
-                bag.items.push(starting_weapon(uid, kind));
-            }
-        }
-        // 달라진 것이 없어도 환생하면 가방을 다시 알린다.
-        bag.changed = true;
-        bag
+    /// 달라진 것이 없어도 다음에 물으면 가방을 다시 알린다.
+    pub fn tell_again(&mut self) {
+        self.changed = true;
     }
 
     pub fn msg(&self) -> ServerMsg {
@@ -393,10 +377,14 @@ mod tests {
         assert_eq!(slots(1, 30, 3), [1, 5, 6, 7, 0]);
         assert_eq!(slots(1, 30, 1), [1, 5, 0, 0, 0]);
         assert_eq!(slots(1, 30, 0), [1, 0, 0, 0, 0]);
-        assert_eq!(slots(1, 11, 3), [1, 5, 0, 7, 0], "레벨도 맞아야 한다");
+        assert_eq!(
+            slots(1, 11, 3),
+            [1, 5, 6, 7, 0],
+            "환생한 사람은 레벨을 묻지 않는다"
+        );
         // 손이 비었으면 더 센 것이 있어도 칸 번호가 작은 낀 무기를 든다.
         assert_eq!(slots(0, 30, 3), [0, 1, 6, 7, 0]);
-        assert_eq!(slots(0, 1, 3), [0, 0, 0, 1, 0]);
+        assert_eq!(slots(0, 1, 3), [0, 1, 6, 7, 0]);
     }
 
     #[test]

@@ -402,9 +402,13 @@ pub(super) fn random_request(rng: &mut Rng, target: u16) -> ClientMsg {
             count: byte(rng),
         },
         18 => ClientMsg::UsePotion { kind: byte(rng) },
-        19 => ClientMsg::Rebirth {
-            boon: rng.below(6) as u8,
-            weapon: rng.below(11) as u8,
+        // 환생은 어디서나 되고 처음 마을로 옮겨지니, 싸움터를 비우지 않을 만큼만 청한다.
+        19 => match rng.below(4) {
+            0 => ClientMsg::Rebirth {
+                boon: rng.below(6) as u8,
+                weapon: rng.below(11) as u8,
+            },
+            _ => ClientMsg::Attack { target },
         },
         _ => {
             let uid = rng.below(5) as u32;

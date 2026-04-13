@@ -40,10 +40,7 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
             // 끼고 벗는 것은 칸만 바꾼다.
             assert!(matches!(
                 msg,
-                ClientMsg::Equip { .. }
-                    | ClientMsg::Unequip { .. }
-                    | ClientMsg::Swap { .. }
-                    | ClientMsg::Rebirth { .. }
+                ClientMsg::Equip { .. } | ClientMsg::Unequip { .. } | ClientMsg::Swap { .. }
             ));
             *seen.entry("칸 바꿈").or_default() += 1;
         }
@@ -87,15 +84,6 @@ fn check_request(msg: &ClientMsg, before: &CharacterSave, now: &CharacterSave, s
         ClientMsg::UsePotion { kind } => {
             expected.potions[usize::from(kind)] -= 1;
             "물약"
-        }
-        ClientMsg::Rebirth { .. } => {
-            // 들 무기가 없으면 들고 있던 종류의 나무 무기 하나를 받는다. 다른 것은 늘지 않는다.
-            let held = before.items.iter().find(|s| s.slot == slot::MAIN).unwrap();
-            let kind = data.weapon_of(held.item).unwrap().id;
-            expected
-                .gear
-                .insert(before.next_uid, (data.starter(kind).id, 0));
-            "환생하며 무기를 받음"
         }
         _ => panic!("{msg:?}가 가진 것을 바꿈"),
     };
@@ -276,27 +264,20 @@ fn gear_and_gold_change_only_as_announced() {
             let mut save = sim.world.save(ids[who]).unwrap();
             assert_eq!(sim.leave(ids[who]), save);
             // 다쳐서 들어오면 물약도 마시고 죽기도 한다.
-            (save.hp, save.mp) = (1 + rng.below(5) as u32, 0);
+            (save.hp, save.mp) = (1 + rng.below(2) as u32, 0);
             save.pos = Some(random_place(&mut rng));
             // 환생이 쌓여 몬스터가 못 이길 만큼 단단해지지 않게, 끝없이 쌓이는 것은 비운다.
+            let reborn = save.boons.rebirths() > 0;
             save.boons.powers = [0; 9];
             save.boons.cooldowns = [90 * (who as u8 % 2); 9];
+            if reborn && save.boons.rebirths() == 0 {
+                // 환생한 적이 있다는 것은 남긴다. 레벨 제한 없이 낀 장비가 벗겨지지 않게 한다.
+                save.boons.powers[0] = 1;
+            }
             if rng.below(4) == 0 {
                 // 환생할 수 있게 한다.
                 (save.level, save.exp, save.focus.band) = (30, 0, 0);
                 save.pos = Some(Pos::new(128, 128));
-                if rng.below(2) == 0 {
-                    // 무기는 1레벨이 못 드는 것 하나만 남긴다.
-                    let data = &sim.world.data;
-                    save.items.retain(|stack| {
-                        stack.slot == slot::MAIN || data.weapon_of(stack.item).is_none()
-                    });
-                    let hand = save.items.iter_mut().find(|stack| stack.slot == slot::MAIN);
-                    let hand = hand.unwrap();
-                    let kind = data.item(hand.item).unwrap().kind;
-                    let same = data.items().iter().filter(|item| item.kind == kind);
-                    hand.item = same.max_by_key(|item| item.level).unwrap().id;
-                }
             }
             books[who] = Purse::of(&save);
             ids[who] = sim.join(save.clone());
@@ -326,6 +307,6 @@ fn gear_and_gold_change_only_as_announced() {
         }
     }
     assert!(requests > 200_000);
-    assert_eq!(seen.len(), 16, "{seen:?}");
+    assert_eq!(seen.len(), 15, "{seen:?}");
     assert!(seen.values().all(|&times| times > 50), "{seen:?}");
 }

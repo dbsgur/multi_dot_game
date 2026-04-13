@@ -7,7 +7,7 @@ use super::{Notes, Own};
 use crate::check::vitals::OwnStats;
 use crate::check::{Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{Life, Wish, first_town, in_town, zone_at};
+use crate::rules::{Life, Wish, first_town, zone_at};
 
 /// 답을 기다리는 환생 요청 하나.
 #[derive(Debug, Clone, Copy)]
@@ -40,17 +40,14 @@ impl Own<'_> {
         while let Some(&Hope { wish, .. }) = self.hopes.front() {
             let life = Life {
                 level: me.level,
-                in_town: in_town(stood),
                 boons: self.gear.boons(),
-                items: self.gear.items(),
             };
             let answer = self.rules.reborn(wish, &life);
             let mut rejects = notes.rejects.iter();
             match answer {
-                Ok((boons, items)) => {
+                Ok(boons) => {
                     if let Some(told) = notes.reborn.take() {
-                        let listed = notes.trade.inventory.as_deref().unwrap_or_default();
-                        self.gear.reborn(boons, items, listed);
+                        self.gear.reborn(boons);
                         self.focus.reborn();
                         me = self.first_values(me);
                         self.check_reborn(tick, told, (before, me), notes, out);
@@ -163,8 +160,5 @@ fn check_return(tick: u32, stood: Pos, landed: Option<Pos>, out: &mut Findings) 
 /// 환생을 기다리는 동안에는 환생의 답일 수밖에 없는 거절. 그동안 거래는 하지 않는다.
 /// 나머지는 앞서 쓴 스킬의 답일 수도 있다.
 fn only_for_rebirth(code: &u8) -> bool {
-    matches!(
-        *code,
-        reject::LEVEL_TOO_LOW | reject::MAX_BOON | reject::INVENTORY_FULL
-    )
+    matches!(*code, reject::LEVEL_TOO_LOW | reject::MAX_BOON)
 }

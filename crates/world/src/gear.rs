@@ -46,7 +46,7 @@ impl World {
             }
             _ => return Err(reject::NOT_FOUND),
         }
-        if player.level < gear.level {
+        if !player.boons.lets_wear(player.level, gear.level) {
             return Err(reject::LEVEL_TOO_LOW);
         }
         if player.is_fighting(now) {
