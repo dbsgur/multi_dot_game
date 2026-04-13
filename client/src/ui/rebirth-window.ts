@@ -1,26 +1,18 @@
-import { BAG, BOSS, REBIRTH, WEAPONS, kindOf } from '../game/data';
+import { BOSS, REBIRTH, WEAPONS, kindOf } from '../game/data';
 import { focusOf } from '../game/focus';
-import { titleOf } from '../game/gear';
 import {
-  type GearAfter,
-  NOT_IN_TOWN_TEXT,
   TOO_LOW_TEXT,
-  bagCount,
   bodyGainText,
   bodyPercent,
   canPick,
-  crowdedText,
   gainText,
-  gearAfter,
   mpGainText,
   mpPercent,
   needsWeapon,
-  overflowOf,
   rebirthsOf,
   whyNotReborn,
 } from '../game/rebirth';
-import type { World } from '../game/world';
-import { HOME_TOWN, isInTown, zoneAt } from '../game/zones';
+import { HOME_TOWN, zoneAt } from '../game/zones';
 import { RejectCode } from '../net/protocol';
 import { h } from './dom';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
@@ -84,15 +76,15 @@ export class RebirthWindow extends GameWindow {
 
   refresh(force = false): void {
     const { world } = this.context;
-    const { stats, inventory, focus, boons, self } = world;
+    const { stats, focus, boons, self, me } = world;
     if (!stats || !self) return;
+    const isHome = zoneAt(me.x, me.y) === HOME_TOWN;
     const state = JSON.stringify([
-      inventory, stats.level, focus.counts, boons, self.weapon, inTown(world), world.isFightingBoss, this.isGuest(),
+      stats.level, focus.counts, boons, self.weapon, isHome, world.isFightingBoss, this.isGuest(),
     ]);
     if (!force && state === this.drawn) return;
     this.drawn = state;
-    const after = gearAfter(inventory);
-    const why = whyNotReborn(stats, inTown(world), overflowOf(after));
+    const why = whyNotReborn(stats);
     const count = rebirthsOf(boons);
     const head = [
       h('p', {}, INTRO),
@@ -100,7 +92,7 @@ export class RebirthWindow extends GameWindow {
       ...(why ? [h('p', { className: 'bad', attrs: { role: 'status' } }, why)] : []),
     ];
     // 고른 것을 더 고를 수 없게 됐으면 확인할 것도 없다.
-    if (this.askedAt !== null && this.canGo) this.render(...head, ...this.confirmation(after, why !== null));
+    if (this.askedAt !== null && this.canGo) this.render(...head, ...this.confirmation(why !== null));
     else this.render(...head, ...this.choices());
   }
 
@@ -156,12 +148,11 @@ export class RebirthWindow extends GameWindow {
     this.body.querySelector<HTMLElement>('[data-key="stop"]')?.focus({ preventScroll: true });
   }
 
-  private confirmation(after: GearAfter, blocked: boolean): HTMLElement[] {
+  private confirmation(blocked: boolean): HTMLElement[] {
     const { stats, boons, focus, isFightingBoss, me } = this.context.world;
     const focused = WEAPONS.map(({ id, name }) => ({ name, count: focusOf(focus, id) })).filter(
       ({ count }) => count > 0,
     );
-    const bag = bagCount(after.items);
     const part = (title: string, ...lines: (string | HTMLElement)[]) => [
       h('dt', {}, title),
       h('dd', {}, ...lines.map((line) => h('p', {}, line))),
@@ -184,18 +175,13 @@ export class RebirthWindow extends GameWindow {
       ...part(
         '남는 것',
         '골드, 물약, 장비와 강화, 앞서 얻은 은혜',
+        '끼고 있는 장비는 1레벨이 되어도 그대로 낍니다',
         ...(focused.length > 0
           ? [
               `전념: ${focused.map(({ name, count }) => `${name} ${count}번`).join(', ')}`,
               '전념으로 연 스킬은 1레벨부터 쓸 수 있습니다',
             ]
           : []),
-      ),
-      ...part(
-        '장비',
-        `손에 들 무기: ${titleOf(after.hand)}${after.isNew ? ' (새로 받음)' : ''}`,
-        ...(after.removed.length > 0 ? [`가방으로 가는 장비 ${after.removed.length}개`] : []),
-        h('span', { className: bag > BAG.size ? 'bad' : '' }, `환생 뒤 가방 ${bag} / ${BAG.size}칸`),
       ),
     );
     const button = (key: string, text: string, className: string, run: () => void) => {
@@ -248,13 +234,6 @@ export class RebirthWindow extends GameWindow {
 
   /** 다른 곳에서와 뜻이 다른 거절. */
   private reasonOf(code: number): string | null {
-    if (code === RejectCode.OutOfRange) return NOT_IN_TOWN_TEXT;
-    if (code === RejectCode.LevelTooLow) return TOO_LOW_TEXT;
-    if (code !== RejectCode.InventoryFull) return null;
-    return crowdedText(Math.max(1, overflowOf(gearAfter(this.context.world.inventory))));
+    return code === RejectCode.LevelTooLow ? TOO_LOW_TEXT : null;
   }
-}
-
-function inTown({ me }: World): boolean {
-  return isInTown(me.x, me.y);
 }

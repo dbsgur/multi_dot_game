@@ -1,7 +1,7 @@
 import { Slot } from '../net/protocol';
 import { ITEMS, MAX_LEVEL, SHOP, kindOf, powerOf } from './data';
 import { bagOf, isBetter } from './gear';
-import { rebirthsOf } from './rebirth';
+import { canWear, rebirthsOf } from './rebirth';
 import type { ItemStack, Stats, World } from './world';
 import { HOME_TOWN, ZONES, type Zone, zoneAt } from './zones';
 
@@ -56,18 +56,15 @@ const slotOf = ({ item }: ItemStack) => ITEMS.get(item)?.slot;
 const tierOf = (stack: ItemStack | undefined) => (stack && ITEMS.get(stack.item)?.tier) ?? 0;
 const kindsOf = (items: readonly ItemStack[]) =>
   new Set(items.filter((stack) => slotOf(stack) === 'weapon').map(({ item }) => kindOf(item)));
+/** 지금 낄 수 있는 장비인지. */
+const fits = ({ stats, rebirths }: Situation, stack: ItemStack) =>
+  canWear(rebirths, stats.level, ITEMS.get(stack.item)!.level);
 /** 가방에 있고 지금 입을 수 있는 옷이 있는지. */
-const hasWearable = ({ stats, items }: Situation) =>
-  items.some(
-    (stack) =>
-      stack.slot === Slot.Bag && slotOf(stack) === 'armor' && ITEMS.get(stack.item)!.level <= stats.level,
-  );
+const hasWearable = (now: Situation) =>
+  now.items.some((stack) => stack.slot === Slot.Bag && slotOf(stack) === 'armor' && fits(now, stack));
 /** 가방에 있고 지금 낄 수 있는, 낀 것보다 좋은 2단계 이상의 무기나 갑옷이 있는지. */
-const hasBetterTier = ({ stats, items }: Situation) =>
-  bagOf(items).some(
-    (stack) =>
-      tierOf(stack) >= 2 && ITEMS.get(stack.item)!.level <= stats.level && isBetter(items, stack),
-  );
+const hasBetterTier = (now: Situation) =>
+  bagOf(now.items).some((stack) => tierOf(stack) >= 2 && fits(now, stack) && isBetter(now.items, stack));
 const attackOf = ({ item, plus }: ItemStack) => powerOf(ITEMS.get(item)!, plus).atk;
 
 /** 위에 있을수록 먼저 보여 준다. `docs/accounts.md`의 "첫 안내" 표와 순서가 같다. */
@@ -154,17 +151,21 @@ const LESSONS: readonly Lesson[] = [
     id: 'better_weapon',
     title: '더 좋은 무기',
     text: () => '더 좋은 무기입니다. 가방(`I`)에서 바꿔 끼우세요.',
-    wants: ({ stats, items, main }) =>
-      stats.level < FREE_UNTIL &&
-      main !== undefined &&
-      items.some(
-        (stack) =>
-          stack.slot === Slot.Bag &&
-          slotOf(stack) === 'weapon' &&
-          kindOf(stack.item) === kindOf(main.item) &&
-          ITEMS.get(stack.item)!.level <= stats.level &&
-          attackOf(stack) > attackOf(main),
-      ),
+    wants: (now) => {
+      const { stats, items, main } = now;
+      return (
+        stats.level < FREE_UNTIL &&
+        main !== undefined &&
+        items.some(
+          (stack) =>
+            stack.slot === Slot.Bag &&
+            slotOf(stack) === 'weapon' &&
+            kindOf(stack.item) === kindOf(main.item) &&
+            fits(now, stack) &&
+            attackOf(stack) > attackOf(main),
+        )
+      );
+    },
   },
   {
     id: 'enhance',
@@ -192,7 +193,7 @@ const LESSONS: readonly Lesson[] = [
     id: 'rebirth',
     title: '환생',
     text: () =>
-      '안전 구역에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+      '`O`를 누르면 어디서든 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
     wants: ({ stats, rebirths }) => stats.level >= MAX_LEVEL && rebirths === 0,
   },
   {

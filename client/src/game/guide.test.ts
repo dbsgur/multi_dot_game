@@ -196,7 +196,7 @@ describe('환생과 안내', () => {
     expect(guide.hint).toEqual({
       id: 'rebirth',
       title: '환생',
-      text: '안전 구역에서 `O`를 누르면 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
+      text: '`O`를 누르면 어디서든 환생할 수 있습니다. 1레벨로 돌아가는 대신 힘 하나를 영영 얻습니다. 급하지 않습니다.',
     });
     receive(world, 3000, boons({ slots: 1 }), stats());
     guide.update(world);

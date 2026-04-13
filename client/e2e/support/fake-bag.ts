@@ -1,7 +1,7 @@
 import weaponData from '../../../shared/data/weapons.json' with { type: 'json' };
 import { BAG, ITEMS, SHOP } from '../../src/game/data';
 import { armsOf } from '../../src/game/gear';
-import { bagCount, openSlots } from '../../src/game/rebirth';
+import { bagCount, canWear, openSlots, rebirthsOf } from '../../src/game/rebirth';
 import type { ItemStack } from '../../src/game/world';
 import { isInTown } from '../../src/game/zones';
 import { type ClientMsg, CooldownKey, HitKind, RejectCode, Slot } from '../../src/net/protocol';
@@ -82,7 +82,7 @@ function swap(room: Room, member: Member, slot: number): number | null {
 
 function equip(member: Member, stack: ItemStack, slot: number): number | null {
   const item = ITEMS.get(stack.item)!;
-  if (item.level > member.level) return RejectCode.LevelTooLow;
+  if (!canWear(rebirthsOf(member.boons), member.level, item.level)) return RejectCode.LevelTooLow;
   const fits =
     item.slot === 'weapon'
       ? openSlots(member.boons).includes(slot)

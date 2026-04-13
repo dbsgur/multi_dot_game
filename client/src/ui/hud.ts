@@ -151,7 +151,7 @@ export class Hud {
       'reborn',
       `환생 ${self!.rebirths}번째`,
       ...(picked ? [boonText(boons, picked.boon, picked.kind)] : []),
-      '가방의 장비는 레벨이 되면 다시 낄 수 있습니다.',
+      '끼고 있던 장비는 그대로 낍니다.',
     );
   }
 

@@ -1,14 +1,11 @@
 import { Boon, Slot } from '../net/protocol';
 import {
-  BAG,
   ITEMS,
   type Item,
   MAX_LEVEL,
   REBIRTH,
   type Skill,
   WEAPONS,
-  kindOf,
-  powerOf,
   skillsOf,
   weaponOf,
 } from './data';
@@ -175,38 +172,12 @@ function speedPercent(boons: Boons): number {
   return Math.round((REBIRTH.step_ms[0]! / stepMsOf(boons)) * 100) - 100;
 }
 
-/** 지금 환생하면 장비가 어떻게 되는지. */
-export interface GearAfter {
-  /** 환생한 뒤에 가진 것 전부. 새로 받는 무기의 번호는 서버만 안다. */
-  items: readonly ItemStack[];
-  /** 손에 들 무기. */
-  hand: ItemStack;
-  /** 가진 것 가운데 들 것이 없어 새로 받는지. */
-  isNew: boolean;
-  /** 끼고 있다가 가방으로 가는 것. */
-  removed: readonly ItemStack[];
-}
-
-/** `nextUid`는 새로 받을 무기의 번호. 화면은 몰라도 된다. */
-export function gearAfter(items: readonly ItemStack[], nextUid = 0): GearAfter {
-  const levelOf = ({ item }: ItemStack) => ITEMS.get(item)?.level ?? MAX_LEVEL;
-  const attackOf = ({ item, plus }: ItemStack) => powerOf(ITEMS.get(item)!, plus).atk;
-  const kind = kindOf(items.find(({ slot }) => slot === Slot.Main)?.item ?? 0);
-  const [best] = items
-    .filter((stack) => ITEMS.get(stack.item)?.weapon === kind && levelOf(stack) <= 1)
-    .sort((a, b) => attackOf(b) - attackOf(a) || a.uid - b.uid);
-  const hand = { ...(best ?? { uid: nextUid, item: startingWeapon(kind).id, plus: 0 }), slot: Slot.Main };
-  const after = items.map((stack) => {
-    if (stack === best) return hand;
-    const stays = stack.slot !== Slot.Main && levelOf(stack) <= 1;
-    return stays ? stack : { ...stack, slot: Slot.Bag };
-  });
-  return {
-    items: best ? after : [...after, hand],
-    hand,
-    isNew: !best,
-    removed: items.filter(({ slot }, i) => slot !== Slot.Bag && after[i]!.slot === Slot.Bag),
-  };
+/**
+ * 레벨 제한이 `gearLevel`인 장비를 낄 수 있는지. 환생한 적이 있으면 제한을 받지 않아,
+ * 1레벨로 돌아가도 끼던 것을 그대로 낀다.
+ */
+export function canWear(rebirths: number, level: number, gearLevel: number): boolean {
+  return gearLevel <= level || rebirths > 0;
 }
 
 /** 그 종류의 1단계 일반 무기. */
@@ -216,24 +187,13 @@ export function startingWeapon(kind: number): Item {
 
 /** 환생하지 못하는 까닭. */
 export const TOO_LOW_TEXT = `${MAX_LEVEL}레벨이 되면 환생할 수 있습니다.`;
-export const NOT_IN_TOWN_TEXT = '안전 구역 안에서만 환생할 수 있습니다.';
-export function crowdedText(over: number): string {
-  return `가방을 ${over}칸 더 비워야 환생할 수 있습니다.`;
-}
 
 /** 가방 칸을 차지하는 것의 수. */
 export function bagCount(items: readonly ItemStack[]): number {
   return items.filter(({ slot, item }) => slot === Slot.Bag && ITEMS.has(item)).length;
 }
 
-/** 환생한 뒤의 가방이 넘치는 칸 수. 넘치지 않으면 0. */
-export function overflowOf({ items }: GearAfter): number {
-  return Math.max(0, bagCount(items) - BAG.size);
-}
-
-/** 지금 환생할 수 없는 이유. 처음 걸리는 것 하나만 말하고, 할 수 있으면 null. */
-export function whyNotReborn({ level }: Pick<Stats, 'level'>, inTown: boolean, over: number): string | null {
-  if (level < MAX_LEVEL) return TOO_LOW_TEXT;
-  if (!inTown) return NOT_IN_TOWN_TEXT;
-  return over > 0 ? crowdedText(over) : null;
+/** 지금 환생할 수 없는 이유. 어디에 서 있든, 가방이 얼마나 찼든 30레벨이면 된다. 할 수 있으면 null. */
+export function whyNotReborn({ level }: Pick<Stats, 'level'>): string | null {
+  return level < MAX_LEVEL ? TOO_LOW_TEXT : null;
 }

@@ -60,7 +60,7 @@ export function zoneAt(x: number, y: number): Zone | undefined {
     rects.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom));
 }
 
-/** 안전지대 안인지. 상점과 대장간을 쓰고 환생할 수 있는 곳이다. */
+/** 안전지대 안인지. 상점과 대장간을 쓰고 가 본 안전지대로 바로 갈 수 있는 곳이다. */
 export function isInTown(x: number, y: number): boolean {
   return zoneAt(x, y)?.safe ?? false;
 }

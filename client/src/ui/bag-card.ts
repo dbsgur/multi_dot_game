@@ -11,6 +11,7 @@ import {
 } from '../game/gear';
 import { HALO_STEPS, glowCss, glowOf } from '../game/gear-glow';
 import { josa } from '../game/josa';
+import { canWear, rebirthsOf } from '../game/rebirth';
 import { goldText } from '../game/trade';
 import type { ItemStack, World } from '../game/world';
 import { Slot } from '../net/protocol';
@@ -158,8 +159,9 @@ function compareText(stack: ItemStack, rival: ItemStack): string {
     : `${text} 무기 종류가 달라 바꿔 들면 체력과 공격력도 바뀝니다.`;
 }
 
-export function isTooHigh({ level }: Item, { stats }: World): boolean {
-  return stats !== null && stats.level < level;
+/** 레벨이 모자라 아직 못 끼는지. 환생한 사람에게는 그런 장비가 없다. */
+export function isTooHigh({ level }: Item, { stats, boons }: World): boolean {
+  return stats !== null && !canWear(rebirthsOf(boons), stats.level, level);
 }
 
 function lines(world: World, stack: ItemStack): StatLine[] {

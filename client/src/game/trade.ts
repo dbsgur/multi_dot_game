@@ -48,15 +48,9 @@ export function saleTotal(stacks: readonly ItemStack[]): number {
 }
 
 /** 강화하지 않은 일반 등급. 팔아도 아깝지 않은 `plain`과, 골라 주지 않는 `kept`로 나눈다. */
-export function plainOnes(
-  items: readonly ItemStack[],
-  level: number,
-  reborn: boolean,
-): Record<'plain' | 'kept', readonly ItemStack[]> {
+export function plainOnes(items: readonly ItemStack[]): Record<'plain' | 'kept', readonly ItemStack[]> {
   const common = bagOf(items).filter((stack) => itemOf(stack)?.grade === 0 && !isPrecious(stack));
-  // 환생하면 쓰던 장비가 모두 가방에 있다. 레벨이 되면 다시 낄 것을 한꺼번에 팔아 버리지 않게 한다.
-  const isKept = (stack: ItemStack) =>
-    isBetter(items, stack) || (reborn && itemOf(stack)!.level > level);
+  const isKept = (stack: ItemStack) => isBetter(items, stack);
   return {
     plain: common.filter((stack) => !isKept(stack)),
     kept: common.filter(isKept),

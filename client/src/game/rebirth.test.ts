@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Boon, Slot } from '../net/protocol';
 import { ITEMS, SKILLS, WEAPONS, isUltimate, powerOf, skillsOf } from './data';
-import { percentText, supportOf, titleOf } from './gear';
+import { percentText, supportOf } from './gear';
 import {
-  type Boons, NO_BOONS, bagCount, bodyGainText, boonText, boostedAtk, boostedBody, boostedMp, canPick, canShorten, cooldownOf, gainText, gearAfter,
-  mostFocused, mpGainText, openSlots, overflowOf, pickedBetween, rebirthsOf, stepMsOf, tagText, whyNotReborn, withBoon,
+  type Boons, NO_BOONS, bagCount, bodyGainText, boonText, boostedAtk, boostedBody, boostedMp, canPick, canShorten, canWear, cooldownOf, gainText,
+  mostFocused, mpGainText, openSlots, pickedBetween, rebirthsOf, stepMsOf, tagText, whyNotReborn, withBoon,
 } from './rebirth';
 import { Weapon } from './testing';
 import type { ItemStack } from './world';
@@ -25,51 +25,24 @@ function filled(items: ItemStack[], count: number): ItemStack[] {
 const counted = (key: 'cooldowns' | 'powers', kind: number, count: number): Boons => ({
   ...NO_BOONS, [key]: NO_BOONS[key].with(kind - 1, count),
 });
-const wornIn = (items: readonly ItemStack[]) =>
-  items.filter(({ slot }) => slot !== Slot.Bag).map((stack) => [stack.slot, titleOf(stack)]);
 
-describe('환생한 뒤의 장비', () => {
-  const kept = having(
-    ['먹구름 카타나', 6, Slot.Main], ['서리 오브', 0, Slot.Spare], ['나무 쌍칼', 0, Slot.Extra],
-    ['솜털 갑옷', 0, Slot.Armor], ['이무기 비늘', 0, Slot.Accessory], ['무쇠 카타나', 3, Slot.Bag],
-  );
-
-  it('가진 것 가운데 가장 센 1레벨 무기를 들고, 못 끼는 것은 가방으로 간다', () => {
-    const items = filled([...kept, { uid: 50, item: idOf('나무 카타나'), plus: 10, slot: Slot.Bag }], 10);
-    expect(bagCount(items)).toBe(12);
-    const after = gearAfter(items);
-    expect(wornIn(after.items)).toEqual([[Slot.Extra, '나무 쌍칼'], [Slot.Main, '나무 카타나 +10']]);
-    expect(after).toMatchObject({ isNew: false, hand: { uid: 50, slot: Slot.Main } });
-    expect(after.removed).toHaveLength(4);
-    expect(bagCount(after.items)).toBe(15);
+describe('환생과 장비', () => {
+  it('환생한 적이 있으면 레벨 제한 없이 끼고, 처음 삶에서는 레벨이 되어야 낀다', () => {
+    expect([canWear(0, 21, 21), canWear(0, 20, 21), canWear(0, 1, 1)]).toEqual([true, false, true]);
+    expect([canWear(1, 1, 21), canWear(1000, 1, 30)]).toEqual([true, true]);
   });
 
-  it('들 것이 없으면 그 종류의 나무 무기를 새로 받는다', () => {
-    const items = filled(kept.filter(({ item }) => item !== idOf('무쇠 카타나')), 12);
-    const after = gearAfter(items, 77);
-    expect(after).toMatchObject({ isNew: true, hand: { uid: 77, item: idOf('나무 카타나'), plus: 0 } });
-    expect(bagCount(after.items)).toBe(16);
+  it('가방 칸은 가방에 든 것만 센다', () => {
+    const kept = having(
+      ['먹구름 카타나', 6, Slot.Main], ['서리 오브', 0, Slot.Spare], ['솜털 갑옷', 0, Slot.Armor],
+      ['무쇠 카타나', 3, Slot.Bag],
+    );
+    expect(bagCount(filled(kept, 10))).toBe(11);
   });
 
-  it('손에 있던 약한 무기도 가방으로 가고, 가방은 딱 30칸까지 된다', () => {
-    const arms = having(['나무 카타나', 2, Slot.Main], ['나무 카타나', 10, Slot.Spare]);
-    const [ok, over] = [gearAfter(filled(arms, 29)), gearAfter(filled(arms, 30))];
-    expect(wornIn(ok.items)).toEqual([[Slot.Main, '나무 카타나 +10']]);
-    expect([bagCount(ok.items), overflowOf(ok)]).toEqual([30, 0]);
-    expect([bagCount(over.items), overflowOf(over)]).toEqual([31, 1]);
-  });
-
-  it('똑같이 세면 먼저 얻은 것을 든다', () => {
-    const [first, second] = having(['나무 카타나', 4, Slot.Bag], ['나무 카타나', 4, Slot.Bag]);
-    const main = { uid: 9, item: idOf('서리 카타나'), plus: 0, slot: Slot.Main };
-    expect(gearAfter([second!, first!, main]).hand.uid).toBe(1);
-  });
-
-  it('할 수 없는 이유는 레벨, 안전지대, 가방 차례로 하나만 말한다', () => {
-    expect(whyNotReborn({ level: 29 }, false, 2)).toBe('30레벨이 되면 환생할 수 있습니다.');
-    expect(whyNotReborn({ level: 30 }, false, 2)).toBe('안전 구역 안에서만 환생할 수 있습니다.');
-    expect(whyNotReborn({ level: 30 }, true, 2)).toBe('가방을 2칸 더 비워야 환생할 수 있습니다.');
-    expect(whyNotReborn({ level: 30 }, true, 0)).toBeNull();
+  it('환생하지 못하는 까닭은 레벨뿐이다', () => {
+    expect(whyNotReborn({ level: 29 })).toBe('30레벨이 되면 환생할 수 있습니다.');
+    expect(whyNotReborn({ level: 30 })).toBeNull();
   });
 });
 

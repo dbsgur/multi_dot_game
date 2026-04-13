@@ -1,5 +1,4 @@
 import { bagOf, isPrecious, itemOf, titleOf } from '../game/gear';
-import { rebirthsOf } from '../game/rebirth';
 import { goldText, plainOnes, saleTotal } from '../game/trade';
 import type { ItemStack } from '../game/world';
 import { gearSlot } from './bag-card';
@@ -78,9 +77,7 @@ export class ShopSell {
   }
 
   private bill(chosen: ItemStack[]): HTMLElement {
-    const { inventory, stats, boons } = this.context.world;
-    const reborn = rebirthsOf(boons) > 0;
-    const { plain, kept } = plainOnes(inventory, stats!.level, reborn);
+    const { plain, kept } = plainOnes(this.context.world.inventory);
     const all = h(
       'button',
       {
@@ -115,13 +112,12 @@ export class ShopSell {
         this.host.redraw();
       } else this.sell(chosen);
     };
-    const why = reborn ? '낀 것보다 좋거나 아직 못 끼는' : '낀 것보다 좋은';
     return h(
       'div',
       { className: 'detail' },
       h('div', { className: 'window-actions' }, sell, all),
       ...(kept.length > 0
-        ? [h('p', { className: 'dim' }, `${why} 장비 ${kept.length}개는 뺐습니다. 팔려면 직접 고르세요.`)]
+        ? [h('p', { className: 'dim' }, `낀 것보다 좋은 장비 ${kept.length}개는 뺐습니다. 팔려면 직접 고르세요.`)]
         : []),
     );
   }

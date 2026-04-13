@@ -38,12 +38,12 @@ async function confirm(page: Page, boon: string): Promise<void> {
   await page.waitForTimeout(550);
 }
 
-test('막힌 이유를 하나씩 보이고, 그동안에도 무엇을 얻는지는 볼 수 있다', async ({ browser, server }) => {
+test('레벨이 모자랄 때만 막히고, 사냥터에서 가방이 가득 차 있어도 끼던 것을 그대로 낀 채 환생한다', async ({ browser, server }) => {
   Object.assign(server.spawn, FIELD);
   server.newcomer.level = 29;
   const page = await open(browser, server);
   await start(page, NAME);
-  // 낄 수 없게 되는 무기와 옷이 가방으로 돌아와 32개가 된다.
+  // 1레벨이 못 끼던 무기와 옷을 끼고, 가방을 가득 채운다.
   server.give(NAME, arm(KATANA, 2), 0, Slot.Main);
   server.take(NAME, arm(KATANA));
   server.give(NAME, 57, 0, Slot.Armor);
@@ -53,30 +53,34 @@ test('막힌 이유를 하나씩 보이고, 그동안에도 무엇을 얻는지�
   await expect(button).toBeHidden();
 
   await page.keyboard.press('KeyO');
-  const why = dialog(page).getByRole('status').first();
-  await expect(why).toHaveText('30레벨이 되면 환생할 수 있습니다.');
+  await expect(dialog(page).getByRole('status').first()).toHaveText('30레벨이 되면 환생할 수 있습니다.');
   await choice(page, '이동 속도').click();
   await next(page).click();
   await expect(dialog(page)).toContainText('이동 속도 +0% → +50%');
   await expect(go(page)).toBeDisabled();
+  expect(sent(server, 'Rebirth')).toEqual([]);
 
+  // 30레벨이면 마을 밖이어도, 가방이 가득 차 있어도 된다.
   server.setMember(NAME, { level: 30 });
   await expect(button).toBeVisible();
-  await expect(why).toHaveText('안전 구역 안에서만 환생할 수 있습니다.');
-  await expect(go(page)).toBeDisabled();
-
-  server.warp(NAME, TOWN.x, TOWN.y);
-  await expect(why).toHaveText('가방을 2칸 더 비워야 환생할 수 있습니다.');
-  await expect(dialog(page)).toContainText('환생 뒤 가방 32 / 30칸');
-  await expect(go(page)).toBeDisabled();
-
-  const { items } = server.members.get(server.idOf(NAME))!;
-  for (const stack of items.filter(({ item }) => item === COTTON_ROBE).slice(0, 2)) {
-    server.actAs(NAME, { type: 'Sell', uid: stack.uid });
-  }
-  await expect(dialog(page)).toContainText('환생 뒤 가방 30 / 30칸');
   await expect(go(page)).toBeEnabled();
-  expect(sent(server, 'Rebirth')).toEqual([]);
+  await expect(dialog(page)).not.toContainText('30레벨이 되면 환생할 수 있습니다.');
+  const parts = dialog(page).locator('dl');
+  await expect(parts).toContainText(`돌아가는 곳${HOME_TOWN.name}`);
+  await expect(parts).toContainText('끼고 있는 장비는 1레벨이 되어도 그대로 낍니다');
+  await page.waitForTimeout(550);
+  await go(page).click();
+
+  await expect(page.locator('.me')).toContainText('Lv.1');
+  await expect(page.locator('.me')).toContainText('환생 1번');
+  await expect(dialog(page)).toBeHidden();
+  expect(sent(server, 'Rebirth')).toEqual([{ type: 'Rebirth', boon: Boon.Speed, weapon: 0 }]);
+  await expect.poll(() => self(page)).toMatchObject({ ...TOWN, weapon: arm(KATANA, 2) });
+  // 벗겨진 것도, 새로 받은 것도 없다.
+  const worn = () =>
+    page.evaluate(() => window.__game!.bag.filter(({ slot }) => slot !== 0).map(({ item }) => item));
+  expect(await page.evaluate(() => window.__game!.bag.length)).toBe(32);
+  expect((await worn()).sort((x, y) => x - y)).toEqual([arm(KATANA, 2), 57].sort((x, y) => x - y));
 });
 
 test('끝까지 골라 환생하면 1레벨이 되고, 남에게도 이름표가 바뀌어 보인다', async ({ browser, server }) => {
@@ -102,8 +106,7 @@ test('끝까지 골라 환생하면 1레벨이 되고, 남에게도 이름표가
   await expect(parts).toContainText('카타나 공격력 +0% → +10%');
   await expect(parts).toContainText('최대 체력과 방어력 +10%');
   await expect(parts).toContainText('전념: 카타나 3번');
-  await expect(parts).toContainText('손에 들 무기: 나무 카타나');
-  await expect(parts).toContainText('가방으로 가는 장비 1개');
+  await expect(parts).toContainText('끼고 있는 장비는 1레벨이 되어도 그대로 낍니다');
   await expect(dialog(page)).toContainText('되돌릴 수 없습니다.');
   await page.waitForTimeout(550);
   await go(page).click();
@@ -114,13 +117,14 @@ test('끝까지 골라 환생하면 1레벨이 되고, 남에게도 이름표가
   expect(sent(server, 'Rebirth')).toEqual([{ type: 'Rebirth', boon: Boon.Power, weapon: KATANA }]);
   await expect(page.locator('.me')).toContainText('환생 1번');
   await expect(page.locator('.me')).toContainText('Lv.1');
-  expect((await self(page)).weapon).toBe(arm(KATANA));
+  // 30레벨에 들던 무기를 1레벨이 그대로 든다.
+  expect((await self(page)).weapon).toBe(arm(KATANA, 3));
   // 전념으로 연 스킬은 남고 레벨로 여는 스킬은 다시 잠긴다.
   await expect(page.getByRole('button', { name: /^간파, 마력/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^그림자 걸음, .*잠김/ })).toBeVisible();
 
   await expect.poll(async () => (await entity(other, NAME))?.tag).toBe(`환생1 ${NAME}`);
-  expect(await entity(other, NAME)).toMatchObject({ level: 1, weapon: arm(KATANA) });
+  expect(await entity(other, NAME)).toMatchObject({ level: 1, weapon: arm(KATANA, 3) });
 });
 
 test('바깥의 안전 구역에서 환생하면 초보자 마을로 돌아간다고 미리 알린다', async ({ browser, server }) => {
@@ -237,10 +241,7 @@ test('거절되면 창 안에 이유를 적고 다시 누를 수 있다', async 
   await go(page).click();
   const message = dialog(page).getByRole('status').last();
   await expect(message).toHaveText('이 은혜는 더 고를 수 없습니다.');
-  Object.assign(member, { boons: NO_BOONS, x: FIELD.x });
-  await go(page).click();
-  await expect(message).toHaveText('안전 구역 안에서만 환생할 수 있습니다.');
-  Object.assign(member, { x: TOWN.x, level: 29 });
+  Object.assign(member, { boons: NO_BOONS, level: 29 });
   await go(page).click();
   await expect(message).toHaveText('30레벨이 되면 환생할 수 있습니다.');
 
@@ -248,7 +249,7 @@ test('거절되면 창 안에 이유를 적고 다시 누를 수 있다', async 
   await go(page).click();
   await expect(page.locator('.banner')).toContainText('이동 속도 +50%');
   await expect(dialog(page)).toBeHidden();
-  expect(sent(server, 'Rebirth')).toHaveLength(4);
+  expect(sent(server, 'Rebirth')).toHaveLength(3);
 });
 
 test('무기걸이의 자리는 바꿔 들어도 그대로이고, 누르거나 Shift와 숫자로 바로 든다', async ({ browser, server }) => {
