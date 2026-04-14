@@ -252,6 +252,18 @@ fn an_idle_monster_lives_in_its_own_land_and_off_the_roads() {
     s.stream(60, &[]);
     s.audit_at((20, 1), &[]);
     assert_eq!(s.kinds(), [], "옆에 사람이 있다");
+
+    // 몬스터만 보이고, 그 옆에서 맞고 있는 사람은 내 화면 밖이다.
+    let beside = |them: Pos| {
+        let mut s = Session::new();
+        s.stream(2, &[monster_at(9, (100, 69), 100)]);
+        s.stream(52, &[]);
+        s.audit_at(me, &[peer(2, them)]);
+        s.kinds()
+    };
+    assert_eq!(beside((101, 68)), []);
+    assert_eq!(beside((108, 69)), []);
+    assert_eq!(beside((109, 69)), stray, "멀리 있는 사람은 쫓지 않는다");
 }
 
 #[test]

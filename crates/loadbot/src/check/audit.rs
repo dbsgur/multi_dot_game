@@ -58,7 +58,9 @@ impl View<'_> {
         let mut compared = Compared::default();
         let mut near = 0;
         let mut vanished = std::mem::take(&mut self.vanished);
+        let mut bots = Vec::new();
         for peer in others {
+            bots.push(peer.at);
             for Vanished { id, tick, at } in vanished.extract_if(.., |who| who.id == peer.id) {
                 let wrong = format!(
                     "tick {tick}, id {id}, {at:?}에 있던 사람이 지금은 {:?}에",
@@ -96,7 +98,7 @@ impl View<'_> {
         for (&id, seen) in &self.seen {
             if !seen.body.is_player() {
                 self.audit_monster(id, seen, sightings, out);
-                self.audit_home(me, id, seen, out);
+                self.audit_home(me, &bots, id, seen, out);
                 if self.is_settled(seen.since) {
                     sightings.watch(id, self.tick);
                 }
@@ -179,7 +181,8 @@ impl View<'_> {
     }
 
     /// 한가한 몬스터는 제 구역에서, 몬스터를 놓지 않는 곳을 피해 지낸다. 사람을 쫓을 때만 벗어난다.
-    fn audit_home(&self, me: Pos, id: u16, seen: &Seen<'_>, out: &mut Findings) {
+    /// 몬스터는 보여도 그 옆에서 맞고 있는 사람은 내 화면 밖일 수 있어 `bots`의 자리도 본다.
+    fn audit_home(&self, me: Pos, bots: &[Pos], id: u16, seen: &Seen<'_>, out: &mut Findings) {
         let Body::Monster(Beast {
             kind: Some(kind), ..
         }) = &seen.body
@@ -189,10 +192,11 @@ impl View<'_> {
         let is_idle = seen.hp_pct == 100
             && seen.moved.saturating_add(IDLE_TICKS) <= self.tick
             && !seen.effects.is_rooted(self.tick);
-        let mut people = self.seen.values().filter(|other| other.body.is_player());
+        let people = self.seen.values().filter(|other| other.body.is_player());
+        let mut people = people.map(|other| other.at).chain(bots.iter().copied());
         let is_alone = distance(me, seen.at) > NOTICE
             && !self.is_crowded()
-            && people.all(|other| distance(other.at, seen.at) > NOTICE);
+            && people.all(|at| distance(at, seen.at) > NOTICE);
         if self.rules.is_boss(kind) || !is_idle || !is_alone {
             return;
         }
