@@ -256,10 +256,30 @@ impl World {
         if target == self.boss.slot {
             self.fight_boss(slot, blow.weapon);
         }
+        let amount = self.wound_of(target, blow);
+        self.wound(slot, target, amount, blow.kind)
+    }
+
+    /// `blow`가 `target`의 방어력을 넘어 깎는 체력.
+    pub(crate) fn wound_of(&self, target: u16, blow: Blow) -> u32 {
         let monster = &self.monsters.all[usize::from(target)];
         let def = monster.statuses.def(self.data.monsters[monster.kind].def);
-        let amount = blow.power.saturating_sub(def.into()).max(1);
-        self.wound(slot, target, amount, blow.kind)
+        blow.power.saturating_sub(def.into()).max(1)
+    }
+
+    /// 여러 번 때리는 스킬이 이미 쓰러뜨린 몬스터를 마저 때린 것을 알린다. 숫자로만 보이고
+    /// 아무것도 달라지지 않으므로 깎은 체력은 0이다.
+    pub(crate) fn strike_fallen(&mut self, slot: u16, target: u16, amount: u32, kind: u8) -> u32 {
+        let msg = ServerMsg::Hit {
+            src: self.player(slot).id,
+            dst: self.monsters.all[usize::from(target)].id,
+            amount,
+            kind,
+            hp_pct: 0,
+        };
+        let audience = Audience::Seeing(Who::Player(slot), Who::Monster(target));
+        self.events.push(audience, msg);
+        0
     }
 
     /// 방어력과 상관없이 `amount`만큼 다치게 한다. 실제로 깎은 체력을 돌려준다.

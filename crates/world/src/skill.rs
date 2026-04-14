@@ -13,6 +13,15 @@ mod dash;
 mod rain;
 mod stride;
 
+/// 스킬을 쓰는 곳.
+#[derive(Clone, Copy)]
+enum Aim {
+    /// 고른 대상. 나에게 쓰는 것이면 쓴 사람이다.
+    On(Who),
+    /// 고른 대상 없이 바라보는 쪽으로 쓴 칸.
+    At(Pos),
+}
+
 impl World {
     /// 스킬을 받아들일 수 있는지 보고, 받아들였으면 값을 치르고 효과를 낸다.
     pub(crate) fn cast(&mut self, slot: u16, id: u8, target: u16) -> Result<(), Refusal> {
@@ -28,16 +37,22 @@ impl World {
         if skill.power > 0.0 || skill.target == Target::Enemy {
             self.check_outside_town(slot)?;
         }
-        let on = match skill.target {
-            Target::Enemy => Who::Monster(self.aim(slot, target, skill.range)?),
-            Target::Me => Who::Player(slot),
-            Target::Ally => Who::Player(self.aim_ally(slot, target, skill.range)?),
+        let aim = match skill.target {
+            // 맞힐 것이 없어도 쓸 수 있다. 바라보는 쪽으로 사거리만큼 앞에 쓴다.
+            Target::Enemy if target == 0 => Aim::At(self.ahead(slot, skill.range)),
+            Target::Enemy => Aim::On(Who::Monster(self.aim(slot, target, skill.range)?)),
+            Target::Me => Aim::On(Who::Player(slot)),
+            Target::Ally => Aim::On(Who::Player(self.aim_ally(slot, target, skill.range)?)),
         };
-        let center = self.pos_of(on);
-        let landing = match skill.shape {
-            Shape::Dash => Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?),
+        let center = self.center_of(aim);
+        let landing = match (skill.shape, aim) {
+            (Shape::Dash, Aim::On(_)) => {
+                Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?)
+            }
+            // 뛰어들 대상이 없으면 갈 수 있는 데까지 가고, 막혀 있으면 제자리에서 쓴다.
+            (Shape::Dash, Aim::At(_)) => self.stride_end(slot, Shape::Step(skill.range)),
             // 막혀서 한 칸도 못 가면 마력과 재사용을 버리지 않게 한다.
-            shape if shape.moves() => {
+            (shape, _) if shape.moves() => {
                 Some(self.stride_end(slot, shape).ok_or(reject::OUT_OF_RANGE)?)
             }
             _ => None,
@@ -81,8 +96,24 @@ impl World {
         if !skill.shape.moves() {
             self.fought(slot);
         }
-        self.apply_skill(slot, skill, on);
+        self.apply_skill(slot, skill, aim);
         Ok(())
+    }
+
+    /// 바라보는 쪽으로 `range`칸 앞. 지도 끝에서는 갈 수 있는 데까지다.
+    fn ahead(&self, slot: u16, range: u8) -> Pos {
+        let player = self.player(slot);
+        let path = std::iter::successors(Some(player.pos), |at| at.step(player.dir));
+        path.take(usize::from(range) + 1)
+            .last()
+            .unwrap_or(player.pos)
+    }
+
+    fn center_of(&self, aim: Aim) -> Pos {
+        match aim {
+            Aim::On(who) => self.pos_of(who),
+            Aim::At(spot) => spot,
+        }
     }
 
     /// 체력을 최대 체력의 `left`만큼으로 떨어뜨리고 알린다. 이미 그보다 적으면 그대로고, 죽지는 않는다.
@@ -138,19 +169,25 @@ impl World {
         }
     }
 
-    /// 받아들인 스킬의 피해와 효과. `on`은 고른 대상이고, `Target::Me`면 쓴 사람이다.
-    fn apply_skill(&mut self, slot: u16, skill: &'static Skill, on: Who) {
+    /// 받아들인 스킬의 피해와 효과.
+    fn apply_skill(&mut self, slot: u16, skill: &'static Skill, aim: Aim) {
         let player = self.player(slot);
         let blow = Blow {
             weapon: skill.weapon,
             power: boosted(player.atk(), skill.power * player.focus.scale(skill.weapon)),
             kind: hit_kind::SKILL,
         };
-        let foes = self.foes_in_reach(slot, skill, on);
+        let foes = self.foes_in_reach(slot, skill, aim);
+        // 때리는 동안에는 방어력이 달라지지 않는다.
+        let wounds: Vec<u32> = foes.iter().map(|&foe| self.wound_of(foe, blow)).collect();
         let mut dealt = 0;
         for _ in 0..skill.hits {
-            for &foe in &foes {
-                dealt += self.hurt_monster(slot, foe, blow);
+            for (&foe, &amount) in foes.iter().zip(&wounds) {
+                dealt += match self.monsters.all[usize::from(foe)].is_dead() {
+                    // 이어 때리는 사이에 쓰러져도 남은 횟수만큼 때린 것이 보인다.
+                    true => self.strike_fallen(slot, foe, amount, blow.kind),
+                    false => self.hurt_monster(slot, foe, blow),
+                };
             }
         }
         if let Some(ms) = skill.lasts_ms {
@@ -166,17 +203,17 @@ impl World {
                 ms: effect.ms,
                 helps: skill.power == 0.0,
             };
-            match (effect.to, on) {
+            match (effect.to, aim) {
                 (_, _) if cast.kind == EffectKind::Lifesteal => {
                     self.heal(slot, slot, floor(f64::from(dealt) * cast.value));
                 }
                 (To::Me, _) => self.bless(slot, cast),
                 (To::Allies, _) => {
-                    for ally in self.allies_in_reach(skill, on) {
+                    for ally in self.allies_in_reach(skill, aim) {
                         self.bless(ally, cast);
                     }
                 }
-                (To::Target, Who::Player(ally)) if skill.target == Target::Ally => {
+                (To::Target, Aim::On(Who::Player(ally))) if skill.target == Target::Ally => {
                     self.bless(ally, cast);
                 }
                 (To::Target, _) => {
@@ -189,18 +226,20 @@ impl World {
     }
 
     /// 스킬이 닿는 몬스터들. 바라보는 쪽은 이미 정해져 있다.
-    fn foes_in_reach(&self, slot: u16, skill: &Skill, on: Who) -> Vec<u16> {
+    fn foes_in_reach(&self, slot: u16, skill: &Skill, aim: Aim) -> Vec<u16> {
         let player = self.player(slot);
         let (here, dir) = (player.pos, player.dir);
         // 마을 안의 사람은 노릴 수 없으므로, 마을에서 한 도발은 아무 몬스터도 듣지 않는다.
         if zone_at(here).is_safe() {
             return Vec::new();
         }
-        let mut foes = match skill.shape {
-            Shape::Single | Shape::Dash | Shape::Step(_) | Shape::Backstep(_) => Vec::new(),
-            Shape::Circle(size) => self.monsters.hittable(self.pos_of(on), size),
-            Shape::Screen => self.monsters.hittable_on_screen(here),
-            Shape::Arc(size) | Shape::Line(size) => {
+        let mut foes = match (skill.shape, aim) {
+            // 고른 대상 없이 쓴 것은 그 칸에 서 있는 것이 맞는다.
+            (Shape::Single | Shape::Dash, Aim::At(spot)) => self.monsters.hittable(spot, 0),
+            (Shape::Single | Shape::Dash | Shape::Step(_) | Shape::Backstep(_), _) => Vec::new(),
+            (Shape::Circle(size), _) => self.monsters.hittable(self.center_of(aim), size),
+            (Shape::Screen, _) => self.monsters.hittable_on_screen(here),
+            (Shape::Arc(size) | Shape::Line(size), _) => {
                 let is_line = matches!(skill.shape, Shape::Line(_));
                 let mut near = self.monsters.hittable(here, size);
                 near.retain(|&foe| {
@@ -211,7 +250,7 @@ impl World {
             }
         };
         // 고른 대상은 비스듬히 있거나 방금 한 칸 벗어났어도 맞는다.
-        if let Who::Monster(chosen) = on
+        if let Aim::On(Who::Monster(chosen)) = aim
             && !foes.contains(&chosen)
         {
             foes.push(chosen);
@@ -220,8 +259,8 @@ impl World {
     }
 
     /// 스킬이 닿는, 살아 있는 사람들(나 포함).
-    fn allies_in_reach(&self, skill: &Skill, on: Who) -> Vec<u16> {
-        let center = self.pos_of(on);
+    fn allies_in_reach(&self, skill: &Skill, aim: Aim) -> Vec<u16> {
+        let center = self.center_of(aim);
         let radius = match skill.shape {
             Shape::Circle(size) => size,
             _ => 0,

@@ -381,3 +381,131 @@ fn whoever_falls_to_the_blow_gets_no_effect() {
     });
     assert_eq!(burning.collect::<Vec<_>>(), [targets[1]]);
 }
+
+#[test]
+fn with_nothing_to_hit_a_skill_is_still_cast_ahead() {
+    // 발도: 바로 앞 한 칸. 맞는 것이 없어도 값을 치르고 쓴다.
+    let (mut sim, id, _) = arena(KATANA, &[(80, 80)]);
+    let skill = skill_of(DRAW);
+    let mp = sim.player(id).mp;
+    sim.player(id).dir = RIGHT;
+    sim.skill(id, DRAW, 0);
+    let msgs = sim.tick(id);
+    let (skill_id, ms) = (DRAW, skill.cooldown_ms);
+    let fx = ServerMsg::SkillFx {
+        src: id,
+        skill: DRAW,
+        x: 91,
+        y: 90,
+    };
+    assert_eq!(
+        msgs[..2],
+        [
+            ServerMsg::Cooldown {
+                skill: skill_id,
+                ms
+            },
+            fx
+        ]
+    );
+    assert_eq!(sim.player(id).mp, mp - skill.mp);
+    assert_eq!((sim.player(id).dir, hits(&msgs).len()), (RIGHT, 0));
+
+    // 고르지 않았어도 그 칸에 서 있으면 맞는다. 옆 칸은 맞지 않는다.
+    let (mut sim, id, targets) = arena(KATANA, &[(91, 90), (91, 91), (92, 90)]);
+    sim.player(id).dir = RIGHT;
+    sim.skill(id, DRAW, 0);
+    assert_eq!(victims(&sim.tick(id)), targets[..1]);
+
+    // 화염구: 다섯 칸 앞의 둘레 한 칸.
+    let spots = [(95, 90), (96, 91), (94, 89), (97, 90), (91, 90)];
+    let (mut sim, id, targets) = arena(STAFF, &spots);
+    sim.player(id).dir = RIGHT;
+    sim.skill(id, FIREBALL, 0);
+    let msgs = sim.tick(id);
+    assert_eq!(victims(&msgs), targets[..3]);
+    assert!(msgs.contains(&ServerMsg::SkillFx {
+        src: id,
+        skill: FIREBALL,
+        x: 95,
+        y: 90
+    }));
+
+    // 찌르기: 앞으로 세 칸 직선. 보는 쪽은 그대로다.
+    let (mut sim, id, targets) = arena(1, &[(92, 90), (93, 90), (94, 90), (92, 91), (89, 90)]);
+    sim.player(id).dir = RIGHT;
+    sim.skill(id, 2, 0);
+    assert_eq!(victims(&sim.tick(id)), targets[..2]);
+}
+
+#[test]
+fn a_chosen_target_out_of_reach_is_still_refused() {
+    let (mut sim, id, targets) = arena(KATANA, &[(93, 90)]);
+    let mp = sim.player(id).mp;
+    sim.skill(id, DRAW, targets[0]);
+    assert_eq!(refusals(&sim.tick(id)), [reject::OUT_OF_RANGE]);
+    sim.skill(id, DRAW, 60_000);
+    assert_eq!(refusals(&sim.tick(id)), [reject::NOT_FOUND]);
+    assert_eq!(sim.player(id).mp, mp);
+}
+
+#[test]
+fn nothing_is_cast_into_the_air_in_town() {
+    let mut sim = Sim::new();
+    let id = sim.join(master("가", KATANA, 120, 120));
+    sim.advance_by(5);
+    sim.skill(id, DRAW, 0);
+    assert_eq!(refusals(&sim.tick(id)), [reject::NOT_IN_TOWN]);
+}
+
+fn deaths(msgs: &[ServerMsg]) -> usize {
+    let all = msgs
+        .iter()
+        .filter(|msg| matches!(msg, ServerMsg::Death { .. }));
+    all.count()
+}
+
+#[test]
+fn every_blow_of_a_combo_is_told_even_after_the_target_falls() {
+    // 연속 베기: 세 번. 첫 번에 쓰러져도 세 번 모두 보인다.
+    let (mut sim, id, targets) = arena(KATANA, &[(91, 90)]);
+    sim.world.monsters.all[0].hp = 1;
+    sim.skill(id, FLURRY, targets[0]);
+    let msgs = sim.tick(id);
+    let blows = hits(&msgs);
+    assert_eq!(blows.len(), 3);
+    let amount = blows[0].2;
+    assert!(amount > 1, "깎은 체력이 아니라 때린 세기다");
+    for blow in &blows {
+        assert_eq!(*blow, (id, targets[0], amount, hit_kind::SKILL, 0));
+    }
+    assert_eq!(deaths(&msgs), 1);
+    let fell = msgs
+        .iter()
+        .position(|msg| matches!(msg, ServerMsg::Death { .. }));
+    let last = msgs
+        .iter()
+        .rposition(|msg| matches!(msg, ServerMsg::Hit { .. }));
+    assert!(last < fell, "쓰러졌다는 말이 맨 뒤다");
+    assert!(sim.monster(0).is_dead());
+
+    // 둘째 번에 쓰러지면 남은 한 번만 덧붙는다.
+    let (mut sim, id, targets) = arena(KATANA, &[(91, 90)]);
+    sim.world.monsters.all[0].hp = amount + 1;
+    sim.skill(id, FLURRY, targets[0]);
+    let left: Vec<u8> = hits(&sim.tick(id)).iter().map(|hit| hit.4).collect();
+    assert_eq!((left.len(), left[1], left[2]), (3, 0, 0));
+    assert!(left[0] > 0);
+
+    // 칼바람: 둘레 두 칸을 두 번. 쓰러진 것과 버틴 것이 섞여도 저마다 두 번이다.
+    let (mut sim, id, targets) = arena(3, &[(91, 90), (89, 90)]);
+    sim.world.monsters.all[0].hp = 1;
+    sim.world.monsters.all[1].hp = 50_000;
+    sim.skill(id, 19, 0);
+    let msgs = sim.tick(id);
+    assert_eq!(
+        victims(&msgs),
+        [targets[0], targets[0], targets[1], targets[1]]
+    );
+    assert_eq!(deaths(&msgs), 1);
+}

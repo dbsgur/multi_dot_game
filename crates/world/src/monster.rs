@@ -68,6 +68,10 @@ impl Monster {
         matches!(self.mood, Mood::Idle | Mood::Chase)
     }
 
+    pub fn is_dead(&self) -> bool {
+        matches!(self.mood, Mood::Dead { .. })
+    }
+
     pub fn hp_pct(&self) -> u8 {
         percent(self.hp, self.max_hp)
     }

@@ -175,3 +175,35 @@ fn dying_right_after_the_leap_leaves_the_body_where_it_landed() {
     let seen = &sim.clients[&watcher].others[&id];
     assert_eq!((seen.pos, seen.dead), (landed, true));
 }
+
+#[test]
+fn with_no_target_it_slides_as_far_as_it_can() {
+    let (mut sim, id, _) = field(&[(80, 80)]);
+    sim.player(id).dir = RIGHT;
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(64, 60)));
+    assert_eq!(leaps(sim.last(id)), [(id, 64, 60)]);
+    assert_eq!(sim.player(id).dir, RIGHT);
+    assert!(hits(sim.last(id)).is_empty());
+
+    // 막힌 곳 앞에서 멈춘다.
+    let (mut sim, id, _) = field(&[(80, 80)]);
+    sim.player(id).dir = RIGHT;
+    sim.wall(63, 60);
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(62, 60)));
+
+    // 한 칸도 못 가면 제자리에서 쓴다. 거절하지는 않는다.
+    let (mut sim, id, _) = field(&[(80, 80)]);
+    sim.player(id).dir = RIGHT;
+    sim.wall(61, 60);
+    let mp = sim.player(id).mp;
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(60, 60)));
+    assert!(leaps(sim.last(id)).is_empty());
+    assert!(sim.player(id).mp < mp);
+
+    // 멈춘 칸에 서 있는 것은 맞는다.
+    let (mut sim, id, target) = field(&[(64, 60)]);
+    sim.player(id).dir = RIGHT;
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(64, 60)));
+    let struck: Vec<u16> = hits(sim.last(id)).iter().map(|hit| hit.1).collect();
+    assert_eq!(struck, [target]);
+}

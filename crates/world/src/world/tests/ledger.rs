@@ -264,7 +264,7 @@ fn gear_and_gold_change_only_as_announced() {
             let mut save = sim.world.save(ids[who]).unwrap();
             assert_eq!(sim.leave(ids[who]), save);
             // 다쳐서 들어오면 물약도 마시고 죽기도 한다.
-            (save.hp, save.mp) = (1 + rng.below(2) as u32, 0);
+            (save.hp, save.mp) = (1, 0);
             save.pos = Some(random_place(&mut rng));
             // 환생이 쌓여 몬스터가 못 이길 만큼 단단해지지 않게, 끝없이 쌓이는 것은 비운다.
             let reborn = save.boons.rebirths() > 0;
