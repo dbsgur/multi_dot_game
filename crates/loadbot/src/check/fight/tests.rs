@@ -151,8 +151,41 @@ fn others_keep_their_pace() {
     assert_eq!(s.kinds(), []);
     s.stream(25, &[hit(2, 9, 1, NORMAL, 92)]);
     s.stream(26, &[skill_fx(2, 22)]);
-    s.stream(30, &[skill_fx(2, 17), hit(2, 9, 1, SKILL, 91)]);
+    let twice = [hit(2, 9, 1, SKILL, 91), hit(2, 9, 1, SKILL, 90)];
+    s.stream(30, &[&[skill_fx(2, 17)][..], &twice].concat());
     assert_eq!(s.kinds(), [Violation::TooSoon; 3]);
+}
+
+#[test]
+fn a_skill_strikes_whatever_stands_where_it_lands_and_nobody_otherwise() {
+    // 나무 쌍칼의 쌍격(17): 한 칸에 두 번. `SkillFx`는 (1, 1)에 온다.
+    let cast = |foe, hp_pct, blows: &[ServerMsg]| {
+        let mut s = Session::new();
+        s.stream(2, &[with_weapon(2, 13), monster_at(9, foe, hp_pct)]);
+        s.stream(3, &[&[skill_fx(2, 17)][..], blows].concat());
+        s.kinds()
+    };
+    // 맞힐 것이 없어도 바라보는 쪽으로 쓴다.
+    assert_eq!(cast((3, 1), 50, &[]), []);
+    // 그 자리에 서 있는 것은 맞아야 한다. 체력이 가득하면 돌아가는 중일 수 있다.
+    assert_eq!(cast((1, 1), 50, &[]), [Violation::MissedHit]);
+    assert_eq!(cast((1, 1), 100, &[]), []);
+    let twice = [hit(2, 9, 1, SKILL, 49), hit(2, 9, 1, SKILL, 48)];
+    assert_eq!(cast((1, 1), 50, &twice), []);
+}
+
+#[test]
+fn every_blow_of_a_combo_comes_even_after_the_target_falls() {
+    let combo = |times: usize| {
+        let mut s = Session::new();
+        s.stream(2, &[with_weapon(2, 13), monster(9)]);
+        let blows = vec![hit(2, 9, 70, SKILL, 0); times];
+        s.stream(3, &[&[skill_fx(2, 17)][..], &blows, &[death(9)]].concat());
+        s.kinds()
+    };
+    assert_eq!(combo(2), []);
+    assert_eq!(combo(1), [Violation::MissedHit], "남은 한 번이 오지 않음");
+    assert_eq!(combo(3), [Violation::BadHit], "세 번");
 }
 
 #[test]

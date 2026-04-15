@@ -169,6 +169,10 @@ impl View<'_> {
         if skill.strikes_around() {
             let foes = self.sure_foes(|at| skill.reaches(cast.on, cast.on, at, 0));
             fight.strikes.expect(src, foes);
+        } else if skill.strikes_its_spot() {
+            fight
+                .strikes
+                .expect(src, self.sure_foes(|at| at == cast.on));
         }
     }
 
@@ -192,7 +196,8 @@ impl View<'_> {
         let detail = || format!("tick {tick}, {msg:?}");
         if self.sees(dst) {
             fight.sources.push(src);
-            if hp_pct == 0 {
+            // 여러 번 때리는 스킬은 쓰러진 뒤에도 남은 횟수만큼 0%로 온다.
+            if hp_pct == 0 && !fight.fallen.contains(&dst) {
                 fight.fallen.push(dst);
             }
         }
@@ -270,6 +275,7 @@ impl View<'_> {
             detail,
         );
         let (at, slack) = (struck.map(|seen| seen.at), self.slack(dst));
+        let on_boss = self.is_boss(dst);
         let strides = self.seen.get(&src).map_or(1, |seen| seen.body.strides());
         let stepped = strides + self.slack(src);
         let Some(seen) = self.seen.get_mut(&src) else {
@@ -311,6 +317,10 @@ impl View<'_> {
                         let from = striker.at;
                         format!("tick {tick}, {from:?}에서 {at:?}에 {nth}번째, {msg:?}")
                     });
+                    // 살아 있는 보스가 맞은 것은 때린 사람이 보일 때만 오므로 셀 수 없다.
+                    if !on_boss {
+                        fight.strikes.owe(src, dst, &sources);
+                    }
                 }
             }
             Body::Monster(beast) if kind != hit_kind::HEAL => {

@@ -13,7 +13,8 @@ use crate::rules::{Aim, Rules, Shape, Skill, is_on_screen};
 pub struct Cast {
     pub src: u16,
     pub skill: u8,
-    /// 고른 대상의 자리. 나에게 쓰는 것이면 쓴 사람의 자리다.
+    /// 고른 대상의 자리. 나에게 쓰는 것이면 쓴 사람의 자리고, 고른 대상 없이 적에게 쓴 것이면
+    /// 바라보는 쪽으로 사거리만큼 앞이다.
     pub on: Pos,
 }
 
@@ -48,6 +49,8 @@ pub struct Strikes {
     /// 이 프레임에 맞아야 하는 (때린 쪽, 맞을 쪽)과, 이미 맞지 않은 것으로 드러난 것.
     due: Vec<(u16, u16)>,
     missed: Vec<(u16, u16)>,
+    /// 스킬 하나로만 맞은 (때린 쪽, 맞은 쪽)이 맞아야 하는 횟수.
+    owed: HashMap<(u16, u16), usize>,
 }
 
 /// 스킬로 때린 사람이 이 프레임에 한 일과 그의 자리.
@@ -105,6 +108,25 @@ impl Strikes {
         let times = self.landed.entry((src, dst)).or_default();
         *times += 1;
         *times
+    }
+
+    /// `src`가 `dst`를 `sources`로 때렸다. 까닭이 스킬 하나뿐이면 그 횟수를 다 채워야 한다.
+    /// 여러 번 때리는 스킬은 대상이 도중에 쓰러져도 남은 횟수만큼 알린다.
+    pub fn owe(&mut self, src: u16, dst: u16, sources: &Sources<'_>) {
+        match sources.skills[..] {
+            [skill] if !sources.rain && sources.returned == 0 => {
+                self.owed.insert((src, dst), skill.hits.into());
+            }
+            _ => _ = self.owed.remove(&(src, dst)),
+        }
+    }
+
+    /// 횟수를 채우지 못한 (때린 쪽, 맞은 쪽, 맞은 횟수, 맞아야 하는 횟수). 더 맞은 것은 맞을 때 잡는다.
+    pub fn short(&self) -> impl Iterator<Item = (u16, u16, usize, usize)> {
+        self.owed.iter().filter_map(|(&(src, dst), &owed)| {
+            let landed = self.landed.get(&(src, dst)).copied().unwrap_or(0);
+            (landed < owed).then_some((src, dst, landed, owed))
+        })
     }
 
     /// `src`가 스킬로 누구든 때렸는지.

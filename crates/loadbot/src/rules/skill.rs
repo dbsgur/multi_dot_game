@@ -169,9 +169,15 @@ impl Skill {
             || self.aim == Aim::Myself && !self.moves() && self.effects.iter().all(on_target)
     }
 
-    /// 받아들여졌으면 적어도 하나는 맞는지. 고른 대상이 있거나, 맞을 것이 없으면 거절되는 스킬이다.
+    /// 받아들여졌으면 적어도 하나는 맞는지. 맞을 것이 없으면 거절되는 스킬이다.
+    /// 적에게 쓰는 것은 맞힐 것이 없어도 바라보는 쪽으로 쓸 수 있다.
     pub fn always_strikes(&self) -> bool {
-        self.power > 0.0 && (self.aim == Aim::Enemy || self.shape == Shape::Screen)
+        self.power > 0.0 && self.shape == Shape::Screen
+    }
+
+    /// 대상을 골랐든 바라보는 쪽으로 썼든, `SkillFx`의 자리에 서 있는 것은 맞는 스킬인지.
+    pub fn strikes_its_spot(&self) -> bool {
+        self.power > 0.0 && self.aim == Aim::Enemy
     }
 
     /// `SkillFx`의 자리만 알면 누가 맞는지 정해지는, 여럿을 때리는 스킬인지. 나머지는 어느 쪽을
@@ -449,10 +455,24 @@ mod tests {
     }
 
     #[test]
-    fn skills_that_need_a_target_always_strike_something() {
+    fn only_a_skill_refused_without_a_foe_always_strikes_something() {
         let always = |id| RULES.skill(id).unwrap().always_strikes();
-        assert!([1, 48, 73, 77, 79, 80].into_iter().all(always));
-        assert!(![3, 26, 58, 65, 81].into_iter().any(always));
+        assert!([73, 77, 80].into_iter().all(always));
+        // 적에게 쓰는 것은 필살기라도 맞힐 것이 없으면 바라보는 쪽으로 쓸 수 있다.
+        assert!(![1, 48, 79, 3, 26, 58, 65, 81].into_iter().any(always));
+        let spot = |id| RULES.skill(id).unwrap().strikes_its_spot();
+        assert!([1, 2, 4, 10, 41, 48, 51, 79].into_iter().all(spot));
+        assert!(![3, 26, 58, 73, 82].into_iter().any(spot));
+    }
+
+    #[test]
+    fn a_skill_cast_ahead_reaches_the_tile_it_names() {
+        // 바라보는 쪽으로 사거리만큼 앞에 쓰므로, 앞쪽을 때리는 모양은 사거리만큼은 뻗어야 한다.
+        for skill in RULES.skills.iter().filter(|skill| skill.strikes_its_spot()) {
+            let fits =
+                !matches!(skill.shape, Shape::Arc | Shape::Line) || skill.size >= skill.range;
+            assert!(fits, "스킬 {}", skill.id);
+        }
     }
 
     #[test]

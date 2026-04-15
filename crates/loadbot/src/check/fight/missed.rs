@@ -58,6 +58,12 @@ impl View<'_> {
                 format!("tick {tick}, {src}({from:?})에게 {dst}({at:?})이 맞지 않음"),
             );
         }
+        for (src, dst, landed, owed) in fight.strikes.short() {
+            out.add(
+                Violation::MissedHit,
+                format!("tick {tick}, {src}가 {dst}를 {owed}번 때려야 하는데 {landed}번"),
+            );
+        }
     }
 }
 

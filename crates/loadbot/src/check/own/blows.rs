@@ -231,6 +231,7 @@ impl Own<'_> {
         let at = view.monster_at(dst);
         let sources = notes.strikes.sources(tick, &striker, dst, at, self.rules);
         let nth = notes.strikes.land(me, dst);
+        notes.strikes.owe(me, dst, &sources);
         let ok = nth <= sources.most() && !self.dead && !in_town(self.at);
         out.check(ok, Violation::BadHit, || {
             let from = self.at;
@@ -290,6 +291,8 @@ impl Own<'_> {
             if let Some(skill) = skill.filter(|skill| skill.strikes_around()) {
                 let foes = view.sure_foes(|at| skill.reaches(cast.on, cast.on, at, 0));
                 notes.strikes.expect(me, foes);
+            } else if skill.is_some_and(Skill::strikes_its_spot) {
+                notes.strikes.expect(me, view.sure_foes(|at| at == cast.on));
             }
         }
         if notes.raining {
@@ -302,6 +305,12 @@ impl Own<'_> {
                 let (from, at) = (self.at, view.monster_at(dst));
                 format!("tick {tick}, {from:?}의 나에게 {dst}({at:?})이 맞지 않음")
             });
+        }
+        for (_, dst, landed, owed) in notes.strikes.short() {
+            out.add(
+                Violation::MissedHit,
+                format!("tick {tick}, 내가 {dst}를 {owed}번 때려야 하는데 {landed}번"),
+            );
         }
     }
 

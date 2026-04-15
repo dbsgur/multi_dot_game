@@ -10,12 +10,12 @@ const STAFF: u8 = 6;
 const INK_DROP: u8 = 1;
 const EBONY_TIGER: u8 = 9;
 
-/// 한 무기만 쓰고 체력이 30% 아래면 물러나는 봇.
+/// 한 무기만 쓰고 체력이 30% 아래면 물러나는 봇. 맞힐 것이 있을 때만 스킬을 쓴다.
 fn hunter() -> Hunter {
     let rng = SmallRng::seed_from_u64(1);
     let mut hunter = Hunter::new(Place::Anywhere, Pilgrim::new(false), rng);
     (hunter.reckless, hunter.flee_below) = (false, 30);
-    hunter.arms.swaps = false;
+    (hunter.arms.swaps, hunter.arms.whiffs) = (false, false);
     hunter.errands = Errands::new(false);
     hunter
 }

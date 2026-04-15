@@ -11,7 +11,9 @@ use tokio::time::Instant;
 
 use crate::behavior::Scene;
 use crate::map::Pos;
-use crate::rules::{Aim, EffectKind, HP_POTION, MP_POTION, SWAP, Shape, Skill, TICK_MS, distance};
+use crate::rules::{
+    Aim, EffectKind, HP_POTION, MP_POTION, SWAP, Shape, Skill, TICK_MS, distance, in_town,
+};
 
 /// 치유 스킬을 쓰는 체력(%).
 const HEAL_BELOW: u8 = 70;
@@ -32,6 +34,10 @@ pub struct Arms {
     pub dares: bool,
     /// 그렇게 다시 써 볼 스킬.
     again: Option<u8>,
+    /// 맞힐 것이 없을 때 가끔 바라보는 쪽으로 스킬을 쓰는지.
+    pub whiffs: bool,
+    /// 다음에 그렇게 써 볼 때.
+    whiff_at: Instant,
     /// 마지막으로 때린 대상.
     pub engaged: Option<u16>,
     attack_at: Instant,
@@ -52,6 +58,8 @@ impl Arms {
             swaps: rng.random(),
             dares: rng.random_ratio(1, 4),
             again: None,
+            whiffs: rng.random_ratio(1, 3),
+            whiff_at: now,
             engaged: None,
             attack_at: now,
             skill_at: now,
@@ -161,6 +169,11 @@ impl Arms {
             }
             return Some(ClientMsg::Skill { skill, target: on });
         }
+        if near.is_none()
+            && let Some(skill) = self.whiff(scene, rng)
+        {
+            return Some(ClientMsg::Skill { skill, target: 0 });
+        }
         let (target, _) = near?;
         if now + EARLY < self.attack_at {
             return None;
@@ -169,6 +182,34 @@ impl Arms {
         self.attack_at = self.attack_at.max(now) + every;
         (self.asked, self.engaged) = (Some(now), Some(target));
         Some(ClientMsg::Attack { target })
+    }
+
+    /// 닿는 상대가 없을 때 가끔, 적에게 쓰는 스킬을 대상 없이 바라보는 쪽으로 쓴다. 필살기는 아낀다.
+    /// 서 있을 때만 쓴다. 걷는 중에는 서버가 아는 자리에서 어디에 떨어질지 모른다.
+    fn whiff(&mut self, scene: Scene<'_>, rng: &mut SmallRng) -> Option<u8> {
+        let now = Instant::now();
+        let still = scene.at == scene.confirmed && !in_town(scene.at);
+        if !self.whiffs || !still || now < self.skill_at.max(self.whiff_at) {
+            return None;
+        }
+        let (me, weapon) = (scene.own.stats()?, scene.own.weapon()?);
+        let open = scene
+            .rules
+            .open_skills(weapon.id, me.level, scene.own.focus());
+        let fits =
+            |skill: &&Skill| skill.aim == Aim::Enemy && !skill.is_ultimate() && skill.mp <= me.mp;
+        let ready = open.into_iter().filter(fits);
+        let skill = ready
+            .filter(|skill| self.is_ready(skill.id))
+            .choose(rng)?
+            .id;
+        let rest = Duration::from_millis(scene.rules.weapons.skill_rest_ms.into());
+        self.whiff_at = now + Duration::from_secs(rng.random_range(5..20));
+        self.ready.insert(skill, now + RETRY);
+        self.skill_at = now + rest;
+        self.attack_at = self.attack_at.max(now + rest);
+        self.asked = Some(now);
+        Some(skill)
     }
 
     /// 방금 쓴 스킬을 재사용 대기 중에 한 번 더 쓴다. 대기만 아니면 받아들여질 때만 해 본다.
@@ -283,7 +324,7 @@ mod tests {
         fn new(weapon: u8, level: u8) -> Self {
             let mut rng = SmallRng::seed_from_u64(1);
             let mut arms = Arms::new(&mut rng);
-            (arms.swaps, arms.dares) = (false, false);
+            (arms.swaps, arms.dares, arms.whiffs) = (false, false, false);
             Self {
                 fake: Fake::new(weapon, level, FIELD),
                 arms,
@@ -355,6 +396,33 @@ mod tests {
         assert_eq!(me.act(FOE), Some(ClientMsg::Attack { target: 9 }));
         tokio::time::advance(Duration::from_secs(3)).await;
         assert_eq!(me.act(FOE), skill(41, 9));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn with_nobody_in_reach_some_cast_ahead_now_and_then() {
+        let mut me = Fighter::new(STAFF, 1);
+        assert_eq!(me.act(None), None);
+        me.arms.whiffs = true;
+        // 화염구나 얼음 화살을 대상 없이 쓴다. 자리만 옮기는 것은 이렇게 쓰지 않는다.
+        let cast = me.act(None);
+        let aired = |cast: &Option<ClientMsg>| {
+            let open = Some(ClientMsg::Skill {
+                skill: 41,
+                target: 0,
+            });
+            *cast == open || *cast == skill(42, 0)
+        };
+        assert!(aired(&cast), "{cast:?}");
+        tokio::time::advance(Duration::from_secs(4)).await;
+        assert_eq!(me.act(None), None, "한동안은 다시 쓰지 않는다");
+        tokio::time::advance(Duration::from_secs(20)).await;
+        assert!(aired(&me.act(None)));
+        // 닿는 상대가 있으면 그 상대에게 쓴다.
+        tokio::time::advance(Duration::from_secs(30)).await;
+        assert!(matches!(
+            me.act(FOE),
+            Some(ClientMsg::Skill { target: 9, .. })
+        ));
     }
 
     #[tokio::test(start_paused = true)]

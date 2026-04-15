@@ -21,7 +21,7 @@ use crate::behavior::{Behavior, Brain, Scene};
 use crate::check::{Finding, Findings, Own, View, Violation};
 use crate::map::{Map, Place, Pos};
 use crate::roster::{PeerVitals, Roster, Sightings};
-use crate::rules::{Grown, Prize, Rules, WEAPON_KINDS, first_town, in_town};
+use crate::rules::{Aim, Grown, Prize, Rules, Skill, WEAPON_KINDS, first_town, in_town};
 use crate::stats::Stats;
 use crate::transport::{Conn, Inbound, WtEndpoints};
 
@@ -124,6 +124,8 @@ struct Bot<'a> {
     leapt: bool,
     /// 이 프레임에 내가 쓴 이동 스킬의 떠난 자리와 가려던 칸 수. 옮겨진 자리와 맞춰 본다.
     strode: Option<(Pos, u8)>,
+    /// 대상 없이 바라보는 쪽으로 쓰겠다고 보낸, 적에게 쓰는 스킬.
+    aired: Option<u8>,
     ping: Option<Ping>,
     started: Instant,
 }
@@ -157,6 +159,7 @@ impl<'a> Bot<'a> {
             resync: false,
             leapt: false,
             strode: None,
+            aired: None,
             ping: None,
             started: now,
         }
@@ -396,6 +399,8 @@ impl<'a> Bot<'a> {
                 self.count(&stats.hunting.ultimates, ultimate.into());
                 let moving = skill.filter(|skill| skill.moves());
                 self.count(&stats.hunting.strides, moving.is_some().into());
+                let aired = skill.is_some_and(|skill| self.aired.take() == Some(skill.id));
+                self.count(&stats.hunting.aired, aired.into());
                 self.strode = moving.map(|skill| ((x, y), skill.size));
             }
             ServerMsg::Reborn { id, .. } if self.view.is_self(id) => {
@@ -460,6 +465,10 @@ impl<'a> Bot<'a> {
 
     /// 보내기 직전에 세고, 답이 오면 맞춰 볼 수 있게 적어 둔다.
     fn sending(&mut self, act: &ClientMsg) {
+        if let &ClientMsg::Skill { skill, target: 0 } = act {
+            let hostile = |skill: &Skill| skill.aim == Aim::Enemy;
+            self.aired = Some(skill).filter(|&id| self.shared.rules.skill(id).is_some_and(hostile));
+        }
         let stats = &self.shared.stats;
         let counter = match act {
             ClientMsg::Attack { .. } => &stats.hunting.attacks,

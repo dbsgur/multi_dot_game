@@ -40,13 +40,28 @@ fn attacks_and_skills_keep_their_pace() {
     let mut me = Me::fighting();
     me.next(1, &[strike(12)]);
     me.next(11, &[strike(12)]);
-    let msgs = accepted(1);
+    // 베어넘기기: 공격력 14의 1.4배에서 방어력 2를 뺀다.
+    let [cooldown, shown] = accepted(1);
+    let msgs = [cooldown, shown, hit(ME, FOE, 17, SKILL, 80)];
     me.then(1, &msgs, |t| t.mp = 29);
     assert_eq!(me.kinds(), []);
     me.next(6, &[strike(12)]);
     assert_eq!(me.kinds(), [Violation::TooSoon], "스킬을 쓰고 0.7초를 쉰다");
     me.then(20, &msgs, |t| t.mp = 25);
     assert_eq!(me.kinds()[1..], [Violation::TooSoon], "재사용 대기 4초");
+}
+
+#[test]
+fn my_skill_strikes_whatever_stands_where_it_lands() {
+    // 맞힐 것이 없으면 아무도 맞지 않아도 된다.
+    let mut me = Me::at(FIELD, Truth::new(1));
+    me.then(1, &accepted(1), |t| t.mp = 29);
+    assert_eq!(me.kinds(), []);
+    // 그 자리에 다친 몬스터가 서 있으면 맞아야 한다.
+    let mut me = Me::fighting();
+    me.next(1, &[strike(12)]);
+    me.then(11, &accepted(1), |t| t.mp = 29);
+    assert_eq!(me.kinds(), [Violation::MissedHit]);
 }
 
 #[test]
