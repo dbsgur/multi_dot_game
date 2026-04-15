@@ -90,6 +90,35 @@ describe('싸움을 화면 상태로 옮기기', () => {
     expect(starts).toEqual([2000, 2070, 2140]);
   });
 
+  it('여러 번 때리는 스킬은 첫 타에 쓰러뜨려도 타수만큼 숫자가 뜬다', () => {
+    const world = worldWith(Bow, inkRabbit(20, 4));
+    const blow = hit(ME, 20, 0, HitKind.Skill);
+    const blows = Array.from({ length: 8 }, () => blow);
+    receive(world, 2000, cast(ME, 'bow_barrage', 4), ...blows, { type: 'Death', id: 20 });
+    expect(texts(world)).toEqual(blows.map(() => ['8!', 'strong']));
+    const starts = world.effects.texts.map(({ start }) => start);
+    expect(starts.map((start) => start - starts[0]!)).toEqual([0, 70, 140, 210, 280, 350, 420, 490]);
+    // 옆으로 비켜 떠서 겹치지 않는다.
+    expect(new Set(world.effects.texts.slice(0, 3).map(({ lane }) => lane)).size).toBe(3);
+    expect(monsterOf(world, 20)).toBeUndefined();
+    expect(world.fallen).toHaveLength(1);
+  });
+
+  it('허공에 쓴 스킬은 맞은 것이 없어도 가리킨 칸으로 그린다', () => {
+    const world = worldWith(Bow);
+    world.me.dir = Dir.Right;
+    receive(world, 2000, cast(ME, 'bow_aimed', 7));
+    expect(world.effects.list).toMatchObject([{ kind: 'arrow', start: 2000, x, dx: 7, dy: 0 }]);
+    expect(texts(world)).toEqual([]);
+    // 남이 허공에 쓴 것도 그 사람이 그쪽으로 쏘는 것으로 보인다.
+    const fireball: ServerMsg = { type: 'SkillFx', src: 8, skill: skillId('staff_fireball'), x: x - 6, y };
+    receive(world, 3000, visitor(8, -1, Staff), fireball);
+    expect(world.entities.get(8)).toMatchObject({ attackAt: 3000, attackDir: Dir.Left });
+    const [bolt, fire] = world.effects.list.slice(-2);
+    expect(bolt).toMatchObject({ kind: 'bolt_fire', x: x - 1, dx: -5, faint: true });
+    expect(fire).toMatchObject({ kind: 'fire', x: x - 6, start: bolt!.end });
+  });
+
   it('죽은 몬스터는 Leave 없이 사라지고, 같은 번호로 새 몬스터가 온다', () => {
     const world = worldWith(Katana, inkRabbit(20, 1));
     const first = monsterOf(world, 20);
@@ -111,6 +140,22 @@ describe('싸움을 화면 상태로 옮기기', () => {
     expect(halfway).toBeLessThan(x + 3);
     expect(world.me.pose(2200).x).toBe(x + 3);
     expect(kinds(world)).toContain('dash');
+  });
+
+  it('대상 없이 돌진해도 갈 수 있는 데까지 미끄러져 가고, 보던 쪽을 그대로 본다', () => {
+    const world = worldWith(Katana);
+    world.me.dir = Dir.Up;
+    // 네 칸 앞을 가리켰지만 두 칸 앞에서 막혔다.
+    const leap: ServerMsg = { type: 'SkillFx', src: ME, skill: skillId('katana_step'), x, y: y - 4 };
+    receive(world, 2000, leap, { type: 'Teleport', id: ME, x, y: y - 2 });
+    const halfway = world.me.pose(2060).y;
+    expect(halfway).toBeLessThan(y);
+    expect(halfway).toBeGreaterThan(y - 2);
+    expect(world.me.pose(2200)).toMatchObject({ x, y: y - 2, dir: Dir.Up });
+    expect(kinds(world)).toContain('dash');
+    // 한 칸도 못 가면 제자리에서 쓴다.
+    receive(world, 5000, { ...leap, y: y - 6 });
+    expect(world.me.pose(5200)).toMatchObject({ x, y: y - 2, dir: Dir.Up });
   });
 
   it('이동 스킬도 미끄러져 가고, 보던 쪽을 그대로 본다', () => {

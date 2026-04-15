@@ -10,7 +10,7 @@ import {
   weaponOf,
 } from '../../src/game/data';
 import { bandOf, kindsIn } from '../../src/game/focus';
-import { DELTA } from '../../src/game/motion';
+import { DELTA, facing } from '../../src/game/motion';
 import { cooldownOf, mostFocused } from '../../src/game/rebirth';
 import { strideDir, strideEnd } from '../../src/game/stride';
 import { distance, isOnScreenOf } from '../../src/game/targeting';
@@ -40,10 +40,16 @@ export const REST = 200;
 const CONTROL: readonly string[] = ['stun', 'freeze', 'root'];
 const OVER_TIME = ['burn', 'bleed', 'poison'] as const;
 
+interface Spot {
+  x: number;
+  y: number;
+}
+
 export function attack(room: Room, member: Member, target: number): void {
   const { range } = weaponOf(weaponKind(member));
   const foe = aim(room, member, target, range);
   if (!foe) return;
+  face(member, foe);
   fight(member);
   settle(room, member, [strike(room, member, foe, 1, HitKind.Normal)]);
 }
@@ -62,23 +68,35 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
   if ((skill.power > 0 || skill.target === 'enemy') && isInTown(member.x, member.y)) {
     return reject(RejectCode.NotInTown);
   }
-  const center =
-    skill.target === 'enemy'
-      ? aim(room, member, target, skill.range)
-      : skill.target === 'ally'
-        ? patient(room, member, target, skill.range)
-        : member;
+  // 적에게 쓰는 스킬은 대상이 없으면 바라보는 쪽의 허공에 쓴다.
+  const air = skill.target === 'enemy' && target === 0;
+  // 대상 없이 뛰어들면 대상 옆에 서듯 한 칸 덜 가서, 선 칸의 바로 앞에 쓴다. 못 가면 제자리다.
+  const walkable = (x: number, y: number) => map.isWalkable(x, y);
+  const leap: Spot | null =
+    air && skill.shape === 'dash'
+      ? (strideEnd({ shape: 'step', size: skill.range - 1 }, member, member.dir, walkable) ?? member)
+      : null;
+  const center = leap
+    ? ahead(leap, member.dir, 1)
+    : air
+      ? ahead(member, member.dir, skill.range)
+      : skill.target === 'enemy'
+        ? aim(room, member, target, skill.range)
+        : skill.target === 'ally'
+          ? patient(room, member, target, skill.range)
+          : member;
   if (!center) return;
   if (skill.shape === 'screen' && reached(room, member, skill, center).length === 0) {
     return reject(RejectCode.OutOfRange);
   }
   // 막혀서 한 칸도 못 가면 마력과 재사용을 쓰지 않는다.
-  const landing = isMove(skill) ? strideEnd(skill, member, member.dir, (x, y) => map.isWalkable(x, y)) : null;
+  const landing = isMove(skill) ? strideEnd(skill, member, member.dir, walkable) : null;
   if (isMove(skill) && !landing) return reject(RejectCode.OutOfRange);
   member.mp -= skill.mp;
   const ms = cooldownOf(skill, member.boons.cooldowns[kind - 1]!);
   member.cooldowns.set(id, room.tick + ms / TICK_MS);
   member.cooldowns.set(REST, room.tick + SKILL_REST_MS / TICK_MS);
+  face(member, center);
   fight(member);
   member.outbox.push({ type: 'Cooldown', skill: id, ms });
   room.broadcast({ type: 'SkillFx', src: member.id, skill: id, x: center.x, y: center.y });
@@ -97,7 +115,14 @@ export function cast(room: Room, member: Member, id: number, target: number): vo
     member.rain = { power, startedAt: room.tick, endsAt: room.tick + skill.lasts_ms / TICK_MS };
     afflict(room, member, 'rain', 0, skill.lasts_ms, member.id);
   }
-  if (skill.shape === 'dash') {
+  if (leap) {
+    // 뛰어든 것이라 지나는 칸을 밟은 것으로 치지 않는다. 제자리면 알릴 것이 없다.
+    if (leap.x !== member.x || leap.y !== member.y) {
+      member.steps = [];
+      Object.assign(member, { x: leap.x, y: leap.y });
+      room.broadcast({ type: 'Teleport', id: member.id, x: member.x, y: member.y });
+    }
+  } else if (skill.shape === 'dash') {
     Object.assign(member, beside(member, center));
     room.broadcast({ type: 'Teleport', id: member.id, x: member.x, y: member.y });
   }
@@ -261,13 +286,16 @@ function patient(room: Room, member: Member, target: number, range: number): Mem
     .sort((a, b) => ratio(a) - ratio(b) || distance(a, member) - distance(b, member))[0]!;
 }
 
-/** `arc`와 `line`은 바라보는 쪽만, `circle`은 둘레를, `screen`은 화면 전체를 모두 때린다. */
-function reached(room: Room, member: Member, skill: Skill, center: Member | Foe): Foe[] {
+/**
+ * `arc`와 `line`은 바라보는 쪽만, `circle`은 둘레를, `screen`은 화면 전체를 모두 때린다.
+ * 나머지는 고른 것 하나, 허공에 썼으면 가리킨 칸에 서 있는 것만 맞는다.
+ */
+function reached(room: Room, member: Member, skill: Skill, center: Spot): Foe[] {
   const foes = [...room.foes.values()];
   const { shape, size } = skill;
   if (shape === 'screen') return foes.filter((foe) => isOnScreenOf(member, foe));
   if (shape === 'circle') return foes.filter((foe) => distance(foe, center) <= size);
-  if (shape !== 'arc' && shape !== 'line') return [center as Foe];
+  if (shape !== 'arc' && shape !== 'line') return foes.filter((foe) => distance(foe, center) === 0);
   const [dx, dy] = [center.x - member.x, center.y - member.y];
   const flat = Math.abs(dx) >= Math.abs(dy);
   return foes.filter((foe) => {
@@ -280,8 +308,19 @@ function reached(room: Room, member: Member, skill: Skill, center: Member | Foe)
   });
 }
 
+/** 때리거나 스킬을 쓸 때는 대상 쪽으로 돌아선다. */
+function face(member: Member, to: Spot): void {
+  member.dir = facing(to.x - member.x, to.y - member.y, member.dir);
+}
+
+/** `from`에서 `dir` 쪽으로 `tiles`칸 앞. */
+function ahead({ x, y }: Spot, dir: number, tiles: number): Spot {
+  const [dx, dy] = DELTA[dir]!;
+  return { x: x + dx * tiles, y: y + dy * tiles };
+}
+
 /** 이동 스킬로 `to`까지 간다. 지나는 칸을 모두 밟은 것으로 치고, 보던 쪽은 그대로 본다. */
-function stride(room: Room, member: Member, skill: Skill, to: { x: number; y: number }): void {
+function stride(room: Room, member: Member, skill: Skill, to: Spot): void {
   const [dx, dy] = DELTA[strideDir(skill, member.dir)]!;
   member.steps = [];
   while (member.x !== to.x || member.y !== to.y) {
@@ -292,7 +331,7 @@ function stride(room: Room, member: Member, skill: Skill, to: { x: number; y: nu
   room.broadcast({ type: 'Teleport', id: member.id, x: member.x, y: member.y });
 }
 
-function beside(from: Member, to: { x: number; y: number }): { x: number; y: number } {
+function beside(from: Member, to: Spot): Spot {
   return { x: to.x - Math.sign(to.x - from.x), y: to.y - Math.sign(to.y - from.y) };
 }
 

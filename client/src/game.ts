@@ -45,7 +45,7 @@ const SKILL_CODE = /^(?:Digit|Numpad)([1-9])$/;
 const MOVE_CODE = 'KeyZ';
 const MOVE_SLOT = 9;
 const TOO_FAR: ReadonlySet<number> = new Set([
-  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.NothingAhead, Refusal.OutOfRange,
+  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
 ]);
 
 /** 운영자의 공지에 서버가 적는 이름. 보스 소식에는 이름이 없다. */

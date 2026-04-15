@@ -61,6 +61,8 @@ export interface GameDebug {
   readonly target: number | null;
   /** 치유하려고 고른 사람의 번호. */
   readonly ally: number | null;
+  /** 떠 있거나 곧 뜰 숫자와 글자. */
+  readonly numbers: string[];
   readonly entities: DebugEntity[];
   readonly transport: string | null;
   readonly rtt: number | null;
@@ -127,6 +129,9 @@ export function exposeDebug(current: () => Game | null): void {
     },
     get ally() {
       return current()?.combat.ally?.id ?? null;
+    },
+    get numbers() {
+      return current()?.world.effects.texts.map(({ text }) => text) ?? [];
     },
     get entities() {
       const now = performance.now();

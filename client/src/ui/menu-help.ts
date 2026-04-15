@@ -37,8 +37,10 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
 const SELF_AIMING = WEAPONS.filter((weapon) => !aimsAhead(weapon)).map(({ name }) => name);
 const AIM_HELP =
   `${SELF_AIMING.join(', ')}의 스킬은 닿는 몬스터를 저절로 골라 씁니다. ` +
-  '다른 무기의 스킬은 바라보는 쪽에 있는 몬스터에게만 나갑니다. ' +
-  '기본 공격은 어느 무기든 저절로 돌아서서 때리므로, 한 대 치면 그쪽으로 스킬을 쓸 수 있습니다.';
+  '다른 무기의 스킬은 바라보는 쪽으로만 나가, 그쪽에 있는 몬스터만 맞습니다. ' +
+  '기본 공격은 어느 무기든 저절로 돌아서서 때리므로, 한 대 치면 그쪽으로 스킬을 쓸 수 있습니다. ' +
+  '맞힐 몬스터가 없어도 스킬은 바라보는 쪽의 허공에 나가고, 마력과 재사용 대기는 그대로 씁니다. ' +
+  '화면 전체를 때리는 필살기만은 보이는 몬스터가 있어야 나갑니다.';
 
 const MOVE_HELP =
   '무기마다 이동 스킬이 하나 있고 Z로 씁니다. 바라보는 쪽으로 몇 칸을 한 번에 가고 벽 앞에서 멈춥니다. ' +

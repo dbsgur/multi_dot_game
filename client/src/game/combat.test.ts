@@ -191,63 +191,50 @@ describe('고른 몬스터가 멀 때', () => {
   });
 });
 
-describe('닿기 전에 누른 스킬', () => {
+describe('맞힐 것이 없을 때 누른 스킬', () => {
   beforeEach(() => {
     enterAs(Katana, inkRabbit(20, 3), stats({ level: 7, mp: 99 }));
     look(Dir.Right);
   });
   const comes = (at: number) => receive(world, at, moved(20, 1));
 
-  it('바로 알리고, 0.6초 안에 닿으면 한 번 나간다', () => {
-    expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NothingAhead));
+  it('기다리지 않고 대상 없이 바로 나가고, 바라보는 쪽으로 휘두른다', () => {
+    expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0, 0));
+    expect(world.self).toMatchObject({ attackAt: 2000, attackDir: Dir.Right });
+    expect(combat.rest).toEqual({ start: 2000, ms: 700 });
+    // 이미 나갔으므로 그 뒤에 닿아도 또 나가지 않는다.
+    comes(2100);
     expect(combat.flush(2100)).toBeNull();
-    comes(2500);
-    expect(combat.flush(2500)).toEqual(cast(Katana, 0, 20));
-    expect(combat.flush(2510)).toBeNull();
   });
 
-  it('0.6초가 지나서 닿으면 나가지 않는다', () => {
-    combat.skill(0, 2000);
-    combat.flush(2590);
-    comes(2700);
-    expect(combat.flush(2700)).toBeNull();
-    expect(combat.flush(2710)).toBeNull();
-  });
-
-  it('쉬는 것이 끝났을 때 멀면 알리고, 누른 때부터 0.6초까지만 더 기다린다', () => {
+  it('쉬는 것이 끝났을 때 멀어져 있으면 허공에 나간다', () => {
     comes(1000);
     combat.attack(1000);
     expect(combat.skill(0, 1000)).toEqual(cast(Katana, 0, 20));
     expect(combat.skill(1, 1200)).toBeNull();
     receive(world, 1300, moved(20, 5));
-    expect(combat.flush(1650)).toEqual(refused(Refusal.NothingAhead));
+    expect(combat.flush(1650)).toEqual(cast(Katana, 1, 0));
     expect(combat.flush(1660)).toBeNull();
-    comes(1750);
-    expect(combat.flush(1750)).toEqual(cast(Katana, 1, 20));
   });
 
-  it('다른 스킬을 누르거나, 대상이나 무기를 바꾸거나, 마을에 들어가면 버린다', () => {
-    const dropped = (change: () => void) => {
-      enterAs(Katana, inkRabbit(20, 3), stats({ level: 10, mp: 99 }));
-      look(Dir.Right);
-      combat.skill(0, 2000);
-      change();
-      comes(2300);
-      return combat.flush(2300);
-    };
-    expect(dropped(() => {})).toEqual(cast(Katana, 0, 20));
-    expect(dropped(() => combat.skill(1, 2100))).toEqual(cast(Katana, 1, 20));
-    expect(dropped(() => combat.select(null))).toBeNull();
-    expect(dropped(() => combat.selectNext(() => true))).toBeNull();
-    expect(dropped(() => hear(2100, { type: 'Weapon', id: ME, item: weaponItem(Bow), plus: 0 }))).toBeNull();
-    expect(dropped(() => world.me.teleport(TOWN.x, TOWN.y))).toBeNull();
+  it('고른 몬스터가 멀어도 나가고, 고른 것은 그대로 둔다', () => {
+    combat.select(monsterOf(world, 20));
+    expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0, 0));
+    expect(combat.target?.id).toBe(20);
+    enterAs(Staff, inkRabbit(20, 7), stats({ mp: 99 }));
+    combat.select(monsterOf(world, 20));
+    expect(combat.skill(0, 2000)).toEqual(cast(Staff, 0, 0));
+    expect(combat.target?.id).toBe(20);
   });
 
-  it('전념을 이어 가다 바꿔 든 무기로는 기다리지 않는다', () => {
+  it('전념을 이어 가다 바꿔 든 무기로도 누르면 나간다', () => {
     hear(1900, focus(bandOf(Glaive)));
-    expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NothingAhead));
-    comes(2300);
-    expect(combat.flush(2300)).toBeNull();
+    expect(combat.skill(0, 2000)).toEqual(cast(Katana, 0, 0));
+  });
+
+  it('마을에서는 허공에도 쓰지 못한다', () => {
+    world.me.teleport(TOWN.x, TOWN.y);
+    expect(combat.skill(0, 2000)).toEqual(refused(Refusal.NotInTown));
   });
 });
 
@@ -345,15 +332,15 @@ describe('스킬', () => {
     expect(combat.skill(0, 3110)).not.toBeNull();
   });
 
-  it('레벨, 전념, 마력, 사거리, 마을 조건을 미리 본다', () => {
+  it('레벨, 전념, 마력, 마을 조건을 미리 보고, 닿는 몬스터가 없으면 허공에 쓴다', () => {
     expect(combat.skill(2, 2000)).toEqual(refused(Refusal.SkillLocked));
     receive(world, 2000, stats({ level: 10, mp: 10 }));
     expect(combat.skill(3, 2000)).toEqual(refused(Refusal.SkillLocked));
     expect(combat.skill(2, 2000)).toEqual(refused(Refusal.NotEnoughMp));
     receive(world, 2100, stats({ level: 10, mp: 60 }), { type: 'Leave', ids: [20] });
-    expect(combat.skill(2, 2100)).toEqual(refused(Refusal.NoTarget));
+    expect(combat.skill(2, 2100)).toEqual(cast(Staff, 2, 0));
     world.me.teleport(TOWN.x, TOWN.y);
-    expect(combat.skill(2, 2100)).toEqual(refused(Refusal.NotInTown));
+    expect(combat.skill(2, 3200)).toEqual(refused(Refusal.NotInTown));
   });
 
   it('고른 몬스터가 닿지 않는 곳에 있으면 적을 때리는 스킬만 멀다고 한다', () => {
@@ -379,7 +366,8 @@ describe('스킬', () => {
 });
 
 describe('바라보는 쪽으로 쓰는 스킬', () => {
-  const NOTHING = refused(Refusal.NothingAhead);
+  /** 대상 없이 허공에 쓴 것. */
+  const air = (kind: number, slot = 0) => cast(kind, slot, 0);
   /** 한 칸 떨어진 몬스터가 있는 쪽. */
   const SIDES = [
     ['오른쪽', Dir.Right, 1, 0], ['왼쪽', Dir.Left, -1, 0], ['위', Dir.Up, 0, -1], ['아래', Dir.Down, 0, 1],
@@ -387,11 +375,11 @@ describe('바라보는 쪽으로 쓰는 스킬', () => {
   const enterWith = (kind: number, ...foes: ServerMsg[]) =>
     enterAs(kind, ...foes, stats({ level: 10, mp: 99 }));
 
-  it.each(SIDES)('%s의 몬스터는 그쪽을 볼 때만 맞고, 옆이나 뒤를 보면 맞지 않는다', (_, ahead, dx, dy) => {
+  it.each(SIDES)('%s의 몬스터는 그쪽을 볼 때만 맞고, 옆이나 뒤를 보면 허공에 쓴다', (_, ahead, dx, dy) => {
     for (const [, dir] of SIDES) {
       enterWith(Katana, inkRabbit(20, dx, dy));
       look(dir);
-      expect(combat.skill(0, 2000)).toEqual(dir === ahead ? cast(Katana, 0, 20) : NOTHING);
+      expect(combat.skill(0, 2000)).toEqual(dir === ahead ? cast(Katana, 0, 20) : air(Katana));
       // 서버가 돌리지 않을 대상만 고르므로 보던 쪽을 그대로 본다.
       expect(world.me.dir).toBe(dir);
     }
@@ -401,7 +389,8 @@ describe('바라보는 쪽으로 쓰는 스킬', () => {
     const hits = (dx: number, dy: number, dir: number) => {
       enterWith(Glaive, inkRabbit(20, dx, dy));
       look(dir);
-      return combat.skill(0, 2000)?.type === 'Skill';
+      const order = combat.skill(0, 2000);
+      return order?.type === 'Skill' && order.target === 20;
     };
     expect([hits(1, 1, Dir.Right), hits(1, 1, Dir.Down)]).toEqual([true, false]);
     expect([hits(2, 1, Dir.Right), hits(2, 1, Dir.Down)]).toEqual([true, false]);
@@ -439,39 +428,35 @@ describe('바라보는 쪽으로 쓰는 스킬', () => {
   it('앞에 있어도 닿지 않거나 돌아가는 몬스터는 맞지 않는다', () => {
     enterWith(Katana, inkRabbit(20, 0, 2), inkRabbit(21, 0, 1));
     monsterOf(world, 21).evadingUntil = 3000;
-    expect(combat.skill(0, 2000)).toEqual(NOTHING);
+    expect(combat.skill(0, 2000)).toEqual(air(Katana));
     expect(combat.skill(0, 3000)).toEqual(cast(Katana, 0, 21));
   });
 
-  it('앞에 없으면 알리고, 0.6초 안에 돌아서면 한 번 나간다', () => {
+  it('옆에 있어도 앞이 아니면 돌아서지 않고 허공에 쓰며, 그것을 고르지도 않는다', () => {
     enterWith(Katana, inkRabbit(20, 1));
-    expect(combat.skill(0, 2000)).toEqual(NOTHING);
-    expect(combat.flush(2100)).toBeNull();
-    // 기본 공격은 대상을 저절로 골라 그쪽으로 돌아선다.
-    expect(combat.attack(2200)).toEqual(attack(20));
-    expect(combat.flush(2210)).toEqual(cast(Katana, 0, 20));
-    expect(combat.flush(2220)).toBeNull();
-  });
-
-  it('0.6초가 지나서 돌아서면 나가지 않는다', () => {
-    enterWith(Katana, inkRabbit(20, 1));
-    combat.skill(0, 2000);
-    combat.flush(2590);
-    look(Dir.Right);
-    expect(combat.flush(2700)).toBeNull();
-    expect(combat.skill(0, 2710)).toEqual(cast(Katana, 0, 20));
+    expect(combat.skill(0, 2000)).toEqual(air(Katana));
+    expect([world.me.dir, combat.target]).toEqual([Dir.Down, null]);
+    expect(world.self).toMatchObject({ attackAt: 2000, attackDir: Dir.Down });
+    // 기본 공격은 대상을 저절로 골라 그쪽으로 돌아서고, 그 뒤의 스킬은 그쪽으로 나간다.
+    expect(combat.attack(2700)).toEqual(attack(20));
+    expect(combat.skill(1, 2800)).toEqual(cast(Katana, 1, 20));
   });
 
   it('서버가 걸음을 확인하기 전에는 옛 자리에서도 앞이어야 한다', () => {
-    enterWith(Bow, inkRabbit(20, 4, 5));
-    world.me.step(Dir.Down, 2000);
-    world.me.step(Dir.Down, 2300);
-    world.me.step(Dir.Right, 2600);
-    expect(combat.skill(0, 2900)).toEqual(NOTHING);
-    world.me.ack(1, x, y + 1, true, 2910);
-    world.me.ack(2, x, y + 2, true, 2920);
-    world.me.ack(3, x + 1, y + 2, true, 2930);
-    expect(combat.skill(0, 2940)).toEqual(cast(Bow, 0, 20));
+    const shot = (confirmed: boolean) => {
+      enterWith(Bow, inkRabbit(20, 4, 5));
+      world.me.step(Dir.Down, 2000);
+      world.me.step(Dir.Down, 2300);
+      world.me.step(Dir.Right, 2600);
+      if (confirmed) {
+        world.me.ack(1, x, y + 1, true, 2910);
+        world.me.ack(2, x, y + 2, true, 2920);
+        world.me.ack(3, x + 1, y + 2, true, 2930);
+      }
+      return combat.skill(0, 2940);
+    };
+    expect(shot(false)).toEqual(air(Bow));
+    expect(shot(true)).toEqual(cast(Bow, 0, 20));
   });
 
   it('활은 멀리 쏘아도 바라보는 쪽으로만 쏜다', () => {
@@ -480,7 +465,7 @@ describe('바라보는 쪽으로 쓰는 스킬', () => {
     expect(combat.skill(0, 2000)).toEqual(cast(Bow, 0, 21));
     enterWith(Bow, inkRabbit(20, -6));
     look(Dir.Right);
-    expect(combat.skill(0, 2000)).toEqual(NOTHING);
+    expect(combat.skill(0, 2000)).toEqual(air(Bow));
   });
 
   it.each([[Staff, 0], [Orb, 1], [Beads, 1]])(
@@ -505,7 +490,7 @@ describe('바라보는 쪽으로 쓰는 스킬', () => {
     expect(combat.skill(2, 2000)).toEqual(cast(Glaive, 2, 0));
   });
 
-  it('몬스터를 골라 두었는데 앞에 닿는 것이 없으면 적을 때리는 스킬만 맞힐 것이 없다고 한다', () => {
+  it('몬스터를 골라 두었는데 앞에 닿는 것이 없으면 적을 때리는 스킬만 허공에 나간다고 알린다', () => {
     enterWith(Katana, inkRabbit(20, 1), inkRabbit(21, 0, 3));
     const [draw, , step, read] = skillsOf(Katana);
     const far = (now: number) => [draw, step, read].map((skill) => combat.isFar(skill!, now));
@@ -539,6 +524,41 @@ describe('치유할 사람', () => {
     combat.select(world.find(8)!);
     expect(combat.skill(TOUCH, 2000)).toEqual(cast(Beads, TOUCH, 8));
     expect(combat.attack(2700)).toEqual(attack(20));
+  });
+
+  it('고른 사람이 멀면 알리고, 0.6초 안에 닿으면 한 번 나간다', () => {
+    const comes = (at: number) =>
+      receive(world, at, { type: 'Moves', moves: [{ id: 9, x: x - 5, y, dir: Dir.Right }] });
+    combat.select(world.find(9)!);
+    expect(combat.skill(TOUCH, 2000)).toEqual(refused(Refusal.AllyFar));
+    expect(combat.flush(2100)).toBeNull();
+    comes(2500);
+    expect(combat.flush(2500)).toEqual(cast(Beads, TOUCH, 9));
+    expect(combat.flush(2510)).toBeNull();
+  });
+
+  it('0.6초가 지나서 닿거나, 그사이 고른 것을 바꾸면 나가지 않는다', () => {
+    const comes = (at: number) =>
+      receive(world, at, { type: 'Moves', moves: [{ id: 9, x: x - 5, y, dir: Dir.Right }] });
+    combat.select(world.find(9)!);
+    combat.skill(TOUCH, 2000);
+    combat.flush(2590);
+    comes(2700);
+    expect(combat.flush(2700)).toBeNull();
+    expect(combat.skill(TOUCH, 4000)).toEqual(cast(Beads, TOUCH, 9));
+    receive(world, 5000, { type: 'Moves', moves: [{ id: 9, x: x - 7, y, dir: Dir.Left }] });
+    combat.skill(TOUCH, 6000);
+    combat.select(world.find(8)!);
+    comes(6100);
+    expect(combat.flush(6100)).toBeNull();
+  });
+
+  it('전념을 이어 가다 바꿔 든 무기로는 닿기를 기다리지 않는다', () => {
+    hear(1900, stats({ level: 7, mp: 99 }), focus(bandOf(Glaive)));
+    combat.select(world.find(9)!);
+    expect(combat.skill(TOUCH, 2000)).toEqual(refused(Refusal.AllyFar));
+    receive(world, 2300, { type: 'Moves', moves: [{ id: 9, x: x - 5, y, dir: Dir.Right }] });
+    expect(combat.flush(2300)).toBeNull();
   });
 
   it('너무 멀면 알리고, 쓰러졌으면 다친 사람을 서버가 고르게 한다', () => {

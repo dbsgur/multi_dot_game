@@ -13,7 +13,7 @@ import { isInTown } from './zones';
 const EARLY_MS = 2 * TICK_MS;
 /** 쉬는 시간은 보낸 때부터 세므로, 가는 시간이 흔들려도 너무 이르지 않게 조금만 당긴다. */
 const REST_EARLY_MS = TICK_MS;
-/** 곧 쓸 수 있거나 곧 닿을 스킬을 누르면 이만큼까지는 기다렸다가 내보낸다. */
+/** 곧 쓸 수 있는 스킬이나 곧 닿을 치유를 누르면 이만큼까지는 기다렸다가 내보낸다. */
 const QUEUE_MS = 600;
 /** 나갈 때가 됐는데 프레임이 밀렸으면 이만큼은 봐준다. 더 늦으면 잊고 있던 스킬이다. */
 const LATE_MS = 100;
@@ -35,7 +35,7 @@ const LOSE_TILES = 10;
 
 /** 보내 봐야 거절될 요청을 막은 이유. 서버의 거절 코드에 화면에서만 아는 것을 더했다. */
 export const Refusal = {
-  ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102, NothingAhead: 103, Blocked: 104,
+  ...RejectCode, NoTarget: 100, TargetFar: 101, AllyFar: 102, Blocked: 103,
 } as const;
 export type Refusal = (typeof Refusal)[keyof typeof Refusal];
 
@@ -45,18 +45,15 @@ export type Order =
 
 const refused = (reason: Refusal): Order => ({ type: 'Refused', reason });
 
-/** 한두 걸음 걷거나 돌아서면 풀릴 이유. */
-const PASSING: ReadonlySet<Refusal> = new Set([
-  Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.NothingAhead,
-]);
-const isPassing = (order: Order) => order.type === 'Refused' && PASSING.has(order.reason);
+/** 한두 걸음 걸으면 풀릴 이유인지. 적에게 쓰는 스킬은 맞힐 것이 없어도 허공에 나가므로 치유뿐이다. */
+const isPassing = (order: Order) => order.type === 'Refused' && order.reason === Refusal.AllyFar;
 
 /** 쓸 수 있게 되기를 기다리는 스킬. */
 interface Queued {
   skill: Skill;
-  /** 맞힐 것이 생기기를 이때까지만 기다린다. */
+  /** 고른 사람이 닿기를 이때까지만 기다린다. */
   until: number;
-  /** 맞힐 것이 없다고 이미 알렸는지. */
+  /** 닿지 않는다고 이미 알렸는지. */
   told: boolean;
 }
 
@@ -219,7 +216,7 @@ export class Combat {
 
   /**
    * 몬스터를 골라 두었는데 이 스킬로 맞힐 것이 없는지. 바라보는 쪽으로 쓰는 무기는 앞에 닿는 것이 없을 때,
-   * 나머지는 고른 것이 닿지 않고 대신 때릴 것도 없을 때다.
+   * 나머지는 고른 것이 닿지 않고 대신 때릴 것도 없을 때다. 그래도 누르면 허공에 나간다.
    */
   isFar(skill: Skill, now: number): boolean {
     const { target } = this;
@@ -342,12 +339,10 @@ export class Combat {
     return (power > 0 || target === 'enemy') && isInTown(me.x, me.y);
   }
 
-  /** 맞힐 것이 없으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿거나 돌아서면 `flush`가 내보낸다. */
+  /** 치유할 사람이 닿지 않으면 까닭을 돌려주고 잠깐 기다린다. 그사이 닿으면 `flush`가 내보낸다. */
   private castOrWait(queued: Queued, now: number): Order {
     const order = this.cast(queued.skill, now);
-    // 화면 전체를 때리는 스킬은 값이 비싸다. 안 된다고 알린 뒤에 저절로 나가지 않게 한다.
-    const waits = isPassing(order) && !this.isWary && queued.skill.shape !== 'screen';
-    if (waits) this.queued = { ...queued, told: true };
+    if (isPassing(order) && !this.isWary) this.queued = { ...queued, told: true };
     return order;
   }
 
@@ -368,7 +363,8 @@ export class Combat {
 
   private aimSkill(skill: Skill, now: number): Character | Refusal | null {
     if (skill.target === 'enemy') {
-      return aimsAhead(weaponOf(skill.weapon)) ? this.aimAhead(skill.range, now) : this.aim(skill.range, now);
+      // 맞힐 것이 없으면 대상 없이 보낸다. 서버가 바라보는 쪽의 허공에 쓴다.
+      return aimsAhead(weaponOf(skill.weapon)) ? this.aimAhead(skill.range, now) : this.foe(skill.range, now);
     }
     if (skill.shape === 'screen' && !this.hasFoeOnScreen(now)) return Refusal.NoTarget;
     if (this.isBlocked(skill)) return Refusal.Blocked;
@@ -403,11 +399,17 @@ export class Combat {
     return found ?? Refusal.NoTarget;
   }
 
-  /** 바라보는 쪽의 몬스터만 맞는다. 직접 고른 것이 앞에 없으면 그대로 둔 채 앞의 것을 때린다. */
-  private aimAhead(range: number, now: number): Monster | Refusal {
+  /** 기본 공격처럼 고르되, 닿는 것이 없으면 null. */
+  private foe(range: number, now: number): Monster | null {
+    const found = this.aim(range, now);
+    return typeof found === 'number' ? null : found;
+  }
+
+  /** 바라보는 쪽의 몬스터만 맞는다. 직접 고른 것이 앞에 없으면 그대로 둔 채 앞의 것을 때린다. 없으면 null. */
+  private aimAhead(range: number, now: number): Monster | null {
     const found = this.ahead(range, now);
     if (found && !(this.target && this.chosen)) this.pick(found, false);
-    return found ?? Refusal.NothingAhead;
+    return found;
   }
 
   /** 바라보는 쪽에서 닿는 몬스터. 고른 것이 거기 있으면 그것, 아니면 가장 가까운 것. */

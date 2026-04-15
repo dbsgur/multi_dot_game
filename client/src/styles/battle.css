@@ -191,7 +191,8 @@
 }
 
 .slot.poor .slot-corner,
-.slot.far .slot-key {
+.slot.far .slot-key,
+.slot.miss .slot-key {
   color: var(--ember);
 }
 

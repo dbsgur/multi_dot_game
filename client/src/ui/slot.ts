@@ -18,7 +18,7 @@ export interface SlotView {
   /** 잠겨 있으면 여는 조건. */
   lock?: string | null;
   /** 지금 쓸 수 없으면 까닭에 따른 모습. */
-  state?: 'locked' | 'poor' | 'far' | null;
+  state?: 'locked' | 'poor' | 'far' | 'miss' | null;
   /** 전념으로 다음에 열릴 칸. */
   next?: boolean;
   /** 열린 필살기. */
@@ -65,7 +65,7 @@ export class Slot {
       this.shownIcon = icon;
       this.icon.replaceChildren(drawIcon(this.sheet, icon, ICON_ZOOM, 'pixel-icon'));
     }
-    for (const name of ['locked', 'poor', 'far'] as const) element.classList.toggle(name, state === name);
+    for (const name of ['locked', 'poor', 'far', 'miss'] as const) element.classList.toggle(name, state === name);
     element.classList.toggle('next', next);
     element.classList.toggle('ultimate', ultimate);
     setText(this.corner, state === 'locked' ? '' : corner);

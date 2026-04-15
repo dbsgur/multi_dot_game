@@ -121,7 +121,9 @@ export class SkillBar {
       const cost = costText(skill);
       const poor = stats.mp < skill.mp;
       const blocked = combat.isBlocked(skill) ? ', 막혀 있음' : '';
-      const why = poor ? ', 마력 부족' : combat.isFar(skill, now) ? farText : blocked;
+      // 맞힐 것이 없어도 누르면 허공에 나가므로, 쓸 수 없는 칸처럼 흐리게 하지는 않는다.
+      const misses = !poor && combat.isFar(skill, now);
+      const why = poor ? ', 마력 부족' : misses ? farText : blocked;
       const { key, name, desc, mp } = skill;
       slot.show(
         {
@@ -131,7 +133,7 @@ export class SkillBar {
             : `${name}, 마력 ${mp}${cost ? `, ${cost}` : ''}${why}`,
           corner: `${mp}`,
           lock: lock === NEXT_LIFE_TEXT ? NEXT_LIFE_SHORT : lock,
-          state: lock ? 'locked' : poor ? 'poor' : why ? 'far' : null,
+          state: lock ? 'locked' : poor ? 'poor' : misses ? 'miss' : why ? 'far' : null,
           // 전념을 세기 전에는 어떤 무기로 싸워도 되므로 눈에 띄게 하지 않는다.
           next: next && stats.level >= FOCUS.first_level,
           ultimate: lock === null && isUltimate(skill),

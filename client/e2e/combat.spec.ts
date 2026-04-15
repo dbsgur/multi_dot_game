@@ -110,34 +110,91 @@ test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은
   await expect.poll(() => sent(server, 'Skill').length).toBe(2);
 });
 
-test('카타나의 스킬은 바라보는 쪽의 몬스터에게만 나가고, 돌아서면 나간다', async ({ browser, server }) => {
+test('카타나의 스킬은 바라보는 쪽으로만 나가고, 옆의 몬스터는 돌아서야 맞는다', async ({ browser, server }) => {
   const page = await open(browser, server);
   const id = server.addMonster(GOBLIN, FIELD.x + 1, FIELD.y);
   server.afflict(id, 'stun', 1, 60_000);
   await start(page, '나그네');
-  const [draw] = skillsOf(KATANA);
+  const [draw, flurry] = skillsOf(KATANA);
   const slot = page.getByRole('button', { name: /^발도/ });
   expect((await self(page)).dir).toBe(Dir.Down);
 
-  // 옆에 있는 몬스터는 골라 두어도 맞지 않는다.
+  // 옆에 있는 몬스터는 골라 두어도 맞지 않는다. 돌아서지 않고 보던 쪽의 허공에 쓴다.
   await page.keyboard.press('Tab');
   await expect.poll(() => target(page)).toBe(id);
   await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}, 바라보는 쪽에 대상 없음`);
+  await expect(slot).toHaveClass(/miss/);
+  await expect(slot).toHaveAttribute('aria-disabled', 'false');
   await page.keyboard.press('Digit1');
-  await expect(page.getByText('바라보는 쪽에 닿는 몬스터가 없습니다.')).toBeVisible();
-  // 누른 스킬을 기다려 주는 시간이 지나도 나가지 않는다.
-  await page.waitForTimeout(800);
-  expect(sent(server, 'Skill')).toEqual([]);
-  expect((await self(page)).dir).toBe(Dir.Down);
+  await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: 0 }]);
+  await expect(slot).toHaveAccessibleName(/재사용 대기 중$/);
+  expect(await self(page)).toMatchObject({ dir: Dir.Down, ...FIELD });
+  expect((await page.evaluate(() => window.__game!.entities))[0]).toMatchObject({ id, hpPct: 100 });
+  expect(await target(page)).toBe(id);
 
   // 기본 공격은 지금처럼 저절로 돌아서서 때린다.
   await page.keyboard.press('Space');
   await expect.poll(() => sent(server, 'Attack')).toEqual([{ type: 'Attack', target: id }]);
   expect((await self(page)).dir).toBe(Dir.Right);
-  await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}`);
-  await page.keyboard.press('Digit1');
-  await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: id }]);
+  await expect(page.getByRole('button', { name: /^연속 베기/ })).toHaveAccessibleName(
+    `연속 베기, 마력 ${flurry!.mp}`,
+  );
+  await page.keyboard.press('Digit2');
+  await expect
+    .poll(() => sent(server, 'Skill').at(-1))
+    .toEqual({ type: 'Skill', skill: flurry!.id, target: id });
   expect((await self(page)).dir).toBe(Dir.Right);
+});
+
+test('닿는 몬스터가 없어도 스킬은 허공에 나가고 마력과 재사용 대기를 쓴다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  const [draw] = skillsOf(KATANA);
+  const { mp } = await stats(page);
+  await page.keyboard.press('Digit1');
+  await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: 0 }]);
+  await expect(page.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
+  await expect.poll(async () => (await stats(page)).mp).toBe(mp - draw!.mp);
+  await expect(page.getByText('닿는 곳에 몬스터가 없습니다.')).toBeHidden();
+  // 기본 공격은 때릴 것이 있어야 나간다.
+  await page.keyboard.press('Space');
+  await expect(page.getByText('닿는 곳에 몬스터가 없습니다.')).toBeVisible();
+  expect(sent(server, 'Attack')).toEqual([]);
+});
+
+test('대상 없이 뛰어드는 스킬을 쓰면 바라보는 쪽으로 미끄러져 간다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  await start(page, '나그네');
+  server.setMember('나그네', { level: 10 });
+  const step = skillsOf(KATANA)[2]!;
+  await expect(page.getByRole('button', { name: /^그림자 걸음/ })).toHaveAccessibleName(
+    `그림자 걸음, 마력 ${step.mp}`,
+  );
+  await page.keyboard.press('Digit3');
+  await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: step.id, target: 0 }]);
+  // 대상 옆에 서듯 사거리보다 한 칸 덜 간다.
+  await expect
+    .poll(() => self(page))
+    .toMatchObject({ x: FIELD.x, y: FIELD.y + step.range - 1, dir: Dir.Down });
+  // 걸어간 것처럼 이어서 걸을 수 있다.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await self(page)).x).toBe(FIELD.x + 1);
+});
+
+test('여러 번 때리는 스킬은 첫 타에 쓰러뜨려도 타수만큼 숫자를 띄운다', async ({ browser, server }) => {
+  const page = await open(browser, server);
+  const id = server.addMonster(INK_DROP, FIELD.x, FIELD.y + 1);
+  await start(page, '나그네');
+  server.setMember('나그네', { level: 30 });
+  const flurry = skillsOf(KATANA)[1]!;
+  await expect.poll(async () => (await stats(page)).level).toBe(30);
+  await page.keyboard.press('Digit2');
+  const numbers = () =>
+    page.evaluate(() => window.__game!.numbers.filter((text) => /^\d+!$/.test(text)).length);
+  await expect.poll(numbers, { intervals: [50] }).toBe(flurry.hits);
+  expect(flurry.hits).toBeGreaterThan(1);
+  expect(sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: flurry.id, target: id }]);
+  await expect.poll(() => page.evaluate(() => window.__game!.entities)).toEqual([]);
 });
 
 test('대화 중에는 싸우는 키가 새지 않는다', async ({ browser, server }) => {
