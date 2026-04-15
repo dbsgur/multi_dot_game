@@ -178,18 +178,29 @@ fn dying_right_after_the_leap_leaves_the_body_where_it_landed() {
 
 #[test]
 fn with_no_target_it_slides_as_far_as_it_can() {
+    /// 스킬을 쓴 것으로 알린 칸.
+    fn spot(msgs: &[ServerMsg]) -> Option<(i16, i16)> {
+        msgs.iter().find_map(|msg| match *msg {
+            ServerMsg::SkillFx { x, y, .. } => Some((x, y)),
+            _ => None,
+        })
+    }
+
+    // 대상 옆에 서듯 사거리보다 한 칸 덜 가서, 바로 앞 칸을 벤다.
     let (mut sim, id, _) = field(&[(80, 80)]);
     sim.player(id).dir = RIGHT;
-    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(64, 60)));
-    assert_eq!(leaps(sim.last(id)), [(id, 64, 60)]);
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(63, 60)));
+    assert_eq!(leaps(sim.last(id)), [(id, 63, 60)]);
+    assert_eq!(spot(sim.last(id)), Some((64, 60)));
     assert_eq!(sim.player(id).dir, RIGHT);
     assert!(hits(sim.last(id)).is_empty());
 
-    // 막힌 곳 앞에서 멈춘다.
+    // 막힌 곳 앞에서 멈추고, 벤 칸도 그만큼 가깝다.
     let (mut sim, id, _) = field(&[(80, 80)]);
     sim.player(id).dir = RIGHT;
     sim.wall(63, 60);
     assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(62, 60)));
+    assert_eq!(spot(sim.last(id)), Some((63, 60)));
 
     // 한 칸도 못 가면 제자리에서 쓴다. 거절하지는 않는다.
     let (mut sim, id, _) = field(&[(80, 80)]);
@@ -198,12 +209,13 @@ fn with_no_target_it_slides_as_far_as_it_can() {
     let mp = sim.player(id).mp;
     assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(60, 60)));
     assert!(leaps(sim.last(id)).is_empty());
+    assert_eq!(spot(sim.last(id)), Some((61, 60)));
     assert!(sim.player(id).mp < mp);
 
-    // 멈춘 칸에 서 있는 것은 맞는다.
-    let (mut sim, id, target) = field(&[(64, 60)]);
+    // 선 칸의 바로 앞에 서 있는 것은 맞는다. 지나친 것과 그 너머의 것은 맞지 않는다.
+    let (mut sim, id, target) = field(&[(64, 60), (62, 60), (65, 60)]);
     sim.player(id).dir = RIGHT;
-    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(64, 60)));
+    assert_eq!(leap(&mut sim, id, 0), Ok(Pos::new(63, 60)));
     let struck: Vec<u16> = hits(sim.last(id)).iter().map(|hit| hit.1).collect();
     assert_eq!(struck, [target]);
 }

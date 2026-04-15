@@ -38,8 +38,8 @@ impl World {
             self.check_outside_town(slot)?;
         }
         let aim = match skill.target {
-            // 맞힐 것이 없어도 쓸 수 있다. 바라보는 쪽으로 사거리만큼 앞에 쓴다.
-            Target::Enemy if target == 0 => Aim::At(self.ahead(slot, skill.range)),
+            // 맞힐 것이 없어도 쓸 수 있다. 바라보는 쪽으로 쓴다.
+            Target::Enemy if target == 0 => Aim::At(self.spot_ahead(slot, skill)),
             Target::Enemy => Aim::On(Who::Monster(self.aim(slot, target, skill.range)?)),
             Target::Me => Aim::On(Who::Player(slot)),
             Target::Ally => Aim::On(Who::Player(self.aim_ally(slot, target, skill.range)?)),
@@ -50,7 +50,7 @@ impl World {
                 Some(self.landing(slot, center).ok_or(reject::OUT_OF_RANGE)?)
             }
             // 뛰어들 대상이 없으면 갈 수 있는 데까지 가고, 막혀 있으면 제자리에서 쓴다.
-            (Shape::Dash, Aim::At(_)) => self.stride_end(slot, Shape::Step(skill.range)),
+            (Shape::Dash, Aim::At(_)) => self.dash_ahead(slot, skill),
             // 막혀서 한 칸도 못 가면 마력과 재사용을 버리지 않게 한다.
             (shape, _) if shape.moves() => {
                 Some(self.stride_end(slot, shape).ok_or(reject::OUT_OF_RANGE)?)
@@ -100,13 +100,22 @@ impl World {
         Ok(())
     }
 
-    /// 바라보는 쪽으로 `range`칸 앞. 지도 끝에서는 갈 수 있는 데까지다.
-    fn ahead(&self, slot: u16, range: u8) -> Pos {
+    /// 고른 대상 없이 쓴 스킬이 떨어지는 칸. 바라보는 쪽으로 사거리만큼 앞이고, 지도 끝에서는
+    /// 갈 수 있는 데까지다. 뛰어드는 스킬은 가서 선 칸의 바로 앞이라, 막혀서 덜 가면 그만큼 가깝다.
+    fn spot_ahead(&self, slot: u16, skill: &Skill) -> Pos {
         let player = self.player(slot);
-        let path = std::iter::successors(Some(player.pos), |at| at.step(player.dir));
-        path.take(usize::from(range) + 1)
-            .last()
-            .unwrap_or(player.pos)
+        let (from, far) = match skill.shape {
+            Shape::Dash => (self.dash_ahead(slot, skill).unwrap_or(player.pos), 1),
+            _ => (player.pos, skill.range),
+        };
+        let path = std::iter::successors(Some(from), |at| at.step(player.dir));
+        path.take(usize::from(far) + 1).last().unwrap_or(from)
+    }
+
+    /// 고른 대상 없이 뛰어들 때 설 칸. 대상 옆에 서듯 사거리보다 한 칸 덜 가고, 이동 스킬처럼
+    /// 걸을 수 없는 칸 앞에서 멈춘다. 한 칸도 못 가면 `None`.
+    fn dash_ahead(&self, slot: u16, skill: &Skill) -> Option<Pos> {
+        self.stride_end(slot, Shape::Step(skill.range.saturating_sub(1)))
     }
 
     fn center_of(&self, aim: Aim) -> Pos {
