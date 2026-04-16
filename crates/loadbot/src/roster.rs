@@ -9,6 +9,10 @@ pub struct Roster {
     /// 위에서부터 있다는 표시 1비트, 걸음 시간 15, id 16, 자리 32비트.
     places: Vec<AtomicU64>,
     vitals: Vec<AtomicU64>,
+    /// 위에서부터 있다는 표시 1비트, 바뀐 tick 31, 겉모습 32비트.
+    looks: Vec<AtomicU64>,
+    /// 위에서부터 있다는 표시 1비트, 바뀐 tick 31, 갑옷 8, 장신구 8비트.
+    dresses: Vec<AtomicU64>,
 }
 
 const LISTED: u64 = 1 << 63;
@@ -39,6 +43,52 @@ pub struct Peer {
     pub step_ms: u16,
     /// 아직 모르면 `None`.
     pub vitals: Option<PeerVitals>,
+    pub look: Option<PeerLook>,
+    pub dress: Option<PeerDress>,
+}
+
+/// 다른 봇 하나가 낀 갑옷과 장신구의 item id. 없으면 0이다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeerDress {
+    pub worn: (u8, u8),
+    /// 마지막으로 바뀐 tick. 접속한 뒤로 그대로면 0이다.
+    pub since: u32,
+}
+
+impl PeerDress {
+    fn packed(&self) -> u64 {
+        let (armor, accessory) = self.worn;
+        let worn = u64::from(armor) << 8 | u64::from(accessory);
+        LISTED | u64::from(self.since & 0x7fff_ffff) << 16 | worn
+    }
+
+    fn unpacked(packed: u64) -> Option<Self> {
+        (packed & LISTED != 0).then_some(Self {
+            worn: ((packed >> 8) as u8, packed as u8),
+            since: (packed >> 16) as u32 & 0x7fff_ffff,
+        })
+    }
+}
+
+/// 다른 봇 하나의 겉모습.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeerLook {
+    pub look: u32,
+    /// 마지막으로 바뀐 tick. 접속한 뒤로 그대로면 0이다.
+    pub since: u32,
+}
+
+impl PeerLook {
+    fn packed(&self) -> u64 {
+        LISTED | u64::from(self.since & 0x7fff_ffff) << 32 | u64::from(self.look)
+    }
+
+    fn unpacked(packed: u64) -> Option<Self> {
+        (packed & LISTED != 0).then_some(Self {
+            look: packed as u32,
+            since: (packed >> 32) as u32 & 0x7fff_ffff,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +144,8 @@ impl Roster {
         Self {
             places: empty(),
             vitals: empty(),
+            looks: empty(),
+            dresses: empty(),
         }
     }
 
@@ -107,25 +159,35 @@ impl Roster {
         self.vitals[bot].store(vitals.packed(), Relaxed);
     }
 
+    pub fn set_look(&self, bot: usize, look: PeerLook) {
+        self.looks[bot].store(look.packed(), Relaxed);
+    }
+
+    pub fn set_dress(&self, bot: usize, dress: PeerDress) {
+        self.dresses[bot].store(dress.packed(), Relaxed);
+    }
+
     pub fn remove(&self, bot: usize) {
         self.places[bot].store(0, Relaxed);
         self.vitals[bot].store(0, Relaxed);
+        self.looks[bot].store(0, Relaxed);
+        self.dresses[bot].store(0, Relaxed);
     }
 
     /// `bot`을 뺀 나머지.
     pub fn others(&self, bot: usize) -> impl Iterator<Item = Peer> {
-        self.places
-            .iter()
-            .zip(&self.vitals)
-            .enumerate()
-            .filter(move |&(other, _)| other != bot)
-            .map(|(_, (place, vitals))| (place.load(Relaxed), vitals.load(Relaxed)))
+        let load = |of: &[AtomicU64], other: usize| of[other].load(Relaxed);
+        (0..self.places.len())
+            .filter(move |&other| other != bot)
+            .map(move |other| (load(&self.places, other), other))
             .filter(|(place, _)| place & LISTED != 0)
-            .map(|(place, vitals)| Peer {
+            .map(move |(place, other)| Peer {
                 id: (place >> 32) as u16,
                 at: unpack(place as u32),
                 step_ms: (place >> 48) as u16 & MAX_STEP_MS,
-                vitals: PeerVitals::unpacked(vitals),
+                vitals: PeerVitals::unpacked(load(&self.vitals, other)),
+                look: PeerLook::unpacked(load(&self.looks, other)),
+                dress: PeerDress::unpacked(load(&self.dresses, other)),
             })
     }
 }
@@ -226,17 +288,36 @@ mod tests {
             since: u32::MAX >> 1,
         };
         roster.set_vitals(1, vitals);
-        let peer = |id, at, step_ms, vitals| Peer {
+        let look = PeerLook {
+            look: u32::MAX,
+            since: u32::MAX >> 1,
+        };
+        roster.set_look(1, look);
+        let unchanged = PeerLook { look: 0, since: 0 };
+        roster.set_look(3, unchanged);
+        let dress = PeerDress {
+            worn: (171, 176),
+            since: u32::MAX >> 1,
+        };
+        roster.set_dress(1, dress);
+        let bare = PeerDress {
+            worn: (0, 0),
+            since: 0,
+        };
+        roster.set_dress(3, bare);
+        let peer = |id, at, step_ms, vitals, look, dress| Peer {
             id,
             at,
             step_ms,
             vitals,
+            look: Some(look),
+            dress: Some(dress),
         };
         assert_eq!(
             roster.others(0).collect::<Vec<_>>(),
             [
-                peer(65_535, (255, 0), MAX_STEP_MS, Some(vitals)),
-                peer(0, (0, 0), 300, None)
+                peer(65_535, (255, 0), MAX_STEP_MS, Some(vitals), look, dress),
+                peer(0, (0, 0), 300, None, unchanged, bare)
             ]
         );
         roster.remove(1);

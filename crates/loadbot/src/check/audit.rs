@@ -131,10 +131,30 @@ impl View<'_> {
                 )
             },
         );
-        let Some(real) = peer.vitals.filter(|v| self.is_settled(v.since)) else {
+        let Body::Player(person) = &seen.body else {
             return;
         };
-        let Body::Player(person) = &seen.body else {
+        if let Some(real) = peer.look.filter(|real| self.is_settled(real.since)) {
+            out.check(
+                !self.is_settled(seen.changed) || person.look == real.look,
+                Violation::BadLook,
+                || {
+                    let (shown, real) = (person.look, real.look);
+                    format!("id {}, 보이는 겉모습 {shown:#x}, 실제 {real:#x}", peer.id)
+                },
+            );
+        }
+        if let Some(real) = peer.dress.filter(|real| self.is_settled(real.since)) {
+            out.check(
+                !self.is_settled(seen.changed) || person.dress == real.worn,
+                Violation::WrongDress,
+                || {
+                    let (shown, real) = (person.dress, real.worn);
+                    format!("id {}, 보이는 장비 {shown:?}, 실제 {real:?}", peer.id)
+                },
+            );
+        }
+        let Some(real) = peer.vitals.filter(|v| self.is_settled(v.since)) else {
             return;
         };
         let shown = PeerVitals {

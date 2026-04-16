@@ -23,6 +23,9 @@ pub struct Person {
     pub item: u8,
     /// 그 무기의 강화 수치.
     pub plus: u16,
+    /// 낀 갑옷과 장신구의 item id. 없으면 0.
+    pub dress: (u8, u8),
+    pub look: u32,
     pub rhythm: Rhythm,
 }
 
@@ -81,7 +84,7 @@ pub struct Seen<'a> {
     /// 환생해서 걸음이 빨라졌을 수 있는 마지막 tick.
     pub reborn: u32,
     pub hp_pct: u8,
-    /// 레벨, 체력, 무기, 생사가 마지막으로 바뀐 tick.
+    /// 레벨, 체력, 무기, 낀 장비, 겉모습, 생사가 마지막으로 바뀐 tick.
     pub changed: u32,
     /// 쓰러진 tick. 살아 있으면 `None`.
     pub fallen: Option<u32>,

@@ -8,6 +8,7 @@ use crate::rules::{Ability, Aim, HP_POTION, SWAP, exp_need};
 
 mod boss;
 mod combat;
+mod look;
 mod moves;
 mod rebirth;
 mod travel;

@@ -4,6 +4,7 @@ mod peers;
 mod steps;
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
@@ -37,6 +38,9 @@ const MAX_UNACKED: usize = 3;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 /// 안전지대에서 바쁘게 지내는 봇이 1분에 하는 말. 가끔 채팅 제한에도 걸린다.
 const TOWN_CHAT_RATE: f64 = 20.0;
+/// 겉모습을 바꿔 보는 간격(초). 다른 요청의 답을 기다리느라 못 했으면 곧 다시 살핀다.
+const LOOK_EVERY: Range<f64> = 10.0..30.0;
+const LOOK_RETRY: Duration = Duration::from_millis(300);
 const NAME_CHARS: &[u8; 29] = b"0123456789bcdfghjkmnpqrstvwxz";
 const CHAT_LINES: [&str; 4] = [
     "안녕하세요",
@@ -126,6 +130,8 @@ struct Bot<'a> {
     strode: Option<(Pos, u8)>,
     /// 대상 없이 바라보는 쪽으로 쓰겠다고 보낸, 적에게 쓰는 스킬.
     aired: Option<u8>,
+    /// 방금 보낸 요청에 이어, 답을 기다리지 않고 바꿔 달라고 할 겉모습.
+    relook: Option<u32>,
     ping: Option<Ping>,
     started: Instant,
 }
@@ -136,11 +142,12 @@ impl<'a> Bot<'a> {
         let now = Instant::now();
         let reborns = id.is_multiple_of(2);
         let mind = SmallRng::seed_from_u64(rng.random());
+        let look = shared.rules.looks.any(&mut rng);
         Self {
             id,
             shared,
             view: View::new(&shared.rules, lossy),
-            own: Own::new(&shared.rules),
+            own: Own::new(&shared.rules).made_with(look),
             found: Findings::default(),
             brain: Brain::new(shared.behavior, shared.place, reborns, mind),
             reborns,
@@ -160,6 +167,7 @@ impl<'a> Bot<'a> {
             leapt: false,
             strode: None,
             aired: None,
+            relook: None,
             ping: None,
             started: now,
         }
@@ -171,6 +179,7 @@ impl<'a> Bot<'a> {
             .guest(
                 &nickname(self.shared.name_tag, self.id),
                 (self.id % usize::from(WEAPON_KINDS)) as u8 + 1,
+                self.own.look(),
             )
             .await
             .context("게스트 생성 실패")?;
@@ -218,6 +227,7 @@ impl<'a> Bot<'a> {
         let mut audits = interval_at(Instant::now() + AUDIT_EVERY, AUDIT_EVERY);
         audits.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut chat_at = self.next_chat();
+        let mut look_at = Instant::now() + self.until_look();
         let is_busy = !matches!(self.shared.behavior, Behavior::Walk | Behavior::Crowd);
 
         loop {
@@ -242,6 +252,12 @@ impl<'a> Bot<'a> {
                     chat_at = self.next_chat();
                     let line = CHAT_LINES[self.rng.random_range(0..CHAT_LINES.len())];
                     Some(ClientMsg::Chat { text: line.into() })
+                }
+                () = sleep_until(look_at) => {
+                    let look = self.next_look();
+                    let wait = if look.is_some() { self.until_look() } else { LOOK_RETRY };
+                    look_at = Instant::now() + wait;
+                    look
                 }
             };
             let mut next = msg;
@@ -295,7 +311,8 @@ impl<'a> Bot<'a> {
                 .gear()
                 .deal()
                 .is_some_and(|deal| !matches!(deal.msg, ClientMsg::Swap { .. }));
-            let travelled = self.own.travelled();
+            let (travelled, looked) = (self.own.travelled(), self.own.looked());
+            let dressed = self.own.dressed();
             self.own.frame(tick, &msgs, &self.view, &mut self.found);
             self.view.reliable(tick, &msgs, &mut self.found);
             // 버려진 걸음의 거절은 옮겨졌다는 소식보다 먼저 온다.
@@ -305,6 +322,12 @@ impl<'a> Bot<'a> {
             });
             if self.own.travelled() != travelled {
                 self.count(&self.shared.stats.trips[self.id], 1);
+            }
+            if self.own.looked() != looked {
+                self.count(&self.shared.stats.looks[self.id], 1);
+            }
+            if self.own.dressed() != dressed {
+                self.count(&self.shared.stats.dresses, 1);
             }
             self.show_vitals(tick);
             let refused = msgs
@@ -445,9 +468,17 @@ impl<'a> Bot<'a> {
 
     fn next_act(&mut self) -> Option<ClientMsg> {
         let act = if self.own.is_dead() {
-            // 죽을 때마다 한 번, 마을로 보내 달라고 해 본다. 서버가 답하면 위반이다.
+            // 죽을 때마다 한 번, 마을로 보내 달라고 하고 겉모습도 바꿔 달라고 해 본다.
+            // 서버가 답하면 위반이다.
             let zone = first_town().id;
-            std::mem::take(&mut self.unanswered).then_some(ClientMsg::Travel { zone })?
+            let probe =
+                std::mem::take(&mut self.unanswered).then_some(ClientMsg::Travel { zone })?;
+            self.relook = self
+                .shared
+                .rules
+                .looks
+                .another(self.own.look(), &mut self.rng);
+            probe
         } else {
             let (brain, scene) = self.mind();
             brain.next_act(scene)?
@@ -458,9 +489,39 @@ impl<'a> Bot<'a> {
 
     /// 방금 보낸 요청에 답을 기다리지 않고 이어 보낼 것.
     fn next_again(&mut self) -> Option<ClientMsg> {
-        let act = self.brain.again()?;
+        let relook = self.relook.take().map(|look| ClientMsg::Look { look });
+        let act = relook.or_else(|| self.brain.again())?;
         self.sending(&act);
         Some(act)
+    }
+
+    /// 겉모습을 바꿔 달라고 한다. 대개는 다른 것으로, 가끔은 고를 수 없는 것이나 지금 것으로,
+    /// 또 가끔은 바꾸자마자 한 번 더 청해 거절당한다. 답이 섞이지 않게 다른 요청의 답을
+    /// 기다리지 않을 때만 한다.
+    fn next_look(&mut self) -> Option<ClientMsg> {
+        let (brain, scene) = self.mind();
+        if scene.own.is_dead() || !brain.can_deal(scene) {
+            return None;
+        }
+        let (looks, now) = (&self.shared.rules.looks, self.own.look());
+        let look = match self.rng.random_range(0..8) {
+            0 => looks.unknown(&mut self.rng),
+            1 => now,
+            again => {
+                let look = looks.another(now, &mut self.rng)?;
+                if again < 4 {
+                    self.relook = looks.another(look, &mut self.rng);
+                }
+                look
+            }
+        };
+        let act = ClientMsg::Look { look };
+        self.sending(&act);
+        Some(act)
+    }
+
+    fn until_look(&mut self) -> Duration {
+        Duration::from_secs_f64(self.rng.random_range(LOOK_EVERY))
     }
 
     /// 보내기 직전에 세고, 답이 오면 맞춰 볼 수 있게 적어 둔다.
@@ -480,6 +541,7 @@ impl<'a> Bot<'a> {
             ClientMsg::Block { .. } => &stats.trading.blocks,
             ClientMsg::Rebirth { .. } => &stats.trading.rebirths,
             ClientMsg::Travel { .. } => &stats.trading.travels,
+            ClientMsg::Look { .. } => &stats.trading.looks,
             _ => &stats.trading.sales,
         };
         self.count(counter, 1);

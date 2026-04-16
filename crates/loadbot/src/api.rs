@@ -62,8 +62,8 @@ impl Api {
         self.json(self.http.get(self.url("/api/info"))).await
     }
 
-    pub async fn guest(&self, nickname: &str, weapon: u8) -> Result<String> {
-        let body = json!({ "nickname": nickname, "weapon": weapon });
+    pub async fn guest(&self, nickname: &str, weapon: u8, look: u32) -> Result<String> {
+        let body = json!({ "nickname": nickname, "weapon": weapon, "look": look });
         let guest: Guest = self
             .json(self.http.post(self.url("/api/guest")).json(&body))
             .await?;

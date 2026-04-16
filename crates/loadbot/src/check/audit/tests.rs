@@ -3,7 +3,7 @@ use protocol::hit_kind::NORMAL;
 
 use super::*;
 use crate::check::testing::*;
-use crate::roster::PeerVitals;
+use crate::roster::{PeerDress, PeerLook, PeerVitals};
 
 #[test]
 fn missing_people_and_stale_positions_are_found() {
@@ -177,6 +177,76 @@ fn health_level_weapon_and_death_are_compared_with_the_truth() {
     s.stream(50, &[hit(9, 2, 5, NORMAL, 93)]);
     s.audit(&[truth(1, 100, false, 2)]);
     assert_eq!(s.kinds(), []);
+}
+
+#[test]
+fn a_look_is_compared_with_what_its_owner_was_told() {
+    let truth = |look, since| Peer {
+        look: Some(PeerLook { look, since }),
+        ..peer(2, (1, 1))
+    };
+    let elf = 0b001;
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(50, &[]);
+    s.audit(&[truth(0, 0)]);
+    // 방금 바뀐 것은 아직 오는 중일 수 있다.
+    s.audit(&[truth(elf, 31)]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[truth(elf, 30)]);
+    assert_eq!(s.kinds(), [Violation::BadLook], "알려 오지 않았다");
+
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(40, &[ServerMsg::Look { id: 2, look: elf }]);
+    s.stream(59, &[]);
+    s.audit(&[truth(0, 0)]);
+    assert_eq!(s.kinds(), [], "내가 먼저 소식을 들었을 수도 있다");
+    s.stream(60, &[]);
+    s.audit(&[truth(elf, 40)]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[truth(0, 0)]);
+    assert_eq!(
+        s.kinds(),
+        [Violation::BadLook],
+        "바뀌지 않았는데 바뀌어 보인다"
+    );
+}
+
+#[test]
+fn worn_gear_is_compared_with_what_its_owner_wears() {
+    let truth = |worn, since| Peer {
+        dress: Some(PeerDress { worn, since }),
+        ..peer(2, (1, 1))
+    };
+    let robe = (55, 0);
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    s.stream(50, &[]);
+    s.audit(&[truth((0, 0), 0)]);
+    // 방금 바뀐 것은 아직 오는 중일 수 있다.
+    s.audit(&[truth(robe, 31)]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[truth(robe, 30)]);
+    assert_eq!(s.kinds(), [Violation::WrongDress], "알려 오지 않았다");
+
+    let mut s = Session::new();
+    s.stream(2, &[enter(2)]);
+    let dressed = ServerMsg::Gear {
+        id: 2,
+        armor: 55,
+        accessory: 0,
+    };
+    s.stream(40, &[dressed]);
+    s.stream(60, &[]);
+    s.audit(&[truth(robe, 40)]);
+    assert_eq!(s.kinds(), []);
+    s.audit(&[truth((0, 0), 0)]);
+    assert_eq!(
+        s.kinds(),
+        [Violation::WrongDress],
+        "입지 않았는데 입어 보인다"
+    );
 }
 
 #[test]

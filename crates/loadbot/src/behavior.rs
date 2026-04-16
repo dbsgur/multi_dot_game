@@ -150,6 +150,20 @@ impl Brain {
         }
     }
 
+    /// 답이 다른 요청의 것과 섞이지 않고 하나 더 청할 수 있는지.
+    pub fn can_deal(&self, scene: Scene<'_>) -> bool {
+        let arms = match self {
+            Self::Walk(..) => {
+                return !scene.own.is_waiting() && scene.own.blocks().waiting_since().is_none();
+            }
+            Self::Hunt(hunter) => &hunter.arms,
+            Self::Boss(raider) => &raider.arms,
+            Self::Town(townie) => &townie.arms,
+            Self::Travel(voyager) => &voyager.townie.arms,
+        };
+        arms.can_deal(scene)
+    }
+
     /// 방금 보낸 요청에 바로 이어 보낼 것.
     pub fn again(&mut self) -> Option<ClientMsg> {
         match self {

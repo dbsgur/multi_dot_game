@@ -3,6 +3,7 @@
 //! 서버의 계산이 맞는지 확인하려는 것이므로 `world`의 코드를 쓰지 않고 데이터 파일을 직접 읽는다.
 
 mod gear;
+mod look;
 mod monster;
 mod rebirth;
 mod shape;
@@ -17,6 +18,7 @@ use serde::de::DeserializeOwned;
 use crate::map::{Pos, offset};
 
 pub use gear::{Ability, Goods, Item, Part, Shop, Weapon, Weapons};
+pub use look::{Dresser, Looks};
 use monster::Share;
 pub use monster::{Boss, Grown, MonsterKind, Prize, damage};
 use rebirth::Rebirth;
@@ -42,6 +44,7 @@ pub struct Rules {
     pub weapons: Weapons,
     pub shop: Shop,
     pub boss: Boss,
+    pub looks: Looks,
     rebirth: Rebirth,
     /// 가방 칸 수.
     pub bag_size: usize,
@@ -87,6 +90,7 @@ impl Rules {
             weapons: read(include_str!("../../../shared/data/weapons.json"), "weapons")?,
             shop: read(include_str!("../../../shared/data/shop.json"), "shop")?,
             boss,
+            looks: read(include_str!("../../../shared/data/looks.json"), "looks")?,
             rebirth: read(include_str!("../../../shared/data/rebirth.json"), "rebirth")?,
             bag_size: bag.inventory_size,
             auto_sell_ratio: bag.auto_sell_ratio,

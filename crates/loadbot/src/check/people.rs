@@ -1,4 +1,4 @@
-//! 보이는 사람의 레벨, 무기, 환생. 무기와 레벨은 한 틱에 함께 바뀌므로 프레임이 끝난 뒤에 견준다.
+//! 보이는 사람의 레벨, 무기, 낀 장비, 겉모습, 환생. 무기와 레벨은 한 틱에 함께 바뀌므로 프레임이 끝난 뒤에 견준다.
 
 use protocol::ServerMsg;
 
@@ -7,7 +7,7 @@ use super::seen::{Body, Person, Seen};
 use super::view::View;
 use super::{Findings, Violation};
 use crate::map::Pos;
-use crate::rules::{MAX_LEVEL, first_town, zone_at};
+use crate::rules::{MAX_LEVEL, Part, first_town, zone_at};
 
 impl<'a> View<'a> {
     /// 보이는 사람. 나이거나 보이지 않으면 `None`이고, 보이지 않는 사람의 소식은 위반이다.
@@ -41,6 +41,7 @@ impl<'a> View<'a> {
             level,
             rebirths,
             step_ms,
+            look,
             ..
         } = *person;
         out.check(
@@ -55,6 +56,9 @@ impl<'a> View<'a> {
             Violation::BadBoons,
             || format!("id {id}, 환생 {rebirths}번에 한 칸 {step_ms}ms"),
         );
+        out.check(self.rules.looks.allows(look), Violation::BadLook, || {
+            format!("id {id}, 겉모습 {look:#x}")
+        });
     }
 
     pub(super) fn level_up(&mut self, tick: u32, id: u16, level: u8, out: &mut Findings) {
@@ -92,6 +96,49 @@ impl<'a> View<'a> {
                 fight.armed.push(id);
             }
         }
+    }
+
+    /// 낀 갑옷과 장신구는 달라질 때만 알린다. 낄 수 있는 것인지는 프레임이 끝난 뒤에 본다.
+    pub(super) fn dress(
+        &mut self,
+        tick: u32,
+        id: u16,
+        dress: (u8, u8),
+        fight: &mut Fight,
+        out: &mut Findings,
+    ) {
+        let news = || format!("낀 장비 {dress:?}");
+        let Some(seen) = self.person(tick, id, news, out) else {
+            return;
+        };
+        seen.changed = tick;
+        let Body::Player(person) = &mut seen.body else {
+            return out.add(Violation::WrongDress, format!("tick {tick}, 몬스터 {id}"));
+        };
+        let before = std::mem::replace(&mut person.dress, dress);
+        out.check(dress != before, Violation::WrongDress, || {
+            format!("tick {tick}, id {id}, 그대로 {dress:?}인데 알림")
+        });
+        if !fight.armed.contains(&id) {
+            fight.armed.push(id);
+        }
+    }
+
+    /// 겉모습은 고를 수 있는 것으로, 달라질 때만 알린다.
+    pub(super) fn look(&mut self, tick: u32, id: u16, look: u32, out: &mut Findings) {
+        let allowed = self.rules.looks.allows(look);
+        let news = || format!("겉모습 {look:#x}");
+        let Some(seen) = self.person(tick, id, news, out) else {
+            return;
+        };
+        seen.changed = tick;
+        let Body::Player(person) = &mut seen.body else {
+            return out.add(Violation::BadLook, format!("tick {tick}, 몬스터 {id}"));
+        };
+        let before = std::mem::replace(&mut person.look, look);
+        out.check(allowed && look != before, Violation::BadLook, || {
+            format!("tick {tick}, id {id}, 겉모습 {before:#x} → {look:#x}")
+        });
     }
 
     /// 30레벨이던 사람이 1레벨이 되고, 걸음은 많아야 한 단계 빨라진다. 어디에 서 있었든 된다.
@@ -134,7 +181,8 @@ impl<'a> View<'a> {
         fight.reborn.push(id);
     }
 
-    /// 손에는 레벨에 맞는 무기만(환생한 사람은 무엇이든), 강화할 수 있는 데까지만 올려 들 수 있고, 환생하면 체력이 가득 찬 채 처음 마을에 있다.
+    /// 손에는 레벨에 맞는 무기만(환생한 사람은 무엇이든), 강화할 수 있는 데까지만 올려 들 수 있고,
+    /// 몸에는 레벨에 맞는 갑옷과 장신구를 제 칸에만 낀다. 환생하면 체력이 가득 찬 채 처음 마을에 있다.
     pub(super) fn settle_people(&self, tick: u32, fight: &Fight, out: &mut Findings) {
         for id in &fight.armed {
             let Some(Body::Player(person)) = self.seen.get(id).map(|seen| &seen.body) else {
@@ -147,6 +195,18 @@ impl<'a> View<'a> {
             out.check(ok, Violation::UnknownKind, || {
                 let (level, item, plus) = (person.level, person.item, person.plus);
                 format!("tick {tick}, id {id}, 레벨 {level}, 손에 든 장비 {item} +{plus}")
+            });
+            let worn = [
+                (person.dress.0, Part::Armor),
+                (person.dress.1, Part::Accessory),
+            ];
+            let fits = |&(item, part): &(u8, Part)| {
+                let gear = self.rules.item(item);
+                item == 0 || gear.is_some_and(|gear| gear.part == part && strong(gear.level))
+            };
+            out.check(worn.iter().all(fits), Violation::WrongDress, || {
+                let (level, dress) = (person.level, person.dress);
+                format!("tick {tick}, id {id}, 레벨 {level}, 낀 갑옷과 장신구 {dress:?}")
             });
         }
         for id in &fight.reborn {

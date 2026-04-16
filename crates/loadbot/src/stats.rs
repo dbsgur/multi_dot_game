@@ -124,6 +124,7 @@ pub struct Trading {
     pub blocks: AtomicU64,
     pub rebirths: AtomicU64,
     pub travels: AtomicU64,
+    pub looks: AtomicU64,
 }
 
 /// 봇마다 다른 봇들과 화면을 견준 것을 더한 것.
@@ -172,6 +173,10 @@ pub struct Stats {
     pub trips: Vec<AtomicU64>,
     /// 봇마다 환생한 횟수. 접속하자마자 할 수 있어 재기 전에도 센다.
     pub rebirths: Vec<AtomicU64>,
+    /// 봇마다 겉모습이 바뀐 횟수.
+    pub looks: Vec<AtomicU64>,
+    /// 낀 갑옷이나 장신구가 바뀌어 남에게 보이는 모습이 달라진 횟수.
+    pub dresses: AtomicU64,
     /// 봇마다 환생해야 할 봇이 30레벨이었던 적이 있는지.
     pub veterans: Vec<AtomicBool>,
     violations: [AtomicU64; Violation::ALL.len()],
@@ -205,6 +210,8 @@ impl Stats {
             levels: (0..count).map(|_| AtomicU8::new(0)).collect(),
             trips: (0..count).map(|_| AtomicU64::new(0)).collect(),
             rebirths: (0..count).map(|_| AtomicU64::new(0)).collect(),
+            looks: (0..count).map(|_| AtomicU64::new(0)).collect(),
+            dresses: AtomicU64::new(0),
             veterans: (0..count).map(|_| AtomicBool::new(false)).collect(),
             violations: std::array::from_fn(|_| AtomicU64::new(0)),
             samples: Mutex::default(),

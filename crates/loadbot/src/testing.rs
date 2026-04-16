@@ -163,9 +163,12 @@ impl Fake {
             hp_pct,
             weapon: first_weapon(1),
             weapon_plus: 0,
+            armor: 0,
+            accessory: 0,
             flags: 0,
             rebirths: 0,
             step_ms: 300,
+            look: 0,
             name: format!("봇{id}"),
         });
     }
@@ -218,6 +221,7 @@ fn welcome((x, y): Pos) -> ServerMsg {
         dir: 0,
         guest: true,
         admin: false,
+        look: 0,
         name: "나".into(),
     }
 }

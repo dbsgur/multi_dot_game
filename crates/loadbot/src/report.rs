@@ -17,7 +17,7 @@ use crate::metrics::TickMetrics;
 use crate::stats::{Bytes, Percentiles, Stats};
 
 use audits::Audits;
-use play::Play;
+use play::{Dressing, Play};
 
 const TICKS_PER_SECOND: f64 = 10.0;
 /// 틱이 이만큼(초) 늦으면 화면이 멈춘 것이 보인다. 드물어도 비율에 묻히지 않게 따로 센다.
@@ -38,6 +38,7 @@ pub struct Report<'a> {
     rejects_by_code: BTreeMap<u8, u64>,
     #[serde(flatten)]
     play: Option<Play>,
+    looks: Dressing,
     traffic_bytes_per_second: Traffic,
     audits: Audits,
     violations: Vec<ViolationCount>,
@@ -176,6 +177,7 @@ impl<'a> Report<'a> {
             steps_rejected,
             rejects_by_code: stats.rejects(),
             play,
+            looks: Dressing::new(stats),
             traffic_bytes_per_second: Traffic::new(&window.traffic, window.seconds),
             audits,
             violations,
@@ -213,6 +215,7 @@ impl<'a> Report<'a> {
         if let Some(play) = &self.play {
             play.print();
         }
+        self.looks.print();
         let t = &self.traffic_bytes_per_second;
         println!(
             "  수신           초당 {} (스트림 {}, 데이터그램 {})",

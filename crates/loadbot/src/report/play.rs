@@ -91,6 +91,35 @@ struct Rebirth {
     veterans: usize,
 }
 
+/// 겉모습 바꾸기. 걷기만 하는 봇도 한다.
+#[derive(Serialize)]
+pub struct Dressing {
+    /// 될 수 없는 것까지 보낸 요청의 수.
+    asked: u64,
+    changed: u64,
+    changed_bots: usize,
+    /// 낀 갑옷이나 장신구가 바뀐 횟수.
+    gear_changed: u64,
+}
+
+impl Dressing {
+    pub fn new(stats: &Stats) -> Self {
+        Self {
+            asked: stats.trading.looks.load(Relaxed),
+            changed: sum(&stats.looks),
+            changed_bots: active(&stats.looks),
+            gear_changed: stats.dresses.load(Relaxed),
+        }
+    }
+
+    pub fn print(&self) {
+        println!(
+            "  겉모습         {}번 바꿈 (봇 {}개, 요청 {}번), 낀 장비가 {}번 바뀜",
+            self.changed, self.changed_bots, self.asked, self.gear_changed
+        );
+    }
+}
+
 impl Play {
     /// 걷기만 한 봇이면 `None`.
     pub fn new(behavior: Behavior, stats: &Stats, seconds: f64) -> Option<Self> {
@@ -412,9 +441,21 @@ mod tests {
     }
 
     #[test]
-    fn walkers_have_nothing_to_show() {
+    fn walkers_have_nothing_to_show_but_their_looks() {
+        let stats = Stats::new(3);
+        stats.trading.looks.store(9, Relaxed);
+        stats.looks[0].store(4, Relaxed);
+        stats.looks[2].store(1, Relaxed);
+        stats.dresses.store(7, Relaxed);
         for behavior in [Behavior::Walk, Behavior::Crowd] {
-            assert!(Play::new(behavior, &Stats::new(1), 30.0).is_none());
+            assert!(Play::new(behavior, &stats, 30.0).is_none());
         }
+        let Dressing {
+            asked,
+            changed,
+            changed_bots,
+            gear_changed,
+        } = Dressing::new(&stats);
+        assert_eq!((asked, changed, changed_bots, gear_changed), (9, 5, 2, 7));
     }
 }

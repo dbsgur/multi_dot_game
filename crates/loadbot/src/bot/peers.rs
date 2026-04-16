@@ -7,7 +7,7 @@ use tokio::time::Instant;
 
 use super::Bot;
 use crate::map::Pos;
-use crate::roster::PeerVitals;
+use crate::roster::{PeerDress, PeerLook, PeerVitals};
 use crate::rules::MAX_LEVEL;
 
 /// 갑자기 나타난 뒤 모두의 화면에 보일 때까지 넉넉히 기다리는 시간.
@@ -48,11 +48,21 @@ impl Bot<'_> {
         self.stand(at);
     }
 
-    /// 내 레벨과 환생, 체력도 다른 봇들이 볼 수 있게 적어 둔다.
+    /// 내 레벨과 환생, 체력, 겉모습, 낀 장비도 다른 봇들이 볼 수 있게 적어 둔다.
     pub(super) fn show_vitals(&mut self, tick: u32) {
         let Some(me) = self.own.stats() else {
             return;
         };
+        let look = PeerLook {
+            look: self.own.look(),
+            since: self.own.looked().unwrap_or(0),
+        };
+        self.shared.roster.set_look(self.id, look);
+        let dress = PeerDress {
+            worn: self.own.dress(),
+            since: self.own.dressed().unwrap_or(0),
+        };
+        self.shared.roster.set_dress(self.id, dress);
         let mut now = PeerVitals {
             level: me.level,
             rebirths: self.own.boons().total(),

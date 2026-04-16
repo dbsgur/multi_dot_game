@@ -42,9 +42,12 @@ pub fn with_past(id: u16, level: u8, rebirths: u16, step_ms: u16) -> ServerMsg {
         hp_pct: 100,
         weapon: GLAIVE,
         weapon_plus: 0,
+        armor: 0,
+        accessory: 0,
         flags: 0,
         rebirths,
         step_ms,
+        look: 0,
         name: "봇".into(),
     }
 }
@@ -110,6 +113,7 @@ pub fn welcome((x, y): Pos) -> ServerMsg {
         dir: 0,
         guest: true,
         admin: false,
+        look: 0,
         name: "나".into(),
     }
 }
@@ -153,6 +157,8 @@ pub fn peer(id: u16, at: Pos) -> Peer {
         at,
         step_ms: STEP_MS,
         vitals: None,
+        look: None,
+        dress: None,
     }
 }
 

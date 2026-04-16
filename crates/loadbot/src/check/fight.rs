@@ -70,7 +70,7 @@ impl Fight {
                 return;
             }
             ServerMsg::Reborn { .. } => 0,
-            ServerMsg::Weapon { .. } => 1,
+            ServerMsg::Weapon { .. } | ServerMsg::Look { .. } | ServerMsg::Gear { .. } => 1,
             ServerMsg::SkillFx { .. } | ServerMsg::Teleport { .. } | ServerMsg::Slam { .. } => 2,
             ServerMsg::Hit { .. } => 3,
             // 막 보이게 된 대상에게 걸려 있던 것은 `Enter*` 바로 뒤에 온다.

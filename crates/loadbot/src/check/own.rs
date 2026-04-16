@@ -2,6 +2,7 @@
 
 mod blows;
 mod ledger;
+mod look;
 mod rebirth;
 mod travel;
 
@@ -26,6 +27,7 @@ use crate::rules::{
     Boons, CALM_TICKS, EffectKind, HP_POTION, MP_POTION, Rules, SWAP, Skill, Visited, Weapon,
     distance, home_of, in_town, ticks,
 };
+use look::Wear;
 use rebirth::Hope;
 use travel::Trip;
 
@@ -54,9 +56,16 @@ pub struct Own<'a> {
     ready: [(u8, u32); 3],
     /// 내린 독의 비의 힘. 쓴 순간에 정해진다.
     rain: Option<RangeInclusive<u32>>,
-    /// 답을 기다리는 환생과 이동 요청. 보낸 순서다.
+    /// 답을 기다리는 환생과 이동, 겉모습 요청. 보낸 순서다.
     hopes: VecDeque<Hope>,
     trips: VecDeque<Trip>,
+    wears: VecDeque<Wear>,
+    look: u32,
+    /// 겉모습이 마지막으로 바뀐 tick.
+    looked: Option<u32>,
+    /// 남들에게 보이는, 내가 낀 갑옷과 장신구의 item id. 마지막으로 바뀐 tick.
+    dress: (u8, u8),
+    dressed: Option<u32>,
     /// 가 본 안전지대.
     visited: Visited,
     /// 마지막으로 다른 안전지대로 건너온 tick.
@@ -122,6 +131,9 @@ struct Notes {
     told: bool,
     focus: Option<(Vec<u8>, u16)>,
     rejects: Vec<u8>,
+    /// 바뀌었다고 알려 온 내 겉모습과, 내가 낀 갑옷과 장신구.
+    looks: Vec<u32>,
+    dresses: Vec<(u8, u8)>,
     /// 내가 환생한 뒤의 (횟수, 한 칸 가는 시간).
     reborn: Option<(u16, u16)>,
     boons: Option<Boons>,
@@ -173,6 +185,11 @@ impl<'a> Own<'a> {
             rain: None,
             hopes: VecDeque::new(),
             trips: VecDeque::new(),
+            wears: VecDeque::new(),
+            look: 0,
+            looked: None,
+            dress: (0, 0),
+            dressed: None,
             visited: Visited(1),
             travelled: None,
             stepped: 0,
@@ -230,9 +247,14 @@ impl<'a> Own<'a> {
         known.next().unwrap_or(u16::MAX)
     }
 
-    /// 답을 기다리는 거래나 환생, 이동이 있는지.
+    /// 답을 기다리는 거래나 환생, 이동, 겉모습 바꾸기가 있는지.
     pub fn is_waiting(&self) -> bool {
-        self.gear.deal().is_some() || !self.hopes.is_empty() || !self.trips.is_empty()
+        let asked = [
+            self.hopes.is_empty(),
+            self.trips.is_empty(),
+            self.wears.is_empty(),
+        ];
+        self.gear.deal().is_some() || asked != [true; 3]
     }
 
     /// 마지막으로 다른 안전지대로 건너온 tick.
@@ -261,6 +283,7 @@ impl<'a> Own<'a> {
             | ClientMsg::Swap { .. } => self.gear.asked(msg),
             &ClientMsg::Rebirth { boon, weapon } => self.hope(boon, weapon),
             &ClientMsg::Travel { zone } => self.embark(zone),
+            &ClientMsg::Look { look } => self.ask_look(look),
             &ClientMsg::Step { seq, .. } => self.stepped = seq,
             ClientMsg::Block { name, on } => self.blocks.asked(name, *on),
             _ => {}
@@ -280,6 +303,10 @@ impl<'a> Own<'a> {
         if self.trips.front().is_some_and(|trip| trip.sent < since) {
             let trip = self.trips.pop_front();
             return trip.map(|trip| format!("Travel {}", trip.zone));
+        }
+        if self.wears.front().is_some_and(|wear| wear.sent < since) {
+            let wear = self.wears.pop_front();
+            return wear.map(|wear| format!("Look {:#x}", wear.look));
         }
         if self.blocks.waiting_since().is_some_and(|sent| sent < since) {
             self.blocks.forget_request();
@@ -322,13 +349,16 @@ impl<'a> Own<'a> {
         if notes.joining {
             self.start(msgs, out);
         } else if let Some(before) = self.stats {
+            self.answer_looks(tick, &mut notes, out);
             let before = self.answer_hopes(tick, stood, before, &mut notes, out);
             self.answer_trips(tick, stood, &mut notes, out);
             out.check(notes.landed.is_none(), Violation::BadLeap, || {
                 format!("tick {tick}, 까닭 없이 {stood:?} → {:?}", self.at)
             });
             self.follow_visits(tick, &notes, out);
+            let dresses = std::mem::take(&mut notes.dresses);
             self.explain(tick, before, was_dead, notes, out);
+            self.follow_dress(tick, &dresses, out);
             for msg in msgs {
                 self.check_limits(msg, out);
             }
@@ -343,6 +373,7 @@ impl<'a> Own<'a> {
             self.gear.forget_deal();
             self.hopes.clear();
             self.trips.clear();
+            self.wears.clear();
         }
     }
 
@@ -371,6 +402,12 @@ impl<'a> Own<'a> {
             ServerMsg::Weapon { id, item, .. } if id == me => {
                 (self.hand, notes.armed) = (item, true)
             }
+            ServerMsg::Look { id, look } if id == me => notes.looks.push(look),
+            ServerMsg::Gear {
+                id,
+                armor,
+                accessory,
+            } if id == me => notes.dresses.push((armor, accessory)),
             ServerMsg::Reborn {
                 id,
                 rebirths,
@@ -565,6 +602,7 @@ impl<'a> Own<'a> {
                     self.focus.start(told, level, most, rules, out);
                 }
                 ServerMsg::Blocked { names } => self.blocks.start(names),
+                &ServerMsg::Welcome { look, .. } => self.start_look(look, out),
                 &ServerMsg::Visited { zones } => {
                     self.visited = Visited(zones);
                     let ok = self.visited.is_sound(self.at);
@@ -576,6 +614,7 @@ impl<'a> Own<'a> {
             }
         }
         self.hand = self.gear.in_slot(slot::MAIN).map_or(0, |stack| stack.item);
+        (self.dress, self.dressed) = (self.worn(), None);
         for msg in msgs {
             self.check_limits(msg, out);
         }

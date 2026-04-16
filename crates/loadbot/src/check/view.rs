@@ -317,6 +317,12 @@ impl<'a> View<'a> {
             &ServerMsg::Weapon { id, item, plus } => {
                 self.weapon(tick, id, (item, plus), fight, out);
             }
+            &ServerMsg::Look { id, look } => self.look(tick, id, look, out),
+            &ServerMsg::Gear {
+                id,
+                armor,
+                accessory,
+            } => self.dress(tick, id, (armor, accessory), fight, out),
             ServerMsg::Reborn { .. } => self.reborn(tick, msg, fight, out),
             ServerMsg::Slam { .. } => self.mark_slam(tick, msg, out),
             ServerMsg::Boss { .. } => self.boss_state(tick, msg, fight, out),
@@ -361,9 +367,12 @@ impl<'a> View<'a> {
                 hp_pct,
                 weapon,
                 weapon_plus,
+                armor,
+                accessory,
                 flags,
                 rebirths,
                 step_ms,
+                look,
                 ref name,
             } => {
                 let person = Person {
@@ -373,6 +382,8 @@ impl<'a> View<'a> {
                     name: name.clone(),
                     item: weapon,
                     plus: weapon_plus,
+                    dress: (armor, accessory),
+                    look,
                     rhythm: Rhythm::default(),
                 };
                 self.check_entered(id, &person, out);

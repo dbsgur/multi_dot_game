@@ -7,7 +7,7 @@ use tokio_tungstenite::accept_async;
 
 use super::*;
 use crate::map::tests::split_map;
-use crate::rules::{Boons, Life, Wish, exp_need};
+use crate::rules::{Boons, Dresser, Life, Wish, exp_need};
 
 fn shared() -> Shared {
     Shared {
@@ -25,8 +25,15 @@ fn shared() -> Shared {
     }
 }
 
+/// 겉모습을 고르지 않고 만든 봇. 접속하면 첫 모습이다.
+fn plain(shared: &Shared, id: usize) -> Bot<'_> {
+    let mut bot = Bot::new(shared, id, false);
+    bot.own = Own::new(&shared.rules);
+    bot
+}
+
 fn walking(shared: &Shared) -> Bot<'_> {
-    let mut bot = Bot::new(shared, 0, false);
+    let mut bot = plain(shared, 0);
     bot.at = (50, 50);
     bot
 }
@@ -216,7 +223,7 @@ async fn even_bots_are_reborn_once_however_often_they_ask() {
     shared.roster = Roster::new(60);
     let (mut twice, mut quicker) = (0, 0);
     for id in 0..60 {
-        let mut bot = Bot::new(&shared, id, false);
+        let mut bot = plain(&shared, id);
         let mut truth = Veteran::new();
         bot.receive(frame(1, &truth.greeting(&shared))).unwrap();
         assert_eq!(bot.pace(), Duration::from_millis(300));
@@ -323,6 +330,7 @@ fn greeting(shared: &Shared) -> Vec<ServerMsg> {
             dir: 0,
             guest: true,
             admin: false,
+            look: 0,
             name: "봇".into(),
         },
         ServerMsg::Stats {
@@ -419,7 +427,7 @@ fn a_dash_drops_the_steps_that_were_waiting() {
 fn steps_dropped_on_the_way_to_another_town_are_not_held_against_the_server() {
     let shared = shared();
     shared.stats.measuring.store(true, Relaxed);
-    let mut bot = Bot::new(&shared, 0, false);
+    let mut bot = plain(&shared, 0);
     let greeting = Veteran::new().greeting(&shared);
     bot.receive(frame(1, &greeting)).unwrap();
     bot.next_step();
@@ -442,7 +450,7 @@ fn steps_dropped_on_the_way_to_another_town_are_not_held_against_the_server() {
 }
 
 #[test]
-fn the_dead_ask_once_to_be_sent_home_and_expect_no_answer() {
+fn the_dead_ask_once_to_be_sent_home_and_for_a_new_look_and_expect_no_answer() {
     let mut shared = shared();
     shared.behavior = Behavior::Hunt;
     let mut bot = walking(&shared);
@@ -450,8 +458,10 @@ fn the_dead_ask_once_to_be_sent_home_and_expect_no_answer() {
     bot.receive(frame(2, &[ServerMsg::Death { id: 0 }]))
         .unwrap();
     assert_eq!(bot.next_act(), Some(ClientMsg::Travel { zone: 0 }));
-    assert_eq!(bot.next_act(), None);
+    assert!(matches!(bot.next_again(), Some(ClientMsg::Look { look }) if look != 0));
+    assert_eq!((bot.next_act(), bot.next_again()), (None, None));
     assert!(!bot.own.is_waiting());
+    assert_eq!(bot.next_look(), None, "죽어서는 더 청하지 않는다");
     let rejected = |bot: &mut Bot<'_>, code| {
         bot.receive(frame(3, &[ServerMsg::Reject { code }]))
             .unwrap();
@@ -525,4 +535,63 @@ async fn screens_are_compared_until_the_signal_to_stop_but_never_after() {
     let playing = bot.play_until(&mut stop, &mut conn);
     assert!(timeout(AUDIT_EVERY, playing).await.is_err());
     assert_eq!(hidden(), 1);
+}
+
+#[test]
+fn looks_are_asked_for_in_every_way_and_each_change_is_counted() {
+    let shared = shared();
+    shared.stats.measuring.store(true, Relaxed);
+    let mut bot = Bot::new(&shared, 0, false);
+    let mut me = Dresser {
+        look: bot.own.look(),
+        last: None,
+    };
+    let mut greeting = greeting(&shared);
+    if let ServerMsg::Welcome { look, .. } = &mut greeting[0] {
+        *look = me.look;
+    }
+    bot.receive(frame(1, &greeting)).unwrap();
+
+    let (mut asked, mut changed, mut idle) = (0, 0, 0);
+    let mut refused = HashSet::new();
+    for tick in (2..).step_by(7).take(300) {
+        let mut asks = Vec::from_iter(bot.next_look());
+        asks.extend(bot.next_again());
+        assert!(!asks.is_empty());
+        assert_eq!(bot.next_look(), None, "답을 기다린다");
+        asked += asks.len() as u64;
+        let mut answer = Vec::new();
+        for ask in asks {
+            let ClientMsg::Look { look } = ask else {
+                panic!("{ask:?}");
+            };
+            match me.wear(&shared.rules.looks, look, tick) {
+                Ok(true) => {
+                    me = Dresser {
+                        look,
+                        last: Some(tick),
+                    };
+                    changed += 1;
+                    answer.push(ServerMsg::Look { id: 0, look });
+                }
+                Ok(false) => idle += 1,
+                Err(code) => {
+                    refused.insert(code);
+                    answer.insert(0, ServerMsg::Reject { code });
+                }
+            }
+        }
+        bot.receive(frame(tick, &answer)).unwrap();
+        assert_eq!(bot.own.look(), me.look);
+    }
+    assert_eq!(shared.stats.violations(), []);
+    assert_eq!(shared.stats.looks[0].load(Relaxed), changed);
+    assert_eq!(shared.stats.trading.looks.load(Relaxed), asked);
+    assert!(changed > 100 && idle > 10, "{changed}, {idle}");
+    assert_eq!(refused.len(), 2, "없는 겉모습과 너무 이른 것");
+    assert!(asked > 350, "바꾸자마자 한 번 더 청하기도 한다: {asked}");
+
+    // 다른 요청의 답을 기다릴 때는 청하지 않는다.
+    bot.sending(&ClientMsg::Travel { zone: 4 });
+    assert_eq!(bot.next_look(), None);
 }

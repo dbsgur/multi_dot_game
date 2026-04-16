@@ -38,6 +38,10 @@ fn held(item: u8, plus: u16) -> ServerMsg {
     ServerMsg::Weapon { id: 2, item, plus }
 }
 
+fn looks(id: u16, look: u32) -> ServerMsg {
+    ServerMsg::Look { id, look }
+}
+
 fn after(who: ServerMsg, msgs: &[ServerMsg]) -> Vec<Violation> {
     let mut s = Session::new();
     s.stream(2, &[who]);
@@ -176,4 +180,83 @@ fn nobody_arrives_quicker_than_their_rebirths_allow() {
     assert_eq!(arrive(0, 200), wrong);
     assert_eq!(arrive(1, 150), wrong);
     assert_eq!(arrive(9, 250), wrong);
+}
+
+#[test]
+fn a_new_look_is_one_that_can_be_picked_and_is_told_only_when_it_changes() {
+    let elf = 0b001;
+    assert_eq!(after(enter(2), &[looks(2, elf), looks(2, 0)]), []);
+    let wrong = [Violation::BadLook];
+    assert_eq!(after(enter(2), &[looks(2, 0)]), wrong, "그대로다");
+    assert_eq!(after(enter(2), &[looks(2, elf), looks(2, elf)]), wrong);
+    assert_eq!(after(enter(2), &[looks(2, 0b011)]), wrong, "없는 인종");
+    assert_eq!(after(enter(2), &[looks(2, 1 << 31)]), wrong);
+    assert_eq!(after(monster(2), &[looks(2, elf)]), wrong);
+    let unseen = [Violation::UnseenCombat];
+    assert_eq!(after(enter(2), &[looks(3, elf)]), unseen);
+    assert_eq!(after(enter(2), &[looks(ME, elf)]), [], "내 것은 따로 본다");
+    // 같은 틱에는 때리는 것보다 먼저 온다.
+    let blow = hit(2, 9, 5, NORMAL, 93);
+    let out_of_order = |msgs: &[ServerMsg]| {
+        let mut s = Session::new();
+        s.stream(2, &[enter(2), monster(9)]);
+        s.stream(3, msgs);
+        s.kinds().contains(&Violation::CombatOrder)
+    };
+    assert!(out_of_order(&[blow.clone(), looks(2, elf)]));
+    assert!(!out_of_order(&[looks(2, elf), blow]));
+}
+
+#[test]
+fn worn_armor_and_accessory_fit_their_slots_and_are_told_only_when_they_change() {
+    let wears = |armor, accessory| ServerMsg::Gear {
+        id: 2,
+        armor,
+        accessory,
+    };
+    // 55는 무명옷, 61은 도토리 목걸이, 57은 11레벨부터 입는 갑옷.
+    assert_eq!(after(enter(2), &[wears(55, 0), wears(55, 61)]), []);
+    assert_eq!(after(enter(2), &[wears(55, 61), wears(0, 0)]), []);
+    let wrong = [Violation::WrongDress];
+    assert_eq!(after(enter(2), &[wears(0, 0)]), wrong, "그대로다");
+    assert_eq!(after(enter(2), &[wears(55, 0), wears(55, 0)]), wrong);
+    assert_eq!(after(enter(2), &[wears(61, 0)]), wrong, "갑옷 칸에 목걸이");
+    assert_eq!(after(enter(2), &[wears(0, 55)]), wrong);
+    assert_eq!(
+        after(enter(2), &[wears(GLAIVE, 0)]),
+        wrong,
+        "갑옷 칸에 무기"
+    );
+    assert_eq!(after(enter(2), &[wears(255, 0)]), wrong, "없는 장비");
+    assert_eq!(after(enter(2), &[wears(57, 0)]), wrong, "1레벨이 못 입는다");
+    assert_eq!(after(at_level(2, 11), &[wears(57, 0)]), []);
+    assert_eq!(after(with_past(2, 1, 1, 300), &[wears(57, 0)]), []);
+    assert_eq!(after(monster(2), &[wears(55, 0)]), wrong);
+    assert_eq!(after(enter(2), &[wears_by(3)]), [Violation::UnseenCombat]);
+    assert_eq!(after(enter(2), &[wears_by(ME)]), [], "내 것은 따로 본다");
+
+    // 들어올 때 입고 있던 것도 같은 규칙이다.
+    let entered = |armor: u8, accessory: u8| {
+        let mut who = enter(2);
+        if let ServerMsg::EnterPlayer {
+            armor: a,
+            accessory: c,
+            ..
+        } = &mut who
+        {
+            (*a, *c) = (armor, accessory);
+        }
+        after(who, &[])
+    };
+    assert_eq!(entered(55, 61), []);
+    assert_eq!(entered(61, 55), wrong);
+    assert_eq!(entered(57, 0), wrong);
+}
+
+fn wears_by(id: u16) -> ServerMsg {
+    ServerMsg::Gear {
+        id,
+        armor: 55,
+        accessory: 0,
+    }
 }

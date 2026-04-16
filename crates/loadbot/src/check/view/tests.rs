@@ -377,7 +377,7 @@ fn monsters_walk_at_their_own_speed_and_never_into_town() {
 
 #[test]
 fn people_enter_alive_or_marked_dead_with_a_weapon_they_can_hold() {
-    let with = |level, hp_pct, weapon, flags| ServerMsg::EnterPlayer {
+    let dressed = |level, hp_pct, weapon, flags, look| ServerMsg::EnterPlayer {
         id: 2,
         x: 1,
         y: 1,
@@ -386,11 +386,15 @@ fn people_enter_alive_or_marked_dead_with_a_weapon_they_can_hold() {
         hp_pct,
         weapon,
         weapon_plus: 0,
+        armor: 0,
+        accessory: 0,
         flags,
         rebirths: 0,
         step_ms: 300,
+        look,
         name: "봇".into(),
     };
+    let with = |level, hp_pct, weapon, flags| dressed(level, hp_pct, weapon, flags, 0);
     let one = |msg| {
         let mut s = Session::new();
         s.stream(2, &[msg]);
@@ -405,6 +409,13 @@ fn people_enter_alive_or_marked_dead_with_a_weapon_they_can_hold() {
     assert_eq!(one(with(11, 100, 3, 0)), []);
     assert_eq!(one(with(10, 100, 3, 0)), [Violation::UnknownKind]);
     assert_eq!(one(with(30, 100, 55, 0)), [Violation::UnknownKind]);
+    // 엘프 여자는 있고, 넷째 인종은 없다.
+    assert_eq!(one(dressed(1, 100, GLAIVE, 0, 0b101)), []);
+    assert_eq!(one(dressed(1, 100, GLAIVE, 0, 0b011)), [Violation::BadLook]);
+    assert_eq!(
+        one(dressed(1, 100, GLAIVE, 0, 1 << 18)),
+        [Violation::BadLook]
+    );
 }
 
 #[test]
