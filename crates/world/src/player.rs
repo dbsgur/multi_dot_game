@@ -6,6 +6,7 @@ use crate::combat::Cooldowns;
 use crate::focus::{Focus, FocusTrack};
 use crate::growth::exp_need;
 use crate::help::HelpMarks;
+use crate::look::Look;
 use crate::map::Pos;
 use crate::movement::StepQueue;
 use crate::rebirth::Boons;
@@ -47,10 +48,11 @@ pub struct CharacterSave {
     pub boons: Boons,
     /// 가 본 안전지대. `zones.json`에 나오는 차례대로 비트 하나씩이다.
     pub visited: u8,
+    pub look: Look,
 }
 
 impl CharacterSave {
-    /// `weapon`(1~9)의 1단계 일반 무기를 든 새 캐릭터.
+    /// `weapon`(1~9)의 1단계 일반 무기를 든 새 캐릭터. 겉모습은 기본값이다.
     pub fn new_guest(name: String, weapon: u8) -> Self {
         Self {
             name,
@@ -71,6 +73,7 @@ impl CharacterSave {
             blocked: Vec::new(),
             boons: Boons::default(),
             visited: 1,
+            look: Look::default(),
         }
     }
 }
@@ -93,6 +96,11 @@ pub(crate) struct Player {
     pub bag: Bag,
     /// 남들이 알고 있는, 손에 든 무기의 장비 번호와 강화 수치.
     pub shown_weapon: (u8, u16),
+    /// 남들이 알고 있는, 낀 갑옷과 장신구의 장비 번호. 없으면 0.
+    pub shown_gear: (u8, u8),
+    pub look: Look,
+    /// 마지막으로 겉모습을 바꾼 틱.
+    pub looked_at: Option<u32>,
     pub focus: FocusTrack,
     pub boons: Boons,
     pub steps: StepQueue,
@@ -190,9 +198,12 @@ impl Player {
             hp_pct: self.hp_pct(),
             weapon: self.bag.hand().item,
             weapon_plus: self.bag.hand().plus,
+            armor: self.bag.dress().0,
+            accessory: self.bag.dress().1,
             flags,
             rebirths: self.boons.rebirths(),
             step_ms: self.boons.step_ms(),
+            look: self.look.bits(),
             name: self.name.clone(),
         }
     }
@@ -217,6 +228,7 @@ impl Player {
             blocked: self.blocked.names(),
             boons: self.boons,
             visited: self.visited.saved(),
+            look: self.look,
         }
     }
 }

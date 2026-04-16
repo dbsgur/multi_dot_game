@@ -89,6 +89,12 @@ impl World {
         };
         self.grid.relocate(slot, from, to);
         self.refresh_now.push(slot);
+        // 방금 뛰어들어 아직 알리지 않은 방향이 이 소식과 같은 틱에 가면 버려진다.
+        if told_at > self.tick
+            && let Some(at) = self.leapt.iter().position(|&leapt| leapt == slot)
+        {
+            self.leapt_away.push(self.leapt.swap_remove(at));
+        }
         self.events.push(Audience::seeing(Who::Player(slot)), msg);
     }
 }

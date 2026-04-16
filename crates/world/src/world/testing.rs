@@ -4,7 +4,7 @@ mod client;
 
 use std::collections::HashMap;
 
-pub use client::{Client, Effects, Life, Seen};
+pub use client::{Client, Effects, Life, Seen, dress};
 use protocol::{ClientMsg, ItemStack, ServerMsg, slot};
 
 use super::*;
@@ -187,6 +187,10 @@ impl Sim {
     /// 무기 칸 `slot`의 무기를 손에 든다.
     pub fn swap_to(&mut self, id: u16, slot: u8) {
         self.world.handle(id, ClientMsg::Swap { slot });
+    }
+
+    pub fn look(&mut self, id: u16, look: u32) {
+        self.world.handle(id, ClientMsg::Look { look });
     }
 
     pub fn rebirth(&mut self, id: u16, boon: u8, weapon: u8) {

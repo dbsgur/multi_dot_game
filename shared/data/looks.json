@@ -1,0 +1,55 @@
+{
+  "races": [
+    { "key": "human", "name": "인간" },
+    { "key": "elf", "name": "엘프" },
+    { "key": "orc", "name": "오크" }
+  ],
+  "sexes": [
+    { "key": "male", "name": "남" },
+    { "key": "female", "name": "여" }
+  ],
+  "hairs": [
+    { "key": "short", "name": "짧은 머리" },
+    { "key": "bob", "name": "단발" },
+    { "key": "long", "name": "긴 머리" },
+    { "key": "ponytail", "name": "묶은 머리" },
+    { "key": "braid", "name": "땋은 머리" },
+    { "key": "bun", "name": "올림머리" },
+    { "key": "topknot", "name": "상투" },
+    { "key": "bald", "name": "민머리" },
+    { "key": "headband", "name": "머리띠" },
+    { "key": "sage", "name": "도사 머리" },
+    { "key": "gat", "name": "갓" },
+    { "key": "hood", "name": "두건과 복면" },
+    { "key": "general", "name": "장수 두건" },
+    { "key": "horned", "name": "뿔 투구" },
+    { "key": "crusader", "name": "십자 투구" },
+    { "key": "witch", "name": "꼬깔모자" }
+  ],
+  "hair_colors": [
+    { "key": "black", "name": "검정", "color": "#312c3d" },
+    { "key": "brown", "name": "갈색", "color": "#583f3b" },
+    { "key": "tan", "name": "연갈색", "color": "#a08062" },
+    { "key": "gold", "name": "금색", "color": "#e8b650" },
+    { "key": "red", "name": "붉은색", "color": "#8c3739" },
+    { "key": "white", "name": "흰색", "color": "#ece0c5" },
+    { "key": "plum", "name": "보라", "color": "#7d6498" },
+    { "key": "blue", "name": "쪽빛", "color": "#516888" }
+  ],
+  "outfits": [
+    { "key": "coat", "name": "저고리" },
+    { "key": "robe", "name": "두루마기" }
+  ],
+  "outfit_colors": [
+    { "key": "indigo", "name": "쪽빛", "color": "#3a4666" },
+    { "key": "sky", "name": "옥색", "color": "#aecdd1" },
+    { "key": "green", "name": "풀빛", "color": "#6b7f60" },
+    { "key": "jade", "name": "비취색", "color": "#519886" },
+    { "key": "red", "name": "붉은빛", "color": "#c05a46" },
+    { "key": "plum", "name": "보랏빛", "color": "#7d6498" },
+    { "key": "white", "name": "흰빛", "color": "#ece0c5" },
+    { "key": "gray", "name": "잿빛", "color": "#b1a89f" },
+    { "key": "black", "name": "먹빛", "color": "#4b4557" },
+    { "key": "ochre", "name": "황토빛", "color": "#a08f5b" }
+  ]
+}

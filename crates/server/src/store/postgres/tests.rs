@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use protocol::ItemStack;
+use protocol::{ItemStack, look};
 use sqlx::{AssertSqlSafe, Connection, Executor};
-use world::{Boons, CharacterSave, Focus};
+use world::{Boons, CharacterSave, Focus, Look};
 
 use super::*;
 use crate::store::{
@@ -202,6 +202,38 @@ async fn every_corner_of_the_wide_map_is_remembered() {
     }
     let mut conn = db.connect().await;
     for outside in ["x = -449", "x = 704", "y = -353", "y = 608"] {
+        let sql = format!("UPDATE characters SET {outside}");
+        let refused = conn.execute(AssertSqlSafe(sql)).await.unwrap_err();
+        assert!(refused.to_string().contains("check"), "{refused}");
+    }
+}
+
+#[tokio::test]
+#[cfg_attr(not(test_database), ignore = "TEST_DATABASE_URL이 없습니다")]
+async fn a_look_is_remembered_and_one_no_longer_offered_goes_back_to_the_first() {
+    let db = Database::new().await;
+    let store = open(&db).await;
+    let token = TokenHash::of("나그네");
+    let look = |bits| Look::parse(bits).unwrap();
+    let elf = CharacterSave {
+        look: look(look::RACE.put(1)),
+        ..CharacterSave::new_guest("나그네".to_owned(), 1)
+    };
+    assert_eq!(store.create(token, &elf, None).await.unwrap(), Created::Yes);
+    let id = store.find(token).await.unwrap().unwrap();
+    let worn = async || store.load(token).await.unwrap().unwrap().0.look;
+    assert_eq!(worn().await, elf.look);
+
+    let mut request = request(id, store.seq_base().await.unwrap(), 30);
+    request.save.look = look(look::RACE.put(2) | look::SEX.put(1));
+    store.save(&[&request]).await.unwrap();
+    assert_eq!(worn().await, request.save.look);
+
+    let mut conn = db.connect().await;
+    // 목록이 줄어 이제는 없는 넷째 인종이다.
+    set(&mut conn, id, "look = 3").await;
+    assert_eq!(worn().await, Look::default());
+    for outside in ["look = -1", "look = 262144"] {
         let sql = format!("UPDATE characters SET {outside}");
         let refused = conn.execute(AssertSqlSafe(sql)).await.unwrap_err();
         assert!(refused.to_string().contains("check"), "{refused}");

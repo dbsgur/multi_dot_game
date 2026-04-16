@@ -1,6 +1,7 @@
 //! `shared/data`의 표. 한 번만 읽고, 잘못된 값이 있으면 켤 때 이유와 함께 멈춘다.
 
 pub(crate) mod item;
+pub(crate) mod look;
 pub(crate) mod monster;
 pub(crate) mod rebirth;
 pub(crate) mod shop;
@@ -14,6 +15,7 @@ use serde::de::DeserializeOwned;
 use crate::TICK_MS;
 use crate::entry::REMEMBER_TICKS;
 use item::{Item, ItemKind};
+use look::Looks;
 use monster::{Boss, Kind, Share};
 use rebirth::Rebirth;
 use shop::Shop;
@@ -38,6 +40,7 @@ pub(crate) struct GameData {
     /// 등급(일반, 고급, 희귀)마다 장비가 나올 확률.
     pub drop_chance: [f64; 3],
     pub rebirth: Rebirth,
+    pub looks: Looks,
 }
 
 #[derive(Clone, Copy)]
@@ -48,6 +51,7 @@ struct Files<'a> {
     shop: &'a str,
     monsters: &'a str,
     rebirth: &'a str,
+    looks: &'a str,
 }
 
 const FILES: Files<'static> = Files {
@@ -57,6 +61,7 @@ const FILES: Files<'static> = Files {
     shop: include_str!("../../../shared/data/shop.json"),
     monsters: include_str!("../../../shared/data/monsters.json"),
     rebirth: include_str!("../../../shared/data/rebirth.json"),
+    looks: include_str!("../../../shared/data/looks.json"),
 };
 
 static DATA: LazyLock<GameData> =
@@ -74,6 +79,7 @@ impl GameData {
         let shop = Shop::parse(files.shop, &bag.items)?;
         let monsters = monster::parse(files.monsters)?;
         let rebirth = Rebirth::parse(files.rebirth)?;
+        let looks = Looks::parse(files.looks)?;
         Ok(Self {
             weapons,
             skills,
@@ -86,6 +92,7 @@ impl GameData {
             share: monsters.share,
             drop_chance: monsters.grade_drop_chance,
             rebirth,
+            looks,
         })
     }
 

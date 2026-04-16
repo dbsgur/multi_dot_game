@@ -91,7 +91,8 @@ impl Player {
 }
 
 impl World {
-    /// 낀 장비나 그 강화 수치를 바꾼 뒤에 부른다. 능력치를 맞추고, 손에 든 무기가 달라졌으면 알린다.
+    /// 낀 장비나 그 강화 수치를 바꾼 뒤에 부른다. 능력치를 맞추고, 손에 든 무기나 낀 갑옷, 장신구가
+    /// 달라졌으면 알린다.
     pub(crate) fn gear_changed(&mut self, slot: u16) {
         let player = self.player_mut(slot);
         let before = (player.hp, player.hp_pct());
@@ -105,6 +106,17 @@ impl World {
                 Audience::seeing(Who::Player(slot)),
                 ServerMsg::Weapon { id, item, plus },
             );
+        }
+        let player = self.player_mut(slot);
+        let (armor, accessory) = player.bag.dress();
+        let shown = std::mem::replace(&mut player.shown_gear, (armor, accessory));
+        if shown != (armor, accessory) {
+            let gear = ServerMsg::Gear {
+                id,
+                armor,
+                accessory,
+            };
+            self.events.push(Audience::seeing(Who::Player(slot)), gear);
         }
         self.show_recovery(slot, slot, before);
     }

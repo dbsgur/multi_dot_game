@@ -318,6 +318,22 @@ async fn guest_api() {
             400,
             "bad_request",
         ),
+        // 인종은 셋뿐이고, 어느 부분에도 들지 않는 비트는 비어 있어야 한다.
+        (
+            json!({ "nickname": "나그네", "weapon": 1, "look": 3 }),
+            400,
+            "invalid_look",
+        ),
+        (
+            json!({ "nickname": "나그네", "weapon": 1, "look": 1 << 18 }),
+            400,
+            "invalid_look",
+        ),
+        (
+            json!({ "nickname": "나그네", "weapon": 1, "look": -1 }),
+            400,
+            "bad_request",
+        ),
     ] {
         assert_eq!(post(body).await.error(), (status, code.to_owned()));
     }

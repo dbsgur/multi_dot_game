@@ -58,6 +58,11 @@ impl ApiError {
         "invalid_weapon",
         "없는 무기입니다.",
     );
+    pub const INVALID_LOOK: Self = Self::new(
+        StatusCode::BAD_REQUEST,
+        "invalid_look",
+        "고를 수 없는 겉모습입니다.",
+    );
     pub const GUEST_LIMIT: Self = Self::new(
         StatusCode::TOO_MANY_REQUESTS,
         "guest_limit",

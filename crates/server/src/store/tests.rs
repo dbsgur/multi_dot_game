@@ -1,8 +1,8 @@
 //! 같은 일을 두 저장소에 시켜 본다. 메모리 저장소로 확인한 화면과 테스트가 진짜와 달라지지 않게 한다.
 
-use protocol::ItemStack;
+use protocol::{ItemStack, look};
 use sqlx::{AssertSqlSafe, Executor};
-use world::{Boons, Focus, Pos};
+use world::{Boons, Focus, Look, Pos};
 
 use super::*;
 use crate::test_database::Database;
@@ -149,6 +149,7 @@ fn played(character: CharacterId, seq: u64, level: u8) -> SaveRequest {
             },
             blocked: vec!["철수".to_owned(), "\"따옴표\"".to_owned()],
             visited: 0b10111,
+            look: Look::parse(look::RACE.put(2) | look::SEX.put(1)).unwrap(),
             boons: Boons {
                 slots: 7,
                 speed: 2,

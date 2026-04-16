@@ -105,6 +105,9 @@ impl World {
             hp_potion: save.hp_potion.min(potion_max),
             mp_potion: save.mp_potion.min(potion_max),
             shown_weapon: (bag.hand().item, bag.hand().plus),
+            shown_gear: bag.dress(),
+            look: save.look,
+            looked_at: None,
             bag,
             focus: FocusTrack::restore(save.focus, level, &boons),
             boons,
@@ -151,6 +154,7 @@ impl World {
             dir: player.dir,
             guest: player.guest,
             admin: player.admin,
+            look: player.look.bits(),
             name: player.name.clone(),
         });
         player.send_stats_if_changed();

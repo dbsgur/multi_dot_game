@@ -1,7 +1,8 @@
-use protocol::{ItemStack, reject, slot};
+use protocol::{ItemStack, look, reject, slot};
 
 use super::*;
 use crate::focus::Focus;
+use crate::look::Look;
 use crate::map::Pos;
 use crate::world::testing::{Sim, refusals};
 
@@ -69,6 +70,7 @@ fn everything_saved_comes_back_unchanged() {
             cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 255],
             powers: [0, 300, 0, 0, 0, 0, 0, 0, 65_535],
         },
+        look: Look::parse(look::RACE.put(2) | look::SEX.put(1)).unwrap(),
     };
     let mut sim = Sim::new();
     let id = sim.join(save.clone());

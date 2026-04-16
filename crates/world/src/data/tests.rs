@@ -1,4 +1,4 @@
-use protocol::slot;
+use protocol::{look, slot};
 
 use super::skill::{EffectKind, Shape, Target, To, Unlock};
 use super::*;
@@ -646,4 +646,29 @@ fn a_bad_rebirth_table_is_refused_at_start() {
         let rebirth = &broken(FILES.rebirth, from, to);
         refuses(Files { rebirth, ..FILES }, why);
     }
+}
+
+#[test]
+fn every_part_is_checked_against_its_own_list() {
+    let lists = |hairs: usize, colors: usize| {
+        let list = |count: usize| vec!["{}"; count].join(",");
+        let text = format!(
+            r#"{{"races":[{}],"sexes":[{}],"hairs":[{}],"hair_colors":[{}],"outfits":[{}],"outfit_colors":[{}]}}"#,
+            list(3),
+            list(2),
+            list(hairs),
+            list(1),
+            list(2),
+            list(colors)
+        );
+        Looks::parse(&text)
+    };
+    let looks = lists(5, 16).ok().unwrap();
+    assert!(looks.allows(look::HAIR.put(4) | look::OUTFIT_COLOR.put(15)));
+    assert!(!looks.allows(look::HAIR.put(5)));
+    assert!(!looks.allows(look::HAIR_COLOR.put(1)));
+    // 비트에 다 담기지 않거나 고를 것이 없는 목록으로는 켜지지 않는다.
+    assert!(lists(33, 16).is_err());
+    assert!(lists(5, 17).is_err());
+    assert!(lists(0, 16).is_err());
 }

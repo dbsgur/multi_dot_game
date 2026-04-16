@@ -98,6 +98,52 @@ pub mod focus_band {
     pub const BROKEN: u16 = 0x1FF;
 }
 
+/// 겉모습(`look`)에서 한 부분이 차지하는 비트.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LookPart {
+    /// 가장 낮은 비트의 자리.
+    pub shift: u32,
+    pub bits: u32,
+}
+
+impl LookPart {
+    /// `look`에 적힌 이 부분의 번호.
+    pub const fn of(self, look: u32) -> u32 {
+        (look >> self.shift) & ((1 << self.bits) - 1)
+    }
+
+    /// 이 부분이 `value`번인 `look`의 비트.
+    pub const fn put(self, value: u32) -> u32 {
+        value << self.shift
+    }
+
+    /// 이 부분에 담을 수 있는 번호의 수.
+    pub const fn room(self) -> usize {
+        1 << self.bits
+    }
+}
+
+/// 겉모습. `Welcome`, `EnterPlayer`, `Look`의 `look`.
+/// 부분마다 `shared/data/looks.json`의 그 목록에서 몇 번째인지(0부터)를 적고, 나머지 비트는 0이다.
+pub mod look {
+    use super::LookPart;
+
+    /// 인종. `races`.
+    pub const RACE: LookPart = LookPart { shift: 0, bits: 2 };
+    /// 성별. `sexes`.
+    pub const SEX: LookPart = LookPart { shift: 2, bits: 1 };
+    /// 머리. `hairs`.
+    pub const HAIR: LookPart = LookPart { shift: 3, bits: 5 };
+    /// 머리 색. `hair_colors`.
+    pub const HAIR_COLOR: LookPart = LookPart { shift: 8, bits: 4 };
+    /// 옷. `outfits`.
+    pub const OUTFIT: LookPart = LookPart { shift: 12, bits: 2 };
+    /// 옷 색. `outfit_colors`.
+    pub const OUTFIT_COLOR: LookPart = LookPart { shift: 14, bits: 4 };
+    /// 모든 부분. `looks.json`에 목록이 나오는 차례다.
+    pub const PARTS: [LookPart; 6] = [RACE, SEX, HAIR, HAIR_COLOR, OUTFIT, OUTFIT_COLOR];
+}
+
 /// `Report`의 `reason`.
 pub mod report {
     pub const ABUSE: u8 = 0;
@@ -184,6 +230,8 @@ wire_messages! {
         0x10 => Rebirth { boon: u8, weapon: u8 },
         /// 안전지대에서, 가 본 다른 안전지대로 바로 간다. `zone`은 `shared/data/zones.json`의 `id`.
         0x11 => Travel { zone: u8 },
+        /// 겉모습을 바꾼다. `look`은 `look`의 비트들이다.
+        0x12 => Look { look: u32 },
     }
 }
 
@@ -223,6 +271,8 @@ wire_messages! {
             dir: u8,
             guest: bool,
             admin: bool,
+            /// 내 겉모습. `look`의 비트들이다.
+            look: u32,
             name: String,
         },
         0x02 => EnterPlayer {
@@ -237,11 +287,16 @@ wire_messages! {
             weapon: u8,
             /// 그 무기의 강화 수치.
             weapon_plus: u16,
+            /// 낀 갑옷과 장신구의 item id. 없으면 0.
+            armor: u8,
+            accessory: u8,
             flags: u8,
             /// 환생한 횟수.
             rebirths: u16,
             /// 한 칸 걷는 데 걸리는 시간.
             step_ms: u16,
+            /// 겉모습. `look`의 비트들이다.
+            look: u32,
             name: String,
         },
         0x03 => EnterMonster { id: u16, kind: u8, x: i16, y: i16, dir: u8, hp_pct: u8 },
@@ -310,5 +365,9 @@ wire_messages! {
         0x1F => Boons { slots: u8, speed: u8, cooldowns: Vec<u8>, powers: Vec<u16> },
         /// 가 본 안전지대. `zones.json`에 나오는 차례대로 비트 하나씩이다. 접속할 때와 새로 갈 때 온다.
         0x20 => Visited { zones: u8 },
+        /// 보이는 사람(나 포함)이 겉모습을 바꿈. `look`은 `look`의 비트들이다.
+        0x21 => Look { id: u16, look: u32 },
+        /// 보이는 사람(나 포함)이 낀 갑옷이나 장신구가 달라짐. item id이고 없으면 0.
+        0x22 => Gear { id: u16, armor: u8, accessory: u8 },
     }
 }

@@ -70,9 +70,15 @@ fn putting_on_gear_trades_places_with_what_was_worn() {
     );
     let now = sim.player(id).stats;
     assert_eq!((now.def, now.max_hp), (bare.def + 2, bare.max_hp + 10));
-    assert!(matches!(msgs[0], ServerMsg::Inventory { .. }));
-    assert!(matches!(msgs[1], ServerMsg::Stats { def, .. } if def == now.def));
-    assert_eq!(msgs.len(), 2, "겉모습은 그대로다: {msgs:?}");
+    let dressed = ServerMsg::Gear {
+        id,
+        armor: QUILTED,
+        accessory: 0,
+    };
+    assert_eq!(msgs[0], dressed, "갈아입은 옷이 보인다");
+    assert!(matches!(msgs[1], ServerMsg::Inventory { .. }));
+    assert!(matches!(msgs[2], ServerMsg::Stats { def, .. } if def == now.def));
+    assert_eq!(msgs.len(), 3, "손에 든 것은 그대로다: {msgs:?}");
 
     // 빈칸에 끼면 가방에서만 빠진다.
     sim.ask(id, equip(4, slot::ACCESSORY));
@@ -426,4 +432,68 @@ fn the_dead_cannot_touch_their_gear() {
         assert!(sim.ask(id, msg).is_empty(), "답 없이 버린다");
     }
     assert_eq!(places(&mut sim, id), [(1, slot::MAIN), (2, slot::BAG)]);
+}
+
+/// `msgs`에 든, 낀 장비 알림마다 (번호, 갑옷, 장신구).
+fn dresses(msgs: &[ServerMsg]) -> Vec<(u16, u8, u8)> {
+    let dresses = msgs.iter().filter_map(|msg| match *msg {
+        ServerMsg::Gear {
+            id,
+            armor,
+            accessory,
+        } => Some((id, armor, accessory)),
+        _ => None,
+    });
+    dresses.collect()
+}
+
+#[test]
+fn worn_armor_and_accessory_are_seen_by_everyone_near_whenever_they_change() {
+    let (mut sim, id) = wearing(&[
+        (GLAIVE, slot::MAIN),
+        (ROBE, slot::ARMOR),
+        (QUILTED, slot::BAG),
+        (NECKLACE, slot::BAG),
+        (WAND, slot::BAG),
+    ]);
+    let near = sim.join_at("나", 95, 90);
+    let far = sim.join_at("다", 190, 190);
+    let msgs = sim.tick(near);
+    let entered = msgs.iter().find_map(|msg| match *msg {
+        ServerMsg::EnterPlayer {
+            id: who,
+            armor,
+            accessory,
+            ..
+        } if who == id => Some((armor, accessory)),
+        _ => None,
+    });
+    assert_eq!(entered, Some((ROBE, 0)), "들어오며 안다");
+    sim.advance_by(5);
+
+    let told = |sim: &mut Sim, ask| {
+        let mine = dresses(&sim.ask(id, ask));
+        assert_eq!(dresses(sim.last(near)), mine, "보는 사람도 같이 듣는다");
+        assert_eq!(dresses(sim.last(far)), [], "멀리서는 듣지 않는다");
+        mine
+    };
+    assert_eq!(told(&mut sim, equip(3, slot::ARMOR)), [(id, QUILTED, 0)]);
+    assert_eq!(
+        told(&mut sim, equip(4, slot::ACCESSORY)),
+        [(id, QUILTED, NECKLACE)]
+    );
+    assert_eq!(told(&mut sim, Unequip { uid: 3 }), [(id, 0, NECKLACE)]);
+    assert_eq!(told(&mut sim, Unequip { uid: 4 }), [(id, 0, 0)]);
+    // 손에 든 것만 바뀌거나 아무것도 바뀌지 않으면 알리지 않는다.
+    assert_eq!(told(&mut sim, equip(5, slot::MAIN)), []);
+    assert_eq!(told(&mut sim, Unequip { uid: 4 }), []);
+    assert_eq!(told(&mut sim, Sell { uid: 2 }), [], "가방에 든 것을 팔았다");
+    assert_eq!(sim.clients[&near].others[&id].life.gear, (0, 0));
+
+    // 나갔다 와도 낀 그대로 보인다.
+    sim.ask(id, equip(4, slot::ACCESSORY));
+    let save = sim.leave(id);
+    let id = sim.join(save);
+    sim.advance_by(5);
+    assert_eq!(sim.clients[&near].others[&id].life.gear, (0, NECKLACE));
 }

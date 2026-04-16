@@ -126,6 +126,12 @@ impl Bag {
         self.in_slot(slot::MAIN).expect("a weapon is always held")
     }
 
+    /// 낀 갑옷과 장신구의 장비 번호. 없으면 0.
+    pub fn dress(&self) -> (u8, u8) {
+        let worn = |slot: u8| self.in_slot(slot).map_or(0, |stack| stack.item);
+        (worn(slot::ARMOR), worn(slot::ACCESSORY))
+    }
+
     /// 손에 든 무기의 종류.
     pub fn weapon(&self) -> &'static Weapon {
         let weapon = GameData::load().weapon_of(self.hand().item);

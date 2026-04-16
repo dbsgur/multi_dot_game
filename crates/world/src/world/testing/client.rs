@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use protocol::{ItemStack, ServerMsg, decode_frame, player_flag};
+use protocol::{ItemStack, ServerMsg, decode_frame, player_flag, slot};
 
 use crate::boss::tests::IMUGI;
 use crate::map::Pos;
@@ -24,12 +24,15 @@ pub struct Seen {
     tick: u32,
 }
 
-/// 사람의 이름표와 걸음에 보이는 것. 몬스터면 모두 0이다.
+/// 사람의 이름표와 걸음, 겉모습에 보이는 것. 몬스터면 모두 0이다.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Life {
     pub level: u8,
     pub rebirths: u16,
     pub step_ms: u16,
+    pub look: u32,
+    /// 낀 갑옷과 장신구의 장비 번호.
+    pub gear: (u8, u8),
 }
 
 /// 걸린 효과마다 (백분율, 끝나는 틱). 열쇠는 `protocol::status`이고, 다 된 것도 남아 있다.
@@ -40,6 +43,10 @@ pub struct Client {
     id: u16,
     pub pos: Option<Pos>,
     pub dead: bool,
+    /// 내 겉모습.
+    pub look: u32,
+    /// 남들에게 보이는, 내가 낀 갑옷과 장신구. 처음에는 가방으로 안다.
+    pub gear: Option<(u8, u8)>,
     /// 마지막으로 받은 `Stats`.
     pub stats: Option<ServerMsg>,
     /// `Cooldown.skill`마다 다시 쓸 수 있는 틱. 지난 것도 남아 있다.
@@ -53,6 +60,15 @@ pub struct Client {
     pub statuses: Effects,
     pub others: HashMap<u16, Seen>,
     last_stream_tick: u32,
+}
+
+/// `items` 가운데 낀 갑옷과 장신구의 장비 번호. 없으면 0.
+pub fn dress(items: &[ItemStack]) -> (u8, u8) {
+    let worn = |slot: u8| {
+        let mut worn = items.iter().filter(|stack| stack.slot == slot);
+        worn.next().map_or(0, |stack| stack.item)
+    };
+    (worn(slot::ARMOR), worn(slot::ACCESSORY))
 }
 
 impl Client {
@@ -70,9 +86,16 @@ impl Client {
 
     fn receive(&mut self, tick: u32, msg: &ServerMsg) {
         match *msg {
-            ServerMsg::Welcome { self_id, x, y, .. } => {
+            ServerMsg::Welcome {
+                self_id,
+                x,
+                y,
+                look,
+                ..
+            } => {
                 self.id = self_id;
                 self.pos = Some(Pos::new(x, y));
+                self.look = look;
             }
             ServerMsg::StepAck { x, y, .. } => self.pos = Some(Pos::new(x, y)),
             ServerMsg::Stats { .. } => self.stats = Some(msg.clone()),
@@ -80,7 +103,10 @@ impl Client {
                 assert!(ms % 100 == 0, "틱으로 떨어지지 않는 {ms}ms");
                 self.cooldowns.insert(skill, tick + ms / 100);
             }
-            ServerMsg::Inventory { ref items } => self.items.clone_from(items),
+            ServerMsg::Inventory { ref items } => {
+                self.items.clone_from(items);
+                self.gear.get_or_insert_with(|| dress(items));
+            }
             ServerMsg::Focus { ref counts, band } => self.focus = (counts.clone(), band),
             ServerMsg::Boons { .. } => self.boons = Some(msg.clone()),
             ServerMsg::Reborn {
@@ -95,6 +121,7 @@ impl Client {
                         level: 1,
                         rebirths,
                         step_ms,
+                        ..seen.life
                     };
                 } else {
                     assert_eq!(id, self.id, "모르는 번호의 환생");
@@ -117,6 +144,32 @@ impl Client {
                     assert_eq!(id, self.id, "모르는 번호의 무기");
                 }
             }
+            ServerMsg::Look { id, look } => {
+                let shown = match self.others.get_mut(&id) {
+                    Some(seen) => &mut seen.life.look,
+                    None => {
+                        assert_eq!(id, self.id, "모르는 번호의 겉모습");
+                        &mut self.look
+                    }
+                };
+                assert_ne!(*shown, look, "바뀌지 않았는데 알림");
+                *shown = look;
+            }
+            ServerMsg::Gear {
+                id,
+                armor,
+                accessory,
+            } => {
+                let shown = match self.others.get_mut(&id) {
+                    Some(seen) => &mut seen.life.gear,
+                    None => {
+                        assert_eq!(id, self.id, "모르는 번호의 장비");
+                        self.gear.as_mut().expect("가방보다 먼저 온 장비 소식")
+                    }
+                };
+                assert_ne!(*shown, (armor, accessory), "바뀌지 않았는데 알림");
+                *shown = (armor, accessory);
+            }
             ServerMsg::EnterPlayer {
                 id,
                 x,
@@ -126,9 +179,12 @@ impl Client {
                 hp_pct,
                 weapon,
                 weapon_plus,
+                armor,
+                accessory,
                 flags,
                 rebirths,
                 step_ms,
+                look,
                 ..
             } => {
                 let dead = flags & player_flag::DEAD != 0;
@@ -137,6 +193,8 @@ impl Client {
                     level,
                     rebirths,
                     step_ms,
+                    look,
+                    gear: (armor, accessory),
                 };
                 let weapon = (weapon, weapon_plus);
                 self.enter(id, tick, Pos::new(x, y), dir, hp_pct, Err((weapon, life)));
@@ -313,7 +371,7 @@ fn check_order(msgs: &[ServerMsg]) {
         .iter()
         .filter_map(|msg| match msg {
             ServerMsg::Reborn { .. } => Some(0),
-            ServerMsg::Weapon { .. } => Some(1),
+            ServerMsg::Weapon { .. } | ServerMsg::Look { .. } | ServerMsg::Gear { .. } => Some(1),
             ServerMsg::SkillFx { .. } | ServerMsg::Slam { .. } | ServerMsg::Teleport { .. } => {
                 Some(2)
             }

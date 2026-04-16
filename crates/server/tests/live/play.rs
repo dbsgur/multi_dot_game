@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
-use crate::client::{BOTH, Client, Via, config, get, guest};
-use protocol::{ClientMsg, ServerMsg, channel, dir, kick, reject};
+use crate::client::{BOTH, Client, Via, config, get, guest, post_guest};
+use protocol::{ClientMsg, ServerMsg, channel, dir, kick, look, reject};
+use serde_json::json;
 use server::Server;
 
 fn chat(text: &str) -> ClientMsg {
@@ -164,6 +165,46 @@ async fn a_second_connection_replaces_the_first_and_keeps_its_place() {
         }
         let info = get(&server, "/api/info").await.json();
         assert_eq!(info["online"], 1);
+        server.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chosen_look_is_worn_from_the_start_and_a_new_one_is_kept() {
+    const ELF_WOMAN: u32 = look::RACE.put(1) | look::SEX.put(1);
+    const ORC: u32 = look::RACE.put(2);
+    let worn = |msg: &ServerMsg| match msg {
+        ServerMsg::Welcome { look, .. } => Some(*look),
+        _ => None,
+    };
+    for via in BOTH {
+        let server = Server::start(config()).await.unwrap();
+        let body = json!({ "nickname": "나그네", "weapon": 2, "look": ELF_WOMAN });
+        let token = post_guest(&server, body).await.token();
+        let mut client = Client::connect(&server, via).await;
+        client.hello(&token).await;
+        assert_eq!(client.expect("Welcome", worn).await, ELF_WOMAN);
+
+        // 옆에 선 사람도 들어오면서 보고, 바꾸면 함께 듣는다.
+        let (mut other, _) = Client::join(&server, via, &guest(&server, "구경꾼").await).await;
+        let seen = other.expect("EnterPlayer", |msg| match msg {
+            ServerMsg::EnterPlayer { name, look, .. } if name == "나그네" => Some(*look),
+            _ => None,
+        });
+        assert_eq!(seen.await, ELF_WOMAN);
+        client.send(&ClientMsg::Look { look: ORC }).await;
+        for who in [&mut client, &mut other] {
+            let told = who.expect("Look", |msg| match msg {
+                ServerMsg::Look { look, .. } => Some(*look),
+                _ => None,
+            });
+            assert_eq!(told.await, ORC);
+        }
+
+        drop(client);
+        let mut client = Client::connect(&server, via).await;
+        client.hello(&token).await;
+        assert_eq!(client.expect("Welcome", worn).await, ORC);
         server.shutdown().await.unwrap();
     }
 }

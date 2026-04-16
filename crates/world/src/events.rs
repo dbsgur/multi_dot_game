@@ -66,7 +66,8 @@ fn order(msg: &ServerMsg) -> u8 {
         // 뒤따르는 것은 모두 새 삶의 것으로 읽으면 되도록 맨 앞에 보낸다.
         ServerMsg::Reborn { .. } => 0,
         // 바꾼 무기로 때리는 것이 바뀌기 전의 모습으로 보이지 않게 때리는 것보다 먼저 보낸다.
-        ServerMsg::Weapon { .. } => 1,
+        // 겉모습과 낀 장비도 같다. 새 모습으로 때린다.
+        ServerMsg::Weapon { .. } | ServerMsg::Look { .. } | ServerMsg::Gear { .. } => 1,
         // 뛰어든 뒤에 때리므로 `Teleport`는 `SkillFx` 바로 뒤다. `Death` 뒤에 오면 부활로 보인다.
         ServerMsg::SkillFx { .. } | ServerMsg::Slam { .. } | ServerMsg::Teleport { .. } => 2,
         ServerMsg::Hit { .. } => 3,

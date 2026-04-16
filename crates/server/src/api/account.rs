@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use world::{CharacterSave, WEAPON_KINDS};
+use world::{CharacterSave, Look, WEAPON_KINDS};
 
 use super::error::ApiError;
 use super::{bearer, finish};
@@ -41,6 +41,9 @@ pub fn routes() -> Router<Arc<App>> {
 struct NewCharacter {
     nickname: String,
     weapon: u8,
+    /// `protocol::look`의 비트들. 없으면 기본 겉모습이다.
+    #[serde(default)]
+    look: u32,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +53,8 @@ struct Registration {
     /// 새 캐릭터로 시작할 때만 있다.
     nickname: Option<String>,
     weapon: Option<u8>,
+    #[serde(default)]
+    look: u32,
 }
 
 #[derive(Deserialize)]
@@ -92,7 +97,11 @@ async fn create_guest(
 
 /// 새 캐릭터를 만들 수 있는지 보고, 처음 상태를 돌려준다.
 fn new_character(app: &App, new: NewCharacter) -> Result<CharacterSave, ApiError> {
-    let NewCharacter { nickname, weapon } = new;
+    let NewCharacter {
+        nickname,
+        weapon,
+        look,
+    } = new;
     if !app.signups_open.load(Relaxed) {
         return Err(ApiError::SIGNUPS_CLOSED);
     }
@@ -108,7 +117,11 @@ fn new_character(app: &App, new: NewCharacter) -> Result<CharacterSave, ApiError
     if !(1..=WEAPON_KINDS).contains(&weapon) {
         return Err(ApiError::INVALID_WEAPON);
     }
-    Ok(CharacterSave::new_guest(nickname, weapon))
+    let look = Look::parse(look).ok_or(ApiError::INVALID_LOOK)?;
+    Ok(CharacterSave {
+        look,
+        ..CharacterSave::new_guest(nickname, weapon)
+    })
 }
 
 /// `login`이 있으면 가입한 캐릭터로 만든다.
@@ -214,7 +227,12 @@ async fn register(
     let (Some(nickname), Some(weapon)) = (body.nickname, body.weapon) else {
         return Err(ApiError::BAD_REQUEST);
     };
-    let save = new_character(&app, NewCharacter { nickname, weapon })?;
+    let new = NewCharacter {
+        nickname,
+        weapon,
+        look: body.look,
+    };
+    let save = new_character(&app, new)?;
     let login = check_login(&body.id, body.password)?;
     create(&app, client, save, Some(login)).await
 }

@@ -61,10 +61,14 @@ impl World {
     }
 
     /// 지난 틱에 뛰어든 사람의 방향을 알린다. 브라우저는 `Teleport`와 같은 틱의 `Moves`를
-    /// 버리므로 한 틱 늦게 보낸다.
+    /// 버리므로 한 틱 늦게 보낸다. 그 틱에 또 옮겨졌다고 알릴 사람은 한 틱 더 미룬다.
     pub(crate) fn show_landings(&mut self) {
-        for slot in std::mem::take(&mut self.leapt) {
-            if let Some(player) = &self.players[usize::from(slot)] {
+        let now = self.tick;
+        let later = std::mem::take(&mut self.leapt_away);
+        for slot in std::mem::replace(&mut self.leapt, later) {
+            if let Some(player) = &mut self.players[usize::from(slot)] {
+                // 이 틱에 멈춘 자리를 다시 알리려던 것은 이 소식을 지우지 않게 미룬다.
+                player.settle_at = Some(now + SETTLE_TICKS);
                 self.traces[usize::from(slot)] = Trace::moved(player.id, player.pos, player.dir);
             }
         }

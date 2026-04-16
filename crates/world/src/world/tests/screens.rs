@@ -2,7 +2,7 @@ mod compare;
 
 use std::collections::HashMap;
 
-use protocol::{ItemStack, hit_kind, status};
+use protocol::{ItemStack, hit_kind, look, status};
 
 use self::compare::{
     check_effects, check_monster_view_rule, check_self, check_view_rule, screen, truth,
@@ -12,6 +12,7 @@ use super::super::testing::{Client, is_ultimate, random_skill};
 use super::fuzz::{random_boons, random_request};
 use super::*;
 use crate::focus::Focus;
+use crate::look::Look;
 use crate::map::{HEIGHT, LEFT, TOP, WIDTH};
 
 /// 무작위로 아무 요청이나 보내고, 나갔다 돌아오는 동안 모든 화면이 서버와 같은지 본다.
@@ -182,6 +183,17 @@ fn random_play(seed: u64, people: usize, field: Field) -> Rare {
                     16 => sim.swap(id),
                     17 => sim.world.handle(id, random_request(&mut rng, target)),
                     18 => sim.swap_to(id, slot::EXTRA + rng.below(3) as u8),
+                    19 => sim.look(id, some_look(round + usize::from(id))),
+                    dress @ (20 | 21) => {
+                        let (uid, to) = [(ARMOR_UID, slot::ARMOR), (CHARM_UID, slot::ACCESSORY)]
+                            [usize::from(dress == 21)];
+                        let worn = |stack: &ItemStack| stack.slot != slot::BAG;
+                        let ask = match sim.player(id).bag.get(uid).is_some_and(worn) {
+                            true => ClientMsg::Unequip { uid },
+                            false => ClientMsg::Equip { uid, slot: to },
+                        };
+                        sim.world.handle(id, ask);
+                    }
                     _ => {}
                 }
             }
@@ -267,6 +279,19 @@ fn random_play(seed: u64, people: usize, field: Field) -> Rare {
 }
 
 /// 두 칸에 아무 무기나 들고, 전념과 레벨이 제각각인 사람.
+/// `nth`마다 다른 겉모습. 가끔은 없는 것이다. 난수를 쓰지 않아 다른 일의 차례를 바꾸지 않는다.
+/// 누구나 입는 무명옷과 도토리 목걸이. 들어올 때 이 번호로 가지고 있다.
+const ROBE: u8 = 55;
+const NECKLACE: u8 = 61;
+const ARMOR_UID: u32 = 5;
+const CHARM_UID: u32 = 6;
+
+fn some_look(nth: usize) -> u32 {
+    let nth = nth as u32;
+    let unknown = u32::from(nth.is_multiple_of(7)) << 31;
+    look::RACE.put(nth % 3) | look::SEX.put(nth / 3 % 2) | unknown
+}
+
 fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
     let boons = random_boons(rng);
     let extra = if boons.slots > 0 {
@@ -281,7 +306,18 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
         plus: rng.below(4) as u16,
         slot,
     });
-    let items = items.collect();
+    // 갑옷과 장신구는 끼고 오는 사람도, 가방에 넣고 오는 사람도 있다.
+    let dress = [
+        (ARMOR_UID, ROBE, slot::ARMOR, round % 2),
+        (CHARM_UID, NECKLACE, slot::ACCESSORY, round / 2 % 2),
+    ];
+    let dress = dress.map(|(uid, item, slot, bagged)| ItemStack {
+        uid,
+        item,
+        plus: 0,
+        slot: if bagged == 0 { slot } else { slot::BAG },
+    });
+    let items = items.chain(dress).collect();
     let level = match rng.below(8) {
         0 => 30,
         _ => 1 + rng.below(30) as u8,
@@ -296,7 +332,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
         // 필살기가 몬스터를 금방 쓸어버려도 쓰러지는 사람이 있게 다친 채 들어온다.
         hp: 1 + rng.below(50) as u32,
         items,
-        next_uid: 5,
+        next_uid: CHARM_UID + 1,
         gold: 2000,
         mp_potion: 5,
         focus: Focus {
@@ -306,6 +342,7 @@ fn random_fighter(rng: &mut Rng, round: usize, field: Field) -> CharacterSave {
         boons,
         visited: rng.next() as u8,
         pos: Some(pos),
+        look: Look::parse(some_look(round)).unwrap_or_default(),
         ..CharacterSave::new_guest(format!("p{round}"), 1)
     }
 }

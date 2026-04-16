@@ -8,6 +8,14 @@ const PATH: &str = concat!(
     "/../../shared/protocol-vectors.json"
 );
 
+/// 부분마다 다른 번호를 적은 겉모습.
+const LOOK: u32 = look::RACE.put(2)
+    | look::SEX.put(1)
+    | look::HAIR.put(21)
+    | look::HAIR_COLOR.put(9)
+    | look::OUTFIT.put(1)
+    | look::OUTFIT_COLOR.put(13);
+
 fn client_samples() -> Vec<ClientMsg> {
     vec![
         ClientMsg::Hello {
@@ -54,6 +62,7 @@ fn client_samples() -> Vec<ClientMsg> {
             weapon: 2,
         },
         ClientMsg::Travel { zone: 4 },
+        ClientMsg::Look { look: LOOK },
     ]
 }
 
@@ -68,6 +77,7 @@ fn server_samples() -> Vec<ServerMsg> {
             dir: dir::DOWN,
             guest: true,
             admin: false,
+            look: LOOK,
             name: "나그네".into(),
         },
         ServerMsg::EnterPlayer {
@@ -79,9 +89,12 @@ fn server_samples() -> Vec<ServerMsg> {
             hp_pct: 55,
             weapon: 4,
             weapon_plus: 999,
+            armor: 171,
+            accessory: 0,
             flags: player_flag::DEAD | player_flag::ADMIN,
             rebirths: 3,
             step_ms: 200,
+            look: LOOK,
             name: "검객1".into(),
         },
         ServerMsg::EnterMonster {
@@ -255,6 +268,15 @@ fn server_samples() -> Vec<ServerMsg> {
             powers: vec![0, 300, 0, 0, 0, 0, 0, 0, 65535],
         },
         ServerMsg::Visited { zones: 0b101 },
+        ServerMsg::Look {
+            id: 301,
+            look: LOOK,
+        },
+        ServerMsg::Gear {
+            id: 301,
+            armor: 0,
+            accessory: 176,
+        },
     ]
 }
 

@@ -17,6 +17,7 @@ mod grid;
 mod growth;
 mod help;
 mod ids;
+mod look;
 mod loot;
 mod map;
 mod monster;
@@ -42,6 +43,7 @@ mod world;
 mod zone;
 
 pub use focus::Focus;
+pub use look::Look;
 pub use map::{HEIGHT, LEFT, Map, MapError, Pos, TOP, WIDTH, fnv1a};
 pub use output::Output;
 pub use player::{CharacterSave, WEAPON_KINDS};

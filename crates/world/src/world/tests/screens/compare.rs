@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use protocol::status;
 
-use super::super::super::testing::{Client, Effects, Life, Seen, check_gear};
+use super::super::super::testing::{Client, Effects, Life, Seen, check_gear, dress};
 use super::super::*;
 use crate::monster::Mood;
 use crate::status::Statuses;
@@ -26,6 +26,7 @@ pub(super) fn check_self(sim: &mut Sim, id: u16) {
     assert_eq!(client.boons, Some(boons));
     let save = sim.world.save(id).unwrap();
     assert_eq!(client.items, save.items);
+    assert_eq!(client.gear, Some(dress(&save.items)), "내가 낀 것");
     assert_eq!(client.focus, (save.focus.counts.to_vec(), save.focus.band));
     assert_eq!(client.blocked, save.blocked);
     let waits: BTreeMap<u8, u32> = waits
@@ -132,6 +133,8 @@ pub(super) fn truth(world: &World, id: u16) -> Vec<Shown> {
                 level: p.level,
                 rebirths: p.boons.rebirths(),
                 step_ms: p.boons.step_ms(),
+                look: p.look.bits(),
+                gear: p.bag.dress(),
             },
         }
     });

@@ -51,6 +51,8 @@ pub struct World {
     pub(crate) refresh_now: Vec<u16>,
     /// 이번 틱에 뛰어든 자리.
     pub(crate) leapt: Vec<u16>,
+    /// 뛰어든 바로 뒤에 다른 곳으로 옮겨져, 보는 쪽을 한 틱 더 있다가 알릴 자리.
+    pub(crate) leapt_away: Vec<u16>,
     pub(crate) names: Names,
     pub(crate) talks: TalkLogs,
     pub(crate) rng: Rng,
@@ -104,6 +106,7 @@ impl World {
             words: WordFilter::default(),
             refresh_now: Vec::new(),
             leapt: Vec::new(),
+            leapt_away: Vec::new(),
             names: Names::default(),
             talks: TalkLogs::default(),
             rng,
@@ -144,6 +147,7 @@ impl World {
             ClientMsg::Enhance { uid } => self.answer(slot, |w| w.enhance(slot, uid)),
             ClientMsg::UsePotion { kind } => self.answer(slot, |w| w.use_potion(slot, kind)),
             ClientMsg::Travel { zone } => self.answer(slot, |w| w.travel(slot, zone)),
+            ClientMsg::Look { look } => self.answer(slot, |w| w.change_look(slot, look)),
             ClientMsg::Rebirth { boon, weapon } => {
                 self.answer(slot, |w| w.rebirth(slot, boon, weapon));
             }

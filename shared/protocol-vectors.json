@@ -1,6 +1,6 @@
 {
   "client": [
-    { "hex": "01070600616263313233", "debug": "Hello { version: 7, token: \"abc123\" }" },
+    { "hex": "01080600616263313233", "debug": "Hello { version: 8, token: \"abc123\" }" },
     { "hex": "02efbe03", "debug": "Step { seq: 48879, dir: 3 }" },
     { "hex": "030c00ec9588eb85952120f09f9089", "debug": "Chat { text: \"안녕! 🐉\" }" },
     { "hex": "040102", "debug": "Attack { target: 513 }" },
@@ -16,11 +16,12 @@
     { "hex": "0e0900eb8f84ebb0b0eabebc020000", "debug": "Report { name: \"도배꾼\", reason: 2, text: \"\" }" },
     { "hex": "0f05", "debug": "Swap { slot: 5 }" },
     { "hex": "100202", "debug": "Rebirth { boon: 2, weapon: 2 }" },
-    { "hex": "1104", "debug": "Travel { zone: 4 }" }
+    { "hex": "1104", "debug": "Travel { zone: 4 }" },
+    { "hex": "12ae590300", "debug": "Look { look: 219566 }" }
   ],
   "server": [
-    { "hex": "01032c01efbeadde80007f000001000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 3, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, name: \"나그네\" }" },
-    { "hex": "022d0140fe5f02021e3704e703030300c8000700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: -448, y: 607, dir: 2, level: 30, hp_pct: 55, weapon: 4, weapon_plus: 999, flags: 3, rebirths: 3, step_ms: 200, name: \"검객1\" }" },
+    { "hex": "01032c01efbeadde80007f00000100ae5903000900eb8298eab7b8eb84a4", "debug": "Welcome { version: 3, self_id: 300, map_hash: 3735928559, x: 128, y: 127, dir: 0, guest: true, admin: false, look: 219566, name: \"나그네\" }" },
+    { "hex": "022d0140fe5f02021e3704e703ab00030300c800ae5903000700eab280eab09d31", "debug": "EnterPlayer { id: 301, x: -448, y: 607, dir: 2, level: 30, hp_pct: 55, weapon: 4, weapon_plus: 999, armor: 171, accessory: 0, flags: 3, rebirths: 3, step_ms: 200, look: 219566, name: \"검객1\" }" },
     { "hex": "03090003010002000164", "debug": "EnterMonster { id: 9, kind: 3, x: 1, y: 2, dir: 1, hp_pct: 100 }" },
     { "hex": "040301000001ffff", "debug": "Leave { ids: [1, 256, 65535] }" },
     { "hex": "0502010002000300000110bf02a0fe03", "debug": "Moves { moves: [Move { id: 1, x: 2, y: 3, dir: 0 }, Move { id: 4097, x: 703, y: -352, dir: 3 }] }" },
@@ -51,6 +52,8 @@
     { "hex": "1d020900eb8f84ebb0b0eabebc02007831", "debug": "Blocked { names: [\"도배꾼\", \"x1\"] }" },
     { "hex": "1e2c0107009600", "debug": "Reborn { id: 300, rebirths: 7, step_ms: 150 }" },
     { "hex": "1f0201090003000000000000010900002c01000000000000000000000000ffff", "debug": "Boons { slots: 2, speed: 1, cooldowns: [0, 3, 0, 0, 0, 0, 0, 0, 1], powers: [0, 300, 0, 0, 0, 0, 0, 0, 65535] }" },
-    { "hex": "2005", "debug": "Visited { zones: 5 }" }
+    { "hex": "2005", "debug": "Visited { zones: 5 }" },
+    { "hex": "212d01ae590300", "debug": "Look { id: 301, look: 219566 }" },
+    { "hex": "222d0100b0", "debug": "Gear { id: 301, armor: 0, accessory: 176 }" }
   ]
 }
