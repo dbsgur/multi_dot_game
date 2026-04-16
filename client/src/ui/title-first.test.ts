@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SavedCharacter } from '../saved-character';
 import { type TitleScreen, firstScreen } from './title-first';
 
-const guest: SavedCharacter = { token: 't', name: '하늘', weapon: 1, account: null };
+const guest: SavedCharacter = { token: 't', name: '하늘', weapon: 1, look: null, worn: null, account: null };
 const member: SavedCharacter = { ...guest, account: 'skyblue' };
 const SAVED = { '저장된 것 없음': null, 게스트: guest, '가입한 캐릭터': member };
 

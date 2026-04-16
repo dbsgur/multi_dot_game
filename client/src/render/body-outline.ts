@@ -1,59 +1,14 @@
-import { CanvasSource, Container, Rectangle, Sprite, Texture } from 'pixi.js';
+import { Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import type { OutlineColor } from '../game/aura';
-import { outlineTint, traceOutline } from './outline-shape';
-import type { Sheet } from './sheet';
-import { shelve } from './shelves';
+import { outlineTint } from './outline-shape';
 
-const SHEET_WIDTH = 1024;
-
+/** 그림 한 장을 따라 그은 하얀 선. 사람의 몸과 무기에서 `FigureSet`이 떠낸다. */
 export interface Traced {
   readonly anchorX: number;
   readonly anchorY: number;
   readonly whole: Texture;
   /** 위에서부터 한 줄씩 자른 것. 무지개를 처음 그릴 때 만든다. */
   rows: readonly Texture[] | null;
-}
-
-/**
- * 사람 그림마다의 하얀 테두리. 자세와 방향과 무기마다 모양이 달라 원래 그림에서 떠낸다.
- * 게임 중에 멈추지 않게 처음에 모두 만든다.
- */
-export class OutlineTextures {
-  private readonly traced = new Map<string, Traced>();
-
-  /** `pixels`는 `sheet.readPixels()`로 읽은 것. */
-  constructor(sheet: Sheet, pixels: ImageData) {
-    const people = sheet.people();
-    const sizes = people.map((name) => sheet.frame(name)).map(({ w, h }) => ({ w: w + 2, h: h + 2 }));
-    const { spots, height } = shelve(sizes, SHEET_WIDTH);
-    const canvas = document.createElement('canvas');
-    canvas.width = SHEET_WIDTH;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
-    const source = new CanvasSource({ resource: canvas, scaleMode: 'nearest' });
-    people.forEach((name, i) => {
-      const body = sheet.frame(name);
-      const spot = spots[i]!;
-      ctx.putImageData(new ImageData(traceOutline(pixels, body), spot.width, spot.height), spot.x, spot.y);
-      this.traced.set(name, {
-        anchorX: (body.anchorX * body.w + 1) / spot.width,
-        anchorY: (body.anchorY * body.h + 1) / spot.height,
-        whole: new Texture({ source, frame: spot }),
-        rows: null,
-      });
-    });
-  }
-
-  of(name: string): Traced {
-    const traced = this.traced.get(name);
-    if (!traced) throw new Error(`테두리가 없습니다: ${name}`);
-    return traced;
-  }
-}
-
-/** 그림의 이름으로 선을 내주는 것. */
-export interface Lines {
-  of(name: string): Traced;
 }
 
 /** 한 사람의 몸이나 무기를 따라 도는 한 칸 두께의 선. */
@@ -63,12 +18,9 @@ export class BodyOutline {
   private readonly parts: Sprite[] = [];
   private shown: { traced: Traced; color: OutlineColor | number; beat: number } | null = null;
 
-  constructor(private readonly textures: Lines) {}
-
-  /** `name`은 지금 몸에 쓰는 그림. `color`를 숫자로 주면 그 색으로 칠한다. */
-  draw(name: string, mirrored: boolean, color: OutlineColor | number, beat: number): void {
+  /** `traced`는 지금 몸에 쓰는 그림에서 떠낸 선. `color`를 숫자로 주면 그 색으로 칠한다. */
+  draw(traced: Traced, mirrored: boolean, color: OutlineColor | number, beat: number): void {
     this.view.scale.x = mirrored ? -1 : 1;
-    const traced = this.textures.of(name);
     const { shown } = this;
     const fits = shown !== null && shown.traced === traced && shown.color === color;
     if (fits && shown.beat === beat) return;

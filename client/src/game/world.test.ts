@@ -5,13 +5,14 @@ import { bandOf } from './focus';
 import { MAP, WorldMap, cellOf, fnv1a } from './map';
 import { STEP_MS } from './motion';
 import { Weapon, boons, focus, holding, spare, weaponItem, welcome } from './testing';
-import { World } from './world';
+import { type Player, World } from './world';
 
 const WATER = tileData.tiles.find(({ name }) => name === 'water')!.id;
 const here = welcome({ x: 128, y: 127 });
 const enter = (id: number, x = 130, y = 127): ServerMsg => ({
   type: 'EnterPlayer', id, x, y, dir: Dir.Left, level: 3, hp_pct: 100, weapon: 1, weapon_plus: 4,
-  flags: PlayerFlag.Admin, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
+  armor: 55, accessory: 0,
+  flags: PlayerFlag.Admin, rebirths: 0, step_ms: STEP_MS, look: 9, name: `손님${id}`,
 });
 
 describe('World', () => {
@@ -30,6 +31,39 @@ describe('World', () => {
     expect(world.entities.get(8)).toMatchObject({
       kind: 'player', name: '손님8', admin: true, level: 3, weapon: 1, weaponPlus: 4,
     });
+  });
+
+  it('모습은 접속할 때와 사람이 보일 때 받고, 바꿨다는 알림이 와야 바뀐다. 무기를 바꿔도 그대로다', () => {
+    const looks = () => [world.self!.look, (world.entities.get(8) as Player).look];
+    expect(looks()).toEqual([0, 9]);
+    world.apply({ tick: 101, msgs: [{ type: 'Look', id: 7, look: 21 }, { type: 'Look', id: 8, look: 4 }] }, 1100);
+    expect(looks()).toEqual([21, 4]);
+    const msgs: ServerMsg[] = [holding(Weapon.Orb), { type: 'Weapon', id: 8, item: weaponItem(Weapon.Bow), plus: 0 }];
+    world.apply({ tick: 102, msgs }, 1200);
+    expect(looks()).toEqual([21, 4]);
+    // 보이지 않는 사람이나 몬스터의 알림은 흘려보낸다.
+    world.apply({ tick: 103, msgs: [{ type: 'Look', id: 99, look: 1 }] }, 1300);
+    expect(looks()).toEqual([21, 4]);
+  });
+
+  it('남의 갑옷과 장신구는 보일 때와 바뀔 때 받고, 내 것은 가방에서 읽는다', () => {
+    const [ARMOR, ACCESSORY] = [55, 61];
+    expect(world.entities.get(8)).toMatchObject({ armor: ARMOR, accessory: 0 });
+    const msgs: ServerMsg[] = [
+      { type: 'Gear', id: 8, armor: 0, accessory: ACCESSORY }, { type: 'Gear', id: 7, armor: 60, accessory: 66 },
+    ];
+    world.apply({ tick: 101, msgs }, 1100);
+    expect(world.entities.get(8)).toMatchObject({ armor: 0, accessory: ACCESSORY });
+    expect(world.self).toMatchObject({ armor: 0, accessory: 0 });
+
+    const worn = [
+      { item: ARMOR, plus: 0, slot: Slot.Armor }, { item: ACCESSORY, plus: 2, slot: Slot.Accessory },
+      { item: 56, plus: 0, slot: Slot.Bag },
+    ];
+    world.apply({ tick: 102, msgs: [holding(Weapon.Orb, ...worn)] }, 1200);
+    expect(world.self).toMatchObject({ weapon: weaponItem(Weapon.Orb), armor: ARMOR, accessory: ACCESSORY });
+    world.apply({ tick: 103, msgs: [holding(Weapon.Orb)] }, 1300);
+    expect(world.self).toMatchObject({ armor: 0, accessory: 0 });
   });
 
   it('손에 든 무기는 가방의 손 칸에서 안다', () => {

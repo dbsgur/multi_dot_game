@@ -117,8 +117,11 @@ function gearLabel(world: World, stack: ItemStack, fresh: boolean): string {
   ].join(', ');
 }
 
-/** 이름, 등급, 능력치와 지금 낀 것과의 차이. 창 안의 설명 칸과 말풍선이 같이 쓴다. */
-export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElement {
+/**
+ * 이름, 등급, 능력치와 지금 낀 것과의 차이. 창 안의 설명 칸과 말풍선이 같이 쓴다.
+ * `aside`는 이름 옆에 덧붙일 것.
+ */
+export function gearCard(sheet: Sheet, world: World, stack: ItemStack, ...aside: Node[]): HTMLElement {
   const item = itemOf(stack)!;
   const rival = rivalOf(world.inventory, stack);
   const level = world.stats?.level ?? 1;
@@ -135,6 +138,7 @@ export function gearCard(sheet: Sheet, world: World, stack: ItemStack): HTMLElem
         h('strong', { className: gradeClass(item) }, titleOf(stack)),
         h('span', {}, [GRADES[item.grade]!, typeText(item), wornText(stack)].filter(Boolean).join(' · ')),
       ),
+      ...aside,
     ),
     h('dl', { className: 'stats' }, ...lines(world, stack).flatMap(statRow)),
     ...(rival

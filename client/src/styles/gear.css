@@ -198,6 +198,14 @@
   color: var(--paper-dim);
 }
 
+/* 고른 장비를 끼면 보일 내 모습. 날개처럼 몸 밖으로 나가는 것이 있어 둘레를 비워 둔다. */
+.gear-card-head .try-on {
+  flex: none;
+  display: block;
+  margin: 0 8px 0 auto;
+  line-height: 0;
+}
+
 .stats {
   display: grid;
   grid-template-columns: auto 1fr;

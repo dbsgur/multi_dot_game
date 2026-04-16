@@ -2,22 +2,23 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GLOW_TINTS, HALO_STEPS, glowOf } from '../game/gear-glow';
 import type { Person } from '../game/world';
-import { type EdgeTextures, REACHES, RIM_REACH, type WeaponEdge } from './weapon-edges';
+import type { Pose } from './figure';
+import type { FigureSet } from './figure-textures';
+import { REACHES, RIM_REACH, type WeaponEdge } from './weapon-edges';
 import { WeaponGlow } from './weapon-glow';
 
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock('./reduced-motion', () => ({ reducesMotion: () => motion.reduced }));
 
-const ARMED = 'player/katana/down/0';
+/** 무기가 보이는 자세와, 몸에 다 가려 보이지 않는 자세. */
+const ARMED: Pose = 'down/0';
+const HIDDEN: Pose = 'up/0';
 const edge: WeaponEdge = {
   line: { anchorX: 0.5, anchorY: 1, whole: new Texture(), rows: [] },
   spots: [[-3, -10], [-2, -10], [4, -6]],
   spreads: new Map(REACHES.map((reach) => [reach, { texture: new Texture(), x: -8 - reach, y: -24 - reach }])),
 };
-const edges = {
-  find: (name: string) => (name === ARMED ? edge : null),
-  of: () => edge.line,
-} as unknown as EdgeTextures;
+const figure = { edge: (pose: Pose) => (pose === ARMED ? edge : null) } as unknown as FigureSet;
 
 describe('강화한 무기의 빛', () => {
   let person: { kind: string; id: number; weaponPlus: number; dead: boolean };
@@ -29,15 +30,15 @@ describe('강화한 무기의 빛', () => {
     motion.reduced = false;
     person = { kind: 'player', id: 3, weaponPlus: 0, dead: false };
     among = new Container({ sortableChildren: true });
-    glow = new WeaponGlow(person as Person, edges);
+    glow = new WeaponGlow(person as Person);
     body = new Sprite();
     among.addChild(glow.back, body, glow.front);
   });
 
-  const draw = (now = 0, name = ARMED, mirrored = false) => {
+  const draw = (now = 0, pose: Pose = ARMED, mirrored = false, drawn: FigureSet | null = figure) => {
     body.zIndex = 40;
     body.position.set(100, 50);
-    glow.update({ name, mirrored, sprite: body }, now);
+    glow.update({ figure: drawn, pose, mirrored, sprite: body }, now);
     among.sortChildren();
   };
   /** 몸 뒤에 깔린 빛들. 넓게 번지는 것과 검은 오라의 안쪽 빛. */
@@ -110,11 +111,13 @@ describe('강화한 무기의 빛', () => {
     }
   });
 
-  it('오른쪽을 보면 함께 뒤집히고, 쓰러졌거나 무기 자리가 없는 그림이면 꺼진다', () => {
+  it('오른쪽을 보면 함께 뒤집히고, 쓰러졌거나 무기가 보이지 않는 그림이면 꺼진다', () => {
     person.weaponPlus = 200;
     draw(0, ARMED, true);
     expect([glow.back.scale.x, glow.front.scale.x]).toEqual([-1, -1]);
-    draw(0, 'player/dead');
+    draw(0, HIDDEN);
+    expect([glow.back.visible, glow.front.visible]).toEqual([false, false]);
+    draw(0, ARMED, false, null);
     expect([glow.back.visible, glow.front.visible]).toEqual([false, false]);
     draw();
     person.dead = true;

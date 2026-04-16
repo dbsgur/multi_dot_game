@@ -6,7 +6,7 @@ import { BodyOutline } from './body-outline';
 import { outlineTint } from './outline-shape';
 import { reducesMotion } from './reduced-motion';
 import { WHITE, blend } from './tint';
-import { type EdgeTextures, RIM_REACH, type Spread, type WeaponEdge } from './weapon-edges';
+import { RIM_REACH, type Spread, type WeaponEdge } from './weapon-edges';
 
 /** 테두리의 무지개가 한 칸 흐르는 시간. 환생의 테두리와 같다. */
 const BEAT_MS = 90;
@@ -33,7 +33,7 @@ export class WeaponGlow {
   readonly back = new Container();
   /** 같은 층에 몸보다 나중에 넣는다. */
   readonly front = new Container();
-  private readonly line: BodyOutline;
+  private readonly line = new BodyOutline();
   private readonly spread = new Sprite();
   /** 검은 오라의 안쪽 빛. */
   private readonly rim = new Sprite();
@@ -41,25 +41,21 @@ export class WeaponGlow {
   private plus = 0;
   private glow: GearGlow | null = null;
 
-  constructor(
-    private readonly person: Person,
-    private readonly edges: EdgeTextures,
-  ) {
-    this.line = new BodyOutline(edges);
+  constructor(private readonly person: Person) {
     this.back.addChild(this.spread, this.rim);
     this.rim.blendMode = 'add';
     this.front.addChild(this.line.view);
     this.back.visible = this.front.visible = false;
   }
 
-  update({ name, mirrored, sprite }: DrawnBody, now: number): void {
+  update({ figure, pose, mirrored, sprite }: DrawnBody, now: number): void {
     const { person } = this;
     if (this.plus !== person.weaponPlus) {
       this.plus = person.weaponPlus;
       this.glow = glowOf(this.plus);
     }
     const { glow } = this;
-    const edge = glow && !person.dead ? this.edges.find(name) : null;
+    const edge = glow && !person.dead && figure ? figure.edge(pose) : null;
     for (const view of [this.back, this.front]) {
       view.visible = edge !== null;
       // 같은 높이면 넣은 차례대로 놓인다. 안 보이는 동안에도 맞춰 두어 앞뒤가 뒤집히지 않게 한다.
@@ -71,7 +67,7 @@ export class WeaponGlow {
     const still = reducesMotion();
     // 모두 한 박자로 빛나지 않게 저마다 어긋나게 한다.
     const beat = still ? STILL_BEAT : Math.floor(now / BEAT_MS) + person.id * 5;
-    this.line.draw(name, false, tintOf(glow.edge), beat);
+    this.line.draw(edge.line, false, tintOf(glow.edge), beat);
     this.light(edge, glow.halo, beat, still ? null : now);
   }
 

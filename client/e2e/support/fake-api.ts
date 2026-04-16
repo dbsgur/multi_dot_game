@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { isValidLook } from '../../src/game/look';
 import { PROTOCOL_VERSION } from '../../src/net/protocol';
 import { map } from './walker';
 
@@ -7,6 +8,8 @@ export interface Account {
   token: string;
   name: string;
   weapon: number;
+  /** 만들 때 고른 모습. */
+  look: number;
   id: string | null;
   password: string | null;
 }
@@ -18,6 +21,7 @@ interface Body {
   new?: string;
   nickname?: string;
   weapon?: number;
+  look?: number;
 }
 
 const HEADERS = {
@@ -36,6 +40,7 @@ const MESSAGES = {
   wrong_login: '아이디나 비밀번호가 맞지 않습니다.',
   already_registered: '이미 가입한 캐릭터입니다.',
   unauthorized: '다시 로그인해 주세요.',
+  invalid_look: '고를 수 없는 겉모습입니다.',
   bad_request: '잘못된 요청입니다.',
 } as const;
 
@@ -71,8 +76,8 @@ export class FakeApi {
   }
 
   /** 화면을 거치지 않고 캐릭터를 만든다. */
-  create(name: string, weapon: number): Account {
-    const account = { token: this.newToken(), name, weapon, id: null, password: null };
+  create(name: string, weapon: number, look = 0): Account {
+    const account = { token: this.newToken(), name, weapon, look, id: null, password: null };
     this.accounts.push(account);
     return account;
   }
@@ -143,11 +148,12 @@ export class FakeApi {
     }
   }
 
-  private signUp({ nickname, weapon }: Body): { token: string; name: string } {
+  private signUp({ nickname, weapon, look = 0 }: Body): { token: string; name: string } {
     if (nickname === undefined || !weapon) throw new Refused(400, 'bad_request');
+    if (!isValidLook(look)) throw new Refused(400, 'invalid_look');
     if (nickname === '운영자') throw new Refused(400, 'reserved_nickname');
     if (this.accounts.some(({ name }) => name === nickname)) throw new Refused(409, 'nickname_taken');
-    const { token, name } = this.create(nickname, weapon);
+    const { token, name } = this.create(nickname, weapon, look);
     return { token, name };
   }
 

@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { WEAPONS } from '../game/data';
+import { DEFAULT_LOOK, randomLook } from '../game/look';
+import { starterGear } from '../game/worn';
+import { POSES, type Picture, type Pose, drawFigure } from './figure';
 import { outlineTint, spreadGlow, traceEdge, traceOutline } from './outline-shape';
-import { edgeName } from './sheet';
 
 /** '#'은 칠한 칸, '~'은 비치는 칸, '.'은 빈칸. */
 function pixels(rows: string[]) {
@@ -55,78 +56,57 @@ describe('테두리', () => {
   });
 });
 
-/** 지금 쓰는 아틀라스. 줄마다 거르지 않고 쓴 색 번호 PNG라 투명도만 읽으면 된다. */
-function readAtlas() {
-  const png = readFileSync('public/art/atlas.png');
-  const chunks = new Map<string, Buffer>();
-  for (let at = 8; at < png.length; ) {
-    const size = png.readUInt32BE(at);
-    chunks.set(png.toString('latin1', at + 4, at + 8), png.subarray(at + 8, at + 8 + size));
-    at += size + 12;
-  }
-  const width = chunks.get('IHDR')!.readUInt32BE(0);
-  const alphas = chunks.get('tRNS')!;
-  const indices = inflateSync(chunks.get('IDAT')!).filter((_, i) => i % (width + 1) > 0);
-  const data = new Uint8ClampedArray(indices.length * 4);
-  const colors = chunks.get('PLTE')!;
-  indices.forEach((index, i) => {
-    data.set([...colors.subarray(index * 3, index * 3 + 3), alphas[index] ?? 255], i * 4);
-  });
-  const json = readFileSync('public/art/atlas.json', 'utf8');
-  return { pixels: { data, width }, frames: (JSON.parse(json) as { frames: Record<string, Placed> }).frames };
+/** 기본 모습이 `weapon`을 든 그림. */
+function pictureOf(weapon: string, pose: Pose): Picture {
+  return drawFigure(DEFAULT_LOOK, starterGear(WEAPONS.find(({ key }) => key === weapon)!.id)).get(pose);
 }
 
-interface Placed {
-  frame: Box;
-  anchor: { x: number; y: number };
-}
+const whole = ({ w, h }: Picture): Box => ({ x: 0, y: 0, w, h });
 
 describe('지팡이와 오브를 든 사람의 테두리', () => {
-  const { pixels, frames } = readAtlas();
-
-  it.each(['staff/attack/down', 'orb/attack/down', 'orb/down/0', 'orb/up/1', 'orb/side/2'])(
-    '%s: 빛이 덮은 얼굴과 가슴에는 선이 없다',
-    (name) => {
-      const box = frames[`player/${name}`]!.frame;
-      const { x, y, w, h } = box;
-      const alphaAt = (i: number, j: number) =>
-        i < 0 || j < 0 || i >= w || j >= h ? 0 : pixels.data[((y + j) * pixels.width + x + i) * 4 + 3]!;
-      const line = drawn(traceOutline(pixels, box), box);
-      const inside = line.flatMap((row, j) =>
-        [...row].flatMap((cell, i) => {
-          const around = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => alphaAt(i - 1 + dx!, j - 1 + dy!));
-          return cell === 'o' && around.every((alpha) => alpha > 0) ? [`${i - 1},${j - 1}`] : [];
-        }),
-      );
-      expect(inside).toEqual([]);
-    },
-  );
+  it.each([
+    ['staff', 'attack/down'], ['orb', 'attack/down'], ['orb', 'down/0'], ['orb', 'up/1'], ['orb', 'side/2'],
+  ] as const)('%s %s: 빛이 덮은 얼굴과 가슴에는 선이 없다', (weapon, pose) => {
+    const picture = pictureOf(weapon, pose);
+    const { w, h, data } = picture;
+    const alphaAt = (i: number, j: number) => (i < 0 || j < 0 || i >= w || j >= h ? 0 : data[(j * w + i) * 4 + 3]!);
+    const line = drawn(traceOutline({ data, width: w }, whole(picture)), whole(picture));
+    const inside = line.flatMap((row, j) =>
+      [...row].flatMap((cell, i) => {
+        const around = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => alphaAt(i - 1 + dx!, j - 1 + dy!));
+        return cell === 'o' && around.every((alpha) => alpha > 0) ? [`${i - 1},${j - 1}`] : [];
+      }),
+    );
+    expect(inside).toEqual([]);
+  });
 });
 
-describe('그림 묶음에 담긴 무기의 자리', () => {
-  const { pixels, frames } = readAtlas();
-  const people = Object.keys(frames).filter((name) => name.startsWith('player/') && name !== 'player/dead');
+describe('사람 그림에 담긴 무기의 자리', () => {
+  /** 모습마다 머리와 옷이 무기를 가리는 모양이 다르므로 목록의 처음과 끝을 모두 본다. */
+  const looks = [DEFAULT_LOOK, randomLook(() => 0.9999)];
+  const all = looks.flatMap((look) =>
+    WEAPONS.flatMap(({ id, key }) =>
+      POSES.map((pose) => [`${look} ${key} ${pose}`, drawFigure(look, starterGear(id)).get(pose)] as const),
+    ),
+  );
 
-  it('사람 그림마다 같은 크기와 기준점으로 한 장씩 있다', () => {
-    expect(people).toHaveLength(9 * 12);
-    for (const name of people) {
-      const [body, edge] = [frames[name]!, frames[edgeName(name)]!];
-      expect(edge, name).toBeDefined();
-      expect([edge.frame.w, edge.frame.h, edge.anchor], name).toEqual([body.frame.w, body.frame.h, body.anchor]);
+  it('무기마다 열두 장이 있고, 무기 자리는 몸 그림과 크기가 같다', () => {
+    expect(all).toHaveLength(looks.length * WEAPONS.length * 12);
+    for (const [name, { w, h, data, edge }] of all) {
+      expect([data.length, edge.length], name).toEqual([w * h * 4, w * h * 4]);
     }
   });
 
-  it('무기는 몸 그림 안에만 있고, 어느 자세에서나 둘레의 선이 조금은 보인다', () => {
-    for (const name of people) {
-      const [body, edge] = [frames[name]!.frame, frames[edgeName(name)]!.frame];
-      const { spots, held } = traceEdge(pixels, edge);
-      expect(spots.length, name).toBeGreaterThan(0);
-      const outside = [...held].filter((cell, at) => {
-        const [i, j] = [at % edge.w, Math.floor(at / edge.w)];
-        return cell === 1 && pixels.data[((body.y + j) * pixels.width + body.x + i) * 4 + 3] === 0;
-      });
+  it('무기는 몸 그림 안에만 있고, 무기마다 둘레의 선이 보이는 자세가 있다', () => {
+    const seen = new Set<string>();
+    for (const [name, picture] of all) {
+      const { w, data, edge } = picture;
+      const { spots, held } = traceEdge({ data: edge, width: w }, whole(picture));
+      if (spots.length > 0) seen.add(name.split(' ').slice(0, 2).join(' '));
+      const outside = [...held].filter((cell, at) => cell === 1 && data[at * 4 + 3] === 0);
       expect(outside, name).toEqual([]);
     }
+    expect(seen.size).toBe(looks.length * WEAPONS.length);
   });
 });
 

@@ -1,6 +1,6 @@
 /** `crates/protocol`와 같은 바이트를 만든다. 두 구현은 `shared/protocol-vectors.json`으로 맞춰 본다. */
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 export const MAX_CHAT_CHARS = 100;
 
 export const Dir = { Down: 0, Up: 1, Left: 2, Right: 3 } as const;
@@ -277,6 +277,7 @@ const clientMsg = messages({
   Swap: [0x0f, { slot: u8 }],
   Rebirth: [0x10, { boon: u8, weapon: u8 }],
   Travel: [0x11, { zone: u8 }],
+  Look: [0x12, { look: u32 }],
 });
 
 const serverMsg = messages({
@@ -291,6 +292,7 @@ const serverMsg = messages({
       dir: u8,
       guest: bool,
       admin: bool,
+      look: u32,
       name: str,
     },
   ],
@@ -305,9 +307,12 @@ const serverMsg = messages({
       hp_pct: u8,
       weapon: u8,
       weapon_plus: u16,
+      armor: u8,
+      accessory: u8,
       flags: u8,
       rebirths: u16,
       step_ms: u16,
+      look: u32,
       name: str,
     },
   ],
@@ -357,6 +362,8 @@ const serverMsg = messages({
   Reborn: [0x1e, { id: u16, rebirths: u16, step_ms: u16 }],
   Boons: [0x1f, { slots: u8, speed: u8, cooldowns: list(u8), powers: list(u16) }],
   Visited: [0x20, { zones: u8 }],
+  Look: [0x21, { id: u16, look: u32 }],
+  Gear: [0x22, { id: u16, armor: u8, accessory: u8 }],
 });
 
 type MsgOf<C> = C extends Codec<infer T> ? T : never;

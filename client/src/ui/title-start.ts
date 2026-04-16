@@ -6,9 +6,12 @@ import {
   registerNew,
 } from '../net/api';
 import type { Sheet } from '../render/sheet';
+import { starterGear } from '../game/worn';
 import type { SavedCharacter } from '../saved-character';
 import { CredentialFields, submitting } from './account-form';
 import { h, setText } from './dom';
+import { randomLook } from '../game/look';
+import { LookPicker } from './look-picker';
 import { GuestGuard } from './title-guest';
 import { WeaponPicker } from './title-weapons';
 
@@ -35,7 +38,7 @@ export interface TitleHost {
   resume(character: SavedCharacter): void;
 }
 
-/** 닉네임과 무기만 고르면 시작한다. 가입은 접어 두고, 펴면 아이디까지 만들고 시작한다. */
+/** 닉네임만 적으면 시작한다. 모습과 무기는 골라 둔 것이 있어 그대로 두어도 된다. 가입은 접어 두고, 펴면 아이디까지 만들고 시작한다. */
 export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHost): TitlePart {
   const nickname = h('input', {
     id: 'nickname',
@@ -58,7 +61,13 @@ export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHo
     setText(nicknameError, why);
     nickname.focus();
   };
-  const weapons = new WeaponPicker(sheet);
+  // 처음부터 저마다 다른 모습이게 아무 모습이나 골라 둔다.
+  const first = randomLook();
+  // 모습은 무기를 든 그림에, 무기는 모습의 미리 보기에 바로 비친다.
+  let looks: LookPicker | null = null;
+  const weapons = new WeaponPicker(sheet, () => looks?.value ?? first, () => looks?.refresh());
+  looks = new LookPicker(first, () => starterGear(weapons.value), () => weapons.repaint());
+  const picked = looks;
   const start = h('button', { className: 'button primary', type: 'submit' }, '시작');
   const guard = new GuestGuard(start, '새로 시작', resume);
   const note = h('p', { className: 'title-note' });
@@ -101,7 +110,22 @@ export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHo
       ),
       nickname,
     ),
-    weapons.element,
+    h(
+      'div',
+      { className: 'title-make' },
+      h(
+        'fieldset',
+        { className: 'looks' },
+        h(
+          'legend',
+          { className: 'field-label' },
+          '겉모습 ',
+          h('span', { className: 'dim' }, '게임 안에서 언제든 바꿀 수 있습니다'),
+        ),
+        picked.element,
+      ),
+      weapons.element,
+    ),
     account,
     h('div', { className: 'title-submit' }, error, guard.element, start),
     links,
@@ -112,7 +136,9 @@ export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHo
     event.preventDefault();
     void submitting(start, (why) => setText(error, why), async () => {
       setText(nicknameError, '');
-      const character: NewCharacter = { nickname: nickname.value.trim(), weapon: weapons.value };
+      const character: NewCharacter = {
+        nickname: nickname.value.trim(), weapon: weapons.value, look: picked.value,
+      };
       if (character.nickname === '') return refuseNickname('닉네임을 입력해 주세요.');
       const why = credentials?.check();
       if (why) throw new Error(why);
@@ -128,7 +154,8 @@ export function startForm(sheet: Sheet, { error, links, enter, resume }: TitleHo
         (credentials ?? nickname).focus();
         throw error;
       }
-      enter({ ...session, weapon: character.weapon, account: chosen?.id ?? null });
+      const worn = starterGear(character.weapon);
+      enter({ ...session, weapon: character.weapon, look: character.look, worn, account: chosen?.id ?? null });
     });
   };
   return { element: form, focus: () => nickname.focus() };

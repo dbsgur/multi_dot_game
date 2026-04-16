@@ -5,7 +5,7 @@ import { bagCount, canWear, openSlots, rebirthsOf } from '../../src/game/rebirth
 import type { ItemStack } from '../../src/game/world';
 import { isInTown } from '../../src/game/zones';
 import { type ClientMsg, CooldownKey, HitKind, RejectCode, Slot } from '../../src/net/protocol';
-import { type Member, type Room, fullOf, heldBy, percentOf, statsOf, weaponMsg } from './fake-state';
+import { type Member, type Room, fullOf, gearMsg, heldBy, percentOf, statsOf, weaponMsg } from './fake-state';
 
 const TICK_MS = 100;
 
@@ -17,6 +17,7 @@ type BagMsg = Extract<
 /** 가방, 상점, 강화, 물약, 무기 교체. 되지 않으면 까닭을 `Reject`로 알린다. */
 export function handleBag(room: Room, member: Member, msg: BagMsg): void {
   const before = weaponMsg(member);
+  const wore = gearMsg(member);
   const full = fullOf(member);
   const code = run(room, member, msg);
   if (code !== null) {
@@ -29,6 +30,8 @@ export function handleBag(room: Room, member: Member, msg: BagMsg): void {
   member.mp = Math.floor((now.mp * member.mp) / full.mp);
   const shown = weaponMsg(member);
   if (shown.item !== before.item || shown.plus !== before.plus) room.broadcast(shown);
+  const wears = gearMsg(member);
+  if (wears.armor !== wore.armor || wears.accessory !== wore.accessory) room.broadcast(wears);
   if (msg.type !== 'UsePotion') sendBag(member);
   member.outbox.push(statsOf(member));
 }

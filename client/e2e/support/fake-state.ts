@@ -35,6 +35,10 @@ export interface Member {
   travelledAt: number;
   admin: boolean;
   guest: boolean;
+  /** 고른 모습. `look.ts`의 `packLook`으로 묶은 값. */
+  look: number;
+  /** 마지막으로 모습을 바꾼 틱. */
+  lookedAt: number;
   /** 살아나는 틱. 살아 있으면 null. */
   revivesAt: number | null;
   x: number;
@@ -89,6 +93,12 @@ export function weaponMsg(member: Member): ServerMsg & { type: 'Weapon' } {
   return { type: 'Weapon', id: member.id, item, plus };
 }
 
+/** 남들에게 보이는 갑옷과 장신구. 하나라도 달라지면 알린다. */
+export function gearMsg(member: Member): ServerMsg & { type: 'Gear' } {
+  const worn = (slot: number) => heldBy(member, slot)?.item ?? 0;
+  return { type: 'Gear', id: member.id, armor: worn(Slot.Armor), accessory: worn(Slot.Accessory) };
+}
+
 export function weaponKind(member: Member): number {
   return kindOf(weaponItem(member));
 }
@@ -131,10 +141,12 @@ export function statsOf(member: Member): ServerMsg {
 }
 
 export function enterPlayer(member: Member): ServerMsg {
-  const { id, x, y, dir, level, name, hp, admin, revivesAt, boons } = member;
+  const { id, x, y, dir, level, name, hp, admin, revivesAt, boons, look } = member;
   return {
-    type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), name,
+    type: 'EnterPlayer', id, x, y, dir, level, weapon: weaponItem(member), look, name,
     weapon_plus: heldBy(member, Slot.Main)!.plus,
+    armor: gearMsg(member).armor,
+    accessory: gearMsg(member).accessory,
     hp_pct: percentOf(hp, fullOf(member).hp), rebirths: rebirthsOf(boons), step_ms: stepMsOf(boons),
     flags: (revivesAt === null ? 0 : PlayerFlag.Dead) | (admin ? PlayerFlag.Admin : 0),
   };

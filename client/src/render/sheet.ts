@@ -1,6 +1,6 @@
 import monsterData from '@shared/data/monsters.json' with { type: 'json' };
 import type { Aura } from '../game/aura';
-import { ITEMS, SKILLS, WEAPONS, weaponOf } from '../game/data';
+import { ITEMS, SKILLS } from '../game/data';
 import { FX, type FxArt, type FxKind } from '../game/fx';
 import { describeStatus } from '../game/status';
 import { TILES } from '../game/tiles';
@@ -41,37 +41,14 @@ interface AtlasJson {
   auras: Record<string, AuraStrip>;
 }
 
-const FACING: Readonly<Record<number, string>> = {
-  [Dir.Down]: 'down',
-  [Dir.Up]: 'up',
-  [Dir.Left]: 'side',
-  [Dir.Right]: 'side',
-};
-
 /** 그림자의 이름과 폭. 넓은 것부터. */
 const SHADOWS = [
   ['ui/shadow#5', 56], ['ui/shadow#4', 44],
   ['ui/shadow#3', 34], ['ui/shadow#2', 28], ['ui/shadow#1', 22], ['ui/shadow', 16],
 ] as const;
 export const TARGET = 'ui/target';
+/** 쓰러진 사람의 혼불. 살아 있는 사람은 겉모습과 낀 것마다 달라 `figure.ts`가 그 자리에서 그린다. */
 export const GHOST = 'player/dead';
-
-/** `kind`는 무기의 종류 1~9. */
-export function playerName(kind: number, dir: number, frame: number): string {
-  return `player/${weaponOf(kind).key}/${FACING[dir]}/${frame}`;
-}
-
-export function attackName(kind: number, dir: number): string {
-  return `player/${weaponOf(kind).key}/attack/${FACING[dir]}`;
-}
-
-const PERSON = 'player/';
-const EDGE = 'edge/';
-
-/** 사람 그림 `name`에서 무기가 보이는 자리를 담은 그림의 이름. */
-export function edgeName(name: string): string {
-  return EDGE + name.slice(PERSON.length);
-}
 
 export function monsterName(key: string, frame: number): string {
   return `${key === monsterData.boss.key ? 'boss' : 'monster'}/${key}/${frame}`;
@@ -136,26 +113,10 @@ export class Sheet {
     return this.frames.has(name);
   }
 
-  /** 시트 전체의 색. 읽는 데 시간이 걸리고 여러 번 읽으면 브라우저가 느리다고 알리므로, 한 번 읽어 여럿이 나눠 쓴다. */
-  readPixels(): ImageData {
-    const { width, height } = this.canvas;
-    return this.canvas.getContext('2d')!.getImageData(0, 0, width, height);
-  }
-
   frame(name: string): Frame {
     const frame = this.frames.get(name);
     if (!frame) throw new Error(`그림이 없습니다: ${name}`);
     return frame;
-  }
-
-  /** 살아 있는 사람을 그리는 그림의 이름들. */
-  people(): string[] {
-    return [...this.frames.keys()].filter((name) => name.startsWith(PERSON) && name !== GHOST);
-  }
-
-  /** 그 가운데 무기가 보이는 자리의 그림이 있는 것들. 대용 그림에는 없다. */
-  armedPeople(): string[] {
-    return this.people().filter((name) => this.frames.has(edgeName(name)));
   }
 
   /** `name`, `name#1`, `name#2`… 중 하나를 칸 좌표로 고른다. 그림이 없으면 null. */
@@ -206,12 +167,6 @@ async function loadAtlas(baseUrl: string): Promise<{ json: AtlasJson; image: Ima
 }
 
 function requiredNames(): string[] {
-  const people = WEAPONS.flatMap(({ id }) =>
-    [Dir.Down, Dir.Up, Dir.Left].flatMap((dir) => [
-      attackName(id, dir),
-      ...[0, 1, 2].map((n) => playerName(id, dir, n)),
-    ]),
-  );
   const monsters = [...monsterData.monsters, monsterData.boss].flatMap(({ key }) =>
     [0, 1].map((n) => monsterName(key, n)),
   );
@@ -227,7 +182,7 @@ function requiredNames(): string[] {
   ];
   return [
     ...TILES.map(({ name, ground }) => `${ground ? 'prop' : 'tile'}/${name}`),
-    ...people, ...monsters, ...effects, ...Object.values(RAIN), ...icons, ...SHADOWS.map(([name]) => name), TARGET, GHOST,
+    ...monsters, ...effects, ...Object.values(RAIN), ...icons, ...SHADOWS.map(([name]) => name), TARGET, GHOST,
   ];
 }
 
@@ -261,7 +216,7 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
     ctx.fillRect(x + dx, y + dy, w, h);
   };
   const standing = { anchorX: 0.5, anchorY: 1 };
-  const [group, key, facing, index] = name.split('/');
+  const [group, key, facing] = name.split('/');
   if (group === 'tile' || group === 'prop') {
     rect(TILES.find((tile) => tile.name === key)!.color, 0, 0, 16, 16);
     return { x, y, w: 16, h: 16, ...(group === 'prop' ? standing : { anchorX: 0, anchorY: 0 }) };
@@ -277,14 +232,6 @@ function drawSubstitute(ctx: CanvasRenderingContext2D, name: string, x: number, 
   }
   if (name === GHOST) {
     rect('#fbf5e3', 4, 6, 8, 12);
-    return { x, y, w: 16, h: 24, ...standing };
-  }
-  if (group === 'player') {
-    rect('#312c3d', 4, 1, 8, 8);
-    if (facing !== 'up') rect('#f3cea6', facing === 'down' ? 5 : 4, 4, facing === 'down' ? 6 : 5, 4);
-    rect('#394868', 3, 9, 10, 9);
-    rect('#1d1a26', 4, 18, 3, index === '1' ? 4 : 6);
-    rect('#1d1a26', 9, 18, 3, index === '2' ? 4 : 6);
     return { x, y, w: 16, h: 24, ...standing };
   }
   if (isGroundMark(name)) {

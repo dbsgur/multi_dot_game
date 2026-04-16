@@ -1,17 +1,19 @@
-import { BAG, MAX_LEVEL, kindOf } from '../game/data';
+import { BAG, MAX_LEVEL } from '../game/data';
 import { bagOf } from '../game/gear';
 import type { World } from '../game/world';
-import { Dir } from '../net/protocol';
-import { type Sheet, playerName, uiIcon } from '../render/sheet';
+import { type Sheet, uiIcon } from '../render/sheet';
 import { h, setText } from './dom';
 import { drawIcon } from './icon';
 import { keepFocusOnClick } from './menu-window';
+import { figureKey } from '../render/figure';
+import { drawPerson } from './person-icon';
 
 interface BarActions {
   bag(): void;
   account(): void;
   help(): void;
   rebirth(): void;
+  look(): void;
 }
 
 /** 지도 아래의 단추들. 자판을 몰라도 창을 열 수 있게 한다. */
@@ -21,12 +23,10 @@ export class MenuBar {
   private readonly rebirthButton: HTMLButtonElement;
   private readonly count = h('span', { className: 'menu-count' });
   private readonly face = h('span', { className: 'menu-face' });
-  private shownWeapon = -1;
+  /** 얼굴에 그려 둔 그림의 열쇠. */
+  private shownFace = '';
 
-  constructor(
-    private readonly sheet: Sheet,
-    actions: BarActions,
-  ) {
+  constructor(sheet: Sheet, actions: BarActions) {
     const button = (name: string, key: string, run: () => void, ...content: Node[]) => {
       const element = h(
         'button',
@@ -54,6 +54,7 @@ export class MenuBar {
       this.bagButton,
       button('내 계정', 'P', actions.account, this.face),
       button('도움말', 'H', actions.help, h('span', { className: 'menu-mark' }, '?')),
+      button('겉모습', 'L', actions.look, h('span', { className: 'menu-mark' }, '옷')),
       this.rebirthButton,
     );
     keepFocusOnClick(this.element);
@@ -72,9 +73,10 @@ export class MenuBar {
     if (this.bagButton.getAttribute('aria-label') !== label) {
       this.bagButton.setAttribute('aria-label', label);
     }
-    if (!self || self.weapon === this.shownWeapon) return;
-    this.shownWeapon = self.weapon;
-    const face = playerName(kindOf(self.weapon), Dir.Down, 0);
-    this.face.replaceChildren(drawIcon(this.sheet, face, 2, 'gear-icon'));
+    if (!self) return;
+    const face = figureKey(self.look, self);
+    if (face === this.shownFace) return;
+    this.shownFace = face;
+    this.face.replaceChildren(drawPerson(self.look, self, 2, 'gear-icon'));
   }
 }

@@ -1,5 +1,6 @@
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { BOSS, WEAPONS } from '../../src/game/data';
+import { isValidLook } from '../../src/game/look';
 import { DELTA } from '../../src/game/motion';
 import { type Boons, NO_BOONS, stepMsOf } from '../../src/game/rebirth';
 import { TOWN_CENTER, centerOf, homeOf } from '../../src/game/zones';
@@ -10,6 +11,7 @@ import {
   FocusBand,
   KickReason,
   PROTOCOL_VERSION,
+  RejectCode,
   type ServerMsg,
   Slot,
   decodeClient,
@@ -27,6 +29,7 @@ import {
   enterMonster,
   enterPlayer,
   fullOf,
+  gearMsg,
   healthOf,
   statsOf, weaponMsg,
 } from './fake-state';
@@ -36,10 +39,15 @@ import { map } from './walker';
 const TICK_MS = 100;
 /** 늦게 온 걸음을 이만큼까지 몰아서 걷게 해 준다. */
 const STEP_GRACE_MS = 300;
+/** 모습을 바꾼 뒤 다시 바꿀 수 있을 때까지의 틱. */
+const LOOK_REST = 1000 / TICK_MS;
 
 /** 접속한 사람에게 바로 줄 수 있는 것. */
 type Change = Partial<
-  Pick<Member, 'level' | 'exp' | 'hp' | 'mp' | 'gold' | 'hpPotion' | 'mpPotion' | 'focus' | 'visited' | 'admin'>
+  Pick<
+    Member,
+    'level' | 'exp' | 'hp' | 'mp' | 'gold' | 'hpPotion' | 'mpPotion' | 'focus' | 'visited' | 'admin' | 'look'
+  >
 > & {
   /** 적지 않은 은혜는 없는 것이 된다. */
   boons?: Partial<Boons>;
@@ -154,6 +162,7 @@ export class FakeServer implements Room {
     sendBag(member);
     if (slot === Slot.Bag) member.outbox.push({ type: 'Loot', uid, item });
     if (slot === Slot.Main) this.broadcast(weaponMsg(member));
+    if (slot === Slot.Armor || slot === Slot.Accessory) this.broadcast(gearMsg(member));
     member.outbox.push(statsOf(member));
     return uid;
   }
@@ -248,7 +257,7 @@ export class FakeServer implements Room {
   private enter(account: Account, socket: WebSocketRoute): Member {
     let member = this.saved.get(account);
     if (!member) {
-      member = create(account.name, account.weapon, this.newcomer);
+      member = create(account.name, account.weapon, { look: account.look, ...this.newcomer });
       Object.assign(member, this.spawn);
       this.saved.set(account, member);
     }
@@ -258,11 +267,11 @@ export class FakeServer implements Room {
     }
     Object.assign(member, { socket, steps: [], outbox: [], guest: account.id === null });
     member.id = this.nextId++;
-    const { id, x, y, dir, name, guest, admin, focus, blocked } = member;
+    const { id, x, y, dir, name, guest, admin, look, focus, blocked } = member;
     member.outbox.push(
       {
         type: 'Welcome', version: PROTOCOL_VERSION, self_id: id, map_hash: map.hash, x, y, dir, guest,
-        admin, name,
+        admin, look, name,
       },
       statsOf(member),
     );
@@ -315,6 +324,7 @@ export class FakeServer implements Room {
       if (revivesAt === null) member.steps.push(msg);
       else member.outbox.push({ type: 'StepAck', seq: msg.seq, x, y, ok: false });
     } else if (revivesAt !== null || msg.type === 'Hello') return;
+    else if (msg.type === 'Look') this.wear(member, msg.look);
     else if (msg.type === 'Rebirth') rebirth(this, member, msg);
     else if (msg.type === 'Travel') travel(this, member, msg.zone);
     else if (msg.type === 'Attack') attack(this, member, msg.target);
@@ -323,6 +333,16 @@ export class FakeServer implements Room {
       member.outbox.push(...this.early.splice(0));
       handleBag(this, member, msg);
     }
+  }
+
+  /** 겉모습을 바꾼다. 어디서나 되고, 같은 겉모습이거나 쓰러져 있으면 아무 답도 하지 않는다. */
+  private wear(member: Member, look: number): void {
+    const reject = (code: number) => member.outbox.push({ type: 'Reject', code });
+    if (!isValidLook(look)) return void reject(RejectCode.NotFound);
+    if (look === member.look) return;
+    if (this.tick - member.lookedAt < LOOK_REST) return void reject(RejectCode.Cooldown);
+    Object.assign(member, { look, lookedAt: this.tick });
+    this.broadcast({ type: 'Look', id: member.id, look });
   }
 
   private say({ id, name }: Member, text: string): void {
@@ -417,6 +437,7 @@ function create(name: string, weapon: number, { boons, ...change }: Change = {})
     focus: { counts: Array<number>(WEAPONS.length).fill(0), band: FocusBand.None },
     boons: { ...NO_BOONS, ...boons },
     blocked: [], visited: 1, travelledAt: -Infinity, admin: false, guest: true, revivesAt: null,
+    look: 0, lookedAt: -Infinity,
     ...TOWN_CENTER, dir: 0, steps: [], readyAt: 0,
     cooldowns: new Map(), statuses: new Map(), rain: null, wanders: false, outbox: [], socket: null,
     ...change,

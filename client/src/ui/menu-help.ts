@@ -28,6 +28,7 @@ const KEYS: readonly (readonly [title: string, rows: readonly (readonly [keys: s
       [['M'], '지도. 안전 구역에서 가 본 다른 안전 구역을 누르면 바로 이동합니다'],
       [['P'], '내 계정. 가입, 비밀번호, 차단'],
       [['O'], `환생. ${MAX_LEVEL}레벨이 되면 할 수 있습니다`],
+      [['L'], '겉모습 바꾸기. 값은 없습니다'],
       [['H'], '도움말'],
       [['Shift', 'Tab'], '화면의 단추로 가기'],
     ],

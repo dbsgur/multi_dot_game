@@ -25,7 +25,7 @@ export function loginForm({ error, links, enter, resume }: TitleHost, id: string
       const credentials = fields.value;
       try {
         const { token, name } = await login(credentials);
-        enter({ token, name, weapon: null, account: credentials.id });
+        enter({ token, name, weapon: null, look: null, worn: null, account: credentials.id });
       } catch (error) {
         fields.focus();
         throw error;

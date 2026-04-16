@@ -42,6 +42,11 @@ export interface Self extends Fighter {
   weapon: number;
   /** 그 무기의 강화 수치. */
   weaponPlus: number;
+  /** 낀 갑옷과 장신구의 item id. 없으면 0. 무기와 함께 몸의 그림을 정한다. */
+  armor: number;
+  accessory: number;
+  /** 고른 모습. `look.ts`의 `unpackLook`으로 푼다. 무기를 바꿔도 그대로다. */
+  look: number;
   admin: boolean;
   /** 환생한 횟수. */
   rebirths: number;
@@ -51,6 +56,9 @@ export interface Player extends Fighter {
   kind: 'player';
   weapon: number;
   weaponPlus: number;
+  armor: number;
+  accessory: number;
+  look: number;
   level: number;
   admin: boolean;
   rebirths: number;
@@ -191,6 +199,9 @@ export class World {
           kind: 'self',
           weapon: 0,
           weaponPlus: 0,
+          armor: 0,
+          accessory: 0,
+          look: msg.look,
           admin: msg.admin,
           rebirths: 0,
           ...fighter(msg.self_id, msg.name, 100),
@@ -218,6 +229,9 @@ export class World {
           kind: 'player',
           weapon: msg.weapon,
           weaponPlus: msg.weapon_plus,
+          armor: msg.armor,
+          accessory: msg.accessory,
+          look: msg.look,
           level: msg.level,
           admin: (msg.flags & PlayerFlag.Admin) !== 0,
           rebirths: msg.rebirths,
@@ -282,12 +296,30 @@ export class World {
         }
         break;
       }
+      case 'Look': {
+        const character = this.find(msg.id);
+        if (character && character.kind !== 'monster') character.look = msg.look;
+        break;
+      }
+      case 'Gear': {
+        // 내 것은 가방에서 읽는다. 가방이 늘 함께 오고 더 자세하다.
+        const character = this.find(msg.id);
+        if (character?.kind === 'player') {
+          character.armor = msg.armor;
+          character.accessory = msg.accessory;
+        }
+        break;
+      }
       case 'Inventory': {
         this.inventory = msg.items;
         const held = this.worn(Slot.Main);
         if (this.self && held) {
           this.self.weapon = held.item;
           this.self.weaponPlus = held.plus;
+        }
+        if (this.self) {
+          this.self.armor = this.worn(Slot.Armor)?.item ?? 0;
+          this.self.accessory = this.worn(Slot.Accessory)?.item ?? 0;
         }
         break;
       }

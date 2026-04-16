@@ -15,7 +15,7 @@ Node 24와 [게임 서버](../crates/server)가 필요하다. 서버 주소가 �
 |---|---|
 | `src/net` | 프로토콜, WebTransport·WebSocket, 다시 접속하기 |
 | `src/game` | 이동 예측, 다른 사람 움직임 잇기, 대상 고르기와 공격 간격, 화면 상태. Pixi와 DOM을 쓰지 않아 단위 테스트로 검사한다 |
-| `src/render` | Pixi 화면. 그림 이름은 `sheet.ts`에만 있고, 없는 그림은 대용 그림으로 채운다 |
+| `src/render` | Pixi 화면. 그림 이름은 `sheet.ts`에만 있고, 없는 그림은 대용 그림으로 채운다. 사람만은 [그 자리에서 그린다](#사람-그림) |
 | `src/ui` | DOM 화면 |
 | `src/game.ts` | 위 넷을 잇는 한 번의 접속 |
 | `art`, `public/art` | [그림](art/README.md) |
@@ -39,16 +39,27 @@ Node 24와 [게임 서버](../crates/server)가 필요하다. 서버 주소가 �
 | F, 사람 누르기 | 안전지대에서 상점과 대장간 |
 | O | 환생. 30레벨이 되면 할 수 있다 |
 | P | 내 계정. 가입, 비밀번호, 차단한 사람 |
+| L | 겉모습. 인종, 성별, 머리와 머리 색, 옷과 옷 색을 값 없이 다시 고른다 |
 | M | 지도. 안전지대에서는 가 본 다른 안전지대로 바로 이동 |
 | H | 도움말 |
 
 공격, 스킬, 물약, 창은 화면의 단추로도 쓴다. 창은 하나씩 열리고, 열려 있어도 걷고 싸울 수 있다.
 
+## 사람 그림
+
+사람의 그림은 아틀라스에 없다. 겉모습(인종, 성별, 머리, 머리 색, 옷, 옷 색)과 낀 것(무기, 갑옷, 장신구)의 짝이 너무 많아서, 화면에 처음 나타날 때 [`art/sprites/heroes`](art/README.md)의 `figureOf`로 그 자리에서 그린다. 쓰러진 사람의 혼불만 아틀라스에 있다.
+
+- 겉모습은 숫자 하나(`look`)로 오간다. 묶고 푸는 법과 목록은 `src/game/look.ts`와 `shared/data/looks.json`에 있다. 무기와 장비를 바꿔도 겉모습은 그대로고, 낀 것이 그 위에 보인다.
+- `src/render/figure.ts`는 픽셀만 다룬다(Pixi와 DOM 없음). 한 벌은 방향마다 서 있기, 걷기 둘, 공격의 열두 장이고 열쇠는 `겉모습/무기/갑옷/장신구`다. 그림은 망토나 날개 때문에 몸(16×24)보다 클 수 있어, 발의 자리(`anchor`)로 놓고 이름표와 체력 막대는 몸의 높이에 맞춘다.
+- `src/render/figure-textures.ts`가 한 벌을 캔버스 한 장에 모아 텍스처로 만들고 같은 차림끼리 나눠 쓴다. 환생한 사람의 테두리와 강화한 무기의 빛은 그 사람이 처음 보일 때에야 떠낸다.
+- 새 차림은 한 프레임에 4ms까지만 그리고 나머지는 다음 프레임들로 미룬다. 그동안에는 이름과 그림자만 보인다(내 것은 바로 그린다). 아무도 쓰지 않게 된 것은 32벌까지 남겨 두고 오래된 것부터 지운다.
+- 처음 화면과 메뉴의 그림(`src/ui/person-icon.ts`)도 같은 픽셀을 2D 캔버스에 그린다. 몸 밖으로 나간 것은 이웃 위에 겹쳐 그려, 무엇을 끼든 배치가 움직이지 않는다.
+
 ## 시험할 때
 
 - 주소 뒤에 `?transport=ws` 또는 `?transport=wt`를 붙이면 그 방식으로만 접속한다.
-- 개발 서버이거나 주소에 `?debug`가 있으면 `window.__game`으로 내 위치와 능력치, 가방, 전념, 재사용 대기, 고른 대상, 보이는 캐릭터와 걸린 효과, 보스, fps, 응답 시간을 볼 수 있다.
-- `client`, `combat`, `battle`, `news`, `title`, `bag`, `town`, `account`, `rebirth`, `ultimate`, `aura`, `map`, `travel`은 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
+- 개발 서버이거나 주소에 `?debug`가 있으면 `window.__game`으로 내 위치와 능력치, 가방, 전념, 재사용 대기, 고른 대상, 보이는 캐릭터와 걸린 효과, 겉모습(`look`)과 몸을 그린 그림의 열쇠(`figure`), 보스, fps, 응답 시간을 볼 수 있다.
+- `client`, `combat`, `battle`, `news`, `title`, `look`, `bag`, `town`, `account`, `rebirth`, `ultimate`, `aura`, `weapon-glow`, `map`, `travel`은 가짜 서버(`e2e/support/fake-server.ts`)로 화면만 시험한다.
   `e2e/multiplayer.spec.ts`는 진짜 서버로 두 사람의 이동과 대화를, `e2e/hunt.spec.ts`는 새 캐릭터가 마을을 나가 첫 몬스터를 잡는 것까지 시험한다. `e2e/travel.spec.ts`의 마지막 시험도 진짜 서버로 한다.
   이미 떠 있는 것을 쓰려면 `E2E_API_BASE`, `E2E_CLIENT_URL`로 주소를 넘긴다. 한 번에 새 캐릭터를 여덟 만들어 두 번째부터 IP 한도(시간당 10명)에 걸리므로, 되풀이하려면 그 서버를 `GUESTS_PER_IP_HOUR=1000 GUESTS_PER_IP_DAY=1000`으로 띄운다.
 

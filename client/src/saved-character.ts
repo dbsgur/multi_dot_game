@@ -1,3 +1,5 @@
+import type { Worn } from './game/worn';
+
 const KEY = 'character';
 
 export interface SavedCharacter {
@@ -5,6 +7,10 @@ export interface SavedCharacter {
   name: string;
   /** 마지막으로 손에 든 무기의 종류. 로그인한 직후처럼 아직 모르면 null. */
   weapon: number | null;
+  /** 마지막으로 본 내 모습. 아직 모르면 null. */
+  look: number | null;
+  /** 마지막으로 끼고 있던 것. 처음 화면의 그림에 쓴다. 아직 모르면 null. */
+  worn: Worn | null;
   /** 가입한 아이디. 게스트면 null. */
   account: string | null;
 }
@@ -50,14 +56,23 @@ export function parse(text: string | null): SavedCharacter | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { token, name, weapon, account } = value as Partial<Record<keyof SavedCharacter, unknown>>;
+  const { token, name, weapon, look, worn, account } = value as Partial<Record<keyof SavedCharacter, unknown>>;
   if (typeof token !== 'string' || typeof name !== 'string') return null;
   return {
     token,
     name,
     weapon: typeof weapon === 'number' ? weapon : null,
+    look: typeof look === 'number' ? look : null,
+    worn: parseWorn(worn),
     account: typeof account === 'string' ? account : null,
   };
+}
+
+function parseWorn(value: unknown): Worn | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { weapon, armor, accessory } = value as Partial<Record<keyof Worn, unknown>>;
+  if (typeof weapon !== 'number' || typeof armor !== 'number' || typeof accessory !== 'number') return null;
+  return { weapon, armor, accessory };
 }
 
 const NUDGED_KEY = 'signup-asked';

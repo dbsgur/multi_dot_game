@@ -2,7 +2,9 @@ import { type Container, Sprite, type Texture } from 'pixi.js';
 import { type Aura, auraOf } from '../game/aura';
 import type { Person } from '../game/world';
 import type { AuraStrips } from './aura-strips';
-import { BodyOutline, type OutlineTextures } from './body-outline';
+import { BodyOutline } from './body-outline';
+import type { FigureSet } from './figure-textures';
+import type { Pose } from './figure';
 import { reducesMotion } from './reduced-motion';
 
 /** 한 장면이 보이는 시간. */
@@ -12,15 +14,16 @@ const STILL_BEAT = 7;
 
 /** 지금 그린 몸. */
 export interface DrawnBody {
-  /** 몸에 쓴 그림의 이름. */
-  readonly name: string;
+  /** 몸에 쓴 그림과 그 자세. 쓰러져 혼불로 떠 있거나 아직 그리지 못했으면 null. */
+  readonly figure: FigureSet | null;
+  readonly pose: Pose;
   readonly mirrored: boolean;
   readonly sprite: Sprite;
 }
 
 /** 환생을 거듭한 사람의 테두리와 오라. */
 export class AuraView {
-  private readonly outline: BodyOutline;
+  private readonly outline = new BodyOutline();
   private flame: Sprite | null = null;
   /** 마지막으로 받은 불꽃의 장면들과 그 크기. */
   private frames: readonly Texture[] | null = null;
@@ -31,20 +34,18 @@ export class AuraView {
   /** `ground`는 모두의 발밑, `among`은 캐릭터들이 서는 층이다. */
   constructor(
     private readonly person: Person,
-    outlines: OutlineTextures,
     private readonly strips: AuraStrips,
     private readonly ground: Container,
     among: Container,
   ) {
-    this.outline = new BodyOutline(outlines);
     among.addChild(this.outline.view);
   }
 
   /** `x`, `y`는 발의 그림 픽셀 좌표. */
-  update({ name, mirrored, sprite }: DrawnBody, x: number, y: number, now: number): void {
+  update({ figure, pose, mirrored, sprite }: DrawnBody, x: number, y: number, now: number): void {
     const { person, outline } = this;
     if (this.rebirths !== person.rebirths) this.recount(person.rebirths);
-    const aura = person.dead ? null : this.aura;
+    const aura = person.dead || !figure ? null : this.aura;
     if (aura) this.kindle(aura);
     const frames = aura && this.frames;
     outline.view.visible = aura !== null;
@@ -52,10 +53,10 @@ export class AuraView {
     // 안 보이는 동안에도 맞춰 둔다. 한 번이라도 어긋나면 앞뒤가 뒤집힌 채 남는다.
     outline.view.zIndex = sprite.zIndex;
     if (this.flame) this.flame.visible = frames !== null;
-    if (!aura) return;
+    if (!aura || !figure) return;
     // 모두 한 박자로 타오르지 않게 저마다 어긋나게 한다.
     const beat = reducesMotion() ? STILL_BEAT : Math.floor(now / BEAT_MS) + person.id * 5;
-    outline.draw(name, mirrored, aura.outline, beat);
+    outline.draw(figure.outline(pose), mirrored, aura.outline, beat);
     outline.view.position.copyFrom(sprite.position);
     if (!frames) return;
     if (!this.flame) this.flame = this.ground.addChild(new Sprite());

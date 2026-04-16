@@ -1,3 +1,4 @@
+import type { Worn } from './game/worn';
 import {
   type Credentials,
   changePassword,
@@ -66,9 +67,16 @@ export class Account {
     this.forget();
   }
 
-  /** 손에 든 무기를 처음 화면의 그림에 쓰려고 적어 둔다. */
-  carry(weapon: number): void {
-    if (weapon !== this.character.weapon) this.change({ weapon });
+  /** 손에 든 무기의 종류와 끼고 있는 것을 처음 화면의 그림에 쓰려고 적어 둔다. */
+  carry(weapon: number, { weapon: held, armor, accessory }: Worn): void {
+    const { worn } = this.character;
+    const same = worn?.weapon === held && worn?.armor === armor && worn?.accessory === accessory;
+    if (weapon !== this.character.weapon || !same) this.change({ weapon, worn: { weapon: held, armor, accessory } });
+  }
+
+  /** 내 모습도 처음 화면의 그림에 쓰려고 적어 둔다. */
+  wear(look: number): void {
+    if (look !== this.character.look) this.change({ look });
   }
 
   forget(): void {

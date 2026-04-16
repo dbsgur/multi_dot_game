@@ -69,6 +69,8 @@ export interface NewCharacter {
   nickname: string;
   /** 처음 들고 시작할 무기의 종류. 1~9. */
   weapon: number;
+  /** 고른 모습. `game/look.ts`의 `packLook`으로 묶은 값이다. */
+  look: number;
 }
 
 export function fetchInfo(): Promise<ServerInfo> {

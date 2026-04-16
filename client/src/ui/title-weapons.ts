@@ -1,8 +1,9 @@
 import { ROLES, WEAPONS, type Weapon, skillsOf, weaponOf } from '../game/data';
-import { Dir } from '../net/protocol';
-import { type Sheet, playerName, skillIcon } from '../render/sheet';
+import { type Sheet, skillIcon } from '../render/sheet';
 import { h } from './dom';
 import { drawIcon } from './icon';
+import { starterGear } from '../game/worn';
+import { drawPerson, paintPerson } from './person-icon';
 
 /** 처음부터 쓸 수 있는 스킬의 수. */
 const FIRST_SKILLS = 2;
@@ -17,8 +18,15 @@ export class WeaponPicker {
   readonly element: HTMLElement;
   private readonly detail = h('div', { className: 'weapon-detail', attrs: { 'aria-live': 'polite' } });
   private picked: Weapon = DEFAULT;
+  /** 무기마다 그 무기를 든 내 모습. */
+  private readonly faces = new Map<number, HTMLCanvasElement>();
 
-  constructor(private readonly sheet: Sheet) {
+  /** `look`은 지금 고른 모습. `changed`는 무기를 바꿔 고를 때마다 부른다. */
+  constructor(
+    private readonly sheet: Sheet,
+    private readonly look: () => number,
+    private readonly changed: () => void = () => {},
+  ) {
     const roles = Object.entries(ROLES).map(([role, name]) =>
       h(
         'div',
@@ -50,6 +58,12 @@ export class WeaponPicker {
     return this.picked.id;
   }
 
+  /** 모습이 바뀌었으면 무기를 든 그림들을 다시 그린다. */
+  repaint(): void {
+    for (const [id, face] of this.faces) paintPerson(face, this.look(), starterGear(id), 2);
+    this.describe();
+  }
+
   private card(weapon: Weapon): HTMLElement {
     const { id, name, tag } = weapon;
     const input = h('input', {
@@ -58,12 +72,15 @@ export class WeaponPicker {
     input.onchange = () => {
       this.picked = weapon;
       this.describe();
+      this.changed();
     };
+    const face = drawPerson(this.look(), starterGear(id), 2, 'preview');
+    this.faces.set(id, face);
     return h(
       'label',
       { className: 'weapon' },
       input,
-      drawIcon(this.sheet, playerName(id, Dir.Down, 0), 2, 'preview'),
+      face,
       h('span', {}, name),
       ...(tag === DEFAULT.tag ? [h('span', { className: 'weapon-mark' }, '추천')] : []),
     );
@@ -76,7 +93,7 @@ export class WeaponPicker {
       h(
         'div',
         { className: 'weapon-title' },
-        drawIcon(this.sheet, playerName(id, Dir.Down, 0), 3, 'preview'),
+        drawPerson(this.look(), starterGear(id), 3, 'preview'),
         h(
           'div',
           {},

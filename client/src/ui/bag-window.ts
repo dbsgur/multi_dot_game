@@ -11,6 +11,7 @@ import { drawIcon } from './icon';
 import type { MenuContext } from './menu-context';
 import { walkByArrows } from './menu-grid';
 import { GameWindow } from './menu-window';
+import { tryOn } from './try-on';
 
 const SLOT_NAMES: Readonly<Record<number, string>> = {
   [Slot.Main]: '손',
@@ -145,7 +146,8 @@ export class BagWindow extends GameWindow {
     return h(
       'div',
       { className: 'detail', attrs: { role: 'group', 'aria-label': '고른 장비' } },
-      gearCard(sheet, world, stack),
+      // 가방에 든 것이면 꼈을 때의 모습도 보여 준다.
+      gearCard(sheet, world, stack, ...(stack.slot === Slot.Bag ? tryOn(world, stack.item) : [])),
       ...(stack.slot === Slot.Main && actions.length === 0
         ? [h('p', { className: 'dim' }, '손에 든 무기는 벗을 수 없습니다. 다른 무기를 들면 바뀝니다.')]
         : [actionButtons(actions, this.context, (...message) => this.say(...message))]),

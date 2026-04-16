@@ -1,0 +1,231 @@
+/* 겉모습 고르기. 처음 화면과 게임 안의 겉모습 창이 함께 쓴다. */
+
+/* 좁은 곳: 미리 보기 옆에 인종과 성별과 무작위 단추, 그 아래로 나머지가 온 폭으로 놓인다. */
+.look-picker {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'views race'
+    'views sex'
+    'views random'
+    'hair hair'
+    'hairColor hairColor'
+    'outfit outfit'
+    'outfitColor outfitColor';
+  gap: 6px 10px;
+  align-items: start;
+}
+
+/* 앞, 옆, 뒤. */
+.look-views {
+  grid-area: views;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px 2px 4px;
+  overflow: hidden;
+  background: rgb(49 44 61 / 88%);
+  border: 2px solid var(--ink-line);
+}
+
+/* 게임 안에서는 낀 것까지 입고 있어 후광이나 날개가 몸 밖으로 나간다. 그만큼 둘레를 비운다. */
+.window.look .look-views {
+  padding: 26px 14px 4px;
+}
+
+.look-row {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.look-row[data-field='race'] {
+  grid-area: race;
+}
+
+.look-row[data-field='sex'] {
+  grid-area: sex;
+}
+
+.look-row[data-field='hair'] {
+  grid-area: hair;
+}
+
+.look-row[data-field='hairColor'] {
+  grid-area: hairColor;
+}
+
+.look-row[data-field='outfit'] {
+  grid-area: outfit;
+}
+
+.look-row[data-field='outfitColor'] {
+  grid-area: outfitColor;
+}
+
+.look-label {
+  color: var(--paper-dim);
+  white-space: nowrap;
+}
+
+.look-picked {
+  color: var(--paper);
+}
+
+/* 미리 보기 옆은 좁아서, 단추만 보아도 아는 인종과 성별은 이름을 적지 않는다. */
+.look-row[data-field='race'] .look-label,
+.look-row[data-field='sex'] .look-label {
+  display: none;
+}
+
+.look-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.look-chip,
+.look-face,
+.look-swatch {
+  flex: none;
+  color: var(--paper);
+  font: inherit;
+  background: var(--ink-soft);
+  border: 2px solid var(--ink-line);
+  cursor: pointer;
+}
+
+.look-chip {
+  min-height: 24px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.look-face {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+}
+
+.look-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.look-chip:hover,
+.look-face:hover,
+.look-swatch:hover {
+  border-color: var(--paper-dim);
+}
+
+.look-chip[aria-pressed='true'],
+.look-face[aria-pressed='true'] {
+  background: #3f3a2f;
+  border-color: var(--gold);
+}
+
+.look-swatch[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+
+.look-chip:focus-visible,
+.look-face:focus-visible,
+.look-swatch:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 1px;
+}
+
+.look-random {
+  grid-area: random;
+  justify-self: start;
+  min-height: 24px;
+  padding: 0 8px;
+}
+
+/* 처음 화면: 모습과 무기를 고른다. */
+
+.title-make {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.looks .look-picker {
+  margin-top: 6px;
+}
+
+/* 넓어지면 이름을 옆에 적어 높이를 줄이고, 무작위 단추는 성별 옆에 둔다. */
+@media (min-width: 641px) {
+  .looks .look-picker {
+    grid-template-areas:
+      'views race'
+      'views sex'
+      'views hair'
+      'views hairColor'
+      'views outfit'
+      'views outfitColor';
+  }
+
+  .looks .look-row {
+    flex-direction: row;
+    align-items: start;
+    gap: 6px;
+  }
+
+  .looks .look-row .look-label {
+    display: block;
+    flex: none;
+    width: 44px;
+    line-height: 24px;
+  }
+
+  .looks .look-picked {
+    display: none;
+  }
+
+  /* 미리 보기 바로 아래. */
+  .looks .look-random {
+    grid-area: views;
+    justify-self: stretch;
+    margin-top: 92px;
+  }
+}
+
+/* 더 넓어지면 모습과 무기를 나란히 놓아, 낮은 화면에서도 시작 단추까지 한눈에 보인다. */
+@media (min-width: 1000px) {
+  .title-panel:has(.title-make .weapons) {
+    width: min(1060px, 100%);
+  }
+
+  .title-make {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    align-items: start;
+  }
+
+  .looks .look-picker {
+    grid-template-areas:
+      'views race'
+      'views sex'
+      'hair hair'
+      'hairColor hairColor'
+      'outfit outfit'
+      'outfitColor outfitColor';
+    row-gap: 4px;
+  }
+
+  .looks .look-row[data-field='race'] {
+    align-self: end;
+  }
+
+  .looks .look-random {
+    grid-area: sex;
+    justify-self: end;
+    margin-top: 0;
+  }
+}

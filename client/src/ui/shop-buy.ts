@@ -19,6 +19,7 @@ import { drawIcon } from './icon';
 import { type MenuContext, OFFLINE_TEXT } from './menu-context';
 import { walkByArrows } from './menu-grid';
 import type { Tone } from './menu-window';
+import { tryOn } from './try-on';
 
 /** 산 것을 끼운 뒤에 하는 말. 이름 뒤에 붙는다. */
 const PUT_ON_TEXT: Readonly<Record<number, string>> = {
@@ -166,7 +167,9 @@ export class ShopBuy {
     const { inventory } = this.context.world;
     const bought = inventory.find(({ uid }) => uid === this.bought);
     const item = itemFor(picked);
-    if (item) box.append(gearCard(this.context.sheet, this.context.world, bought ?? sample(item.id)));
+    const { sheet, world } = this.context;
+    // 사기 전에 꼈을 때의 모습을 본다.
+    if (item) box.append(gearCard(sheet, world, bought ?? sample(item.id), ...tryOn(world, item.id)));
     else {
       box.append(
         h('p', {}, h('strong', {}, nameOf(picked)), ` 지금 ${potionsHeld(picked, stats)}개`),

@@ -4,12 +4,14 @@ import type { Aura } from '../game/aura';
 import type { Person } from '../game/world';
 import type { AuraStrips } from './aura-strips';
 import { AuraView } from './aura-view';
-import type { OutlineTextures } from './body-outline';
+import type { FigureSet } from './figure-textures';
 import { auraName } from './sheet';
 
 vi.mock('./reduced-motion', () => ({ reducesMotion: () => false }));
 
-const outlines = { of: () => ({ anchorX: 0.5, anchorY: 1, whole: new Texture(), rows: [] }) } as unknown as OutlineTextures;
+const figure = {
+  outline: () => ({ anchorX: 0.5, anchorY: 1, whole: new Texture(), rows: [] }),
+} as unknown as FigureSet;
 
 /** 그림을 언제 받았는지 시험이 정한다. */
 class FakeStrips {
@@ -39,14 +41,14 @@ describe('사람에게 두르는 오라', () => {
     strips = new FakeStrips();
     ground = new Container();
     among = new Container({ sortableChildren: true });
-    view = new AuraView(person as Person, outlines, strips as unknown as AuraStrips, ground, among);
+    view = new AuraView(person as Person, strips as unknown as AuraStrips, ground, among);
     body = among.addChild(new Sprite());
   });
 
   /** 발의 높이가 `y`인 몸을 한 장면 그린다. */
   const draw = (y: number) => {
     body.zIndex = y;
-    view.update({ name: 'player/orb/up/0', mirrored: false, sprite: body }, 0, y, 0);
+    view.update({ figure, pose: 'up/0', mirrored: false, sprite: body }, 0, y, 0);
     among.sortChildren();
   };
   /** 지금 타오르는 그림. 꺼져 있으면 null. */

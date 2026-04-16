@@ -21,6 +21,10 @@ export interface DebugEntity {
   dead: boolean;
   /** 손에 든 무기의 item id. 몬스터는 0. */
   weapon: number;
+  /** 고른 모습. 몬스터는 0. */
+  look: number;
+  /** 몸을 그린 사람 그림의 열쇠(`겉모습/무기/갑옷/장신구`). 몬스터이거나 아직 그리지 않았으면 null. */
+  figure: string | null;
   /** 걸려 있는 효과의 이름. */
   statuses: string[];
 }
@@ -38,6 +42,9 @@ export interface GameDebug {
     dir: number;
     dead: boolean;
     weapon: number;
+    look: number;
+    /** 몸을 그린 사람 그림의 열쇠(`겉모습/무기/갑옷/장신구`). 아직 그리지 않았으면 null. */
+    figure: string | null;
     statuses: string[];
   } | null;
   readonly stats: Stats | null;
@@ -64,6 +71,8 @@ export interface GameDebug {
   /** 떠 있거나 곧 뜰 숫자와 글자. */
   readonly numbers: string[];
   readonly entities: DebugEntity[];
+  /** 그려 둔 사람 그림의 수. 쓰는 사람이 없어 쉬고 있는 것도 센다. */
+  readonly figures: number;
   readonly transport: string | null;
   readonly rtt: number | null;
   readonly fps: number;
@@ -87,14 +96,17 @@ export function exposeDebug(current: () => Game | null): void {
 
   window.__game = {
     get self() {
-      const world = current()?.world;
-      if (!world?.self) return null;
+      const game = current();
+      const world = game?.world;
+      if (!game || !world?.self) return null;
       const { self, me } = world;
-      const { id, name, dead, weapon } = self;
+      const { id, name, dead, weapon, look } = self;
+      const figure = game.figureOf(self);
       const { x, y, dir } = me;
       const { x: shownX, y: shownY } = me.pose(performance.now());
       return {
-        id, name, tag: tagText(self), x, y, shownX, shownY, dir, dead, weapon, statuses: statusesOf(self),
+        id, name, tag: tagText(self), x, y, shownX, shownY, dir, dead, weapon, look, figure,
+        statuses: statusesOf(self),
       };
     },
     get stats() {
@@ -135,7 +147,8 @@ export function exposeDebug(current: () => Game | null): void {
     },
     get entities() {
       const now = performance.now();
-      return [...(current()?.world.entities.values() ?? [])].map((entity) => {
+      const game = current();
+      return [...(game?.world.entities.values() ?? [])].map((entity) => {
         const { id, name, kind, hpPct, dead, motion } = entity;
         const level = entity.kind === 'monster' ? entity.race.level : entity.level;
         const { x: shownX, y: shownY } = motion.sample(now);
@@ -143,9 +156,14 @@ export function exposeDebug(current: () => Game | null): void {
           id, name, level, kind, x: motion.x, y: motion.y, shownX, shownY, hpPct, dead,
           tag: entity.kind === 'player' ? tagText(entity) : '',
           weapon: entity.kind === 'player' ? entity.weapon : 0,
+          look: entity.kind === 'player' ? entity.look : 0,
+          figure: entity.kind === 'player' ? game!.figureOf(entity) : null,
           statuses: statusesOf(entity),
         };
       });
+    },
+    get figures() {
+      return current()?.figureCount ?? 0;
     },
     get transport() {
       return current()?.connection.kind ?? null;

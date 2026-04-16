@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Account } from './account';
 import { type SavedCharacter, loadCharacter, parse, saveCharacter } from './saved-character';
 
-const guest: SavedCharacter = { token: 'old', name: '나그네', weapon: 1, account: null };
+const guest: SavedCharacter = { token: 'old', name: '나그네', weapon: 1, look: 5, worn: null, account: null };
+/** 카타나를 들고 무명옷을 입었다. */
+const KATANA = { weapon: 8, armor: 55, accessory: 0 };
 const credentials = { id: 'wanderer', password: 'long enough' };
 
 function answer(status: number, body: object | null): Response {
@@ -81,10 +83,12 @@ describe('Account', () => {
   });
 
   it('다른 탭에서 만든 캐릭터는 덮어쓰지도 지우지도 않는다', () => {
-    const other: SavedCharacter = { token: 'other', name: '다른이', weapon: 2, account: null };
+    const other: SavedCharacter = {
+      token: 'other', name: '다른이', weapon: 2, look: null, worn: null, account: null,
+    };
     const account = new Account(guest);
     saveCharacter(other);
-    account.carry(5);
+    account.carry(2, KATANA);
     account.forget();
     expect(loadCharacter()).toEqual(other);
   });
@@ -103,22 +107,45 @@ describe('Account', () => {
 
   it('저장소에 다른 캐릭터가 있으면 쓰던 토큰을 그대로 쓴다', () => {
     const account = new Account(guest);
-    saveCharacter({ token: 'other', name: '다른이', weapon: 2, account: 'other_id' });
+    saveCharacter({ ...guest, token: 'other', name: '다른이', account: 'other_id' });
     expect(account.freshToken()).toBe('old');
     expect(account).toMatchObject({ guest: true, id: null });
   });
 
-  it('손에 든 무기가 바뀌면 적어 둔다', () => {
-    new Account(guest).carry(8);
-    expect(loadCharacter()).toEqual({ ...guest, weapon: 8 });
+  it('손에 든 무기나 낀 것이 바뀌면 적어 둔다', () => {
+    const account = new Account(guest);
+    account.carry(2, KATANA);
+    expect(loadCharacter()).toEqual({ ...guest, weapon: 2, worn: KATANA });
+    // 같은 종류의 무기여도 낀 것이 다르면 다시 적는다.
+    account.carry(2, { ...KATANA, accessory: 61 });
+    expect(loadCharacter()?.worn).toEqual({ ...KATANA, accessory: 61 });
+  });
+
+  it('모습이 바뀌면 적어 둔다. 낀 것은 그대로다', () => {
+    const account = new Account(guest);
+    account.carry(2, KATANA);
+    account.wear(21);
+    expect(loadCharacter()).toEqual({ ...guest, weapon: 2, worn: KATANA, look: 21 });
   });
 });
 
 describe('저장한 캐릭터 읽기', () => {
   it('토큰과 이름만 있으면 이어 할 수 있다', () => {
     expect(parse('{"token":"t","name":"나그네","job":0}')).toEqual({
-      token: 't', name: '나그네', weapon: null, account: null,
+      token: 't', name: '나그네', weapon: null, look: null, worn: null, account: null,
     });
+  });
+
+  it('모습은 숫자일 때만 읽는다', () => {
+    expect(parse('{"token":"t","name":"나그네","look":21}')?.look).toBe(21);
+    expect(parse('{"token":"t","name":"나그네","look":"21"}')?.look).toBeNull();
+  });
+
+  it('낀 것은 셋이 다 숫자일 때만 읽는다', () => {
+    const saved = (worn: unknown) => parse(JSON.stringify({ token: 't', name: '나그네', worn }))?.worn;
+    expect(saved(KATANA)).toEqual(KATANA);
+    expect(saved({ weapon: 8 })).toBeNull();
+    expect(saved('8/55/0')).toBeNull();
   });
 
   it.each([null, '', 'null', '{', '[]', '{"token":1,"name":"a"}', '{"name":"a"}'])(

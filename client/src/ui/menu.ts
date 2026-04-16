@@ -16,6 +16,7 @@ import { MenuBar } from './menu-bar';
 import { MapWindow } from './map-window';
 import { BlockedWindow } from './menu-blocked';
 import type { MenuContext } from './menu-context';
+import { LookWindow } from './look-window';
 import { HelpWindow } from './menu-help';
 import { NameMenu } from './menu-name';
 import { NpcPrompt } from './menu-prompt';
@@ -90,6 +91,7 @@ export class Menu {
       smith: new SmithWindow(context, closed),
       rebirth: new RebirthWindow(context, () => account.guest, closed),
       map: new MapWindow(context, picture, closed),
+      look: new LookWindow(context, closed),
       help: new HelpWindow(closed),
       blocked: new BlockedWindow(
         world,
@@ -136,6 +138,7 @@ export class Menu {
       account: () => this.toggle(this.windows.account),
       help: () => this.toggle(this.windows.help),
       rebirth: () => this.toggle(this.windows.rebirth),
+      look: () => this.toggle(this.windows.look),
     });
     this.layers = [
       this.prompt.element,
@@ -148,11 +151,12 @@ export class Menu {
 
   /** 창을 여닫는 키면 true. */
   press(code: string): boolean {
-    const { bag, help, account, rebirth } = this.windows;
+    const { bag, help, account, rebirth, look } = this.windows;
     if (code === 'KeyI' || code === 'KeyB') this.toggle(bag);
     else if (code === 'KeyH') this.toggle(help);
     else if (code === 'KeyP') this.toggle(account);
     else if (code === 'KeyO') this.toggle(rebirth);
+    else if (code === 'KeyL') this.toggle(look);
     else if (code === 'KeyM') this.toggleMap();
     else if (code === 'KeyF') this.talkNearby();
     else return false;
@@ -185,7 +189,7 @@ export class Menu {
 
   receive(msg: ServerMsg, now: number): void {
     const { world, account } = this.options;
-    const { bag, shop, smith, rebirth, map } = this.windows;
+    const { bag, shop, smith, rebirth, map, look } = this.windows;
     const me = world.self?.id;
     switch (msg.type) {
       case 'Welcome':
@@ -196,6 +200,13 @@ export class Menu {
         smith.rejected();
         rebirth.answered();
         map.answered();
+        look.answered();
+        account.wear(msg.look);
+        break;
+      case 'Look':
+        if (msg.id !== me) break;
+        account.wear(msg.look);
+        look.changed();
         break;
       case 'Teleport':
         if (msg.id !== me || !map.waiting) break;
@@ -216,7 +227,7 @@ export class Menu {
       case 'Inventory': {
         this.lock.answered();
         const held = world.worn(Slot.Main);
-        if (held) account.carry(kindOf(held.item));
+        if (held && world.self) account.carry(kindOf(held.item), world.self);
         if (this.saidTooSoon && held?.uid !== this.held) {
           this.saidTooSoon = false;
           bag.say('');
@@ -254,9 +265,9 @@ export class Menu {
 
   /** 창에서 한 일이 거절됐으면 이유를 보이고 true. */
   rejected(code: number, reason: string): boolean {
-    const { bag, shop, smith, rebirth, map } = this.windows;
+    const { bag, shop, smith, rebirth, map, look } = this.windows;
     const { current, lock } = this;
-    const asking = [rebirth, map].find(({ waiting }) => waiting);
+    const asking = [rebirth, map, look].find(({ waiting }) => waiting);
     if (asking) {
       const text = asking.rejected(code, reason);
       if (current !== asking) this.options.notify(text);

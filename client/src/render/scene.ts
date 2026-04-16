@@ -8,12 +8,11 @@ import { duskOf, shakeOf } from '../game/stir';
 import { type Character, FALL_MS, type Monster, type Person, World } from '../game/world';
 import { TOWN_CENTER } from '../game/zones';
 import { Dir, HitKind, StatusKind } from '../net/protocol';
-import { Actor, type AuraArt, type Layers } from './actor';
+import { Actor, type Layers, type PersonArt } from './actor';
 import { AuraStrips } from './aura-strips';
-import { OutlineTextures } from './body-outline';
-import { EdgeTextures } from './weapon-edges';
 import { overlaps } from './cover';
 import { EffectLayer } from './effect-layer';
+import { FigureTextures } from './figure-textures';
 import { FloatingTexts } from './floating-texts';
 import { isFighting, showsMyName } from './my-name';
 import { RainLayer } from './rain-layer';
@@ -57,7 +56,7 @@ export class Scene {
   private readonly overlay = new Container();
   private readonly layers: Layers;
   private readonly textures: SheetTextures;
-  private readonly auraArt: AuraArt;
+  private readonly personArt: PersonArt;
   private readonly terrain: Terrain;
   private readonly light = new ZoneLight();
   private readonly effects: EffectLayer;
@@ -96,12 +95,7 @@ export class Scene {
     sheet: Sheet,
   ) {
     this.textures = new SheetTextures(sheet);
-    const pixels = sheet.readPixels();
-    this.auraArt = {
-      outlines: new OutlineTextures(sheet, pixels),
-      strips: new AuraStrips(sheet),
-      edges: new EdgeTextures(sheet, pixels),
-    };
+    this.personArt = { figures: new FigureTextures(), strips: new AuraStrips(sheet) };
     this.layers = {
       auras: new Container({ sortableChildren: true }),
       shadows: new Container(),
@@ -147,12 +141,13 @@ export class Scene {
         msgs: [
           {
             type: 'Welcome', version: 0, self_id: 1, map_hash: 0, ...at, guest: true, admin: false,
-            name: '가',
+            look: 0, name: '가',
           },
           { type: 'EnterMonster', id: 2, kind: 1, ...at, hp_pct: 100 },
           {
-            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, weapon_plus: 0, flags: 0,
-            rebirths: 5, step_ms: STEP_MS, name: '나',
+            type: 'EnterPlayer', id: 3, ...at, level: 1, hp_pct: 100, weapon: 1, weapon_plus: 0, armor: 0,
+            accessory: 0, flags: 0,
+            rebirths: 5, step_ms: STEP_MS, look: 0, name: '나',
           },
           { type: 'Hit', ...damage, kind: HitKind.Normal },
           { type: 'Hit', ...damage, kind: HitKind.Skill },
@@ -205,6 +200,16 @@ export class Scene {
     this.actors.get(character)?.say(message, now);
   }
 
+  /** `character`의 몸에 쓰인 사람 그림의 열쇠. 화면에 없거나 사람이 아니면 null. */
+  figureOf(character: Character): string | null {
+    return this.actors.get(character)?.figureKey ?? null;
+  }
+
+  /** 그려 둔 사람 그림의 수. 쉬고 있는 것도 센다. */
+  get figureCount(): number {
+    return this.personArt.figures.size;
+  }
+
   /** 창 안의 좌표에 있는 캐릭터. 겹쳐 있으면 몬스터가 먼저고, 그다음은 가운데가 더 가까운 쪽. */
   characterAt(clientX: number, clientY: number): Character | null {
     let best: Character | null = null;
@@ -243,6 +248,7 @@ export class Scene {
 
   private drawActors(world: World | null, { target, ally }: Marks, now: number): void {
     this.frame += 1;
+    this.personArt.figures.tick();
     this.targetMark.visible = target !== null;
     this.allyMark.visible = ally !== null;
     if (world?.self) {
@@ -304,7 +310,7 @@ export class Scene {
   private actorOf(character: Character): Actor {
     let actor = this.actors.get(character);
     if (!actor) {
-      actor = new Actor(character, this.textures, this.auraArt, this.layers, this.pixelRatio);
+      actor = new Actor(character, this.textures, this.personArt, this.layers, this.pixelRatio);
       this.actors.set(character, actor);
     }
     actor.drawnIn = this.frame;

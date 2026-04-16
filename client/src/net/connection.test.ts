@@ -14,7 +14,7 @@ import type { TransportHandlers } from './transport';
 const MAP_HASH = 0xdeadbeef;
 const welcome: ServerMsg = {
   type: 'Welcome', version: PROTOCOL_VERSION, self_id: 7, map_hash: MAP_HASH, x: 1, y: 2, dir: 0,
-  guest: true, admin: false, name: '나그네',
+  guest: true, admin: false, look: 0, name: '나그네',
 };
 
 /** 접속할 때마다 하나씩 생기는 가짜 서버 쪽 연결. */

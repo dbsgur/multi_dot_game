@@ -19,7 +19,7 @@ export const Weapon = { Glaive: 1, Katana: 2, Staff: 6, Bow: 7, Orb: 8, Beads: 9
 export function welcome(at = FIELD): ServerMsg {
   return {
     type: 'Welcome', version: PROTOCOL_VERSION, self_id: ME, map_hash: 1, ...at, dir: Dir.Down,
-    guest: true, admin: false, name: '나그네',
+    guest: true, admin: false, look: 0, name: '나그네',
   };
 }
 
@@ -74,7 +74,8 @@ export function inkRabbit(id: number, dx: number, dy = 0): ServerMsg {
 export function visitor(id: number, dx = -1, weapon: number = Weapon.Katana, flags = 0): ServerMsg {
   return {
     type: 'EnterPlayer', id, x: FIELD.x + dx, y: FIELD.y, dir: Dir.Down, level: 3, hp_pct: 100,
-    weapon: weaponItem(weapon), weapon_plus: 0, flags, rebirths: 0, step_ms: STEP_MS, name: `손님${id}`,
+    weapon: weaponItem(weapon), weapon_plus: 0, armor: 0, accessory: 0, flags, rebirths: 0, step_ms: STEP_MS,
+    look: 0, name: `손님${id}`,
   };
 }
 

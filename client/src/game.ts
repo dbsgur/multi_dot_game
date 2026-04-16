@@ -8,7 +8,7 @@ import type { WorldMap } from './game/map';
 import { bossPrize, raresIn } from './game/prize';
 import { openSlots } from './game/rebirth';
 import { firstVisited } from './game/travel';
-import { World } from './game/world';
+import { type Character, World } from './game/world';
 import { WEBSOCKET_URL, fetchInfo } from './net/api';
 import { Connection, type ConnectionState } from './net/connection';
 import { Channel, RejectCode, type ServerFrame, type ServerMsgOf, Slot } from './net/protocol';
@@ -141,6 +141,16 @@ export class Game {
     this.listen();
     this.onlineTimer = setInterval(() => void this.refreshOnline(), ONLINE_EVERY_MS);
     this.connection.start();
+  }
+
+  /** `character`를 그린 사람 그림의 열쇠(`겉모습/무기/갑옷/장신구`). 아직 화면에 없으면 null. */
+  figureOf(character: Character): string | null {
+    return this.scene.figureOf(character);
+  }
+
+  /** 그려 둔 사람 그림의 수. */
+  get figureCount(): number {
+    return this.scene.figureCount;
   }
 
   frame(now: number): void {

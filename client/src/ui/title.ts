@@ -1,9 +1,10 @@
 import type { ServerInfo } from '../net/api';
-import { Dir } from '../net/protocol';
-import { type Sheet, playerName } from '../render/sheet';
+import { DEFAULT_LOOK } from '../game/look';
+import type { Sheet } from '../render/sheet';
 import { type SavedCharacter, saveCharacter } from '../saved-character';
 import { h, setText } from './dom';
-import { drawIcon } from './icon';
+import { starterGear } from '../game/worn';
+import { drawPerson } from './person-icon';
 import { type CameBack, type TitleScreen, firstScreen } from './title-first';
 import { losingText } from './title-guest';
 import { loginForm } from './title-login';
@@ -75,7 +76,7 @@ export function showTitle(root: HTMLElement, options: TitleOptions): Promise<Sav
         resume.onclick = () => finish(saved!);
         panel.replaceChildren(
           reason,
-          card(sheet, saved!),
+          card(saved!),
           error,
           resume,
           linkRow([['다른 아이디로 로그인', go('login')], ['새로 시작', go('start')]]),
@@ -125,11 +126,12 @@ function linkRow(links: readonly Link[]): HTMLElement {
   );
 }
 
-function card(sheet: Sheet, { name, weapon, account }: SavedCharacter): HTMLElement {
+function card({ name, weapon, look, worn, account }: SavedCharacter): HTMLElement {
   return h(
     'div',
     { className: 'resume' },
-    ...(weapon === null ? [] : [drawIcon(sheet, playerName(weapon, Dir.Down, 0), 3, 'preview')]),
+    // 모습이나 낀 것을 아직 모르면 기본 모습에 처음 받는 무기로 그린다. 들어가면 서버가 알려 준다.
+    ...(weapon === null ? [] : [drawPerson(look ?? DEFAULT_LOOK, worn ?? starterGear(weapon), 3, 'preview')]),
     h(
       'div',
       {},
