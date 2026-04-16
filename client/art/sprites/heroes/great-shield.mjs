@@ -1,203 +1,107 @@
 import { sprite } from '../../lib/canvas.mjs';
-import { SKIN } from '../bodies.mjs';
-import { armed, drawAll, inked, legsOf, strike, torso, walk } from './figure.mjs';
+import { forged } from './arms.mjs';
+import { inked, strike, walk } from './figure.mjs';
 
-/** 큰 방패: 뿔 달린 쇠투구 아래로 붉은 수염을 땋아 늘인 드워프. 몸집이 한 칸 가득 넓고 손은 무쇠 건틀릿이다. */
-const C = {
-  ...SKIN,
-  l: 'paper2', M: 'stone3', m: 'stone2', n: 'stone1', N: 'ink3',
-  g: 'gold2', G: 'gold3', o: 'gold1', r: 'red2', R: 'red3', d: 'red1',
-  b: 'wood2', B: 'wood3', D: 'wood1',
-  p: 'stone1', P: 'ink3', k: 'ink3', K: 'ink2', h: 'ink2', H: 'ink3',
+/**
+ * 방패 한가운데에 새긴 무늬 여섯 칸 넉 줄. G g o는 테의 색, x는 흰빛, e는 검은빛, r R은 끈의 색이다.
+ * 아이템 아이콘의 무늬를 따른다: 징, 치우 얼굴, 십자, 날개, 연꽃, 불꽃, 해골, 별, 일식.
+ */
+const EMBLEMS = {
+  stud: ['......', '..Gg..', '..go..', '......'],
+  hammer: ['GGGGGG', 'gGGGGg', '..Gg..', '..Gg..'],
+  face: ['Ge..eG', '.xe.ex', '..GG..', 'xGxxGx'],
+  horned: ['G....G', 'xeGGex', '.GGGG.', 'x.xx.x'],
+  ring: ['.GGGG.', 'Gg..gG', 'Gg..gG', '.gggg.'],
+  cross: ['..xx..', 'xxxxxx', '..xx..', '..xx..'],
+  wings: ['x....x', 'xx..xx', '.xGGx.', '..Gg..'],
+  lotus: ['..RR..', '.RrrR.', 'RrGGrR', '.gGGg.'],
+  flame: ['..r...', '.rR.r.', 'rRGRRr', 'rRGGRr'],
+  skull: ['.xxxx.', 'xexxex', 'xxxxxx', '.x.x.x'],
+  star: ['..xx..', 'xxGGxx', '.xGGx.', 'x....x'],
+  eclipse: ['.GGGG.', 'GeeeeG', 'GeeeeG', '.gGGg.'],
 };
-const draw = (rows) => sprite(rows, C);
+/** 옆으로 설 때 보이는 무늬의 가운데 석 칸. */
+const narrow = (rows) => rows.map((row) => row.slice(1, 3) + row.slice(4, 5));
 
-const HELM = [
-  '..G..........g..',
-  '..GG..rRr...gg..',
-  '..GGg.MMm..ggo..',
-  '...GgMMmmmmgo...',
-  '...lMMmmmmmmn...',
-  '..lMMmmmmmmmnn..',
-  '..MMmmmmmmmmnn..',
-  '..gGGGgrrggggo..',
-];
-const head = {
-  down: draw([
-    ...HELM,
-    '..mnLLssssSSmn..',
-    '..mnLesssseSnn..',
-    '..mRRrsccsrRdn..',
-    '..mRRRrrrrrddn..',
-    '...RRRrrrrrdd...',
-  ]),
-  up: draw([
-    ...HELM.slice(0, 7),
-    '..gGGGgggggggo..',
-    '..MMmmmmmmmmnn..',
-    '..mnmnmnmnmnnn..',
-    '..MMmmmmmmmmnn..',
-    '...nmnmnmnmnn...',
-    '....rrrrrrdd....',
-  ]),
-  side: draw([
-    '..G.............',
-    '..GG....rRr.....',
-    '...GG...MMm.....',
-    '...oGG.Mmmmm....',
-    '....oGGmmmmmn...',
-    '...MMogmmmmmnn..',
-    '..MMmmmmmmmmnn..',
-    '..gGGGggggggoo..',
-    '..LLssSmmmmmnn..',
-    '..LessSmnmnmnn..',
-    '.ccRrrSmmmmmnn..',
-    '..RRrrdnmnmnnn..',
-    '..RRrrdSnnnnn...',
-  ]),
-};
+/** 큰 방패를 든 자세: 몸을 다 가리는 장방패를 앞에 세우고, 건틀릿 낀 주먹으로 친다. */
+const forge = forged(({ blade, trim, wrap, face, emblem }) => {
+  const legend = {
+    M: face[0], m: face[1], n: face[2], N: face[3], g: trim[1], G: trim[0], o: trim[2],
+    x: 'paper3', e: 'ink', r: wrap[1], R: wrap[0], P: blade[1], p: blade[2], q: blade[3],
+  };
+  const iron = (rows) => sprite(rows, legend);
+  const mark = EMBLEMS[emblem];
+  /** 테를 두르고 무늬를 새긴 장방패. 목 아래에서 발끝까지 몸을 다 가린다. */
+  const shield = iron([
+    '.gGGGGGGGGg.',
+    'gMMmmmmmmmno',
+    'GMmmmmmmmmno',
+    'GmmmmmmmmmNo',
+    'GmmmmmmmmmNo',
+    'GmmmmmmmmmNo',
+    'GmmmmmmmmmNo',
+    'gmnmmmmmnnNo',
+    'onNNNNNNNNNo',
+    '.oooooooooo.',
+  ]).map(mark, legend, 3, 3);
+  /** 옆으로 설 때 비스듬히 보이는 방패. */
+  const shieldSide = iron([
+    '.gGGGGg.',
+    'gMMmmmno',
+    'GMmmmmno',
+    'GmmmmmNo',
+    'GmmmmmNo',
+    'GmmmmmNo',
+    'GmmmmmNo',
+    'gmnmmnNo',
+    'onNNNNNo',
+    '.oooooo.',
+  ]).map(narrow(mark), legend, 2, 3);
+  const punchFront = iron(['..PPPPp..', '.PPpPppq.', 'PNpNpNpqN', 'PpppppqqN', 'ppppppqNN', '.qqqqNNN.', '..gGGgo..']);
+  return {
+    shield,
+    shieldSide,
+    /** 등 뒤에서 본 방패. 굽은 판의 가장자리가 어깨 위로 솟는다. */
+    shieldEdge: iron([
+      '..GG.', '.GMno', 'GMmno', 'GMmno', 'GmmNo', 'GgmNo', 'GMmNo', 'GmmNo', 'GgmNo', 'GMmNo', 'GmmNo', 'gmnNo', '.gnNo', '..oo.',
+    ]),
+    gauntlet: iron(['gGgo', 'PPpq', 'pNpN', '.qq.']),
+    punchSide: iron(['.PPp..gg..', 'PPppqpGoPp', 'pNpNqpgopq', 'ppppqqGoqq', '.qqq..oo..']),
+    punchFront,
+    punchUp: punchFront.flipY(),
+  };
+});
 
-const HEAVY = {
-  down: [
-    '..lMMmbbbbmmnn..',
-    '.lMMmmbBbbmmmnn.',
-    '.MmmmnBBbbDmmnn.',
-    '.nnnnDBbbbDnnnn.',
-    '.MmmnggGGggDmmn.',
-    '.MmmnBbDbbDDmmn.',
-    '..nn.BbDbbDD.nn.',
-  ],
-  downSwing: [
-    '..lMMmbbbbmmnn..',
-    '.lMMmmbBbbmmmnn.',
-    '.MmmmnBBbbDmmnn.',
-    '.nnnnDBbbbDnnnn.',
-    '.MmmnggGGggDnnn.',
-    '..nnnBbDbbDDmmn.',
-    '....BBbDbbDDmmn.',
-  ],
-  up: [
-    '...lMmmmmmmnn...',
-    '..lMmbbbbbbmnn..',
-    '..MmnBbbbbbDmn..',
-    '..nnnBbbbbbDnn..',
-    '..MmnggGGggDmn..',
-    '..MmnBbbDbbDmn..',
-    '...n.BbbDbbDn...',
-  ],
-  upSwing: [
-    '...lMmmmmmmnn...',
-    '..lMmbbbbbbmnn..',
-    '..MmnBbbbbbDmn..',
-    '..nnnBbbbbbDnn..',
-    '..MmnggGGggDmn..',
-    '...nnBbbDbbDmn..',
-    '....BBbbDbbDmn..',
-  ],
-  side: [
-    '....lMMmmmnn....',
-    '...BlMMmmmnnD...',
-    '...BMMmmmmnnD...',
-    '...BbnnnnnnbD...',
-    '...ggMmmngggo...',
-    '...BbMmmnbbDD...',
-    '...BbbnnbbbDD...',
-  ],
-};
-HEAVY.sideForward = HEAVY.side;
-HEAVY.sideBack = HEAVY.side;
-const figure = { body: drawAll(HEAVY, C), legs: legsOf(C) };
-
-const T = {
-  l: 'wood5', M: 'stone3', m: 'stone2', n: 'stone1', N: 'ink3', r: 'red2', R: 'red3', d: 'red1', D: 'red0',
-  g: 'gold2', G: 'gold3', o: 'gold1', x: 'paper3', X: 'paper1', e: 'ink',
-};
-const iron = (rows) => sprite(rows, T);
-/** 금테를 두르고 망치를 새긴 무쇠 장방패. 턱 밑에서 발끝까지 몸을 다 가린다. */
-const shield = iron([
-  '.gGGGGGGGGg.',
-  'gMMmmmmmmmno',
-  'GMmmmmmmmmno',
-  'GMmmmmmmmmNo',
-  'GmmmmmmmmmNo',
-  'GmmGGGGGGmNo',
-  'GmmgGGGGgmNo',
-  'GmmmmGgmmmNo',
-  'gmnmmGgmnnNo',
-  'onNNNNNNNNNo',
-  '.oooooooooo.',
-]);
-/** 옆으로 설 때 비스듬히 보이는 방패. */
-const shieldSide = iron([
-  '.gGGGGg.',
-  'gMMmmmno',
-  'GMmmmmno',
-  'GmmmmmNo',
-  'GmGGGmNo',
-  'GmgGgmNo',
-  'GmmGmmNo',
-  'gmnGmnNo',
-  'onNNNNNo',
-  '.oooooo.',
-]);
-/** 등 뒤에서 본 방패. 굽은 판의 가장자리가 어깨 위로 솟는다. */
-const shieldEdge = iron([
-  '..GG.',
-  '.GMno',
-  'GMmno',
-  'GMmno',
-  'GmmNo',
-  'GgmNo',
-  'GMmNo',
-  'GmmNo',
-  'GgmNo',
-  'GMmNo',
-  'GmmNo',
-  'gmnNo',
-  '.gnNo',
-  '..oo.',
-]);
-/** 두 갈래로 땋아 금고리로 묶은 수염. 방패 위로 흘러내린다. */
-const beard = {
-  down: draw(['.RRrrrrrd.', 'RRRrrrrrdd', '.RRrrrrdd.', '.Rrd..Rrd.', '.gG...gG..']),
-  side: draw(['RRrd.', 'RRrrd', 'Rrrd.', 'Rrd..', 'gG...']),
-};
-const gauntlet = iron(['gGgo', 'MMmn', 'mNmN', '.nn.']);
-const punchSide = iron(['.MMm..gg..', 'MMmmnmGoMm', 'mNmNnmgomn', 'mmmmnnGonn', '.nnn..oo..']);
-const punchFront = iron(['..MMMMm..', '.MMmMmmn.', 'MNmNmNmnN', 'MmmmmmmnN', 'mmmmmmnNN', '.nnnnNNN.', '..gGGgo..']);
-
-export const greatShieldHero = {
-  ...walk((facing, step, bob) => {
-    // 정면에서는 방패가 턱까지 올라온다. 머리를 숙이면 눈이 가려지므로 대신 방패와 주먹이 흔들린다.
-    const nod = facing === 'down' ? 0 : bob;
-    const body = inked(...torso(figure, facing, step), [head[facing], 0, 1 + nod]);
-    if (facing === 'up') {
-      return [
-        armed([shieldEdge, 0, 9 + bob]),
-        inked(...torso(figure, 'up', step, 1), [head.up, 1, 1 + bob]),
-        armed([gauntlet, 11, 18 + bob]),
-      ];
-    }
-    if (facing === 'side') return [body, armed([shieldSide, 0, 14]), inked([beard.side, 0, 12 + bob])];
-    return [body, armed([gauntlet, 1, [18, 17, 19][step]]), armed([shield, [3, 3, 2][step], 13]), inked([beard.down, 3, 12])];
-  }),
-  attack: {
-    down: strike(
-      inked(...torso(figure, 'down', 0), [head.down, 0, 1]),
-      inked([beard.down, 3, 12]),
-      armed([shield, 11, 11]),
-      armed([punchFront, 0, 16]),
-    ),
-    up: strike(
-      armed([punchFront.flipY(), 8, 1]),
-      inked(...torso(figure, 'up', 1), [head.up, -2, 2]),
-      armed([shieldEdge, -3, 9]),
-    ),
-    side: strike(
-      armed([shield, 8, 11]),
-      inked([figure.legs.lunge, 1, 21], [figure.body.side, 1, 14], [head.side, 0, 1]),
-      inked([beard.side, 0, 12]),
-      armed([punchSide, -8, 15]),
-    ),
-  },
-};
+export function greatShieldRig(person, arms) {
+  const { armed } = arms;
+  const { shield, shieldSide, shieldEdge, gauntlet, punchSide, punchFront, punchUp } = forge(arms);
+  return {
+    ...walk((facing, step, bob) => {
+      // 정면에서는 방패가 목까지 올라온다. 머리를 숙이면 입이 가려지므로 대신 방패와 주먹이 흔들린다.
+      const nod = facing === 'down' ? 0 : bob;
+      if (facing === 'up') {
+        return [
+          armed([shieldEdge, 0, 9 + bob]),
+          inked(...person.parts('up', step, { dx: 1, bob })),
+          armed([gauntlet, 11, 18 + bob]),
+        ];
+      }
+      const body = inked(...person.parts(facing, step, { bob: nod }));
+      if (facing === 'side') return [body, armed([shieldSide, 0, 14])];
+      return [body, armed([gauntlet, 1, [18, 17, 19][step]]), armed([shield, [3, 3, 2][step], 14])];
+    }),
+    attack: {
+      down: strike(inked(...person.parts('down', 0)), armed([shield, 11, 12]), armed([punchFront, 0, 16])),
+      up: strike(
+        armed([punchUp, 8, 1]),
+        inked(...person.parts('up', 1, { headX: -2, headY: 2 })),
+        armed([shieldEdge, -3, 9]),
+      ),
+      side: strike(
+        armed([shield, 8, 12]),
+        inked(...person.parts('side', 0, { pose: { legs: ['lunge', 1], body: ['side', 1] }, headX: 0, headY: 1 })),
+        armed([punchSide, -8, 15]),
+      ),
+    },
+  };
+}

@@ -11,8 +11,6 @@ import { boss } from './boss.mjs';
 import { effects } from './fx.mjs';
 import { gearIcons } from './gear/index.mjs';
 import { deadPlayer } from './heroes/dead.mjs';
-import { edgeOf } from './heroes/figure.mjs';
-import { heroes } from './heroes/index.mjs';
 import { consumables, itemIcon } from './items.mjs';
 import { monsters } from './monsters.mjs';
 import { props } from './props.mjs';
@@ -61,16 +59,8 @@ export function collectFrames(items, lands) {
     for (const [side, canvas] of Object.entries(fringe(floors[name][0], id))) add(`fringe/${name}/${side}`, canvas, TOP_LEFT);
   }
 
+  // 산 사람의 그림은 묶음에 넣지 않는다. 모습과 무기의 조합이 많아 화면이 `heroes/index.mjs`의 `figureOf`로 그 자리에서 그린다.
   add('player/dead', deadPlayer, FEET);
-  for (const [weapon, { attack, ...walks }] of Object.entries(heroes)) {
-    // 사람 그림마다 무기가 보이는 자리를 같은 크기로 함께 둔다. 강화한 무기의 테두리와 빛이 이 자리를 따른다.
-    const person = (pose, canvas, anchor) => {
-      add(`player/${weapon}/${pose}`, canvas, anchor);
-      add(`edge/${weapon}/${pose}`, edgeOf(canvas), anchor);
-    };
-    for (const [facing, list] of Object.entries(walks)) list.forEach((c, i) => person(`${facing}/${i}`, c, FEET));
-    for (const [facing, { canvas, anchor }] of Object.entries(attack)) person(`attack/${facing}`, canvas, anchor);
-  }
 
   for (const [key, list] of Object.entries(beasts)) list.forEach((c, i) => add(`monster/${key}/${i}`, c, FEET));
   for (const [key, list] of Object.entries(boss)) list.forEach((c, i) => add(`boss/${key}/${i}`, c, FEET));

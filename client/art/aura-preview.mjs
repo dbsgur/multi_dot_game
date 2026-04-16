@@ -3,7 +3,7 @@ import { Board } from './lib/board.mjs';
 const TILE = 16;
 /** 오라가 묻히기 쉬운 땅들. */
 const GROUNDS = ['grass', 'plaza', 'dry_grass', 'ash', 'water'];
-const HERO = 'player/katana/down/0';
+const HERO = 'person/0/katana/down/0';
 /** 한 사람이 차지하는 칸. 위로는 가장 큰 불꽃의 높이다. */
 const ROOM = { w: 9, up: 10, down: 3 };
 

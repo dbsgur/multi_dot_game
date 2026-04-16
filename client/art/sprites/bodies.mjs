@@ -1,13 +1,11 @@
-// 모든 사람이 같이 쓰는 몸 틀. 비율은 여기서만 정한다. 무기마다 다른 사람이라 머리와 얼굴은 저마다 제 파일에서 그린다.
-// 글자마다 색을 정하는 것은 그리는 쪽이다. sprite(COAT.down, 색표)처럼 쓴다.
-
-export const SKIN = { L: 'skin3', s: 'skin2', S: 'skin1', e: 'ink', c: 'rose' };
+// 모든 사람이 같이 쓰는 몸 틀. 비율은 여기서만 정한다. 남자와 여자의 틀이 따로 있고, 옷의 색은 그리는 쪽이 정한다.
+// 글자마다 색을 정하는 것은 그리는 쪽이다. sprite(COAT.male.down, 색표)처럼 쓴다.
 
 /**
  * 저고리 일곱 줄. 소매 A a q, 몸판 B b D, 깃 w W, 허리띠 R r d, 허리띠 아래 자락 F f V, 손 L s S.
  * swing은 화면 왼쪽 팔이 앞으로 나온 걸음이고, 반대쪽 걸음은 뒤집어 쓴다.
  */
-export const COAT = {
+const COAT_MALE = {
   down: [
     '....BBwwWWbD....',
     '...ABbbwWbbDq...',
@@ -73,8 +71,8 @@ export const COAT = {
   ],
 };
 
-/** 바닥까지 내려오는 두루마기 아홉 줄. 신발까지 들어 있다. 겉 P p q Q, 깃과 소매 끝 w W, 허리띠 T t i. */
-export const ROBE = {
+/** 바닥까지 내려오는 두루마기 아홉 줄. 신발까지 들어 있다. 겉 P p q Q, 깃과 소매 끝 w W, 허리띠 T t i, 손 L s S. */
+const ROBE_MALE = {
   down: [
     '....PwwwWWWq....',
     '...PPpwwWWqqQ...',
@@ -155,7 +153,7 @@ export const ROBE = {
 };
 
 /** 바지와 신발 두 줄. 바지 p P, 신발 k K. */
-export const LEGS = {
+const LEGS_MALE = {
   stand: ['....pPP..pPP....', '....kkK..kkK....'],
   stepLeft: ['....pPP..kkK....', '....kkK.........'],
   stepRight: ['....kkK..pPP....', '.........kkK....'],
@@ -164,3 +162,167 @@ export const LEGS = {
   sideWideOther: ['....PP..ppp.....', '...KKk....kk....'],
   lunge: ['....pp...PPP....', '...kkk.....KK...'],
 };
+
+/** 여자의 저고리와 치마 일곱 줄. 어깨가 좁고 가슴 아래부터 치마(F f V)다. 고름은 r R. 손의 자리는 남자와 같다. */
+const COAT_FEMALE = {
+  down: [
+    '.....BwwWWD.....',
+    '....ABbwWbDq....',
+    '...AabbrWbbaq...',
+    '..AaFfrRffffaq..',
+    '..AaFffrfffVaq..',
+    '..LsFffffffVsS..',
+    '...FffffffffV...',
+  ],
+  downSwing: [
+    '.....BwwWWD.....',
+    '....ABbwWbDq....',
+    '...AabbrWbbaq...',
+    '..AaFfrRffffaq..',
+    '..LsFffrfffVaq..',
+    '....FffffffVaV..',
+    '...FffffffffsS..',
+  ],
+  up: [
+    '.....BbbbbD.....',
+    '....ABbbbbDq....',
+    '...Aabbbbbbaq...',
+    '..AaFffffffVaq..',
+    '..AaFffffffVaq..',
+    '..LsFffffffVsS..',
+    '...FffffffffV...',
+  ],
+  upSwing: [
+    '.....BbbbbD.....',
+    '....ABbbbbDq....',
+    '...Aabbbbbbaq...',
+    '..AaFffffffVaq..',
+    '..LsFffffffVaq..',
+    '....FffffffVaV..',
+    '...FffffffffsS..',
+  ],
+  side: [
+    '......BwbbD.....',
+    '.....BBbbbD.....',
+    '.....BbAbbDD....',
+    '....FfAaaqfV....',
+    '....FfAaaqfV....',
+    '....FfLsSffV....',
+    '...FfffffffVV...',
+  ],
+  sideForward: [
+    '......BwbbD.....',
+    '.....BBbbbD.....',
+    '....AABbbbDD....',
+    '...AAaaFfffV....',
+    '..LsaFfffffV....',
+    '...sFffffffV....',
+    '...FfffffffVV...',
+  ],
+  sideBack: [
+    '......BwbbD.....',
+    '.....BBbbbD.....',
+    '.....BbbAbbD....',
+    '....FfffAaaqq...',
+    '....FfffVaasS...',
+    '....FffffVfS....',
+    '...FfffffffVV...',
+  ],
+};
+
+/** 여자의 두루마기 아홉 줄. 어깨가 좁고 허리띠가 높으며 자락이 아래로 퍼진다. */
+const ROBE_FEMALE = {
+  down: [
+    '.....PwwWWq.....',
+    '....PPpwWqqQ....',
+    '...PPppwWppqQ...',
+    '..PPqptTtiqQpQ..',
+    '..PpqpptippQpQ..',
+    '.wWWqpppppqQWWW.',
+    '..LsPppppppqsS..',
+    '..PPpppqpppqQQ..',
+    '....kK....kK....',
+  ],
+  downSwing: [
+    '.....PwwWWq.....',
+    '....PPpwWqqQ....',
+    '...PPppwWppqQ...',
+    '.PPpqptTtiqQpQ..',
+    '.wWWqpptippQpqQ.',
+    '..LsqpppppqQpqQ.',
+    '...PPppppppqWWW.',
+    '..PPpppqpppqQsS.',
+    '....kK..........',
+  ],
+  up: [
+    '.....PPppqq.....',
+    '....PPppppqQ....',
+    '...PPppppppqQ...',
+    '..PPqtTtttiQpQ..',
+    '..PpqppppppQpQ..',
+    '.wWWqppppppQWWW.',
+    '..LsPppppppqsS..',
+    '..PPpppqpppqQQ..',
+    '....kK....kK....',
+  ],
+  upSwing: [
+    '.....PPppqq.....',
+    '....PPppppqQ....',
+    '...PPppppppqQ...',
+    '.PPpqtTtttiQpQ..',
+    '.wWWqppppppQpqQ.',
+    '..LsqppppppQpqQ.',
+    '...PPppppppqWWW.',
+    '..PPpppqpppqQsS.',
+    '....kK..........',
+  ],
+  side: [
+    '......PwppqQ....',
+    '.....PPpppqQ....',
+    '....PpPPppqQ....',
+    '...tTPPpppiQ....',
+    '...PPPppppqqQ...',
+    '...PwWWpppqqQ...',
+    '...PpLsppppqqQ..',
+    '..PPpppppppqqQ..',
+    '....kkK.........',
+  ],
+  sideForward: [
+    '......PwppqQ....',
+    '.....PPpppqQ....',
+    '...PPPPpppqQ....',
+    '..PPPtTttqiQ....',
+    '..wWWPppppqqQ...',
+    '..LsPpppppqqQ...',
+    '...PpppppppqqQ..',
+    '..PPpppppppqqQ..',
+    '..kkk.....KK....',
+  ],
+  sideBack: [
+    '......PwppqQ....',
+    '.....PPpppqQ....',
+    '....PpppPPqQ....',
+    '...tTttiPPPqQ...',
+    '...PppppPPPqQ...',
+    '...PppppqwWWQ...',
+    '...PpppppqLsqQ..',
+    '..PPpppppppqqQ..',
+    '..KK.....kkk....',
+  ],
+};
+
+/** 치마의 아랫단과 신발 두 줄. 치마 F f V, 신발 k K. */
+const LEGS_FEMALE = {
+  stand: ['..FFffffffffVV..', '....kK....kK....'],
+  stepLeft: ['..FFffffffffVV..', '....kK..........'],
+  stepRight: ['..FFffffffffVV..', '..........kK....'],
+  side: ['...FfffffffVV...', '....kkK.........'],
+  sideWide: ['...FfffffffVV...', '...kkk....KK....'],
+  sideWideOther: ['...FfffffffVV...', '...KKk....kk....'],
+  lunge: ['..FFfffffffVVV..', '...kkk.....KK...'],
+};
+
+/** 성별마다의 틀. `looks.json`의 `sexes`와 같은 이름이다. */
+export const COAT = { male: COAT_MALE, female: COAT_FEMALE };
+export const ROBE = { male: ROBE_MALE, female: ROBE_FEMALE };
+export const LEGS = { male: LEGS_MALE, female: LEGS_FEMALE };
