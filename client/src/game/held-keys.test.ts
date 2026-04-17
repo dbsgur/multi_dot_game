@@ -9,9 +9,9 @@ function tilesFor(stepMs: number, downMs: number): number {
   const me = new Predictor(() => true);
   me.stepMs = stepMs;
   me.spawn(5, 5, Dir.Down);
-  keys.press('KeyD', 1000);
+  keys.press('ArrowRight', 1000);
   for (let now = 1000; now < 2000; now += 10) {
-    if (now >= 1000 + downMs) keys.release('KeyD');
+    if (now >= 1000 + downMs) keys.release('ArrowRight');
     const dir = keys.dir(now);
     const step = dir === null ? null : me.step(dir, now);
     if (!step) continue;
@@ -24,7 +24,7 @@ function tilesFor(stepMs: number, downMs: number): number {
 describe('HeldKeys', () => {
   it('마지막에 누른 방향으로 가고, 떼면 먼저 누른 방향으로 돌아간다', () => {
     const keys = new HeldKeys();
-    keys.press('KeyD', 1000);
+    keys.press('ArrowRight', 1000);
     keys.press('ArrowUp', 1000);
     expect(keys.dir(1010)).toBe(Dir.Up);
     keys.release('ArrowUp');
@@ -33,8 +33,8 @@ describe('HeldKeys', () => {
 
   it('짧게 눌렀다 떼도 한 칸은 간다', () => {
     const keys = new HeldKeys();
-    keys.press('KeyS', 1000);
-    keys.release('KeyS');
+    keys.press('ArrowDown', 1000);
+    keys.release('ArrowDown');
     expect(keys.dir(1010)).toBe(Dir.Down);
     expect(keys.dir(2000)).toBeNull();
     keys.consumeTap();
@@ -52,8 +52,8 @@ describe('HeldKeys', () => {
   it('두 번 짧게 누르면 두 칸을 간다', () => {
     const keys = new HeldKeys();
     const tap = (now: number) => {
-      keys.press('KeyD', now);
-      keys.release('KeyD');
+      keys.press('ArrowRight', now);
+      keys.release('ArrowRight');
       return keys.dir(now + 10);
     };
     expect(tap(1000)).toBe(Dir.Right);
@@ -63,17 +63,17 @@ describe('HeldKeys', () => {
 
   it('키 반복 입력은 짧게 누른 것으로 치지 않는다', () => {
     const keys = new HeldKeys();
-    keys.press('KeyS', 1000);
+    keys.press('ArrowDown', 1000);
     keys.consumeTap();
-    keys.press('KeyS', 1000);
-    keys.release('KeyS');
+    keys.press('ArrowDown', 1000);
+    keys.release('ArrowDown');
     expect(keys.dir(1010)).toBeNull();
   });
 
   it('이동 키가 아니면 받지 않고, 창을 벗어나면 모두 뗀 것으로 본다', () => {
     const keys = new HeldKeys();
     expect(keys.press('KeyE', 1000)).toBe(false);
-    keys.press('KeyA', 1000);
+    keys.press('ArrowLeft', 1000);
     keys.clear();
     expect(keys.dir(1010)).toBeNull();
   });

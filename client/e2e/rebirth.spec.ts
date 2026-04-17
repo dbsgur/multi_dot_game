@@ -252,18 +252,19 @@ test('거절되면 창 안에 이유를 적고 다시 누를 수 있다', async 
   expect(sent(server, 'Rebirth')).toHaveLength(3);
 });
 
-test('무기걸이의 자리는 바꿔 들어도 그대로이고, 누르거나 Shift와 숫자로 바로 든다', async ({ browser, server }) => {
+test('무기걸이의 자리는 바꿔 들어도 그대로이고, 누르거나 숫자 키로 바로 든다', async ({ browser, server }) => {
   Object.assign(server.newcomer, { level: 30, focus: { counts: WEAPONS.map(() => 3), band: 0 } });
   const page = await open(browser, server);
   await start(page, NAME);
-  // 걸이가 없으면 Shift를 눌러도 숫자는 스킬이다.
+  // 걸이가 없어도 숫자는 무기의 키다. 없는 자리면 아무 일도 없고, 스킬은 제 키로 나간다.
   await expect(rack(page)).toHaveCount(0);
-  await page.keyboard.press('Shift+Digit4');
+  await page.keyboard.press('Digit4');
+  await page.keyboard.press('KeyR');
   await expect.poll(() => sent(server, 'Skill').length).toBe(1);
 
   server.setMember(NAME, { boons: { slots: 2 } });
   await expect.poll(() => arms(page)).toEqual(['나무 카타나, 들고 있음', '빈 칸', '빈 칸', '빈 칸']);
-  await page.keyboard.press('Shift+Digit2');
+  await page.keyboard.press('Digit2');
   await expect(page.getByText('빈 칸입니다. 가방에서 무기를 끼워 주세요.')).toBeVisible();
 
   // 가방에서 끼우면 열린 빈칸으로 차례로 들어간다.
@@ -283,12 +284,12 @@ test('무기걸이의 자리는 바꿔 들어도 그대로이고, 누르거나 S
   const holding = (held: string) =>
     [katana, orb, shield].map((name) => (name === held ? `${name}, 들고 있음` : name)).concat('빈 칸');
   await expect.poll(() => arms(page)).toEqual(holding(katana!));
-  for (const held of [orb, shield, katana, orb]) {
-    await page.keyboard.press('KeyQ');
+  for (const [key, held] of [['Digit2', orb], ['Digit3', shield], ['Numpad1', katana], ['Digit2', orb]] as const) {
+    await page.keyboard.press(key);
     await expect.poll(() => arms(page)).toEqual(holding(held!));
     await cooled(page);
   }
-  await page.keyboard.press('Shift+Digit1');
+  await page.keyboard.press('Digit1');
   await expect.poll(() => arms(page)).toEqual(holding(katana!));
   await cooled(page);
   await rack(page).nth(2).click();
@@ -342,14 +343,14 @@ test('함께 전념할 자리가 남아 있으면 다른 무기로 바꿔도 공
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
 
-  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('Digit2');
   await expect.poll(() => page.evaluate(() => window.__game!.focus.band)).toBe(bandOf(KATANA, GLAIVE));
   await expect(page.getByText(/전념이 끝나고/)).toHaveCount(0);
 
   // 셋째 종류는 이어 가던 둘을 끝내므로 멈추고 알린다.
   await cooled(page);
   await expect(rack(page).nth(2)).toHaveAccessibleName(/싸우면 전념이 끝남$/);
-  await page.keyboard.press('Shift+Digit3');
+  await page.keyboard.press('Digit3');
   await expect(page.getByText(/^오브로 싸우면 이어 가던 전념\(언월도, 카타나\)이 모두 끝나고/)).toBeVisible();
   await page.waitForTimeout(1000);
   expect(await page.evaluate(() => window.__game!.focus.band)).toBe(bandOf(KATANA, GLAIVE));
@@ -372,7 +373,7 @@ test('어느 화면에서도 걸이가 대화창, 알림과 겹치지 않고 환
     for (let i = 0; i < 5; i++) server.give(name, COTTON_ROBE);
     for (let i = 0; i < 8; i++) server.actAs(name, { type: 'Chat', text: `${i}번째로 하는 조금 긴 인사입니다` });
     await expect(page.locator('.toasts > li')).not.toHaveCount(0);
-    await page.keyboard.press('Shift+Digit9');
+    await page.keyboard.press('Digit9');
     await expect(page.locator('.deck-notes')).toContainText('빈 칸입니다');
     await expect(page.locator('.focus-line')).toBeVisible();
     await expect(rack(page)).toHaveCount(2 + REBIRTH.max_slots);
@@ -430,7 +431,7 @@ test('무기걸이가 있어도 전념 안내가 내 캐릭터를 통째로 가�
     await start(page, name);
     server.give(name, arm(ORB), 0, Slot.Spare);
     await expect(rack(page).nth(1)).toHaveAccessibleName(/싸우면 전념이 끝남$/);
-    await page.keyboard.press('Shift+Digit2');
+    await page.keyboard.press('Digit2');
     const advice = page.getByText(/^오브로 싸우면 이어 가던 전념/);
     await expect(advice).toBeVisible();
     // 캐릭터는 화면 가운데에서 위로 32px, 아래로 16px이다. 몸의 절반은 보여야 한다.

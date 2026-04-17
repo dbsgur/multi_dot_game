@@ -7,10 +7,6 @@ const DIR_BY_CODE: Readonly<Record<string, number>> = {
   ArrowUp: Dir.Up,
   ArrowLeft: Dir.Left,
   ArrowRight: Dir.Right,
-  KeyS: Dir.Down,
-  KeyW: Dir.Up,
-  KeyA: Dir.Left,
-  KeyD: Dir.Right,
 };
 
 /** 짧게 누른 이동을 기억하는 시간. */

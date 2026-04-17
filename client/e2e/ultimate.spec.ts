@@ -46,7 +46,7 @@ for (const { id, name, range } of WEAPONS) {
     await start(page, NAME, name);
     const { max_hp, atk } = await stats(page);
     expect(errors).toEqual([]);
-    await page.keyboard.press('Digit9');
+    await page.keyboard.press('KeyG');
     await expect.poll(() => cast(server)).toMatchObject([{ skill }]);
     const blow = Math.floor(atk * power * 1.9);
     for (const foe of foes) {
@@ -101,13 +101,13 @@ test('잠긴 필살기 칸에는 조건과 지금 쌓인 수를 적고, 눌러�
   await slot(page).hover();
   await expect(card(page).locator('.skill-card-lock')).toHaveText('전념 6번\n지금 2번. 환생하며 이어 쌓습니다');
   await expect(card(page)).not.toContainText('지금 피해');
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
 
   // 여섯 번째가 쌓이면 그 자리에서 열린다.
   server.setMember(NAME, { focus: SIX });
   await expect(slot(page)).toHaveClass(/ultimate/);
-  await page.keyboard.press('Numpad9');
+  await page.keyboard.press('KeyG');
   await expect.poll(() => cast(server).length).toBe(1);
 });
 
@@ -165,14 +165,14 @@ test('보이는 몬스터가 없으면 보내지 않고 알리며, 나타나도 
   const page = await open(browser, server, { viewport: { width: 700, height: 600 } });
   sturdy(server, 20);
   await start(page, NAME, '언월도');
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect(page.getByText('닿는 곳에 몬스터가 없습니다.')).toBeVisible();
   const { hp, max_hp } = await stats(page);
   expect(hp).toBe(max_hp);
   sturdy(server, 3);
   await page.waitForTimeout(900);
   expect(cast(server)).toEqual([]);
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect.poll(() => cast(server).length).toBe(1);
 });
 
@@ -180,7 +180,7 @@ test('독의 비는 걸어도 따라오며 1초마다 때리고, 10초가 지나
   const page = await open(browser, server);
   const near = sturdy(server, 3);
   await start(page, NAME, '오브');
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect.poll(() => statuses(page)).toEqual(['rain']);
   const lost = () => 1e6 - server.foes.get(near)!.hp;
   const first = lost();
@@ -204,7 +204,7 @@ test('비가 내리는 중에 마을로 들어가면 그친다', async ({ browse
   const page = await open(browser, server);
   sturdy(server, 3);
   await start(page, NAME, '오브');
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect.poll(() => statuses(page)).toEqual(['rain']);
   server.warp(NAME, TOWN.x, TOWN.y);
   await expect.poll(() => statuses(page)).toEqual([]);
@@ -241,7 +241,7 @@ test('마흔 마리를 한꺼번에 쓰러뜨리면 모두 사라지고 얻은 �
   await start(page, NAME, '큰 방패');
   await expect.poll(() => page.evaluate(() => window.__game!.entities.length)).toBe(40);
   const { gold } = await stats(page);
-  await page.keyboard.press('Digit9');
+  await page.keyboard.press('KeyG');
   await expect.poll(() => page.evaluate(() => window.__game!.entities.length)).toBe(0);
   await expect.poll(async () => (await stats(page)).gold).toBeGreaterThan(gold + 39);
   expect(await page.evaluate(() => window.__game!.self!.dead)).toBe(false);

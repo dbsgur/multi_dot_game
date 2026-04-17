@@ -1,5 +1,5 @@
 import { Slot } from '../net/protocol';
-import { ITEMS, MAX_LEVEL, SHOP, kindOf, powerOf } from './data';
+import { ITEMS, MAX_LEVEL, POTION_KEYS, SHOP, kindOf, powerOf } from './data';
 import { bagOf, isBetter } from './gear';
 import { canWear, rebirthsOf } from './rebirth';
 import type { ItemStack, Stats, World } from './world';
@@ -73,7 +73,7 @@ const LESSONS: readonly Lesson[] = [
     id: 'potion',
     title: '물약',
     text: ({ stats }) =>
-      `\`E\`를 누르면 물약으로 체력이 ${HEAL_PERCENT}% 찹니다 (${stats.hp_potion}개 있음)`,
+      `\`${POTION_KEYS[0]}\`를 누르면 물약으로 체력이 ${HEAL_PERCENT}% 찹니다 (${stats.hp_potion}개 있음)`,
     wants: ({ stats }) =>
       stats.level <= BASICS_UNTIL &&
       stats.hp_potion > 0 &&
@@ -91,7 +91,7 @@ const LESSONS: readonly Lesson[] = [
   {
     id: 'walk',
     title: '걷기',
-    text: () => '방향키나 `W` `A` `S` `D`를 누르고 있으면 걷습니다.',
+    text: () => '방향키를 누르고 있으면 걷습니다.',
     wants: (now) => untouched(now) && now.walked < WALK_TILES,
   },
   {
@@ -106,7 +106,7 @@ const LESSONS: readonly Lesson[] = [
     id: 'attack',
     title: '싸우기',
     text: () =>
-      '몬스터 가까이에서 `Space`를 누르고 있으면 공격합니다. 누른 채 `1`, `2` 스킬도 눌러 보세요.',
+      '몬스터 가까이에서 `Space`를 누르고 있으면 공격합니다. 누른 채 `Q`, `W` 스킬도 눌러 보세요.',
     wants: untouched,
   },
   {
@@ -140,7 +140,7 @@ const LESSONS: readonly Lesson[] = [
   {
     id: 'spare',
     title: '예비 무기',
-    text: () => '가방(`I`)에서 새 무기를 예비 칸에 끼우고 `Q`로 바꿉니다.',
+    text: () => '가방(`I`)에서 새 무기를 예비 칸에 끼우고 숫자 키 `1` `2`로 바꿔 듭니다.',
     wants: ({ stats, rebirths, items, spare }) =>
       rebirths === 0 &&
       stats.level < FREE_UNTIL &&

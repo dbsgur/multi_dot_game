@@ -8,7 +8,7 @@ import { SHOWS } from './skill-show';
 const itemOf = (key: string) => [...ITEMS.values()].find((item) => item.key === key)!;
 
 describe('무기와 스킬', () => {
-  it('무기마다 스킬 여덟 개와 필살기, 이동 스킬이 있고, 숫자 키 순서가 열리는 순서와 같다', () => {
+  it('무기마다 스킬 여덟 개와 필살기, 이동 스킬이 있고, 키 순서가 열리는 순서와 같다', () => {
     for (const { id } of WEAPONS) {
       expect(skillsOf(id).map(({ unlock }) => unlock)).toEqual([
         'base', 'base', 'level1', 'focus1', 'level2', 'focus2', 'level3', 'focus3', 'focus6', 'base',
@@ -17,7 +17,7 @@ describe('무기와 스킬', () => {
   });
 
   it('아홉째 칸이 필살기, Z를 누르는 열째 칸이 이동 스킬이다', () => {
-    expect(SKILL_KEYS).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Z']);
+    expect(SKILL_KEYS).toEqual(['Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F', 'G', 'Z']);
     for (const { id } of WEAPONS) {
       const skills = skillsOf(id);
       expect(skills).toHaveLength(SKILL_KEYS.length);

@@ -1,3 +1,4 @@
+import { TALK_KEY } from '../game/data';
 import { h } from './dom';
 import type { Npc } from '../game/npcs';
 import { keepFocusOnClick } from './menu-window';
@@ -8,7 +9,7 @@ export class NpcPrompt {
     className: 'npc-prompt panel',
     type: 'button',
     hidden: true,
-    attrs: { 'aria-keyshortcuts': 'F' },
+    attrs: { 'aria-keyshortcuts': TALK_KEY },
   });
   private npc: Npc | null = null;
 
@@ -23,6 +24,6 @@ export class NpcPrompt {
     if (npc === this.npc) return;
     this.npc = npc;
     this.element.hidden = npc === null;
-    if (npc) this.element.replaceChildren(h('kbd', {}, 'F'), ` ${npc.name} 열기`);
+    if (npc) this.element.replaceChildren(h('kbd', {}, TALK_KEY), ` ${npc.name} 열기`);
   }
 }

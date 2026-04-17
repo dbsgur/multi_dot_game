@@ -1,4 +1,4 @@
-import { ITEMS, kindOf } from '../game/data';
+import { ITEMS, armKey, kindOf } from '../game/data';
 import { wouldBreak } from '../game/focus';
 import { rackOf } from '../game/gear';
 import { openSlots } from '../game/rebirth';
@@ -53,8 +53,8 @@ export class WeaponRack {
       {
         className: `rack-cell${item ? '' : ' empty'}${held ? ' held' : ''}`,
         type: 'button',
-        title: `${label} (Shift+${place + 1})`,
-        attrs: { 'aria-label': label, 'aria-keyshortcuts': `Shift+${place + 1}` },
+        title: `${label} (${armKey(place)})`,
+        attrs: { 'aria-label': label, 'aria-keyshortcuts': armKey(place) },
       },
       ...(item ? [drawIcon(this.sheet, itemIcon(item.key), 1, 'pixel-icon')] : []),
       ...(risky ? [h('span', { className: 'rack-risk' })] : []),

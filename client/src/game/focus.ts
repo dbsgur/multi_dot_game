@@ -2,6 +2,7 @@ import { FocusBand } from '../net/protocol';
 import {
   FOCUS,
   MAX_LEVEL,
+  SKILL_KEYS,
   type Skill,
   WEAPONS,
   isUltimate,
@@ -159,7 +160,7 @@ function lossText({ kind, slot }: { kind: number; slot: number }): string {
   if (slot === FOCUS.max) return `${ends} ${ultimateText(kind)}는 환생하기 전에는 열 수 없습니다`;
   const lost = skillAt(kind, slot);
   return lost
-    ? `${ends} ${lost.key}번 스킬(${lost.skill.name})은 환생하기 전에는 열 수 없습니다`
+    ? `${ends} ${SKILL_KEYS[lost.key - 1]} 스킬(${lost.skill.name})은 환생하기 전에는 열 수 없습니다`
     : `${ends} 환생하기 전에는 전념 ${slot}번째를 얻을 수 없습니다`;
 }
 
@@ -183,7 +184,7 @@ export function earnedLines(before: Focus, after: Focus): string[] {
   if (grown.length === 0) return [];
   const opened = grown.filter((kind) => focusOf(after, kind) === FOCUS.max).map((kind) => {
     const { key, skill } = skillAt(kind, FOCUS.max)!;
-    return `${skill.name}(${key}번)`;
+    return `${skill.name}(${SKILL_KEYS[key - 1]})`;
   });
   const steps = grown.map((kind) => ({ name: weaponOf(kind).name, count: focusOf(after, kind) }));
   const [first] = steps;

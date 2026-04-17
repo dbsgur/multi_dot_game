@@ -96,9 +96,9 @@ test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은
   await slot.click();
   await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}, 재사용 대기 중`);
   expect(sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: id }]);
-  await page.keyboard.press('1');
+  await page.keyboard.press('q');
   await expect(page.getByText('아직 쓸 수 없습니다.')).toBeVisible();
-  await page.keyboard.press('Numpad3');
+  await page.keyboard.press('KeyE');
   await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
   // 단추를 누른 뒤의 Space는 그 단추가 아니라 공격이다.
   await page.keyboard.press('Space');
@@ -106,7 +106,7 @@ test('스킬은 자판과 단추로 쓰고, 재사용 대기와 배우지 않은
   expect(sent(server, 'Skill')).toHaveLength(1);
 
   await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}`, { timeout: 6000 });
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press('KeyQ');
   await expect.poll(() => sent(server, 'Skill').length).toBe(2);
 });
 
@@ -125,7 +125,7 @@ test('카타나의 스킬은 바라보는 쪽으로만 나가고, 옆의 몬스�
   await expect(slot).toHaveAccessibleName(`발도, 마력 ${draw!.mp}, 바라보는 쪽에 대상 없음`);
   await expect(slot).toHaveClass(/miss/);
   await expect(slot).toHaveAttribute('aria-disabled', 'false');
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press('KeyQ');
   await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: 0 }]);
   await expect(slot).toHaveAccessibleName(/재사용 대기 중$/);
   expect(await self(page)).toMatchObject({ dir: Dir.Down, ...FIELD });
@@ -139,7 +139,7 @@ test('카타나의 스킬은 바라보는 쪽으로만 나가고, 옆의 몬스�
   await expect(page.getByRole('button', { name: /^연속 베기/ })).toHaveAccessibleName(
     `연속 베기, 마력 ${flurry!.mp}`,
   );
-  await page.keyboard.press('Digit2');
+  await page.keyboard.press('KeyW');
   await expect
     .poll(() => sent(server, 'Skill').at(-1))
     .toEqual({ type: 'Skill', skill: flurry!.id, target: id });
@@ -151,7 +151,7 @@ test('닿는 몬스터가 없어도 스킬은 허공에 나가고 마력과 재�
   await start(page, '나그네');
   const [draw] = skillsOf(KATANA);
   const { mp } = await stats(page);
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press('KeyQ');
   await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: draw!.id, target: 0 }]);
   await expect(page.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
   await expect.poll(async () => (await stats(page)).mp).toBe(mp - draw!.mp);
@@ -170,7 +170,7 @@ test('대상 없이 뛰어드는 스킬을 쓰면 바라보는 쪽으로 미끄�
   await expect(page.getByRole('button', { name: /^그림자 걸음/ })).toHaveAccessibleName(
     `그림자 걸음, 마력 ${step.mp}`,
   );
-  await page.keyboard.press('Digit3');
+  await page.keyboard.press('KeyE');
   await expect.poll(() => sent(server, 'Skill')).toEqual([{ type: 'Skill', skill: step.id, target: 0 }]);
   // 대상 옆에 서듯 사거리보다 한 칸 덜 간다.
   await expect
@@ -188,7 +188,7 @@ test('여러 번 때리는 스킬은 첫 타에 쓰러뜨려도 타수만큼 숫
   server.setMember('나그네', { level: 30 });
   const flurry = skillsOf(KATANA)[1]!;
   await expect.poll(async () => (await stats(page)).level).toBe(30);
-  await page.keyboard.press('Digit2');
+  await page.keyboard.press('KeyW');
   const numbers = () =>
     page.evaluate(() => window.__game!.numbers.filter((text) => /^\d+!$/.test(text)).length);
   await expect.poll(numbers, { intervals: [50] }).toBe(flurry.hits);
@@ -254,11 +254,11 @@ test('처음 온 사람에게 걷기, 사냥터, 싸우기를 차례로 알려 �
   server.addMonster(INK_DROP, 156, 128);
   await start(page, '나그네');
   const guide = page.getByRole('region', { name: '도움말' });
-  await expect(guide).toContainText('방향키나 W A S D');
-  await page.keyboard.down('KeyD');
+  await expect(guide).toContainText('방향키를 누르고 있으면');
+  await page.keyboard.down('ArrowRight');
   await expect(guide).toContainText('Space를 누르고 있으면 공격');
   await expect.poll(async () => (await self(page)).x).toBeGreaterThanOrEqual(155);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('ArrowRight');
   await page.keyboard.down('Space');
   await expect(guide).toBeHidden({ timeout: 12_000 });
   await page.keyboard.up('Space');

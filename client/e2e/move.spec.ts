@@ -142,7 +142,7 @@ test('마을 안에서도 쓰고, 걸어서 돌아선 쪽으로 간다', async (
   await start(page, NAME, staff.name);
   const from = await self(page);
   expect(isInTown(from.x, from.y)).toBe(true);
-  await page.keyboard.press('KeyD');
+  await page.keyboard.press('ArrowRight');
   await expect.poll(() => self(page)).toMatchObject({ x: from.x + 1, y: from.y, dir: Dir.Right });
   await page.waitForTimeout(400);
   const to = strideEnd(skill, { x: from.x + 1, y: from.y }, Dir.Right, walkable)!;

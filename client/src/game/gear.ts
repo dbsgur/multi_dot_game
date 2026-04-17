@@ -33,7 +33,7 @@ export function armsOf(items: readonly ItemStack[]): ItemStack[] {
   return WEAPON_SLOTS.flatMap((slot) => items.find((stack) => stack.slot === slot && itemOf(stack)) ?? []);
 }
 
-/** `Q`를 누르면 들 무기. 하나뿐이면 null. */
+/** 손에 든 것 다음의 무기. 스킬 줄의 무기 칸이 이것을 보여 준다. 하나뿐이면 null. */
 export function nextArm(items: readonly ItemStack[]): ItemStack | null {
   return armsOf(items)[1] ?? null;
 }

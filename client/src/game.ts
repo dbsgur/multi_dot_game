@@ -1,6 +1,6 @@
 import { Account } from './account';
 import { Combat, type Order, Refusal } from './game/combat';
-import { kindOf, skillsOf, weaponOf } from './game/data';
+import { POTION_KEYS, SKILL_KEYS, kindOf, skillsOf, weaponOf } from './game/data';
 import { type FocusNews, FocusWatch } from './game/focus-watch';
 import { nextArm, rackOf } from './game/gear';
 import { HeldAttack, HeldKeys } from './game/held-keys';
@@ -39,11 +39,11 @@ const EMPTY_ARM_TEXT = '빈 칸입니다. 가방에서 무기를 끼워 주세�
 /** 닿지 않아 쓰지 못했을 때 사거리를 보여 주는 시간. */
 const REACH_MS = 1200;
 
-/** `Digit1`이나 `Numpad1`부터 아홉까지. 스킬 칸의 순서와 같다. */
-const SKILL_CODE = /^(?:Digit|Numpad)([1-9])$/;
-/** 이동 스킬의 키. 숫자 키의 칸들 바로 뒤의 칸이다. */
-const MOVE_CODE = 'KeyZ';
-const MOVE_SLOT = 9;
+/** `Digit1`이나 `Numpad1`부터 아홉까지. 무기걸이의 자리와 같다. */
+const ARM_CODE = /^(?:Digit|Numpad)([1-9])$/;
+/** 자판의 자리 → 스킬 칸. 한글 입력 상태에서도 자리는 같다. */
+const SKILL_SLOTS: ReadonlyMap<string, number> = new Map(SKILL_KEYS.map((key, slot) => [`Key${key}`, slot]));
+const POTION_CODES: readonly string[] = POTION_KEYS.map((key) => `Key${key}`);
 const TOO_FAR: ReadonlySet<number> = new Set([
   Refusal.NoTarget, Refusal.TargetFar, Refusal.AllyFar, Refusal.OutOfRange,
 ]);
@@ -395,21 +395,17 @@ export class Game {
 
   /** 싸우는 키가 아니면 false. */
   private act({ code, repeat, shiftKey }: KeyboardEvent): boolean {
-    const digit = SKILL_CODE.exec(code);
+    const digit = ARM_CODE.exec(code);
+    const slot = SKILL_SLOTS.get(code);
+    const potion = POTION_CODES.indexOf(code);
     if (digit) {
-      const place = Number(digit[1]) - 1;
-      if (repeat) return true;
-      // 무기걸이가 없으면 Shift를 누른 채여도 스킬이다.
-      if (shiftKey && this.world.boons.slots > 0) this.takeArm(place);
-      else this.useSkill(place);
-    } else if (code === MOVE_CODE) {
-      if (!repeat) this.useSkill(MOVE_SLOT);
+      if (!repeat) this.takeArm(Number(digit[1]) - 1);
+    } else if (slot !== undefined) {
+      if (!repeat) this.useSkill(slot);
     } else if (code === 'Space') {
       if (!repeat) this.pressAttack(code);
-    } else if (code === 'KeyQ') {
-      if (!repeat) this.swap();
-    } else if (code === 'KeyE' || code === 'KeyR') {
-      if (!repeat) this.drink(code === 'KeyE' ? 0 : 1);
+    } else if (potion >= 0) {
+      if (!repeat) this.drink(potion as 0 | 1);
     } else if (code === 'Escape') {
       if (!this.menu.dismiss()) this.combat.select(null);
     }

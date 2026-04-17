@@ -127,8 +127,17 @@ export function aimsAhead({ role, key }: Weapon): boolean {
   return role !== 'ranged' || key === 'bow';
 }
 
-/** 스킬 칸마다 누르는 키에 적힌 글자. 아홉째가 필살기, 열째가 이동 스킬이다. */
-export const SKILL_KEYS: readonly string[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Z'];
+/**
+ * 스킬 칸마다 누르는 키에 적힌 글자. 왼손이 놓이는 두 줄이 여덟 스킬이고, 아홉째가 필살기, 열째가 이동 스킬이다.
+ * 자판의 자리(`KeyboardEvent.code`)는 앞에 `Key`를 붙인 것이다.
+ */
+export const SKILL_KEYS: readonly string[] = ['Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F', 'G', 'Z'];
+/** 체력 물약과 마력 물약의 키. */
+export const POTION_KEYS = ['X', 'C'] as const;
+/** 가까운 상점 주인이나 대장장이에게 말을 거는 키. */
+export const TALK_KEY = 'T';
+/** 무기걸이의 `place`번째(0부터) 무기를 드는 키. 숫자 줄과 숫자판 어느 쪽이든 된다. */
+export const armKey = (place: number): string => `${place + 1}`;
 
 /** 스킬 칸의 순서대로. `SKILL_KEYS`와 짝을 이룬다. */
 export function skillsOf(kind: number): readonly Skill[] {

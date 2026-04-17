@@ -14,16 +14,16 @@ const sent = <T extends ClientMsg['type']>(server: { received: ClientMsg[] }, ty
   server.received.filter((msg) => msg.type === type);
 
 test.describe('상점', () => {
-  test('가까이서 F를 누르면 열리고, 물약을 여러 개 산다', async ({ browser, server }) => {
+  test('가까이서 T를 누르면 열리고, 물약을 여러 개 산다', async ({ browser, server }) => {
     const page = await open(browser, server);
     await start(page, NAME);
-    await page.keyboard.press('f');
+    await page.keyboard.press('t');
     await expect(page.getByText('상점 주인이나 대장장이 가까이에서 누르세요.')).toBeVisible();
 
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 100 });
-    await expect(page.getByRole('button', { name: 'F 상점 열기' })).toBeVisible();
-    await page.keyboard.press('f');
+    await expect(page.getByRole('button', { name: 'T 상점 열기' })).toBeVisible();
+    await page.keyboard.press('t');
     await shop(page).getByRole('button', { name: /^체력 물약/ }).click();
     await expect(shop(page)).toContainText('지금 5개');
     await shop(page).getByRole('button', { name: '하나 늘리기' }).click();
@@ -43,7 +43,7 @@ test.describe('상점', () => {
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 500, hpPotion: 0 });
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: /^체력 물약/ }).click();
     const buy = shop(page).getByRole('button', { name: '40골드에 사기' });
     const { x, y, width, height } = (await buy.boundingBox())!;
@@ -59,7 +59,7 @@ test.describe('상점', () => {
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 35 });
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: /^무명옷/ }).click();
     await expect(shop(page)).toContainText('방어력3▲3');
     await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
@@ -80,7 +80,7 @@ test.describe('상점', () => {
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 60 });
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: /^버들 활/ }).click();
     await expect(shop(page)).toContainText('무기 종류가 달라 바꿔 들면 체력과 공격력도 바뀝니다.');
     await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
@@ -101,8 +101,8 @@ test.describe('상점', () => {
     await start(page, NAME, '염주');
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 100 });
-    await expect(page.getByRole('button', { name: 'F 상점 열기' })).toBeVisible();
-    await page.keyboard.press('f');
+    await expect(page.getByRole('button', { name: 'T 상점 열기' })).toBeVisible();
+    await page.keyboard.press('t');
     await expect(shop(page).locator('.goods')).toContainText([
       '체력 물약', '마력 물약', '무명옷', '가죽 갑옷', '버들 염주', '박달 염주', '나무 언월도',
     ]);
@@ -132,7 +132,7 @@ test.describe('상점', () => {
     server.setMember(NAME, { gold: 100 });
     for (const item of [IRON_GLAIVE, COTTON_ROBE]) server.give(NAME, item);
     await expect.poll(() => page.evaluate(() => window.__game!.bag.length)).toBe(3);
-    await page.keyboard.press('f');
+    await page.keyboard.press('t');
     const press = async (...keys: string[]) => {
       for (const key of keys) await page.keyboard.press(key);
     };
@@ -172,7 +172,7 @@ test.describe('상점', () => {
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 100 });
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: /^체력 물약/ }).press('Enter');
     const most = shop(page).getByRole('button', { name: '살 수 있는 만큼 12개' });
     await most.press('Enter');
@@ -195,7 +195,7 @@ test.describe('상점', () => {
     await start(page, NAME);
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.setMember(NAME, { gold: 100 });
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: /^무명옷/ }).click();
     await shop(page).getByRole('button', { name: '30골드에 사기' }).click();
     await expect(shop(page).getByRole('button', { name: '끼우기' })).toBeVisible();
@@ -212,7 +212,7 @@ test.describe('상점', () => {
     for (let i = 0; i < 25; i++) server.give(NAME, COTTON_ROBE);
     server.give(NAME, IRON_GLAIVE, 3);
     server.give(NAME, FIREFLY_RING);
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: '팔기' }).click();
     await shop(page).getByRole('button', { name: '일반 등급 모두 고르기 (25)' }).click();
     await shop(page).getByRole('button', { name: '25개를 500골드에 팔기' }).click();
@@ -237,7 +237,7 @@ test.describe('상점', () => {
     server.warp(NAME, SHOP.x, SHOP.y + 2);
     server.give(NAME, COTTON_ROBE, 0, Slot.Armor);
     for (const item of [BRONZE_KATANA, COTTON_ROBE, LEATHER_ARMOR]) server.give(NAME, item);
-    await page.getByRole('button', { name: 'F 상점 열기' }).click();
+    await page.getByRole('button', { name: 'T 상점 열기' }).click();
     await shop(page).getByRole('button', { name: '팔기' }).click();
     await expect(shop(page)).toContainText('낀 것보다 좋은 장비 2개는 뺐습니다. 팔려면 직접 고르세요.');
     await shop(page).getByRole('button', { name: '일반 등급 모두 고르기 (1)' }).click();
@@ -278,7 +278,7 @@ test.describe('상점', () => {
       await page.keyboard.press('i');
       await checkAll(page.getByRole('dialog', { name: '가방' }));
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'F 상점 열기' }).click();
+      await page.getByRole('button', { name: 'T 상점 열기' }).click();
       await shop(page).getByRole('button', { name: '팔기' }).click();
       await checkAll(shop(page));
     });
@@ -310,8 +310,8 @@ test.describe('대장간', () => {
     await start(page, NAME, '오브');
     server.warp(NAME, SMITH.x, SMITH.y + 2);
     server.setMember(NAME, { gold: 100 });
-    await expect(page.getByRole('button', { name: 'F 대장간 열기' })).toBeVisible();
-    await page.keyboard.press('f');
+    await expect(page.getByRole('button', { name: 'T 대장간 열기' })).toBeVisible();
+    await page.keyboard.press('t');
     await expect(smith(page)).toContainText('유리 오브 → +1');
     await expect(smith(page)).toContainText(/공격력\d+ → \d+/);
     await expect(smith(page)).toContainText(/고양\d+\.\d% → \d+\.\d%/);
@@ -332,7 +332,7 @@ test.describe('대장간', () => {
     const uid = server.give(NAME, IRON_GLAIVE, 9, 1);
     server.warp(NAME, SMITH.x, SMITH.y + 2);
     server.setMember(NAME, { gold: 10_000 });
-    await page.getByRole('button', { name: 'F 대장간 열기' }).click();
+    await page.getByRole('button', { name: 'T 대장간 열기' }).click();
     await expect(smith(page)).toContainText('무쇠 언월도 +9 → +10');
     await expect(smith(page)).toContainText('실패하면 골드만 잃고 장비는 그대로입니다.');
     const strike = smith(page).getByRole('button', { name: '300골드로 강화하기' });
@@ -358,7 +358,7 @@ test.describe('대장간', () => {
     server.give(NAME, IRON_GLAIVE, 999, 1);
     server.warp(NAME, SMITH.x, SMITH.y + 2);
     server.setMember(NAME, { gold: 4_000_000_000 });
-    await page.getByRole('button', { name: 'F 대장간 열기' }).click();
+    await page.getByRole('button', { name: 'T 대장간 열기' }).click();
     await expect(smith(page)).toContainText('무쇠 언월도 +999');
     await expect(smith(page)).toContainText('더 강화할 수 없습니다.');
     await expect(smith(page).getByRole('button', { name: /강화하기/ })).toHaveCount(0);

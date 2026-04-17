@@ -7,7 +7,7 @@ test('누르고 있으면 계속 걷고, 창을 벗어나면 멈춘다', async (
   const page = await open(browser, server);
   await start(page, '나그네');
   const from = await self(page);
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('ArrowRight');
   await expect.poll(async () => (await self(page)).x - from.x).toBeGreaterThanOrEqual(3);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForTimeout(400);

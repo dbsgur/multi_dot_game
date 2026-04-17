@@ -31,7 +31,7 @@ test('가방에서 지금 낀 것과 비교하고 끼운다', async ({ browser, 
 
   await slot(page, /^나무 카타나/).click();
   await detail.getByRole('button', { name: '예비로 끼우기' }).click();
-  await expect(detail.getByRole('button', { name: '손의 무기와 바꾸기 (Q)' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: '손의 무기와 바꾸기' })).toBeVisible();
 
   await slot(page, /^무명옷/).click();
   await expect(detail).toContainText('방어력3▲3');
@@ -109,9 +109,9 @@ test('창이 열려 있어도 걷고, Esc로 닫는다', async ({ browser, serve
   // 마우스로 누른 뒤에도 Space와 걷기 키는 게임 것이다.
   await slot(page, /^나무 카타나/).click();
   const there = (await self(page)).x;
-  await page.keyboard.down('KeyA');
+  await page.keyboard.down('ArrowLeft');
   await expect.poll(async () => there - (await self(page)).x).toBeGreaterThanOrEqual(2);
-  await page.keyboard.up('KeyA');
+  await page.keyboard.up('ArrowLeft');
   await page.keyboard.press('Escape');
   await expect(bag(page)).toBeHidden();
   await page.keyboard.press('i');
@@ -207,7 +207,7 @@ test('싸우다 가방에서 무기를 잇달아 바꾸면 아직 바꿀 수 없
   await expect(status).toHaveCount(0);
 
   // 가방을 열어 둔 채 때리다 온 것은 저절로 풀리므로 알리지 않는다.
-  await expect(bag(page).getByRole('button', { name: '다음 무기로 바꾸기 (Q)' })).not.toHaveAttribute('aria-disabled');
+  await expect(bag(page).getByRole('button', { name: '다음 무기로 바꾸기' })).not.toHaveAttribute('aria-disabled');
   server.send(NAME, { type: 'Reject', code: RejectCode.Cooldown });
   await page.waitForTimeout(300);
   await expect(status).toHaveCount(0);

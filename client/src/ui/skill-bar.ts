@@ -2,11 +2,13 @@ import type { Combat } from '../game/combat';
 import {
   FOCUS,
   ITEMS,
+  POTION_KEYS,
   SHOP,
   SKILL_KEYS,
   SWAP_COOLDOWN_MS,
   type Weapon,
   aimsAhead,
+  armKey,
   isMove,
   isUltimate,
   kindOf,
@@ -15,7 +17,7 @@ import {
   weaponOf,
 } from '../game/data';
 import { NEXT_LIFE_TEXT, focusOf, focusState, kindsIn, lockText, strengthOf } from '../game/focus';
-import { nextArm } from '../game/gear';
+import { nextArm, rackOf } from '../game/gear';
 import type { Stats, World } from '../game/world';
 import { CooldownKey, Slot as GearSlot } from '../net/protocol';
 import { type Sheet, itemIcon, skillIcon, uiIcon } from '../render/sheet';
@@ -62,9 +64,9 @@ export class SkillBar {
 
   constructor(sheet: Sheet, actions: SkillBarActions) {
     this.attack = new Slot(sheet, 'Space', 'Space');
-    this.next = new Slot(sheet, 'Q', 'Q');
+    this.next = new Slot(sheet, '', '');
     this.skills = SKILL_KEYS.map((key) => new Slot(sheet, key, key));
-    this.potions = [new Slot(sheet, 'E', 'E'), new Slot(sheet, 'R', 'R')];
+    this.potions = [new Slot(sheet, POTION_KEYS[0], POTION_KEYS[0]), new Slot(sheet, POTION_KEYS[1], POTION_KEYS[1])];
     holdable(this.attack.element, actions.holdAttack);
     this.next.element.onclick = () => actions.swap();
     this.skills.forEach(({ element }, i) => (element.onclick = () => actions.skill(i)));
@@ -192,6 +194,10 @@ export class SkillBar {
     const item = stack && ITEMS.get(stack.item);
     // 무기 칸이 둘뿐이면 다음 무기는 언제나 예비 무기다.
     const which = world.boons.slots > 0 ? '다음' : '예비';
+    // 무기는 무기걸이의 자리마다 숫자 키가 있다. 이 칸에는 다음 무기의 것을 적는다.
+    const place = stack ? rackOf(world.inventory).indexOf(stack) : -1;
+    const key = armKey(place < 0 ? 1 : place);
+    this.next.setKey(key);
     this.next.show(
       {
         icon: item ? itemIcon(item.key) : uiIcon('swap'),
@@ -204,7 +210,7 @@ export class SkillBar {
     this.described.set(this.next.element, {
       card: {
         title: item?.name ?? '예비 무기 없음',
-        key: 'Q',
+        key,
         desc: item
           ? `${weaponOf(kindOf(stack!.item)).desc}. 싸우는 중에도 바꿀 수 있습니다.`
           : '가방에서 예비 칸에 무기를 끼우면 싸우는 중에도 바꿔 들 수 있습니다.',
@@ -217,8 +223,8 @@ export class SkillBar {
   private showPotions(stats: Stats, world: World, now: number): void {
     const { heal_ratio, cooldown_ms } = SHOP.potion;
     const kinds = [
-      ['체력', 'hp_potion', stats.hp_potion, CooldownKey.HpPotion, 'E'],
-      ['마력', 'mp_potion', stats.mp_potion, CooldownKey.MpPotion, 'R'],
+      ['체력', 'hp_potion', stats.hp_potion, CooldownKey.HpPotion, POTION_KEYS[0]],
+      ['마력', 'mp_potion', stats.mp_potion, CooldownKey.MpPotion, POTION_KEYS[1]],
     ] as const;
     kinds.forEach(([name, icon, count, cooldown, key], i) => {
       const slot = this.potions[i]!;

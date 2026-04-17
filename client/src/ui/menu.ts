@@ -1,5 +1,5 @@
 import type { Account } from '../account';
-import { kindOf } from '../game/data';
+import { TALK_KEY, kindOf } from '../game/data';
 import type { WorldMap } from '../game/map';
 import type { Npc, Npcs } from '../game/npcs';
 import type { World } from '../game/world';
@@ -158,7 +158,7 @@ export class Menu {
     else if (code === 'KeyO') this.toggle(rebirth);
     else if (code === 'KeyL') this.toggle(look);
     else if (code === 'KeyM') this.toggleMap();
-    else if (code === 'KeyF') this.talkNearby();
+    else if (code === `Key${TALK_KEY}`) this.talkNearby();
     else return false;
     return true;
   }

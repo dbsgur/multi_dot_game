@@ -266,7 +266,7 @@ describe('거절', () => {
 describe('스킬', () => {
   beforeEach(() => enterAs(Staff, inkRabbit(20, 4)));
 
-  it('손에 든 무기의 스킬을 숫자 키 순서대로 쓴다', () => {
+  it('손에 든 무기의 스킬을 칸 순서대로 쓴다', () => {
     receive(world, 1500, stats({ level: 10, mp: 99 }), focus(bandOf(Staff), { [Staff]: 1 }));
     // 4번 키는 전념 1로 여는 스킬이다.
     expect(combat.skill(3, 2000)).toEqual(cast(Staff, 3, 20));

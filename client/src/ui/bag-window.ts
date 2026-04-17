@@ -1,4 +1,4 @@
-import { BAG } from '../game/data';
+import { BAG, POTION_KEYS } from '../game/data';
 import { bagOf, itemOf } from '../game/gear';
 import { openSlots } from '../game/rebirth';
 import type { ItemStack } from '../game/world';
@@ -114,8 +114,8 @@ export class BagWindow extends GameWindow {
       h(
         'ul',
         { className: 'purse', attrs: { 'aria-label': '물약과 골드' } },
-        this.holding('hp_potion', '체력 물약', `${hp_potion}`, 'E'),
-        this.holding('mp_potion', '마력 물약', `${mp_potion}`, 'R'),
+        this.holding('hp_potion', '체력 물약', `${hp_potion}`, POTION_KEYS[0]),
+        this.holding('mp_potion', '마력 물약', `${mp_potion}`, POTION_KEYS[1]),
         this.holding('gold', '골드', gold.toLocaleString('ko-KR')),
       ),
     );

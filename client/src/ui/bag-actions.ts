@@ -32,10 +32,10 @@ export function actionsFor(stack: ItemStack, world: World): Action[] {
   switch (slot) {
     case Slot.Main: {
       const next = nextArm(world.inventory);
-      return next ? [swap(extra ? '다음 무기로 바꾸기 (Q)' : '예비 무기와 바꾸기 (Q)', next.slot)] : [];
+      return next ? [swap(extra ? '다음 무기로 바꾸기' : '예비 무기와 바꾸기', next.slot)] : [];
     }
     case Slot.Spare:
-      return [swap('손의 무기와 바꾸기 (Q)', slot), takeOff];
+      return [swap('손의 무기와 바꾸기', slot), takeOff];
     case Slot.Bag:
       if (item.slot === 'weapon') {
         const empty = openSlots(world.boons).find((place) => place !== Slot.Main && !world.worn(place));

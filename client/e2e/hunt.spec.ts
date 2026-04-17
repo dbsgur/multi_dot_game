@@ -15,7 +15,7 @@ for (const { name: weapon, range } of WEAPONS.filter(({ key }) => ['katana', 'st
     test.setTimeout(120_000);
     const page = await join(browser, `사${Date.now().toString(36).slice(-5)}`, '', weapon);
     const guide = page.getByRole('region', { name: '도움말' });
-    await expect(guide).toContainText('방향키나 W A S D');
+    await expect(guide).toContainText('방향키를 누르고 있으면');
     expect(await page.evaluate(() => window.__game!.stats)).toMatchObject({ level: 1, exp: 0 });
 
     await walk(page, async (at) => (isInTown(at.x, at.y) ? EAST_GATE : null));
@@ -61,9 +61,9 @@ test('Z를 누르면 이동 스킬로 옮겨 가고, 이어서 걸어도 자리�
   expect(left).toBeGreaterThan(skill.cooldown_ms - 2000);
 
   // 옮겨 간 자리에서 서버와 어긋나지 않고 이어 걷는다. 어긋났으면 걸음이 거절되어 되돌아온다.
-  await page.keyboard.down('KeyD');
+  await page.keyboard.down('ArrowRight');
   await expect.poll(async () => (await self(page)).x).toBeGreaterThan(to.x + 1);
-  await page.keyboard.up('KeyD');
+  await page.keyboard.up('ArrowRight');
   await page.waitForTimeout(600);
   const stopped = await self(page);
   expect(stopped).toMatchObject({ y: to.y });

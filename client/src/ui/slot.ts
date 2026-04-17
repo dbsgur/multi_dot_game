@@ -36,6 +36,7 @@ export class Slot {
   private readonly seconds = h('span', { className: 'slot-seconds' });
   private readonly lock = h('span', { className: 'slot-lock' });
   private readonly corner = h('span', { className: 'slot-corner' });
+  private readonly key = h('span', { className: 'slot-key', attrs: { 'aria-hidden': 'true' } });
   private shownIcon = '';
   private sweep: { cooldown: Cooldown; animation: Animation } | null = null;
 
@@ -53,9 +54,17 @@ export class Slot {
       this.seconds,
       h('span', { className: 'slot-padlock' }, drawIcon(sheet, uiIcon('lock'), 1, 'pixel-icon')),
       this.lock,
-      h('span', { className: 'slot-key', attrs: { 'aria-hidden': 'true' } }, key),
+      this.key,
       this.corner,
     );
+    this.key.textContent = key;
+  }
+
+  /** 누르는 키가 바뀌는 칸에서 쓴다. */
+  setKey(key: string): void {
+    if (this.key.textContent === key) return;
+    this.key.textContent = key;
+    this.element.setAttribute('aria-keyshortcuts', key);
   }
 
   show(view: SlotView, now: number): void {

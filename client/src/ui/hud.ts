@@ -132,7 +132,7 @@ export class Hud {
       if (isUltimate(skill)) return [];
       const was = isUnlocked(skill, before.level, focusOf(before.focus, kind));
       const is = isUnlocked(skill, stats.level, focusOf(focus, kind));
-      return is && !was ? [`${skill.name} (${SKILL_KEYS[i]}번)`] : [];
+      return is && !was ? [`${skill.name}(${SKILL_KEYS[i]})`] : [];
     });
     const earned = earnedLines(before.focus, focus);
     this.banner.show(

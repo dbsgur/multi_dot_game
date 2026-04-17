@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { BOSS, ITEMS, WEAPONS, aimsAhead, skillsOf } from '../src/game/data';
+import { BOSS, ITEMS, SKILL_KEYS, WEAPONS, aimsAhead, skillsOf } from '../src/game/data';
 import { bandOf } from '../src/game/focus';
 import { BossState, FocusBand, type ServerMsg, Slot } from '../src/net/protocol';
 import type { FakeServer } from './support/fake-server';
@@ -30,7 +30,7 @@ test.beforeEach(({ server }) => {
 
 for (const weapon of WEAPONS) {
   const { id, name, range } = weapon;
-  test(`${name}: 스킬 여덟 개가 숫자 키 순서대로 나가고, 아홉째 필살기는 잠겨 있다`, async ({ browser, server }) => {
+  test(`${name}: 스킬 여덟 개가 칸 순서의 키대로 나가고, 아홉째 필살기는 잠겨 있다`, async ({ browser, server }) => {
     server.newcomer.level = 30;
     server.newcomer.focus = { counts: WEAPONS.map(() => 3), band: FocusBand.None };
     const page = await open(browser, server);
@@ -46,14 +46,14 @@ for (const weapon of WEAPONS) {
     const ultimate = skillsOf(id)[8]!;
     for (const [i, skill] of skills.entries()) {
       server.setMember('나그네', { hp: 200, mp: 100 });
-      await page.keyboard.press(`Digit${i + 1}`);
+      await page.keyboard.press(`Key${SKILL_KEYS[i]}`);
       await expect.poll(() => sent(server, 'Skill').length).toBe(i + 1);
       await expect(page.getByRole('button', { name: `${skill.name}, 마력` })).toHaveAccessibleName(
         /재사용 대기 중$/,
       );
     }
     await expect(page.getByRole('button', { name: new RegExp(`^${ultimate.name}, .*잠김`) })).toBeVisible();
-    await page.keyboard.press('Digit9');
+    await page.keyboard.press('KeyG');
     await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
     expect(sent(server, 'Skill').map((msg) => msg.type === 'Skill' && msg.skill)).toEqual(
       skills.map((skill) => skill.id),
@@ -62,28 +62,28 @@ for (const weapon of WEAPONS) {
   });
 }
 
-test('Q로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고 재사용 대기는 이어진다', async ({ browser, server }) => {
+test('숫자 키로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고 재사용 대기는 이어진다', async ({ browser, server }) => {
   const [mine, theirs] = [await open(browser, server), await open(browser, server)];
   // 카타나의 스킬은 바라보는 쪽으로 나간다. 접속하면 아래를 보고 선다.
   const foe = server.addMonster(GOBLIN, FIELD.x, FIELD.y + 1);
   server.afflict(foe, 'stun', 1, 60_000);
   await start(mine, '나그네');
   await start(theirs, '달빛', '활');
-  await mine.keyboard.press('KeyQ');
-  await expect(mine.getByText('예비 무기가 없습니다', { exact: false }).first()).toBeVisible();
+  await mine.keyboard.press('Digit2');
+  await expect(mine.getByText('빈 칸입니다', { exact: false }).first()).toBeVisible();
 
   server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
   await expect(mine.getByRole('button', { name: `무기 바꾸기, 예비 ${firstItem(ORB).name}` })).toBeVisible();
-  await mine.keyboard.press('Digit1');
-  await expect.poll(() => sent(server, 'Skill').length).toBe(1);
   await mine.keyboard.press('KeyQ');
+  await expect.poll(() => sent(server, 'Skill').length).toBe(1);
+  await mine.keyboard.press('Digit2');
   await expect(mine.getByRole('button', { name: /^고양/ })).toBeVisible();
   await expect(mine.getByLabel('내 정보')).toContainText('오브 Lv.1');
   expect((await self(mine)).weapon).toBe(firstItem(ORB).id);
   await expect.poll(async () => (await entity(theirs, '나그네'))!.weapon).toBe(firstItem(ORB).id);
 
   await expect.poll(async () => (await game(mine, 'cooldowns'))[0] ?? 0).toBe(0);
-  await mine.keyboard.press('KeyQ');
+  await mine.keyboard.press('Digit1');
   await expect(mine.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
 });
 
@@ -92,8 +92,8 @@ test('Q를 누르고 바로 누른 스킬은 새 무기의 같은 칸으로 나�
   await start(page, '나그네');
   server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
   await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
+  await page.keyboard.press('Digit2');
   await page.keyboard.press('KeyQ');
-  await page.keyboard.press('Digit1');
   await expect.poll(() => sent(server, 'Skill')).toEqual([
     { type: 'Skill', skill: skillsOf(ORB)[0]!.id, target: 0 },
   ]);
@@ -101,25 +101,25 @@ test('Q를 누르고 바로 누른 스킬은 새 무기의 같은 칸으로 나�
   await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toHaveCount(0);
 });
 
-test('E와 R로 물약을 마시고 남은 수를 보여 준다', async ({ browser, server }) => {
+test('X와 C로 물약을 마시고 남은 수를 보여 준다', async ({ browser, server }) => {
   Object.assign(server.newcomer, { level: 10, mpPotion: 1 });
   const page = await open(browser, server);
   await start(page, '나그네');
-  await page.keyboard.press('KeyE');
+  await page.keyboard.press('KeyX');
   await expect(page.getByText('이미 가득 차 있습니다.')).toBeVisible();
   server.setMember('나그네', { hp: 20, mp: 5 });
   // 거절 안내가 떠도 덮이지 않고, 체력이 찰 때까지 남아 있다.
-  const warning = page.getByText(/체력이 낮습니다. ?E ?물약 5개/);
+  const warning = page.getByText(/체력이 낮습니다. ?X ?물약 5개/);
   await expect(warning).toBeVisible();
-  await page.keyboard.press('Digit4');
+  await page.keyboard.press('KeyR');
   await expect(page.getByText('아직 열리지 않은 스킬입니다.')).toBeVisible();
   await expect(warning).toBeVisible();
   await page.waitForTimeout(2500);
   await expect(warning).toBeVisible();
-  await page.keyboard.press('KeyE');
+  await page.keyboard.press('KeyX');
   await expect(page.getByText('체력이 낮습니다')).toBeHidden();
   await expect(page.getByRole('button', { name: /^체력 물약 4개/ })).toBeVisible();
-  await page.keyboard.press('KeyR');
+  await page.keyboard.press('KeyC');
   await expect(page.getByRole('button', { name: /^마력 물약 0개/ })).toBeVisible();
   expect(sent(server, 'UsePotion')).toEqual([
     { type: 'UsePotion', kind: 0 }, { type: 'UsePotion', kind: 1 },
@@ -138,9 +138,9 @@ test('체력 경고, 거절 안내, 전념 경고, 가입 권유, 첫 안내가 
     await expect(page.getByRole('button', { name: '가입하기' })).toBeVisible();
     // 이 둘은 0.2초마다 다시 그려서, 체력이 낮아진 뒤에도 잠깐은 보이지 않는다.
     for (const part of ['.guide', '.low-hp-line']) await expect(page.locator(part)).toBeVisible();
-    await page.keyboard.press('KeyQ');
+    await page.keyboard.press('Digit2');
     await expect(page.getByText(/^오브로 싸우면/)).toBeVisible();
-    await page.keyboard.press('Digit4');
+    await page.keyboard.press('KeyR');
     const parts = [
       '.me', '.guide', '.corner', '.advice', '.low-hp-line', '.notice', '.focus-line span', '.slots.skills',
       '.toasts', '.chat',
@@ -210,8 +210,8 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await expect.poll(async () => (await game(page, 'bag')).length).toBe(2);
   await page.keyboard.down('Space');
   await expect.poll(() => sent(server, 'Attack').length).toBeGreaterThan(0);
-  await page.keyboard.press('KeyQ');
-  const warning = page.getByText(/^오브로 싸우면 카타나 전념이 끝나고 8번 스킬\(무념무상\)은 환생하기 전에는 열 수 없습니다/);
+  await page.keyboard.press('Digit2');
+  const warning = page.getByText(/^오브로 싸우면 카타나 전념이 끝나고 F 스킬\(무념무상\)은 환생하기 전에는 열 수 없습니다/);
   await expect(warning).toBeVisible();
   await expect(page.getByText('전념 1번: 이번엔 카타나로 이어 가는 중')).toBeVisible();
   await page.waitForTimeout(1500);
@@ -219,10 +219,10 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   await page.keyboard.up('Space');
 
   // 싸우지 않고 되돌리면 경고가 바로 사라지고, 바꿔 싸우면 끝났다는 말로 바뀐다.
-  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('Digit1');
   await expect(warning).toBeHidden({ timeout: 1000 });
   await expect.poll(async () => Object.keys(await game(page, 'cooldowns'))).toEqual([]);
-  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('Digit2');
   await expect(warning).toBeVisible();
   await page.keyboard.press('Space');
   await expect(
@@ -230,8 +230,8 @@ test('전념을 이어 가다 다른 무기를 들면 공격을 멈추고 미리
   ).toBeVisible();
   await expect(warning).toBeHidden();
   await expect.poll(async () => Object.keys(await game(page, 'cooldowns'))).toEqual([]);
-  await page.keyboard.press('KeyQ');
-  // 경고한 대로 8번 칸은 이번 삶에 열 수 없게 된다.
+  await page.keyboard.press('Digit1');
+  // 경고한 대로 F 칸은 이번 삶에 열 수 없게 된다.
   await expect(page.getByRole('button', { name: /^무념무상.*환생해서 이어 쌓기$/ })).toBeVisible();
 });
 
@@ -271,7 +271,7 @@ test('사람을 눌러 치유하고, 때릴 몬스터는 그대로 둔다', asyn
   expect([await game(page, 'target'), await game(page, 'ally')]).toEqual([foe, friend]);
   await expect(page.getByLabel('치유할 사람')).toContainText('달빛');
 
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press('KeyQ');
   const [touch] = skillsOf(BEADS);
   await expect.poll(() => sent(server, 'Skill')).toEqual([
     { type: 'Skill', skill: touch!.id, target: friend },
