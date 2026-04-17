@@ -27,9 +27,25 @@
   border: 2px solid var(--ink-line);
 }
 
-/* 게임 안에서는 낀 것까지 입고 있어 후광이나 날개가 몸 밖으로 나간다. 그만큼 둘레를 비운다. */
+/*
+ * 게임 안에서는 낀 것까지 입고 있어 후광이나 날개가 몸 밖으로 나간다.
+ * 미리 보기가 한 줄을 다 쓰고 셋 사이와 둘레를 그만큼 비워, 서로 겹치거나 잘리지 않게 한다.
+ */
+.window.look .look-picker {
+  grid-template-columns: auto auto 1fr;
+  grid-template-areas:
+    'views views views'
+    'race sex random'
+    'hair hair hair'
+    'hairColor hairColor hairColor'
+    'outfit outfit outfit'
+    'outfitColor outfitColor outfitColor';
+}
+
 .window.look .look-views {
-  padding: 26px 14px 4px;
+  justify-content: center;
+  gap: 44px;
+  padding: 26px 24px 8px;
 }
 
 .look-row {
