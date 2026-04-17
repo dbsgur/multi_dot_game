@@ -25,7 +25,7 @@
 
 1. `GET /api/info` → `{ protocol, map_hash, online, signups_open, wt: { url, cert_hash } | null }`.
    `cert_hash`는 개발용 자체 서명 인증서일 때만 들어 있는 SHA-256의 base64이고, 브라우저의 `serverCertificateHashes`에 넣는다.
-2. `POST /api/guest` `{ nickname, weapon }` → `{ token, name }`. 이미 토큰이 있으면 건너뛰고, 가입한 사람은 로그인해서 받는다.
+2. `POST /api/guest` `{ nickname, weapon, look }` → `{ token, name }`. 이미 토큰이 있으면 건너뛰고, 가입한 사람은 로그인해서 받는다.
 3. WebTransport로 접속하고 3초 안에 안 되면 WebSocket(`/ws`)으로 넘어간다.
 4. 첫 메시지로 `Hello { version, token }`. 5초 안에 안 오면 끊는다. 성공하면 `Welcome`, 실패하면 `Kick` 후 종료.
 
@@ -35,13 +35,15 @@
 
 | 요청 | 본문 | 답 |
 |---|---|---|
-| `POST /api/guest` | `{ nickname, weapon }` | `{ token, name }` |
+| `POST /api/guest` | `{ nickname, weapon, look }` | `{ token, name }` |
 | `POST /api/register` | `{ id, password }`와 게스트의 토큰 → 하던 캐릭터로 가입. 옛 토큰은 무효 | `{ token, name }` |
-| `POST /api/register` | `{ id, password, nickname, weapon }`, 토큰 없이 → 새 캐릭터 | `{ token, name }` |
+| `POST /api/register` | `{ id, password, nickname, weapon, look }`, 토큰 없이 → 새 캐릭터 | `{ token, name }` |
 | `POST /api/login` | `{ id, password }` | `{ token, name }` |
 | `POST /api/logout` | 토큰 | 204. 그 토큰만 무효 |
 | `POST /api/password` | `{ old, new }`와 토큰 | `{ token }`. 나머지 토큰은 무효 |
 | `POST /api/withdraw` | `{ password }`와 토큰 | 204 |
+
+`look`은 고른 겉모습이다(`combat.md`의 "겉모습"). 빼면 0, 곧 목록마다 첫째다. 고를 수 없는 겉모습이면 400 `invalid_look`으로 답하고 캐릭터를 만들지 않는다.
 
 운영 API는 `ADMIN_TOKEN`을 토큰으로 보낸다. `/metrics`도 같다. `ADMIN_TOKEN`을 정하지 않으면 개발할 때, 곧 `ALLOWED_ORIGINS`가 모두 이 컴퓨터의 주소일 때 이 컴퓨터에서 브라우저 없이 보낸 것만 받는다.
 
