@@ -35,7 +35,7 @@ test.beforeEach(({ server }) => {
 for (const { id, name, range } of WEAPONS) {
   const { name: title, hp_left, lasts_ms, power, id: skill } = ultimateOf(id);
 
-  test(`${name}의 필살기 ${title}: 9를 누르면 보이는 몬스터를 여럿 때린다`, async ({ browser, server }) => {
+  test(`${name}의 필살기 ${title}: G를 누르면 보이는 몬스터를 여럿 때린다`, async ({ browser, server }) => {
     const page = await open(browser, server);
     const errors: string[] = [];
     page.on('pageerror', ({ message }) => errors.push(message));

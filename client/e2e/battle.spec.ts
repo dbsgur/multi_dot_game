@@ -87,7 +87,7 @@ test('숫자 키로 예비 무기를 들면 겉모습과 스킬 칸이 바뀌고
   await expect(mine.getByRole('button', { name: /^발도/ })).toHaveAccessibleName(/재사용 대기 중$/);
 });
 
-test('Q를 누르고 바로 누른 스킬은 새 무기의 같은 칸으로 나간다', async ({ browser, server }) => {
+test('무기를 바꿔 들고 바로 누른 스킬은 새 무기의 같은 칸으로 나간다', async ({ browser, server }) => {
   const page = await open(browser, server);
   await start(page, '나그네');
   server.give('나그네', firstItem(ORB).id, 0, Slot.Spare);
