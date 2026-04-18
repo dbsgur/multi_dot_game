@@ -1,4 +1,4 @@
-import { ROLES, WEAPONS, type Weapon, skillsOf, weaponOf } from '../game/data';
+import { ROLES, SKILL_KEYS, WEAPONS, type Weapon, skillsOf, weaponOf } from '../game/data';
 import { type Sheet, skillIcon } from '../render/sheet';
 import { h } from './dom';
 import { drawIcon } from './icon';
@@ -117,7 +117,7 @@ export class WeaponPicker {
               'li',
               {},
               drawIcon(this.sheet, skillIcon(skill.key), 2, 'preview'),
-              h('p', {}, h('strong', {}, `${index + 1} ${skill.name}`), h('span', {}, skill.desc)),
+              h('p', {}, h('strong', {}, `${SKILL_KEYS[index]} ${skill.name}`), h('span', {}, skill.desc)),
             ),
           ),
       ),
